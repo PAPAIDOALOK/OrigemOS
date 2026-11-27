@@ -111,6 +111,54 @@ describe('FichaEditor', () => {
   });
 });
 
+describe('FichaEditor: ajustes', () => {
+  it('bloqueia grupo sem opções, mínimo maior que opções e máximo menor que o mínimo', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<FichaEditor produto={prodBase} aoFechar={() => undefined} />);
+    await screen.findByText('Copão');
+    await user.click(screen.getByRole('button', { name: 'Adicionar grupo' }));
+    await user.type(screen.getByLabelText('Nome do grupo 1'), 'Sabor');
+    await user.clear(screen.getByLabelText('Mínimo do grupo 1'));
+    await user.type(screen.getByLabelText('Mínimo do grupo 1'), '1');
+    await user.click(screen.getByRole('button', { name: 'Salvar ficha' }));
+    expect(screen.getByText('Adicione opções neste grupo')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Adicionar opção ao grupo 1' }));
+    await user.type(screen.getByLabelText('Nome da opção 1.1'), 'A');
+    await user.clear(screen.getByLabelText('Mínimo do grupo 1'));
+    await user.type(screen.getByLabelText('Mínimo do grupo 1'), '2');
+    await user.clear(screen.getByLabelText('Máximo do grupo 1'));
+    await user.type(screen.getByLabelText('Máximo do grupo 1'), '3');
+    await user.click(screen.getByRole('button', { name: 'Salvar ficha' }));
+    expect(screen.getByText('Mínimo maior que o número de opções')).toBeTruthy();
+    await user.clear(screen.getByLabelText('Máximo do grupo 1'));
+    await user.type(screen.getByLabelText('Máximo do grupo 1'), '1');
+    await user.click(screen.getByRole('button', { name: 'Salvar ficha' }));
+    expect(screen.getByText('Máximo menor que o mínimo')).toBeTruthy();
+    expect(api.salvarProduto).not.toHaveBeenCalled();
+  });
+
+  it('componente de insumo inativo continua selecionado, marcado (inativo)', async () => {
+    fakeApi({ listarInsumos: vi.fn(async () => insumos.map((i) => (i.id === 'copo' ? { ...i, ativo: false } : i))) });
+    render(<FichaEditor produto={copaoPronto} aoFechar={() => undefined} />);
+    const sel = (await screen.findByLabelText('Insumo fixo 1')) as HTMLSelectElement;
+    await waitFor(() => expect(sel.selectedOptions[0]?.textContent).toBe('Copo (inativo)'));
+  });
+
+  it('editar ficha importada não altera o produto carregado e atualiza custo e margem', async () => {
+    fakeApi();
+    const user = userEvent.setup();
+    const copia: Produto = structuredClone(copaoPronto);
+    render(<FichaEditor produto={copia} aoFechar={() => undefined} />);
+    await screen.findByText(/Custo teórico: R\$\s9,50/);
+    await user.clear(screen.getByLabelText('Quantidade fixo 1'));
+    await user.type(screen.getByLabelText('Quantidade fixo 1'), '2');
+    expect(await screen.findByText(/Custo teórico: R\$\s10,00/)).toBeTruthy();
+    expect(screen.getByText(/Margem: R\$\s15,00 \(60%\)/)).toBeTruthy();
+    expect(copia).toEqual(copaoPronto);
+  });
+});
+
 describe('Produtos', () => {
   it('busca tolerante a acento e abre o editor', async () => {
     fakeApi();
@@ -165,5 +213,39 @@ describe('SimularVenda', () => {
       escolhas: { g1: ['o1'], g2: ['o2'], g3: ['o4'] },
     });
     expect(await screen.findByText('Venda de teste registrada')).toBeTruthy();
+  });
+
+  it('grupo opcional (min 0) pode voltar a Nenhum', async () => {
+    const opc: Produto = { ...prodBase, ficha: { fixos: [], grupos: [grupo('g1', 'Extra', [{ id: 'o1', nome: 'Bacon', componentes: [], acrescimoCentavos: 0 }], 0, 1)] } };
+    const api = fakeApi({ listarProdutos: vi.fn(async () => [opc]) });
+    const user = userEvent.setup();
+    render(<SimularVenda />);
+    await user.click(await screen.findByRole('button', { name: /Copão/ }));
+    await user.click(screen.getByLabelText('Bacon'));
+    await waitFor(() => expect(api.simularVenda).toHaveBeenLastCalledWith({ produtoId: 'copao', quantidade: 1, escolhas: { g1: ['o1'] } }));
+    await user.click(screen.getByLabelText('Nenhum'));
+    await waitFor(() => expect(api.simularVenda).toHaveBeenLastCalledWith({ produtoId: 'copao', quantidade: 1, escolhas: { g1: [] } }));
+    expect((screen.getByLabelText('Nenhum') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('duplo clique registra uma vez só e a simulação é refeita depois', async () => {
+    let liberar: () => void = () => undefined;
+    const api = fakeApi({
+      registrarVenda: vi.fn(() => new Promise((res) => { liberar = () => res({ avisos: [], jaRegistrada: false }); })),
+    });
+    const user = userEvent.setup();
+    render(<SimularVenda />);
+    await user.click(await screen.findByRole('button', { name: /Copão/ }));
+    await user.click(screen.getByLabelText('Vodka'));
+    await user.click(screen.getByLabelText('Lata'));
+    await user.click(screen.getByLabelText('Coco'));
+    await waitFor(() => expect(api.simularVenda).toHaveBeenCalledTimes(1));
+    const botao = screen.getByRole('button', { name: 'Registrar venda de teste' });
+    await user.dblClick(botao);
+    expect(api.registrarVenda).toHaveBeenCalledTimes(1);
+    expect((botao as HTMLButtonElement).disabled).toBe(true);
+    liberar();
+    expect(await screen.findByText('Venda de teste registrada')).toBeTruthy();
+    await waitFor(() => expect(api.simularVenda).toHaveBeenCalledTimes(2));
   });
 });

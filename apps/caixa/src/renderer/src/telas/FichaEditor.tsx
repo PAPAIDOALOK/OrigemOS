@@ -24,8 +24,9 @@ function paraGrupos(p: Produto): Grp[] {
 const qtdValida = (t: string) => t.trim() !== '' && Number.isFinite(num(t)) && num(t) > 0;
 
 /** Converte o estado de edição em ficha. Em modo `estrito` devolve a mensagem do primeiro erro. */
-function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: Produto['ficha']; erro: string } {
+function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: Produto['ficha']; erro: string; errosGrupo: Record<string, string> } {
   let erro = '';
+  const errosGrupo: Record<string, string> = {};
   const falha = (m: string) => { if (!erro) erro = m; };
   const comps = (cs: Comp[], onde: string) => {
     const out: { insumoId: string; quantidade: number }[] = [];
@@ -42,7 +43,10 @@ function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: P
       const max = num(g.max);
       if (!g.nome.trim()) falha(`Informe o nome do grupo ${gi + 1}`);
       if (g.min.trim() === '' || !Number.isInteger(min) || min < 0) falha(`Mínimo inválido no grupo ${gi + 1}`);
-      else if (g.max.trim() === '' || !Number.isInteger(max) || max < 1 || max < min) falha(`Máximo inválido no grupo ${gi + 1}`);
+      else if (g.max.trim() === '' || !Number.isInteger(max) || max < 1) falha(`Máximo inválido no grupo ${gi + 1}`);
+      else if (max < min) errosGrupo[g.id] = 'Máximo menor que o mínimo';
+      else if (min > g.opcoes.length) errosGrupo[g.id] = g.opcoes.length === 0 ? 'Adicione opções neste grupo' : 'Mínimo maior que o número de opções';
+      if (errosGrupo[g.id]) falha(`${errosGrupo[g.id]} (grupo ${gi + 1})`);
       return {
         id: g.id, nome: g.nome.trim(), min: Number.isFinite(min) ? min : 0, max: Number.isFinite(max) ? max : 1,
         opcoes: g.opcoes.map((o, oi) => {
@@ -54,7 +58,7 @@ function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: P
       };
     }),
   };
-  return { ficha, erro: estrito ? erro : '' };
+  return { ficha, erro: estrito ? erro : '', errosGrupo: estrito ? errosGrupo : {} };
 }
 
 function LinhaComponente(props: {
@@ -63,12 +67,13 @@ function LinhaComponente(props: {
 }) {
   const { comp, insumos } = props;
   const ins = insumos.find((i) => i.id === comp.insumoId);
+  const opcoes = insumos.filter((i) => i.ativo || i.id === comp.insumoId);
   const unidade = ins ? (ins.tipo === 'garrafa' ? 'ml' : ins.unidade) : '';
   return (
     <div className="linha">
       <select aria-label={props.rotuloInsumo} value={comp.insumoId} onChange={(e) => props.aoMudar({ ...comp, insumoId: e.target.value })}>
         <option value="">Escolha o insumo</option>
-        {insumos.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+        {opcoes.map((i) => <option key={i.id} value={i.id}>{i.ativo ? i.nome : `${i.nome} (inativo)`}</option>)}
       </select>
       <input aria-label={props.rotuloQtd} inputMode="decimal" size={6} value={comp.qtd} onChange={(e) => props.aoMudar({ ...comp, qtd: e.target.value })} />
       <span>{unidade}</span>
@@ -85,10 +90,11 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
   const [custos, setCustos] = useState<Record<string, number>>({});
   const [fixos, setFixos] = useState<Comp[]>(() => paraComps(produto.ficha.fixos));
   const [grupos, setGrupos] = useState<Grp[]>(() => paraGrupos(produto));
+  const [errosGrupo, setErrosGrupo] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
-    window.api.listarInsumos().then((l) => setInsumos(l.filter((i) => i.ativo)), (e: unknown) => setMsg({ ok: false, texto: msgErro(e) }));
+    window.api.listarInsumos().then((l) => setInsumos(l), (e: unknown) => setMsg({ ok: false, texto: msgErro(e) }));
     window.api.custosBase().then(setCustos, (e: unknown) => setMsg({ ok: false, texto: msgErro(e) }));
   }, []);
 
@@ -103,7 +109,8 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
   }, [produto, fixos, grupos, insumos, custos]);
 
   async function salvar() {
-    const { ficha, erro } = montarFicha(fixos, grupos, true);
+    const { ficha, erro, errosGrupo: eg } = montarFicha(fixos, grupos, true);
+    setErrosGrupo(eg);
     if (erro) { setMsg({ ok: false, texto: erro }); return; }
     try {
       await window.api.salvarProduto({ ...produto, ficha, atualizadoEm: new Date().toISOString() });
@@ -148,6 +155,7 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
               <label>Máx. <input aria-label={`Máximo do grupo ${n}`} inputMode="numeric" size={3} value={g.max} onChange={(e) => mudaG({ ...g, max: e.target.value })} /></label>
               <button type="button" aria-label={`Remover grupo ${n}`} onClick={() => setGrupos(tira(grupos, gi))}>Remover grupo</button>
             </div>
+            {errosGrupo[g.id] && <p className="erro">{errosGrupo[g.id]}</p>}
             {g.opcoes.map((o, oi) => {
               const m = `${n}.${oi + 1}`;
               const mudaO = (v: Opc) => mudaG({ ...g, opcoes: troca(g.opcoes, oi, v) });

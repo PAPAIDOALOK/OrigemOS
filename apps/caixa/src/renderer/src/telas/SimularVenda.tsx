@@ -44,6 +44,8 @@ export function SimularVenda() {
   const [quantidade, setQuantidade] = useState('1');
   const [escolhas, setEscolhas] = useState<Record<string, string[]>>({});
   const [res, setRes] = useState<Resultado | null>(null);
+  const [pendente, setPendente] = useState(false);
+  const [rev, setRev] = useState(0);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export function SimularVenda() {
       (e: unknown) => { if (vivo) setMsg({ ok: false, texto: msgErro(e) }); },
     );
     return () => { vivo = false; };
-  }, [prod, pronto, qtd, escolhas]);
+  }, [prod, pronto, qtd, escolhas, rev]);
 
   function escolher(p: Produto) {
     setProd(p);
@@ -84,12 +86,16 @@ export function SimularVenda() {
   }
 
   async function registrar() {
-    if (!prod || !pronto) return;
+    if (!prod || !pronto || pendente) return;
+    setPendente(true);
     try {
       await window.api.registrarVenda({ id: crypto.randomUUID(), produtoId: prod.id, quantidade: qtd, escolhas });
       setMsg({ ok: true, texto: 'Venda de teste registrada' });
+      setRev((v) => v + 1);
     } catch (e) {
       setMsg({ ok: false, texto: msgErro(e) });
+    } finally {
+      setPendente(false);
     }
   }
 
@@ -114,6 +120,12 @@ export function SimularVenda() {
       {prod.ficha.grupos.map((g) => (
         <fieldset key={g.id} className="opcoes">
           <legend>{g.nome} (escolha {g.min === g.max ? g.min : `${g.min} a ${g.max}`})</legend>
+          {g.min === 0 && g.max === 1 && (
+            <label>
+              <input type="radio" name={g.id} checked={(escolhas[g.id] ?? []).length === 0} onChange={() => setEscolhas({ ...escolhas, [g.id]: [] })} />
+              Nenhum
+            </label>
+          )}
           {g.opcoes.map((o) => (
             <label key={o.id}>
               <input
@@ -130,13 +142,13 @@ export function SimularVenda() {
       {res && (
         <div>
           <ul className="baixas">
-            {linhasDeBaixa(res.movimentos, mapa).map((l) => <li key={l}>{l}</li>)}
+            {linhasDeBaixa(res.movimentos, mapa).map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
           </ul>
           {res.avisos.map((a, i) => <p key={i} className="aviso">{textoAviso(a, mapa)}</p>)}
           <p className="resumo">Custo da venda: {reais(res.custoTeoricoCentavos)}</p>
         </div>
       )}
-      <button type="button" className="primario" disabled={!pronto} onClick={() => void registrar()}>Registrar venda de teste</button>
+      <button type="button" className="primario" disabled={!pronto || pendente} onClick={() => void registrar()}>Registrar venda de teste</button>
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
     </section>
   );
