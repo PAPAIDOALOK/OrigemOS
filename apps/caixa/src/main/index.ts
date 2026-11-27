@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import type { Produto } from '@origem/core';
@@ -7,21 +6,10 @@ import { driverNodeSqlite, migrar } from '@origem/db';
 import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio } from './api';
 import { LOJA_ID } from './config';
+import { lerEnv } from './env';
 import { protegerNavegacao } from './janela';
 import { NOMES_API } from '../shared/api';
 import { iniciarSync, lerCredenciais } from './sync';
-
-// .env simples (CHAVE=valor); nunca é commitado e nada dele vai para o log
-function lerEnv(): Record<string, string> {
-  const caminho = join(app.getAppPath(), '.env');
-  const env: Record<string, string> = {};
-  if (!existsSync(caminho)) return env;
-  for (const linha of readFileSync(caminho, 'utf8').split(/\r?\n/)) {
-    const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(linha);
-    if (m?.[1]) env[m[1]] = (m[2] ?? '').replace(/^(["'])(.*)\1$/, '$2');
-  }
-  return env;
-}
 
 function aparelhoId(db: ReturnType<typeof driverNodeSqlite>): string {
   const l = db.get<{ valor: string }>("SELECT valor FROM sync_estado WHERE chave = 'aparelho'");
@@ -46,7 +34,7 @@ void app.whenReady().then(() => {
   const db = driverNodeSqlite(join(app.getPath('userData'), 'origem.db'));
   migrar(db);
   semearCardapio(db, cardapio as Produto[], LOJA_ID);
-  const sync = iniciarSync(db, lerCredenciais(lerEnv()));
+  const sync = iniciarSync(db, lerCredenciais(lerEnv([app.getPath('userData'), app.getAppPath()])));
   const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado);
 
   // resposta {ok, valor|erro}: o preload relança com a mensagem original em pt-BR
