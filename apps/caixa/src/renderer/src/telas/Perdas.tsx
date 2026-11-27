@@ -9,6 +9,7 @@ export function Perdas() {
   const [parte, setParte] = useState<'principal' | 'aberta'>('principal');
   const [quantidade, setQuantidade] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
@@ -22,10 +23,12 @@ export function Perdas() {
   const garrafa = sel?.tipo === 'garrafa';
 
   async function registrar() {
+    if (salvando) return;
     if (!sel) { setMsg({ ok: false, texto: 'Escolha o insumo' }); return; }
     const q = num(quantidade);
     if (quantidade.trim() === '' || !Number.isFinite(q) || q <= 0) { setMsg({ ok: false, texto: 'Quantidade inválida' }); return; }
     if (motivo.trim() === '') { setMsg({ ok: false, texto: 'Informe o motivo' }); return; }
+    setSalvando(true);
     try {
       await window.api.registrarPerda({
         insumoId: sel.id, parte: garrafa ? parte : 'principal', quantidade: q, motivo: motivo.trim(),
@@ -35,6 +38,8 @@ export function Perdas() {
       setMotivo('');
     } catch (e) {
       setMsg({ ok: false, texto: msgErro(e) });
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -57,7 +62,7 @@ export function Perdas() {
         )}
         <label>Quantidade<input inputMode="decimal" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} /></label>
         <label>Motivo<input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
-        <button type="submit" className="primario">Registrar perda</button>
+        <button type="submit" className="primario" disabled={salvando}>Registrar perda</button>
       </form>
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
     </section>

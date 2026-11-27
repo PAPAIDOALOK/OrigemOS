@@ -13,7 +13,9 @@ export async function lerPlanilha(arquivo: File): Promise<Record<string, unknown
     // SheetJS lê bytes de CSV como Latin-1; decodificamos nós mesmos (UTF-8, ou Windows-1252 se inválido)
     let texto = '';
     try { texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { texto = new TextDecoder('windows-1252').decode(bytes); }
-    livro = XLSX.read(texto, { type: 'string' });
+    const cab = texto.split(String.fromCharCode(10), 1)[0] ?? '';
+    const FS = (cab.match(/;/g)?.length ?? 0) > (cab.match(/,/g)?.length ?? 0) ? ';' : ',';
+    livro = XLSX.read(texto, { type: 'string', FS });
   } else {
     livro = XLSX.read(bytes, { type: 'array' });
   }
@@ -25,9 +27,10 @@ export async function lerPlanilha(arquivo: File): Promise<Record<string, unknown
 
 export function Importar() {
   const [previa, setPrevia] = useState<Previa | null>(null);
+  const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  async function aoEscolher(arquivo: File | undefined) {
+  async function aoEscolher(arquivo: File | undefined, entrada?: HTMLInputElement) {
     setPrevia(null);
     setMsg(null);
     if (!arquivo) return;
@@ -40,17 +43,23 @@ export function Importar() {
       setPrevia((saipos ? importarExportSaipos : importarCardapio)(linhas, existentes, ctx));
     } catch (e) {
       setMsg({ ok: false, texto: msgErro(e) });
+    } finally {
+      if (entrada) entrada.value = '';
     }
   }
 
   async function confirmar() {
-    if (!previa) return;
+    if (!previa || salvando) return;
+    const itens = [...previa.novos, ...previa.atualizados];
+    setSalvando(true);
+    setPrevia(null);
     try {
-      for (const p of [...previa.novos, ...previa.atualizados]) await window.api.salvarProduto(p);
+      for (const p of itens) await window.api.salvarProduto(p);
       setMsg({ ok: true, texto: 'Importação concluída' });
-      setPrevia(null);
     } catch (e) {
       setMsg({ ok: false, texto: msgErro(e) });
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -58,7 +67,7 @@ export function Importar() {
   return (
     <section className="tela importar">
       <label className="form">Planilha do cardápio
-        <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => void aoEscolher(e.target.files?.[0])} />
+        <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => void aoEscolher(e.target.files?.[0], e.target)} />
       </label>
       {previa && (
         <div className="previa">
@@ -68,7 +77,7 @@ export function Importar() {
               {previa.ignoradas.map((g) => <li key={g.linha}>{`Linha ${g.linha}: ${g.motivo}`}</li>)}
             </ul>
           )}
-          <button className="primario" onClick={() => void confirmar()}>Confirmar importação</button>
+          <button className="primario" disabled={salvando} onClick={() => void confirmar()}>Confirmar importação</button>
         </div>
       )}
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}

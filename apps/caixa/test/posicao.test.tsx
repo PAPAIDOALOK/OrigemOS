@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Insumo, Movimento } from '@origem/core';
 import { Posicao } from '../src/renderer/src/telas/Posicao';
 
@@ -33,5 +34,30 @@ describe('Posicao', () => {
     const linha = (await screen.findByText('quebrou')).closest('tr')!;
     expect(linha.textContent).toContain('Perda');
     expect(linha.textContent).toContain('−2 un');
+  });
+
+  it('filtros enviam insumo, tipo e limites do dia local em ISO; período invertido é rejeitado', async () => {
+    const listarMovimentos = vi.fn(async () => []);
+    (window as unknown as { api: unknown }).api = {
+      listarInsumos: vi.fn(async () => [vodka, cerveja]),
+      saldos: vi.fn(async () => []),
+      custosBase: vi.fn(async () => ({})),
+      listarMovimentos,
+    };
+    const user = userEvent.setup();
+    render(<Posicao />);
+    await screen.findAllByText('Vodka');
+    await user.selectOptions(screen.getByLabelText('Insumo'), 'cerveja');
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'perda');
+    fireEvent.change(screen.getByLabelText('De'), { target: { value: '2026-03-01' } });
+    fireEvent.change(screen.getByLabelText('Até'), { target: { value: '2026-03-02' } });
+    await waitFor(() => expect(listarMovimentos).toHaveBeenLastCalledWith({
+      insumoId: 'cerveja',
+      tipo: 'perda',
+      de: new Date('2026-03-01T00:00:00').toISOString(),
+      ate: new Date('2026-03-02T23:59:59.999').toISOString(),
+    }));
+    fireEvent.change(screen.getByLabelText('De'), { target: { value: '2026-03-05' } });
+    expect(await screen.findByText('Período inválido')).toBeTruthy();
   });
 });

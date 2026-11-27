@@ -25,6 +25,7 @@ function textoMovimento(m: Movimento, i: Insumo | undefined): string {
 
 export function Posicao() {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
+  const [todos, setTodos] = useState<Insumo[]>([]);
   const [saldos, setSaldos] = useState<Map<string, Saldo>>(new Map());
   const [custos, setCustos] = useState<Record<string, number>>({});
   const [movimentos, setMovimentos] = useState<Movimento[]>([]);
@@ -37,6 +38,7 @@ export function Posicao() {
   useEffect(() => {
     Promise.all([window.api.listarInsumos(), window.api.saldos(), window.api.custosBase()]).then(
       ([ins, sal, cus]) => {
+        setTodos(ins);
         setInsumos(ins.filter((i) => i.ativo));
         setSaldos(new Map(sal.map((s) => [s.insumoId, s])));
         setCustos(cus);
@@ -46,6 +48,8 @@ export function Posicao() {
   }, []);
 
   useEffect(() => {
+    if (de && ate && de > ate) { setErro('Período inválido'); setMovimentos([]); return; }
+    setErro(null);
     const filtro: { insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string } = {};
     if (fInsumo) filtro.insumoId = fInsumo;
     if (fTipo) filtro.tipo = fTipo as TipoMovimento;
@@ -59,7 +63,7 @@ export function Posicao() {
 
   const valorDe = (i: Insumo) => Math.round(baseQtd(i, saldos.get(i.id)) * (custos[i.id] ?? 0));
   const total = insumos.reduce((a, i) => a + valorDe(i), 0);
-  const porId = new Map(insumos.map((i) => [i.id, i]));
+  const porId = new Map(todos.map((i) => [i.id, i]));
 
   return (
     <section className="tela posicao">

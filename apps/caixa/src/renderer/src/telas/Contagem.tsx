@@ -22,6 +22,7 @@ export function Contagem() {
   const [linhas, setLinhas] = useState<Record<string, Linha>>({});
   const [resultado, setResultado] = useState<Divergencia[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
     Promise.all([window.api.listarInsumos(), window.api.saldos()]).then(
@@ -43,7 +44,8 @@ export function Contagem() {
       if (i.tipo === 'garrafa') {
         const temAberta = l.fracao !== null || l.ml.trim() !== '';
         if (l.fechadas.trim() === '' && !temAberta) continue;
-        const principal = l.fechadas.trim() === '' ? 0 : num(l.fechadas);
+        if (l.fechadas.trim() === '') return `Informe as garrafas fechadas de ${i.nome}`;
+        const principal = num(l.fechadas);
         if (!Number.isFinite(principal) || principal < 0) return `Quantidade inválida em ${i.nome}`;
         const contado: Contado = { principal };
         if (l.ml.trim() !== '') {
@@ -65,16 +67,20 @@ export function Contagem() {
   }
 
   async function confirmar() {
+    if (salvando) return;
     setErro(null);
     const itens = montar();
     if (typeof itens === 'string') { setErro(itens); return; }
     if (itens.length === 0) { setErro('Preencha ao menos um insumo'); return; }
+    setSalvando(true);
     try {
       setResultado(await window.api.registrarContagem(itens));
       setLinhas({});
       window.api.saldos().then((s) => setSaldos(new Map(s.map((x) => [x.insumoId, x]))), () => undefined);
     } catch (e) {
       setErro(msgErro(e));
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -116,7 +122,7 @@ export function Contagem() {
         </tbody>
       </table>
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <button className="primario" onClick={() => void confirmar()}>Confirmar contagem</button>
+      <button className="primario" disabled={salvando} onClick={() => void confirmar()}>Confirmar contagem</button>
 
       {resultado && (
         <div className="divergencias">

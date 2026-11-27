@@ -15,4 +15,4 @@ export const reais = (centavos: number): string => formatarReais(centavos).repla
 export const msgErro = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** Diferença com sinal: negativos usam o menos tipográfico (U+2212), ex.: "−1.400 ml" */
 export const fmtDif = (n: number): string => (n < 0 ? `−${fmtNum(-n)}` : fmtNum(n));
-export const num =(t: string): number => Number(t.trim().replace(',', '.'));
+export const num = (t: string): number => Number(t.trim().replace(',', '.'));

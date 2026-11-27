@@ -91,6 +91,39 @@ describe('Contagem', () => {
   });
 });
 
+describe('travas', () => {
+  it('Contagem: clique duplo registra uma vez', async () => {
+    const api = fakeApi({ registrarContagem: vi.fn(() => new Promise((r) => setTimeout(() => r([]), 30))) });
+    const user = userEvent.setup();
+    render(<Contagem />);
+    await user.type(await screen.findByLabelText('Quantidade de Cerveja'), '5');
+    await user.dblClick(screen.getByRole('button', { name: 'Confirmar contagem' }));
+    expect(api.registrarContagem).toHaveBeenCalledTimes(1);
+  });
+
+  it('Contagem: fração sem fechadas pede as garrafas e não envia', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<Contagem />);
+    const linha = (await screen.findByText('Vodka')).closest('tr')!;
+    await user.click(linha.querySelector('button[data-fracao="0.5"]')!);
+    await user.click(screen.getByRole('button', { name: 'Confirmar contagem' }));
+    expect(screen.getByText('Informe as garrafas fechadas de Vodka')).toBeTruthy();
+    expect(api.registrarContagem).not.toHaveBeenCalled();
+  });
+
+  it('Perdas: clique duplo registra uma vez', async () => {
+    const api = fakeApi({ registrarPerda: vi.fn(() => new Promise((r) => setTimeout(() => r({}), 30))) });
+    const user = userEvent.setup();
+    render(<Perdas />);
+    await user.selectOptions(await screen.findByLabelText('Insumo'), 'cerveja');
+    await user.type(screen.getByLabelText('Quantidade'), '2');
+    await user.type(screen.getByLabelText('Motivo'), 'quebrou');
+    await user.dblClick(screen.getByRole('button', { name: 'Registrar perda' }));
+    expect(api.registrarPerda).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('Perdas', () => {
   it('exige motivo', async () => {
     const api = fakeApi();
