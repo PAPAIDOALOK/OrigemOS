@@ -68,8 +68,9 @@ export const repo = {
       let n = 0;
       for (const m of ms) {
         n += db.run(
-          `INSERT OR IGNORE INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO NOTHING`,
           [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.referencia, m.aparelho, m.criadoEm],
         );
       }

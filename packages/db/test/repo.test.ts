@@ -103,7 +103,7 @@ describe('transaction', () => {
   });
   it('inserirMovimentos é atômico', () => {
     const ok = mov('ok', 'x', 'principal', 1);
-    const ruim = { ...mov('ruim', 'x', 'principal', 1), quantidade: {} } as unknown as Movimento;
+    const ruim = { ...mov('ruim', 'x', 'principal', 1), aparelho: null } as unknown as Movimento;
     expect(() => repo.inserirMovimentos(db, [ok, ruim])).toThrow();
     expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toEqual([]);
   });
