@@ -43,7 +43,7 @@ export function criarApi(
     async salvarProduto(p) { repo.salvarProduto(db, { ...p, lojaId }); },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
     async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
-    async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { lojaId, ...f }); },
+    async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { ...f, lojaId }); },
     async registrarVenda(v) { return registrarVenda(db, v, ctx()); },
     async simularVenda(v) { return simularVenda(db, v, ctx()); },
     async registrarEntrada(e) { return registrarEntrada(db, e, ctx()); },

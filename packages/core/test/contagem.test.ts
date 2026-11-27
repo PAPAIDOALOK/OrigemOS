@@ -57,6 +57,16 @@ describe('ajusteContagem', () => {
     expect(r.divergencia.quantidadeBase).toBe(1000);
   });
 
+  it('ruído de ponto flutuante não gera ajuste; diferenças vão a 6 casas', () => {
+    const r = ajusteContagem(ins(), saldo(0.1 + 0.2, 0), { principal: 0.3 }, 5, 'c', ctx());
+    expect(r.movimentos).toEqual([]);
+    expect(r.divergencia).toEqual({ quantidadeBase: 0, valorCentavos: 0 });
+    const g = ajusteContagem(garrafa(), saldo(1, 0.1 + 0.2), { principal: 1, aberta: { ml: 0.3 } }, 5, 'c', ctx());
+    expect(g.movimentos).toEqual([]);
+    const s = ajusteContagem(ins(), saldo(1.1, 0), { principal: 2.2 }, 1, 'c', ctx());
+    expect(s.movimentos[0]?.quantidade).toBe(1.1); // 2.2 - 1.1 = 1.1000000000000003 sem arredondar
+  });
+
   it('arredonda o valor', () => {
     const r = ajusteContagem(garrafa(), saldo(0, 0), { principal: 0, aberta: { ml: 10 } }, 0.25, 'c', ctx());
     expect(r.divergencia.valorCentavos).toBe(3);

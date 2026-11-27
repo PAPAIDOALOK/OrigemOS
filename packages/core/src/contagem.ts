@@ -3,6 +3,12 @@ import type { Contexto, Insumo, Movimento, Saldo } from './tipos';
 export type EstimativaAberta = { fracao: 1 | 0.75 | 0.5 | 0.25 | 0 } | { ml: number };
 export interface Contado { principal: number; aberta?: EstimativaAberta }
 
+/** Diferença limpa de ruído de ponto flutuante: |d| < 1e-9 vira 0 e o resto vai a 6 casas. */
+function limpar(d: number): number {
+  if (Math.abs(d) < 1e-9) return 0;
+  return Math.round(d * 1e6) / 1e6 + 0;
+}
+
 export function ajusteContagem(
   insumo: Insumo,
   saldo: Saldo,
@@ -24,7 +30,7 @@ export function ajusteContagem(
   };
 
   let quantidadeBase: number;
-  const difPrincipal = contado.principal - saldo.principal;
+  const difPrincipal = limpar(contado.principal - saldo.principal);
 
   if (insumo.tipo === 'simples') {
     if (difPrincipal !== 0) mov('principal', difPrincipal);
@@ -36,11 +42,11 @@ export function ajusteContagem(
     if (contado.aberta !== undefined) {
       const abertaMl = 'fracao' in contado.aberta ? contado.aberta.fracao * volume : contado.aberta.ml;
       if (!Number.isFinite(abertaMl) || abertaMl < 0) throw new Error(`Volume aberto inválido: ${abertaMl}`);
-      difAberta = abertaMl - saldo.abertaMl;
+      difAberta = limpar(abertaMl - saldo.abertaMl);
     }
     if (difPrincipal !== 0) mov('principal', difPrincipal);
     if (difAberta !== 0) mov('aberta', difAberta);
-    quantidadeBase = difPrincipal * volume + difAberta;
+    quantidadeBase = limpar(difPrincipal * volume + difAberta);
   }
 
   const valorCentavos = Math.round(quantidadeBase * custoBaseCentavos) + 0;

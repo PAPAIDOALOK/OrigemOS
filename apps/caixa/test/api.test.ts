@@ -68,6 +68,15 @@ describe('ponte', () => {
     expect((await api.listarProdutos()).map((p) => p.lojaId)).toEqual(['origem']);
     expect(repo.listarProdutos(db, 'outra')).toHaveLength(0);
   });
+
+  it('listarMovimentos força a lojaId da API mesmo se o filtro trouxer outra', async () => {
+    repo.inserirMovimentos(db, [{
+      id: 'x1', lojaId: 'outra', insumoId: 'cerveja', parte: 'principal', quantidade: 1, tipo: 'entrada',
+      custoUnitarioCentavos: 1, custoTotalCentavos: 1, referencia: null, aparelho: 'a', criadoEm: '2026-01-01T00:00:00Z',
+    }]);
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    expect(await api.listarMovimentos({ lojaId: 'outra' } as never)).toEqual([]);
+  });
 });
 
 describe('custosBase', () => {
