@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { Insumo } from '@origem/core';
 import { msgErro, num } from './formato';
+import { MSG_RESTAURANDO } from '../../../shared/api';
 import './telas.css';
 
-export function Perdas() {
+export function Perdas({ restaurando = false }: { restaurando?: boolean }) {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [insumoId, setInsumoId] = useState('');
   const [parte, setParte] = useState<'principal' | 'aberta'>('principal');
@@ -23,7 +24,7 @@ export function Perdas() {
   const garrafa = sel?.tipo === 'garrafa';
 
   async function registrar() {
-    if (salvando) return;
+    if (salvando || restaurando) return;
     if (!sel) { setMsg({ ok: false, texto: 'Escolha o insumo' }); return; }
     const q = num(quantidade);
     if (quantidade.trim() === '' || !Number.isFinite(q) || q <= 0) { setMsg({ ok: false, texto: 'Quantidade inválida' }); return; }
@@ -62,7 +63,9 @@ export function Perdas() {
         )}
         <label>Quantidade<input inputMode="decimal" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} /></label>
         <label>Motivo<input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
-        <button type="submit" className="primario" disabled={salvando}>Registrar perda</button>
+        <button type="submit" className="primario" disabled={salvando || restaurando}>
+          {restaurando ? MSG_RESTAURANDO : 'Registrar perda'}
+        </button>
       </form>
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
     </section>

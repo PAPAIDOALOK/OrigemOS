@@ -8,12 +8,8 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio } from './api';
 import { LOJA_ID } from './config';
 import { protegerNavegacao } from './janela';
+import { NOMES_API } from '../shared/api';
 import { iniciarSync, lerCredenciais } from './sync';
-
-const NOMES_API = [
-  'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
-  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
-] as const;
 
 // .env simples (CHAVE=valor); nunca é commitado e nada dele vai para o log
 function lerEnv(): Record<string, string> {

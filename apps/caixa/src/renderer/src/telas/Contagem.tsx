@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Contado, Insumo, Saldo } from '@origem/core';
 import { fmtDif, msgErro, num, reais, textoSaldo } from './formato';
+import { MSG_RESTAURANDO } from '../../../shared/api';
 import './telas.css';
 
 type Fracao = 0 | 0.25 | 0.5 | 0.75 | 1;
@@ -16,7 +17,7 @@ interface Linha { fechadas: string; fracao: Fracao | null; ml: string; qtd: stri
 const vazia: Linha = { fechadas: '', fracao: null, ml: '', qtd: '' };
 interface Divergencia { insumoId: string; quantidadeBase: number; valorCentavos: number }
 
-export function Contagem() {
+export function Contagem({ restaurando = false }: { restaurando?: boolean }) {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [saldos, setSaldos] = useState<Map<string, Saldo>>(new Map());
   const [linhas, setLinhas] = useState<Record<string, Linha>>({});
@@ -67,7 +68,7 @@ export function Contagem() {
   }
 
   async function confirmar() {
-    if (salvando) return;
+    if (salvando || restaurando) return;
     setErro(null);
     const itens = montar();
     if (typeof itens === 'string') { setErro(itens); return; }
@@ -122,7 +123,9 @@ export function Contagem() {
         </tbody>
       </table>
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <button className="primario" disabled={salvando} onClick={() => void confirmar()}>Confirmar contagem</button>
+      <button className="primario" disabled={salvando || restaurando} onClick={() => void confirmar()}>
+        {restaurando ? MSG_RESTAURANDO : 'Confirmar contagem'}
+      </button>
 
       {resultado && (
         <div className="divergencias">

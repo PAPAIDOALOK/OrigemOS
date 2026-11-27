@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Movimento, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
-import { sincronizar, type Remoto } from '../src';
+import { PAGINA_MOVIMENTOS, restaurarMovimentos, sincronizar, type Remoto } from '../src';
 import {
   comMargem, insumoParaLinha, linhaParaInsumo, linhaParaMovimento, linhaParaProduto, movimentoParaLinha, produtoParaLinha,
 } from '../src/supabase';
@@ -53,6 +53,15 @@ class RemotoFalso implements Remoto {
     this.chamadasCadastros++;
     c.insumos.forEach((i) => this.semearInsumo(i));
     c.produtos.forEach((p) => this.semearProduto(p));
+  }
+  paginasPedidas: number[] = [];
+  async buscarMovimentos(desde: string | null, pagina: number): Promise<Movimento[]> {
+    if (this.falhar) throw this.falhar;
+    this.paginasPedidas.push(pagina);
+    const todos = [...this.movimentos.values()]
+      .filter((m) => desde === null || m.criadoEm > desde)
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm) || a.id.localeCompare(b.id));
+    return todos.slice(pagina * PAGINA_MOVIMENTOS, (pagina + 1) * PAGINA_MOVIMENTOS);
   }
   async buscarCadastrosDesde(cursor: string) {
     if (this.falhar) throw this.falhar;
@@ -208,6 +217,54 @@ describe('sincronizar', () => {
     const r = await sincronizar(db, remoto, AGORA);
     expect(r).toEqual({ enviados: 1, recebidos: 0, erro: 'timeout' });
     expect(sincronizados()).toBe(1);
+  });
+});
+
+describe('restaurarMovimentos (reinstalação)', () => {
+  const semearRemoto = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      const m = mov(`r${String(i).padStart(4, '0')}`, { criadoEm: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString() });
+      remoto.movimentos.set(`${m.lojaId}:${m.id}`, m);
+    }
+  };
+
+  it('banco local vazio: puxa todos os movimentos (várias páginas), grava como sincronizados e não reenvia', async () => {
+    semearRemoto(PAGINA_MOVIMENTOS + 5);
+    const r = await restaurarMovimentos(db, remoto);
+    expect(r).toEqual({ restaurados: PAGINA_MOVIMENTOS + 5, pulou: false });
+    expect(remoto.paginasPedidas).toEqual([0, 1]);
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toHaveLength(PAGINA_MOVIMENTOS + 5);
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' })[0]).toEqual([...remoto.movimentos.values()][0]);
+    expect(sincronizados()).toBe(PAGINA_MOVIMENTOS + 5);
+    expect(repo.saldos(db, 'L1').get('vodka')?.principal).toBe(PAGINA_MOVIMENTOS + 5);
+    expect(estado('restaurado')).toBe('sim');
+    const s = await sincronizar(db, remoto, AGORA);
+    expect(s.enviados).toBe(0);
+    expect(remoto.lotes).toEqual([]); // nada subiu de volta
+  });
+
+  it('com movimentos locais não faz nada', async () => {
+    semearRemoto(3);
+    repo.inserirMovimentos(db, [mov('local')]);
+    const r = await restaurarMovimentos(db, remoto);
+    expect(r).toEqual({ restaurados: 0, pulou: true });
+    expect(remoto.paginasPedidas).toEqual([]);
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' }).map((m) => m.id)).toEqual(['local']);
+    expect(estado('restaurado')).toBeUndefined();
+  });
+
+  it('falha no meio não grava nada (a próxima tentativa recomeça)', async () => {
+    semearRemoto(PAGINA_MOVIMENTOS + 1);
+    const original = remoto.buscarMovimentos.bind(remoto);
+    remoto.buscarMovimentos = (d, p) => (p === 1 ? Promise.reject(new Error('caiu')) : original(d, p));
+    await expect(restaurarMovimentos(db, remoto)).rejects.toThrow('caiu');
+    expect(repo.temMovimentos(db)).toBe(false);
+    expect(estado('restaurado')).toBeUndefined();
+  });
+
+  it('nuvem vazia: marca restaurado e segue', async () => {
+    expect(await restaurarMovimentos(db, remoto)).toEqual({ restaurados: 0, pulou: false });
+    expect(estado('restaurado')).toBe('sim');
   });
 });
 

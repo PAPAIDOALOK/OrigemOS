@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Embalagem, FaixaPreco, FichaTecnica, Insumo, Movimento, Produto, TipoMovimento, Unidade } from '@origem/core';
-import type { Remoto } from './remoto';
+import { PAGINA_MOVIMENTOS, type Remoto } from './remoto';
 
 export interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Unidade; tipo: 'simples' | 'garrafa'; volume_ml: number | null;
@@ -86,6 +86,16 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
         const { error } = await cliente.from('produtos').upsert(c.produtos.map(produtoParaLinha), { onConflict: 'loja_id,id' });
         conferir(error);
       }
+    },
+    async buscarMovimentos(desde, pagina) {
+      let q = cliente.from('movimentos').select('*');
+      if (desde !== null) q = q.gt('criado_em', desde);
+      const de = pagina * PAGINA_MOVIMENTOS;
+      const { data, error } = await q
+        .order('criado_em', { ascending: true }).order('id', { ascending: true })
+        .range(de, de + PAGINA_MOVIMENTOS - 1);
+      conferir(error);
+      return ((data ?? []) as LinhaMovimento[]).map(linhaParaMovimento);
     },
     async buscarCadastrosDesde(cursor) {
       const ins = await buscarTabela<LinhaInsumo & { recebido_em: string }>('insumos', cursor);

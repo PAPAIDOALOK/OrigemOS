@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Insumo } from '@origem/core';
 import { parseReais } from '@origem/core';
 import { num } from './formato';
+import { MSG_RESTAURANDO } from '../../../shared/api';
 import './telas.css';
 
 // Intl usa espaço não separável entre "R$" e o valor
@@ -9,7 +10,8 @@ const semNbsp = (t: string) => t.replace(/ /g, ' ');
 const msgErro = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const unitarioFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
-export function Entrada() {
+/** restaurando: reinstalação puxando dados da nuvem; registrar fica bloqueado */
+export function Entrada({ restaurando = false }: { restaurando?: boolean }) {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [filtro, setFiltro] = useState('');
   const [sel, setSel] = useState<Insumo | null>(null);
@@ -37,7 +39,7 @@ export function Entrada() {
       : null;
 
   async function confirmar() {
-    if (!sel || salvando) return;
+    if (!sel || salvando || restaurando) return;
     if (!qtdOk) { setMsg({ ok: false, texto: 'Quantidade inválida' }); return; }
     if (custo.trim() === '') { setMsg({ ok: false, texto: 'Informe o custo total' }); return; }
     if (centavos === null || centavos < 0) { setMsg(null); return; } // "Valor inválido" já aparece junto ao campo
@@ -89,7 +91,9 @@ export function Entrada() {
           <label>Custo total<input inputMode="decimal" placeholder="0,00" value={custo} onChange={(e) => setCusto(e.target.value)} /></label>
           {custoInvalido && <p className="erro">Valor inválido</p>}
           {unitario && <p className="unitario">{unitario}</p>}
-          <button type="submit" className="primario" disabled={salvando}>Confirmar entrada</button>
+          <button type="submit" className="primario" disabled={salvando || restaurando}>
+            {restaurando ? MSG_RESTAURANDO : 'Confirmar entrada'}
+          </button>
         </form>
       )}
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}

@@ -3,6 +3,7 @@ import type { Aviso, Insumo, Movimento, Produto } from '@origem/core';
 import { referenciaVendaDeTeste } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
 import { fmtNum, msgErro, num, reais } from './formato';
+import { MSG_RESTAURANDO } from '../../../shared/api';
 import './telas.css';
 
 type Resultado = { movimentos: Movimento[]; avisos: Aviso[]; custoTeoricoCentavos: number };
@@ -40,7 +41,7 @@ function textoAviso(a: Aviso, insumos: Map<string, Insumo>): string {
   return `Sem estoque de ${insumos.get(a.insumoId)?.nome ?? a.insumoId}`;
 }
 
-export function SimularVenda() {
+export function SimularVenda({ restaurando = false }: { restaurando?: boolean }) {
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [prod, setProd] = useState<Produto | null>(null);
@@ -89,7 +90,7 @@ export function SimularVenda() {
   }
 
   async function registrar() {
-    if (!prod || !pronto || pendente) return;
+    if (!prod || !pronto || pendente || restaurando) return;
     setPendente(true);
     try {
       await window.api.registrarVenda({ id: referenciaVendaDeTeste(crypto.randomUUID()), produtoId: prod.id, quantidade: qtd, escolhas });
@@ -152,7 +153,9 @@ export function SimularVenda() {
         </div>
       )}
       <p className="nota">{NOTA_VENDA_TESTE}</p>
-      <button type="button" className="primario" disabled={!pronto || pendente} onClick={() => void registrar()}>Registrar venda de teste</button>
+      <button type="button" className="primario" disabled={!pronto || pendente || restaurando} onClick={() => void registrar()}>
+        {restaurando ? MSG_RESTAURANDO : 'Registrar venda de teste'}
+      </button>
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
     </section>
   );

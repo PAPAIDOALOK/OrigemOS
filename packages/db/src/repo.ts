@@ -76,16 +76,18 @@ export const repo = {
     return db.all<LinhaProduto>('SELECT * FROM produtos WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraProduto);
   },
 
-  inserirMovimentos(db: SqlDriver, ms: Movimento[]): number {
+  /** `sincronizado`: true só para movimentos que vieram da nuvem (restauração), para não reenviá-los. */
+  inserirMovimentos(db: SqlDriver, ms: Movimento[], opcoes: { sincronizado?: boolean } = {}): number {
+    const sinc = opcoes.sincronizado ? 1 : 0;
     return db.transaction(() => {
       let n = 0;
       for (const m of ms) {
         n += db.run(
           `INSERT INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, custo_total_centavos,
-             referencia, aparelho, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             referencia, aparelho, criado_em, sincronizado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO NOTHING`,
-          [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.custoTotalCentavos ?? null, m.referencia, m.aparelho, m.criadoEm],
+          [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.custoTotalCentavos ?? null, m.referencia, m.aparelho, m.criadoEm, sinc],
         );
       }
       return n;
@@ -138,6 +140,11 @@ export const repo = {
       mapa.set(l.insumo_id, s);
     }
     return mapa;
+  },
+
+  /** há algum movimento no banco (de qualquer loja)? */
+  temMovimentos(db: SqlDriver): boolean {
+    return db.get<{ x: number }>('SELECT 1 AS x FROM movimentos LIMIT 1') !== undefined;
   },
 
   pendentesSync(db: SqlDriver, limite: number): Movimento[] {

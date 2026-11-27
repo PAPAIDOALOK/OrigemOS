@@ -43,7 +43,7 @@ describe('criarApi', () => {
     await api.registrarEntrada({ insumoId: 'cerveja', embalagem: null, quantidade: 5, custoTotalCentavos: 500 });
     await api.registrarVenda({ id: 'v1', produtoId: 'p1', quantidade: 1, escolhas: {} });
     expect((await api.saldos(['cerveja']))[0]?.principal).toBe(4);
-    expect(await api.estadoSync()).toEqual({ ativo: false, ultimo: null, erro: null });
+    expect(await api.estadoSync()).toEqual({ ativo: false, ultimo: null, erro: null, restaurando: false });
   });
 });
 

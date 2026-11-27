@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Insumo, Produto } from '@origem/core';
+import { App } from '../src/renderer/src/App';
+import { Contagem } from '../src/renderer/src/telas/Contagem';
+import { Entrada } from '../src/renderer/src/telas/Entrada';
+import { Perdas } from '../src/renderer/src/telas/Perdas';
+import { SimularVenda } from '../src/renderer/src/telas/SimularVenda';
+import { MSG_RESTAURANDO } from '../src/shared/api';
+
+const cerveja: Insumo = {
+  id: 'cerveja', lojaId: 'origem', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null,
+  embalagens: [], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+};
+const produto: Produto = {
+  id: 'p1', lojaId: 'origem', nome: 'Long neck', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+};
+
+function fakeApi(restaurando: boolean) {
+  const api = {
+    listarInsumos: vi.fn(async () => [cerveja]),
+    listarProdutos: vi.fn(async () => [produto]),
+    saldos: vi.fn(async () => []),
+    custosBase: vi.fn(async () => ({})),
+    simularVenda: vi.fn(async () => ({ movimentos: [], avisos: [], custoTeoricoCentavos: 0 })),
+    registrarEntrada: vi.fn(async () => ({})),
+    registrarPerda: vi.fn(async () => ({})),
+    registrarContagem: vi.fn(async () => []),
+    registrarVenda: vi.fn(async () => ({ avisos: [], jaRegistrada: false })),
+    estadoSync: vi.fn(async () => ({ ativo: true, ultimo: null, erro: null, restaurando })),
+  };
+  (window as unknown as { api: unknown }).api = api;
+  return api;
+}
+const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
+
+afterEach(() => cleanup());
+
+describe('restaurando dados da nuvem', () => {
+  it('Entrada, Perdas, Contagem e Simular venda desabilitam o registrar com o aviso', async () => {
+    fakeApi(true);
+    const user = userEvent.setup();
+
+    render(<Entrada restaurando />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    expect(botao(MSG_RESTAURANDO).disabled).toBe(true);
+    cleanup();
+
+    render(<Perdas restaurando />);
+    expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+
+    render(<Contagem restaurando />);
+    expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+
+    render(<SimularVenda restaurando />);
+    await user.click(await screen.findByRole('button', { name: /Long neck/ }));
+    expect(botao(MSG_RESTAURANDO).disabled).toBe(true);
+  });
+
+  it('App passa o estado da sincronização para as telas e mostra no rodapé', async () => {
+    const api = fakeApi(true);
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(/Sincronização: restaurando dados da nuvem/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Perdas' }));
+    expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.registrarPerda).not.toHaveBeenCalled();
+  });
+
+  it('sem restauração os botões seguem normais', async () => {
+    fakeApi(false);
+    render(<Perdas />);
+    expect((await screen.findByRole('button', { name: 'Registrar perda' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('fronteira do renderer', () => {
+  it('nenhum arquivo do renderer importa de src/main', () => {
+    const raiz = join(import.meta.dirname, '..', 'src', 'renderer');
+    const arquivos: string[] = [];
+    const andar = (d: string) => {
+      for (const n of readdirSync(d)) {
+        const c = join(d, n);
+        if (statSync(c).isDirectory()) andar(c);
+        else if (/\.(ts|tsx)$/.test(n)) arquivos.push(c);
+      }
+    };
+    andar(raiz);
+    expect(arquivos.length).toBeGreaterThan(5);
+    const ruins = arquivos.filter((a) => /from\s+['"][^'"]*\/main\//.test(readFileSync(a, 'utf8')));
+    expect(ruins).toEqual([]);
+  });
+});
