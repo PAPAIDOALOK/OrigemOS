@@ -1,0 +1,96 @@
+import type { Aviso, ComponenteFicha, Contexto, Insumo, Movimento, Produto, Saldo, TipoMovimento } from './tipos';
+
+export interface ItemVenda {
+  produto: Produto;
+  quantidade: number;
+  escolhas: Record<string, string[]>; // grupoId -> opcaoIds
+}
+
+export class ErroEscolha extends Error {
+  grupoId: string;
+  constructor(grupoId: string, mensagem: string) {
+    super(mensagem);
+    this.name = 'ErroEscolha';
+    this.grupoId = grupoId;
+  }
+}
+
+export function calcularBaixa(
+  item: ItemVenda,
+  insumos: Map<string, Insumo>,
+  saldos: Map<string, Saldo>,
+  referencia: string,
+  ctx: Contexto,
+): { movimentos: Movimento[]; avisos: Aviso[] } {
+  if (!Number.isInteger(item.quantidade) || item.quantidade <= 0) {
+    throw new Error(`Quantidade inválida: ${item.quantidade}`);
+  }
+  const { ficha } = item.produto;
+
+  for (const grupoId of Object.keys(item.escolhas)) {
+    if (!ficha.grupos.some((g) => g.id === grupoId)) {
+      throw new ErroEscolha(grupoId, `Grupo desconhecido: ${grupoId}`);
+    }
+  }
+
+  // Componentes em ordem determinística: fixos, depois grupos na ordem do produto.
+  const componentes: ComponenteFicha[] = [...ficha.fixos];
+  for (const grupo of ficha.grupos) {
+    const escolhidas = item.escolhas[grupo.id] ?? [];
+    if (escolhidas.length < grupo.min || escolhidas.length > grupo.max) {
+      throw new ErroEscolha(grupo.id, `Escolha ${grupo.min} em ${grupo.nome}`);
+    }
+    for (const opcaoId of escolhidas) {
+      const opcao = grupo.opcoes.find((o) => o.id === opcaoId);
+      if (!opcao) throw new ErroEscolha(grupo.id, `Opção ${opcaoId} não existe em ${grupo.nome}`);
+      componentes.push(...opcao.componentes);
+    }
+  }
+
+  // Soma por insumo, na ordem da primeira aparição.
+  const totais = new Map<string, number>();
+  for (const c of componentes) {
+    totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
+  }
+
+  const movimentos: Movimento[] = [];
+  const avisos: Aviso[] = [];
+  const mov = (insumoId: string, parte: Movimento['parte'], quantidade: number, tipo: TipoMovimento): void => {
+    movimentos.push({
+      id: ctx.novoId(), lojaId: ctx.lojaId, insumoId, parte, quantidade, tipo,
+      custoUnitarioCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+    });
+  };
+
+  for (const [insumoId, total] of totais) {
+    const insumo = insumos.get(insumoId);
+    const volume = insumo?.volumeMl;
+    const invalido = !insumo || !insumo.ativo ||
+      (insumo.tipo === 'garrafa' && (volume == null || !(volume > 0)));
+    if (invalido || !insumo) {
+      avisos.push({ tipo: 'insumo_inexistente', insumoId });
+      continue;
+    }
+    const atual = saldos.get(insumoId) ?? { insumoId, principal: 0, abertaMl: 0 };
+
+    if (insumo.tipo === 'simples') {
+      mov(insumoId, 'principal', -total, 'venda');
+      if (atual.principal - total < 0) avisos.push({ tipo: 'estoque_negativo', insumoId });
+      continue;
+    }
+
+    const vol = volume as number;
+    let fechadas = atual.principal;
+    let aberta = atual.abertaMl;
+    while (aberta < total && fechadas > 0) {
+      mov(insumoId, 'principal', -1, 'abertura_garrafa');
+      mov(insumoId, 'aberta', vol, 'abertura_garrafa');
+      fechadas -= 1;
+      aberta += vol;
+    }
+    mov(insumoId, 'aberta', -total, 'venda');
+    if (aberta - total < 0) avisos.push({ tipo: 'garrafa_sem_estoque', insumoId });
+  }
+
+  return { movimentos, avisos };
+}
