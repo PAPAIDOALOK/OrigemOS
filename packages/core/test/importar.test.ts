@@ -150,3 +150,59 @@ test('saipos: sem coluna Inativo o produto fica ativo', () => {
   const { Inativo: _i, ...sem } = prato({});
   expect(importarExportSaipos([sem], [], ctx()).novos[0]!.ativo).toBe(true);
 });
+
+// cardápio com prato simples com complementos e prato com tamanhos (o complemento usa o código de um tamanho)
+const linhasReimport = () => [
+  prato({ 'Descrição': 'Batida', 'Código Saipos': '500', 'Preço': 'R$12,00' }),
+  compl({ Complemento: 'Escolha sua pinga - 51', 'Preço': 'R$0,00', 'Código Saipos': '500.1' }),
+  compl({ Complemento: 'Escolha sua pinga - PITU', 'Preço': 'R$8,00', 'Código Saipos': '500.2' }),
+  prato({ Categoria: 'COPÕES', 'Descrição': 'Copão', Tamanho: '500ML', 'Preço': 'R$20,00', 'Código Saipos': '600' }),
+  prato({ Categoria: 'COPÕES', 'Descrição': 'Copão', Tamanho: '700ML', 'Preço': 'R$25,00', 'Código Saipos': '601' }),
+  compl({ Complemento: 'Gelo - Coco', 'Preço': 'R$0,00', 'Código Saipos': '601.9' }),
+  compl({ Complemento: '+ADD - Morango', 'Preço': 'R$2,00', 'Código Saipos': '600.7' }),
+];
+
+test('saipos: reimportar as mesmas linhas sobre os produtos já gravados não muda nada', () => {
+  const semeados = importarExportSaipos(linhasReimport(), [], ctx()).novos;
+  // o usuário já preencheu a ficha de uma opção: reimportar não pode mexer
+  semeados[0]!.ficha.grupos[0]!.opcoes[0]!.componentes = [{ insumoId: 'pinga', quantidade: 50 }];
+  const r = importarExportSaipos(linhasReimport(), semeados, ctx());
+  expect(r.ignoradas).toEqual([]);
+  expect(r.novos).toEqual([]);
+  expect(r.atualizados).toEqual([]);
+});
+
+test('saipos: complemento novo num produto existente acrescenta só a opção', () => {
+  const semeados = importarExportSaipos(linhasReimport(), [], ctx()).novos;
+  semeados[0]!.ficha.grupos[0]!.opcoes[0]!.componentes = [{ insumoId: 'pinga', quantidade: 50 }];
+  const antes = structuredClone(semeados);
+  const r = importarExportSaipos([
+    ...linhasReimport(),
+    compl({ Complemento: 'Escolha sua pinga - YPIOCA', 'Preço': 'R$5,00', 'Código Saipos': '500.3' }),
+    compl({ Complemento: 'Gelo - Melancia', 'Preço': 'R$0,00', 'Código Saipos': '600.8' }), // tamanho: código não guardado
+  ], semeados, ctx());
+  expect(r.ignoradas).toEqual([]);
+  expect(r.novos).toEqual([]);
+  expect(semeados).toEqual(antes); // não muta os existentes
+  expect(r.atualizados.map((p) => p.id)).toEqual([semeados[0]!.id, semeados[1]!.id]);
+  const batida = r.atualizados[0]!;
+  expect(batida.atualizadoEm).toBe('2026-11-27T10:00:00Z');
+  expect(batida.ficha.grupos).toHaveLength(1);
+  expect(batida.ficha.grupos[0]!.id).toBe(antes[0]!.ficha.grupos[0]!.id);
+  expect(batida.ficha.grupos[0]!.opcoes.map((o) => [o.nome, o.acrescimoCentavos])).toEqual([['51', 0], ['PITU', 800], ['YPIOCA', 500]]);
+  expect(batida.ficha.grupos[0]!.opcoes[0]!.componentes).toEqual([{ insumoId: 'pinga', quantidade: 50 }]);
+  const copao = r.atualizados[1]!;
+  expect(copao.ficha.grupos.find((g) => g.nome === 'Gelo')!.opcoes.map((o) => o.nome)).toEqual(['Coco', 'Melancia']);
+});
+
+test('saipos: complemento de prato fora da planilha cai no produto existente pelo código guardado ou pelo grupo/opção', () => {
+  const semeados = importarExportSaipos(linhasReimport(), [], ctx()).novos;
+  const r = importarExportSaipos([
+    compl({ Complemento: 'Escolha sua pinga - CACHACA', 'Preço': 'R$3,00', 'Código Saipos': '500.4' }), // código guardado
+    compl({ Complemento: 'Gelo - Coco', 'Preço': 'R$0,00', 'Código Saipos': '601.9' }), // tamanho: acha pelo grupo/opção
+    compl({ Complemento: 'Gelo - Limão', 'Preço': 'R$0,00', 'Código Saipos': '601.10' }), // nada bate: sem produto
+  ], semeados, ctx());
+  expect(r.ignoradas).toEqual([{ linha: 4, motivo: 'Complemento sem produto' }]);
+  expect(r.atualizados).toHaveLength(1);
+  expect(r.atualizados[0]!.ficha.grupos[0]!.opcoes.map((o) => o.nome)).toEqual(['51', 'PITU', 'CACHACA']);
+});
