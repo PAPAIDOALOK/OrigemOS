@@ -1,0 +1,80 @@
+-- Estoque e ficha técnica: espelho do schema local (SQLite) com RLS por loja.
+
+create table membros (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  loja_id text not null,
+  primary key (user_id, loja_id)
+);
+
+create table insumos (
+  id text primary key,
+  loja_id text not null,
+  nome text not null,
+  unidade text not null,
+  tipo text not null,
+  volume_ml double precision,
+  embalagens jsonb not null,
+  estoque_minimo double precision not null,
+  ativo boolean not null,
+  atualizado_em text not null
+);
+
+create table produtos (
+  id text primary key,
+  loja_id text not null,
+  nome text not null,
+  categoria text not null,
+  preco_centavos integer not null,
+  codigo text,
+  faixas_preco jsonb not null,
+  ficha jsonb not null,
+  ativo boolean not null,
+  atualizado_em text not null
+);
+
+create table movimentos (
+  id text primary key,
+  loja_id text not null,
+  insumo_id text not null,
+  parte text not null,
+  quantidade double precision not null,
+  tipo text not null,
+  custo_unitario_centavos integer,
+  referencia text,
+  aparelho text not null,
+  criado_em text not null
+);
+
+create index idx_movimentos_loja_insumo on movimentos (loja_id, insumo_id);
+create index idx_insumos_atualizado on insumos (atualizado_em);
+create index idx_produtos_atualizado on produtos (atualizado_em);
+
+alter table membros enable row level security;
+alter table insumos enable row level security;
+alter table produtos enable row level security;
+alter table movimentos enable row level security;
+
+create policy membros_select on membros for select
+  using (user_id = auth.uid());
+
+create policy insumos_select on insumos for select
+  using (loja_id in (select loja_id from membros where user_id = auth.uid()));
+create policy insumos_insert on insumos for insert
+  with check (loja_id in (select loja_id from membros where user_id = auth.uid()));
+create policy insumos_update on insumos for update
+  using (loja_id in (select loja_id from membros where user_id = auth.uid()))
+  with check (loja_id in (select loja_id from membros where user_id = auth.uid()));
+
+create policy produtos_select on produtos for select
+  using (loja_id in (select loja_id from membros where user_id = auth.uid()));
+create policy produtos_insert on produtos for insert
+  with check (loja_id in (select loja_id from membros where user_id = auth.uid()));
+create policy produtos_update on produtos for update
+  using (loja_id in (select loja_id from membros where user_id = auth.uid()))
+  with check (loja_id in (select loja_id from membros where user_id = auth.uid()));
+
+-- movimentos: somente select/insert (sem UPDATE nem DELETE pela API)
+create policy movimentos_select on movimentos for select
+  using (loja_id in (select loja_id from membros where user_id = auth.uid()));
+create policy movimentos_insert on movimentos for insert
+  with check (loja_id in (select loja_id from membros where user_id = auth.uid()));
