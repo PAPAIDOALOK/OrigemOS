@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Movimento, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { sincronizar, type Remoto } from '../src';
-import { insumoParaLinha, linhaParaInsumo, linhaParaProduto, movimentoParaLinha, produtoParaLinha } from '../src/supabase';
+import { comMargem, insumoParaLinha, linhaParaInsumo, linhaParaProduto, movimentoParaLinha, produtoParaLinha } from '../src/supabase';
 
 const insumo = (over: Partial<Insumo> = {}): Insumo => ({
   id: 'vodka', lojaId: 'L1', nome: 'Vodka', unidade: 'un', tipo: 'garrafa', volumeMl: 1000,
@@ -54,7 +54,7 @@ class RemotoFalso implements Remoto {
   }
   async buscarCadastrosDesde(cursor: string) {
     if (this.falhar) throw this.falhar;
-    const novos = <T,>(mapa: Map<string, T>) => [...mapa.entries()].filter(([k]) => this.recebido.get(k)! > cursor);
+    const novos = <T,>(mapa: Map<string, T>) => [...mapa.entries()].filter(([k]) => this.recebido.get(k)! > comMargem(cursor));
     const ins = novos(this.insumos);
     const pro = novos(this.produtos);
     const maior = [...ins, ...pro].map(([k]) => this.recebido.get(k)!).reduce((x, y) => (y > x ? y : x), cursor);
@@ -170,6 +170,18 @@ describe('sincronizar', () => {
     const r = await sincronizar(db, remoto, '2026-06-02T00:00:00.000Z');
     expect(r.recebidos).toBe(1);
     expect(repo.listarInsumos(db, 'L1').map((i) => i.id).sort()).toEqual(['gin', 'rum']);
+  });
+
+  it('registro com recebido_em um pouco antes do cursor (dentro da margem) ainda é recebido; releitura não conta', async () => {
+    remoto.semearInsumo(insumo({ id: 'gin', nome: 'Gin' }));
+    await sincronizar(db, remoto, AGORA);
+    const cursor = estado('ultimo_recebimento_cadastros')!;
+    remoto.semearInsumo(insumo({ id: 'rum', nome: 'Rum' }));
+    remoto.recebido.set('i:L1:rum', new Date(new Date(cursor).getTime() - 1000).toISOString()); // commit tardio
+    const r = await sincronizar(db, remoto, '2026-06-02T00:00:00.000Z');
+    expect(r.recebidos).toBe(1); // só o rum; o gin foi relido mas já estava igual
+    expect(repo.listarInsumos(db, 'L1').map((i) => i.id).sort()).toEqual(['gin', 'rum']);
+    expect(estado('ultimo_recebimento_cadastros')).toBe(cursor); // nunca anda para trás
   });
 
   it('última edição vence: local mais novo prevalece e vai ao remoto', async () => {

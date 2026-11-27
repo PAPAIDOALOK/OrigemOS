@@ -55,12 +55,12 @@ create index idx_insumos_recebido on insumos (recebido_em);
 create index idx_produtos_recebido on produtos (recebido_em);
 
 -- guarda + cursor do servidor: escrita mais antiga nunca sobrescreve a mais nova (mantém OLD, sem
--- mexer em recebido_em); insert e update que muda a linha recebem recebido_em = now(), o marco que
+-- mexer em recebido_em); insert e update que muda a linha recebem recebido_em = clock_timestamp(), o marco que
 -- os aparelhos usam para receber (independe do relógio do cliente).
 create function manter_edicao_mais_nova() returns trigger language plpgsql as $$
 begin
   if tg_op = 'INSERT' then
-    new.recebido_em := now();
+    new.recebido_em := clock_timestamp();
     return new;
   end if;
   if new.atualizado_em < old.atualizado_em then
@@ -68,7 +68,7 @@ begin
   end if;
   new.recebido_em := old.recebido_em;
   if new is distinct from old then
-    new.recebido_em := now();
+    new.recebido_em := clock_timestamp();
   end if;
   return new;
 end;

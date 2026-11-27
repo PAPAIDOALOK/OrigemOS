@@ -37,6 +37,13 @@ export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
 });
 
 const PAGINA = 1000;
+const MARGEM_MS = 5 * 60 * 1000;
+
+// busca um pouco antes do cursor: transações que confirmam tarde podem ter recebido_em anterior a ele.
+// Reler é inofensivo (a aplicação por última edição é idempotente).
+export function comMargem(cursor: string): string {
+  return new Date(new Date(cursor).getTime() - MARGEM_MS).toISOString();
+}
 
 export function remotoSupabase(cliente: SupabaseClient): Remoto {
   const conferir = (erro: { message: string } | null): void => {
@@ -47,7 +54,7 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
     const todas: L[] = [];
     for (let de = 0; ; de += PAGINA) {
       const { data, error } = await cliente
-        .from(tabela).select('*').gt('recebido_em', cursor)
+        .from(tabela).select('*').gt('recebido_em', comMargem(cursor))
         .order('recebido_em', { ascending: true }).order('loja_id', { ascending: true }).order('id', { ascending: true })
         .range(de, de + PAGINA - 1);
       conferir(error);
@@ -76,7 +83,7 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
     async buscarCadastrosDesde(cursor) {
       const ins = await buscarTabela<LinhaInsumo & { recebido_em: string }>('insumos', cursor);
       const pro = await buscarTabela<LinhaProduto & { recebido_em: string }>('produtos', cursor);
-      let maior = cursor;
+      let maior = cursor; // nunca anda para trás
       for (const l of [...ins, ...pro]) if (l.recebido_em > maior) maior = l.recebido_em;
       return { insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto), cursor: maior };
     },
