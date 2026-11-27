@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Aviso, Insumo, Movimento, Produto } from '@origem/core';
+import { referenciaVendaDeTeste } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
 import { fmtNum, msgErro, num, reais } from './formato';
 import './telas.css';
@@ -31,6 +32,8 @@ export function linhasDeBaixa(movimentos: Movimento[], insumos: Map<string, Insu
   }
   return linhas;
 }
+
+export const NOTA_VENDA_TESTE = 'Vendas de teste baixam o estoque de verdade. Para corrigir, faça uma contagem.';
 
 function textoAviso(a: Aviso, insumos: Map<string, Insumo>): string {
   if (a.tipo === 'insumo_inexistente') return 'Item da ficha não encontrado';
@@ -89,7 +92,7 @@ export function SimularVenda() {
     if (!prod || !pronto || pendente) return;
     setPendente(true);
     try {
-      await window.api.registrarVenda({ id: crypto.randomUUID(), produtoId: prod.id, quantidade: qtd, escolhas });
+      await window.api.registrarVenda({ id: referenciaVendaDeTeste(crypto.randomUUID()), produtoId: prod.id, quantidade: qtd, escolhas });
       setMsg({ ok: true, texto: 'Venda de teste registrada' });
       setRev((v) => v + 1);
     } catch (e) {
@@ -148,6 +151,7 @@ export function SimularVenda() {
           <p className="resumo">Custo da venda: {reais(res.custoTeoricoCentavos)}</p>
         </div>
       )}
+      <p className="nota">{NOTA_VENDA_TESTE}</p>
       <button type="button" className="primario" disabled={!pronto || pendente} onClick={() => void registrar()}>Registrar venda de teste</button>
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
     </section>

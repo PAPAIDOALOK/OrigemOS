@@ -206,10 +206,11 @@ describe('SimularVenda', () => {
     expect(screen.getByText('Sem estoque de Copo')).toBeTruthy();
     expect(screen.getByText('Item da ficha não encontrado')).toBeTruthy();
     expect(screen.getByText(/Custo da venda: R\$\s9,50/)).toBeTruthy();
+    expect(screen.getByText('Vendas de teste baixam o estoque de verdade. Para corrigir, faça uma contagem.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Registrar venda de teste' }));
     await waitFor(() => expect(api.registrarVenda).toHaveBeenCalledTimes(1));
     expect(api.registrarVenda).toHaveBeenCalledWith({
-      id: expect.stringMatching(/^[0-9a-f-]{36}$/), produtoId: 'copao', quantidade: 1,
+      id: expect.stringMatching(/^teste:[0-9a-f-]{36}$/), produtoId: 'copao', quantidade: 1,
       escolhas: { g1: ['o1'], g2: ['o2'], g3: ['o4'] },
     });
     expect(await screen.findByText('Venda de teste registrada')).toBeTruthy();

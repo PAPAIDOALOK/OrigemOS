@@ -96,4 +96,25 @@ describe('Posicao', () => {
     expect(diaLocal(6, new Date(2026, 2, 3, 23, 30))).toBe('2026-02-25');
     expect(diaLocal(0, new Date(2026, 0, 1, 0, 5))).toBe('2026-01-01');
   });
+
+  it('venda com referência teste:<uuid> aparece como "Venda de teste"', async () => {
+    const mk = (id: string, tipo: Movimento['tipo'], referencia: string, parte: Movimento['parte'] = 'principal'): Movimento => ({
+      id, lojaId: 'origem', insumoId: 'cerveja', parte, quantidade: -1, tipo, custoUnitarioCentavos: null,
+      custoTotalCentavos: null, referencia, aparelho: 'caixa', criadoEm: '2026-03-01T15:00:00.000Z',
+    });
+    (window as unknown as { api: unknown }).api = {
+      listarInsumos: vi.fn(async () => [cerveja]),
+      saldos: vi.fn(async () => []),
+      custosBase: vi.fn(async () => ({})),
+      listarMovimentos: vi.fn(async () => [
+        mk('t1', 'venda', 'teste:6b0e2f7a-0000-4000-8000-000000000001'),
+        mk('t2', 'abertura_garrafa', 'teste:6b0e2f7a-0000-4000-8000-000000000001'),
+        mk('v1', 'venda', 'a1b2c3'),
+      ]),
+    };
+    render(<Posicao />);
+    expect(await screen.findByText('Venda de teste')).toBeTruthy();
+    expect(screen.getByText('Abertura de garrafa (venda de teste)')).toBeTruthy();
+    expect(screen.getAllByRole('cell', { name: 'Venda' })).toHaveLength(1);
+  });
 });

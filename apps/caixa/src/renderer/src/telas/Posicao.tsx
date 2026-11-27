@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Insumo, Movimento, Saldo, TipoMovimento } from '@origem/core';
+import { ehVendaDeTeste } from '@origem/core';
 import { fmtDif, msgErro, reais, textoSaldo } from './formato';
 import './telas.css';
 
@@ -11,6 +12,11 @@ const TIPOS: { valor: TipoMovimento; rotulo: string }[] = [
   { valor: 'abertura_garrafa', rotulo: 'Abertura de garrafa' },
 ];
 const rotuloTipo = (t: TipoMovimento) => TIPOS.find((x) => x.valor === t)?.rotulo ?? t;
+/** vendas do "Simular venda" (referência teste:<uuid>) aparecem como tais */
+function rotuloMovimento(m: Movimento): string {
+  if (!ehVendaDeTeste(m.referencia)) return rotuloTipo(m.tipo);
+  return m.tipo === 'venda' ? 'Venda de teste' : `${rotuloTipo(m.tipo)} (venda de teste)`;
+}
 
 export const POR_PAGINA = 200;
 
@@ -139,7 +145,7 @@ export function Posicao() {
             <tr key={m.id}>
               <td>{new Date(m.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</td>
               <td>{porId.get(m.insumoId)?.nome ?? m.insumoId}</td>
-              <td>{rotuloTipo(m.tipo)}</td>
+              <td>{rotuloMovimento(m)}</td>
               <td>{textoMovimento(m, porId.get(m.insumoId))}</td>
               <td>{m.tipo === 'perda' && m.referencia ? m.referencia.replace(/^perda:/, '') : ''}</td>
             </tr>
