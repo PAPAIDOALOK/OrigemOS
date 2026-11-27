@@ -1,0 +1,131 @@
+import type { Insumo, Movimento, Produto, Saldo, TipoMovimento } from '@origem/core';
+import type { SqlDriver } from './driver';
+import { SCHEMA } from './schema';
+
+export function migrar(db: SqlDriver): void {
+  db.exec(SCHEMA);
+}
+
+interface LinhaInsumo {
+  id: string; loja_id: string; nome: string; unidade: Insumo['unidade']; tipo: Insumo['tipo'];
+  volume_ml: number | null; embalagens: string; estoque_minimo: number; ativo: number; atualizado_em: string;
+}
+interface LinhaProduto {
+  id: string; loja_id: string; nome: string; categoria: string; preco_centavos: number; codigo: string | null;
+  faixas_preco: string; ficha: string; ativo: number; atualizado_em: string;
+}
+interface LinhaMovimento {
+  id: string; loja_id: string; insumo_id: string; parte: Movimento['parte']; quantidade: number; tipo: TipoMovimento;
+  custo_unitario_centavos: number | null; referencia: string | null; aparelho: string; criado_em: string;
+}
+
+const paraInsumo = (r: LinhaInsumo): Insumo => ({
+  id: r.id, lojaId: r.loja_id, nome: r.nome, unidade: r.unidade, tipo: r.tipo, volumeMl: r.volume_ml,
+  embalagens: JSON.parse(r.embalagens), estoqueMinimo: r.estoque_minimo, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+});
+const paraProduto = (r: LinhaProduto): Produto => ({
+  id: r.id, lojaId: r.loja_id, nome: r.nome, categoria: r.categoria, precoCentavos: r.preco_centavos, codigo: r.codigo,
+  faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha), ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+});
+const paraMovimento = (r: LinhaMovimento): Movimento => ({
+  id: r.id, lojaId: r.loja_id, insumoId: r.insumo_id, parte: r.parte, quantidade: r.quantidade, tipo: r.tipo,
+  custoUnitarioCentavos: r.custo_unitario_centavos, referencia: r.referencia, aparelho: r.aparelho, criadoEm: r.criado_em,
+});
+
+export const repo = {
+  salvarInsumo(db: SqlDriver, i: Insumo): void {
+    db.run(
+      `INSERT INTO insumos (id, loja_id, nome, unidade, tipo, volume_ml, embalagens, estoque_minimo, ativo, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, unidade = excluded.unidade,
+         tipo = excluded.tipo, volume_ml = excluded.volume_ml, embalagens = excluded.embalagens,
+         estoque_minimo = excluded.estoque_minimo, ativo = excluded.ativo, atualizado_em = excluded.atualizado_em`,
+      [i.id, i.lojaId, i.nome, i.unidade, i.tipo, i.volumeMl, JSON.stringify(i.embalagens), i.estoqueMinimo, i.ativo ? 1 : 0, i.atualizadoEm],
+    );
+  },
+
+  listarInsumos(db: SqlDriver, lojaId: string): Insumo[] {
+    return db.all<LinhaInsumo>('SELECT * FROM insumos WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraInsumo);
+  },
+
+  salvarProduto(db: SqlDriver, p: Produto): void {
+    db.run(
+      `INSERT INTO produtos (id, loja_id, nome, categoria, preco_centavos, codigo, faixas_preco, ficha, ativo, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, categoria = excluded.categoria,
+         preco_centavos = excluded.preco_centavos, codigo = excluded.codigo, faixas_preco = excluded.faixas_preco,
+         ficha = excluded.ficha, ativo = excluded.ativo, atualizado_em = excluded.atualizado_em`,
+      [p.id, p.lojaId, p.nome, p.categoria, p.precoCentavos, p.codigo, JSON.stringify(p.faixasPreco), JSON.stringify(p.ficha), p.ativo ? 1 : 0, p.atualizadoEm],
+    );
+  },
+
+  listarProdutos(db: SqlDriver, lojaId: string): Produto[] {
+    return db.all<LinhaProduto>('SELECT * FROM produtos WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraProduto);
+  },
+
+  inserirMovimentos(db: SqlDriver, ms: Movimento[]): number {
+    let n = 0;
+    for (const m of ms) {
+      const existe = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM movimentos WHERE id = ?', [m.id])?.c ?? 0;
+      if (existe > 0) continue;
+      db.run(
+        `INSERT OR IGNORE INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.referencia, m.aparelho, m.criadoEm],
+      );
+      n++;
+    }
+    return n;
+  },
+
+  listarMovimentos(
+    db: SqlDriver,
+    f: { lojaId: string; insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string; referencia?: string },
+  ): Movimento[] {
+    const where = ['loja_id = ?'];
+    const params: unknown[] = [f.lojaId];
+    if (f.insumoId !== undefined) { where.push('insumo_id = ?'); params.push(f.insumoId); }
+    if (f.tipo !== undefined) { where.push('tipo = ?'); params.push(f.tipo); }
+    if (f.de !== undefined) { where.push('criado_em >= ?'); params.push(f.de); }
+    if (f.ate !== undefined) { where.push('criado_em <= ?'); params.push(f.ate); }
+    if (f.referencia !== undefined) { where.push('referencia = ?'); params.push(f.referencia); }
+    return db
+      .all<LinhaMovimento>(`SELECT * FROM movimentos WHERE ${where.join(' AND ')} ORDER BY criado_em, rowid`, params)
+      .map(paraMovimento);
+  },
+
+  saldos(db: SqlDriver, lojaId: string): Map<string, Saldo> {
+    const linhas = db.all<{ insumo_id: string; parte: string; soma: number }>(
+      'SELECT insumo_id, parte, SUM(quantidade) AS soma FROM movimentos WHERE loja_id = ? GROUP BY insumo_id, parte ORDER BY MIN(rowid)',
+      [lojaId],
+    );
+    const mapa = new Map<string, Saldo>();
+    for (const l of linhas) {
+      const s = mapa.get(l.insumo_id) ?? { insumoId: l.insumo_id, principal: 0, abertaMl: 0 };
+      if (l.parte === 'aberta') s.abertaMl = l.soma; else s.principal = l.soma;
+      mapa.set(l.insumo_id, s);
+    }
+    return mapa;
+  },
+
+  pendentesSync(db: SqlDriver, limite: number): Movimento[] {
+    return db
+      .all<LinhaMovimento>('SELECT * FROM movimentos WHERE sincronizado = 0 ORDER BY rowid LIMIT ?', [limite])
+      .map(paraMovimento);
+  },
+
+  marcarSincronizados(db: SqlDriver, ids: string[]): void {
+    const TAM = 500;
+    for (let i = 0; i < ids.length; i += TAM) {
+      const lote = ids.slice(i, i + TAM);
+      db.run(`UPDATE movimentos SET sincronizado = 1 WHERE id IN (${lote.map(() => '?').join(',')})`, lote);
+    }
+  },
+
+  cadastrosAlteradosDesde(db: SqlDriver, iso: string): { insumos: Insumo[]; produtos: Produto[] } {
+    return {
+      insumos: db.all<LinhaInsumo>('SELECT * FROM insumos WHERE atualizado_em > ? ORDER BY rowid', [iso]).map(paraInsumo),
+      produtos: db.all<LinhaProduto>('SELECT * FROM produtos WHERE atualizado_em > ? ORDER BY rowid', [iso]).map(paraProduto),
+    };
+  },
+};
