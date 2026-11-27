@@ -43,7 +43,8 @@ create table movimentos (
   parte text not null,
   quantidade double precision not null,
   tipo text not null,
-  custo_unitario_centavos integer,
+  custo_unitario_centavos double precision, -- total / quantidade, sem arredondar
+  custo_total_centavos bigint,              -- só em 'entrada': custo pago, exato
   referencia text,
   aparelho text not null,
   criado_em text not null,

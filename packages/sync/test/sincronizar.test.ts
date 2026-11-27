@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Movimento, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { sincronizar, type Remoto } from '../src';
-import { comMargem, insumoParaLinha, linhaParaInsumo, linhaParaProduto, movimentoParaLinha, produtoParaLinha } from '../src/supabase';
+import {
+  comMargem, insumoParaLinha, linhaParaInsumo, linhaParaMovimento, linhaParaProduto, movimentoParaLinha, produtoParaLinha,
+} from '../src/supabase';
 
 const insumo = (over: Partial<Insumo> = {}): Insumo => ({
   id: 'vodka', lojaId: 'L1', nome: 'Vodka', unidade: 'un', tipo: 'garrafa', volumeMl: 1000,
@@ -14,7 +16,7 @@ const produto = (over: Partial<Produto> = {}): Produto => ({
 });
 const mov = (id: string, over: Partial<Movimento> = {}): Movimento => ({
   id, lojaId: 'L1', insumoId: 'vodka', parte: 'principal', quantidade: 1, tipo: 'entrada',
-  custoUnitarioCentavos: 100, referencia: null, aparelho: 'A1', criadoEm: '2026-01-01T00:00:00.000Z', ...over,
+  custoUnitarioCentavos: 100, custoTotalCentavos: 100, referencia: null, aparelho: 'A1', criadoEm: '2026-01-01T00:00:00.000Z', ...over,
 });
 
 class RemotoFalso implements Remoto {
@@ -220,10 +222,12 @@ describe('mapeamento de linhas do Supabase', () => {
     expect(linhaParaProduto(produtoParaLinha(p))).toEqual(p);
   });
   it('movimento usa snake_case', () => {
-    const l = movimentoParaLinha(mov('m1', { referencia: 'v1' }));
+    const m = mov('m1', { referencia: 'v1', quantidade: 5000, custoUnitarioCentavos: 0.4, custoTotalCentavos: 2000 });
+    const l = movimentoParaLinha(m);
     expect(l).toEqual({
-      id: 'm1', loja_id: 'L1', insumo_id: 'vodka', parte: 'principal', quantidade: 1, tipo: 'entrada',
-      custo_unitario_centavos: 100, referencia: 'v1', aparelho: 'A1', criado_em: '2026-01-01T00:00:00.000Z',
+      id: 'm1', loja_id: 'L1', insumo_id: 'vodka', parte: 'principal', quantidade: 5000, tipo: 'entrada',
+      custo_unitario_centavos: 0.4, custo_total_centavos: 2000, referencia: 'v1', aparelho: 'A1', criado_em: '2026-01-01T00:00:00.000Z',
     });
+    expect(linhaParaMovimento(l)).toEqual(m);
   });
 });

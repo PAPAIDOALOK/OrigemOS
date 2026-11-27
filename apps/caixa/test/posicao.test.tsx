@@ -15,7 +15,7 @@ describe('Posicao', () => {
   it('calcula valor em estoque e mostra histórico com motivo da perda', async () => {
     const perda: Movimento = {
       id: 'm1', lojaId: 'origem', insumoId: 'cerveja', parte: 'principal', quantidade: -2, tipo: 'perda',
-      custoUnitarioCentavos: null, referencia: 'perda:quebrou', aparelho: 'caixa', criadoEm: '2026-03-01T15:00:00.000Z',
+      custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 'perda:quebrou', aparelho: 'caixa', criadoEm: '2026-03-01T15:00:00.000Z',
     };
     (window as unknown as { api: unknown }).api = {
       listarInsumos: vi.fn(async () => [vodka, cerveja]),

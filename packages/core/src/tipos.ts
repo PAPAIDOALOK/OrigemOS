@@ -18,7 +18,9 @@ export type TipoMovimento = 'entrada' | 'venda' | 'perda' | 'ajuste_contagem' | 
 export interface Movimento {
   id: string; lojaId: string; insumoId: string;
   parte: 'principal' | 'aberta';      // garrafa: principal = fechadas (un), aberta = ml; simples: sempre principal
-  quantidade: number; tipo: TipoMovimento; custoUnitarioCentavos: number | null; // só em 'entrada', por unidade principal
+  quantidade: number; tipo: TipoMovimento;
+  // só em 'entrada': custo total pago (centavos inteiros) e o unitário exato (total / quantidade, sem arredondar)
+  custoUnitarioCentavos: number | null; custoTotalCentavos: number | null;
   referencia: string | null; aparelho: string; criadoEm: string;
 }
 export interface Saldo { insumoId: string; principal: number; abertaMl: number }

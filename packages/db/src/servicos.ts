@@ -80,11 +80,12 @@ export function registrarEntrada(
       fator = emb.fator;
     }
     if (!(e.quantidade > 0)) throw new Error(`Quantidade inválida: ${e.quantidade}`);
-    if (!(e.custoTotalCentavos >= 0)) throw new Error(`Custo inválido: ${e.custoTotalCentavos}`);
+    if (!Number.isInteger(e.custoTotalCentavos) || e.custoTotalCentavos < 0) throw new Error(`Custo inválido: ${e.custoTotalCentavos}`);
     const quantidadePrincipal = e.quantidade * fator;
+    // guarda o total exato; o unitário é só total / quantidade (sem arredondar: gelo a 0,4 c/g não pode virar 0)
     const m: Movimento = {
       id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: insumo.id, parte: 'principal', quantidade: quantidadePrincipal,
-      tipo: 'entrada', custoUnitarioCentavos: Math.round(e.custoTotalCentavos / quantidadePrincipal),
+      tipo: 'entrada', custoUnitarioCentavos: e.custoTotalCentavos / quantidadePrincipal, custoTotalCentavos: e.custoTotalCentavos,
       referencia: null, aparelho: ctx.aparelho, criadoEm: ctx.agora,
     };
     repo.inserirMovimentos(db, [m]);
@@ -102,7 +103,7 @@ export function registrarPerda(
     if (!(p.quantidade > 0)) throw new Error(`Quantidade inválida: ${p.quantidade}`);
     const m: Movimento = {
       id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: insumo.id, parte: p.parte, quantidade: -p.quantidade,
-      tipo: 'perda', custoUnitarioCentavos: null, referencia: `perda:${p.motivo}`, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+      tipo: 'perda', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: `perda:${p.motivo}`, aparelho: ctx.aparelho, criadoEm: ctx.agora,
     };
     repo.inserirMovimentos(db, [m]);
     return m;

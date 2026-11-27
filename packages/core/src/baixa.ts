@@ -58,7 +58,7 @@ export function calcularBaixa(
   const mov = (insumoId: string, parte: Movimento['parte'], quantidade: number, tipo: TipoMovimento): void => {
     movimentos.push({
       id: ctx.novoId(), lojaId: ctx.lojaId, insumoId, parte, quantidade, tipo,
-      custoUnitarioCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+      custoUnitarioCentavos: null, custoTotalCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
     });
   };
 

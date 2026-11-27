@@ -1,19 +1,23 @@
 import type { ComponenteFicha, Insumo, Movimento, Produto } from './tipos';
 
-/** Custo médio ponderado (centavos por unidade principal) das entradas da parte principal. 0 sem entradas. */
+/**
+ * Custo médio ponderado (centavos por unidade principal, SEM arredondar) das entradas da parte principal:
+ * Σ custo total / Σ quantidade. Entradas antigas sem total usam unitário × quantidade. 0 sem entradas.
+ */
 export function custoMedio(movimentos: Movimento[], insumoId: string): number {
   let total = 0;
   let qtd = 0;
   for (const m of movimentos) {
     if (m.insumoId !== insumoId || m.tipo !== 'entrada' || m.parte !== 'principal') continue;
-    if (m.custoUnitarioCentavos === null) continue;
-    total += m.quantidade * m.custoUnitarioCentavos;
+    const custo = m.custoTotalCentavos ?? (m.custoUnitarioCentavos === null ? null : m.custoUnitarioCentavos * m.quantidade);
+    if (custo === null) continue;
+    total += custo;
     qtd += m.quantidade;
   }
-  return qtd > 0 ? Math.round(total / qtd) : 0;
+  return qtd > 0 ? total / qtd : 0;
 }
 
-/** Garrafa: custo por ml (pode ser fracionário). Simples: o próprio custo. */
+/** Garrafa: custo por ml. Simples: o próprio custo. Sem arredondar (arredonda só quem mostra ou soma valor). */
 export function custoPorUnidadeBase(insumo: Insumo, custoMedioCentavos: number): number {
   if (insumo.tipo !== 'garrafa') return custoMedioCentavos;
   const ml = insumo.volumeMl;

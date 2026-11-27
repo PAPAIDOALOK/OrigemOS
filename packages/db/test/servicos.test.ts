@@ -29,8 +29,19 @@ describe('servicos', () => {
   it('entrada de 2 fardos a R$ 60,00 → +24 un a 250 centavos', () => {
     const ms = repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'entrada' });
     expect(ms).toHaveLength(1);
-    expect(ms[0]).toMatchObject({ quantidade: 24, custoUnitarioCentavos: 250, parte: 'principal', referencia: null });
+    expect(ms[0]).toMatchObject({ quantidade: 24, custoUnitarioCentavos: 250, custoTotalCentavos: 6000, parte: 'principal', referencia: null });
     expect(repo.saldos(db, 'L1').get('cerveja')?.principal).toBe(24);
+  });
+
+  it('gelo 5.000 g por R$ 20,00: custo exato de 0,4 c/g; copão com 200 g soma 80 centavos', () => {
+    repo.salvarInsumo(db, insumo({ id: 'gelo', nome: 'Gelo', unidade: 'g', embalagens: [{ nome: 'saco 5 kg', fator: 5000 }] }));
+    const m = registrarEntrada(db, { insumoId: 'gelo', embalagem: 'saco 5 kg', quantidade: 1, custoTotalCentavos: 2000 }, ctx());
+    expect(m).toMatchObject({ quantidade: 5000, custoTotalCentavos: 2000 });
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', insumoId: 'gelo' })[0]?.custoUnitarioCentavos).toBeCloseTo(0.4, 12);
+    repo.salvarProduto(db, { ...produto(), id: 'copao', nome: 'Copão', ficha: { fixos: [{ insumoId: 'gelo', quantidade: 200 }], grupos: [] } });
+    expect(simularVenda(db, { produtoId: 'copao', quantidade: 1, escolhas: {} }, ctx()).custoTeoricoCentavos).toBe(80);
+    // contagem: faltam 1.000 g → −400 centavos
+    expect(registrarContagem(db, [{ insumoId: 'gelo', contado: { principal: 4000 } }], ctx())[0]?.valorCentavos).toBe(-400);
   });
 
   it('entrada sem embalagem usa fator 1; valida entradas', () => {
@@ -40,6 +51,7 @@ describe('servicos', () => {
     expect(() => registrarEntrada(db, { ...e, embalagem: 'caixa' }, ctx())).toThrow('Embalagem não encontrada');
     expect(() => registrarEntrada(db, { ...e, quantidade: 0 }, ctx())).toThrow();
     expect(() => registrarEntrada(db, { ...e, custoTotalCentavos: -1 }, ctx())).toThrow();
+    expect(() => registrarEntrada(db, { ...e, custoTotalCentavos: 1.5 }, ctx())).toThrow('Custo inválido');
     expect(() => registrarEntrada(db, { ...e, insumoId: 'x' }, ctx())).toThrow('Insumo não encontrado');
   });
 

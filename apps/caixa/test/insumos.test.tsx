@@ -158,6 +158,17 @@ describe('Insumos: embalagens e lista', () => {
 });
 
 describe('Entrada: validações e rótulos', () => {
+  it('unitário fracionário não vira zero: 5.000 g por R$ 20,00 = R$ 0,004 por g', async () => {
+    const geloKg: Insumo = { ...gelo, embalagens: [{ nome: 'saco', fator: 5000 }] };
+    fakeApi([geloKg], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Gelo' }));
+    await user.selectOptions(screen.getByLabelText('Embalagem'), 'saco');
+    await user.type(screen.getByLabelText('Custo total'), '20,00');
+    expect(screen.getByText('R$ 0,004 por g')).toBeTruthy();
+  });
+
   it('garrafa mostra "por garrafa"', async () => {
     fakeApi([vodka], []);
     const user = userEvent.setup();

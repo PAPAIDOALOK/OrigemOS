@@ -1,3 +1,4 @@
+/** v1: schema inicial (mantido igual para bancos já criados). */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS insumos (
   id TEXT PRIMARY KEY,
@@ -51,3 +52,20 @@ CREATE TABLE IF NOT EXISTS sync_estado (
   valor TEXT
 );
 `;
+
+/**
+ * Migrações em ordem; a de índice k leva o banco para a versão k + 1 (PRAGMA user_version).
+ * Nunca edite uma migração já publicada: acrescente outra no fim.
+ */
+export const MIGRACOES: readonly string[] = [
+  SCHEMA,
+  // v2: custo total exato da entrada (o unitário arredondado perdia insumos em g/ml) e índice do histórico
+  `
+ALTER TABLE movimentos ADD COLUMN custo_total_centavos INTEGER;
+UPDATE movimentos SET custo_total_centavos = CAST(ROUND(custo_unitario_centavos * quantidade) AS INTEGER)
+  WHERE tipo = 'entrada' AND custo_unitario_centavos IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_movimentos_loja_criado ON movimentos (loja_id, criado_em);
+`,
+];
+
+export const VERSAO_SCHEMA = MIGRACOES.length;

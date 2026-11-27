@@ -4,7 +4,7 @@ import type { Movimento } from '../src/tipos';
 
 const mov = (insumoId: string, parte: 'principal' | 'aberta', quantidade: number, tipo: Movimento['tipo'] = 'venda'): Movimento => ({
   id: `${insumoId}-${parte}-${quantidade}`, lojaId: 'L1', insumoId, parte, quantidade, tipo,
-  custoUnitarioCentavos: null, referencia: null, aparelho: 'caixa-1', criadoEm: '2026-01-01T00:00:00Z',
+  custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: null, aparelho: 'caixa-1', criadoEm: '2026-01-01T00:00:00Z',
 });
 
 describe('calcularSaldos', () => {

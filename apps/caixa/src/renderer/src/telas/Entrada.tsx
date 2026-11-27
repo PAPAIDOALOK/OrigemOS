@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Insumo } from '@origem/core';
-import { formatarReais, parseReais } from '@origem/core';
+import { parseReais } from '@origem/core';
 import './telas.css';
 
 // Intl usa espaço não separável entre "R$" e o valor
 const semNbsp = (t: string) => t.replace(/ /g, ' ');
 const msgErro = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const unitarioFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 export function Entrada() {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
@@ -27,9 +28,10 @@ export function Entrada() {
   const centavos = custo.trim() === '' ? null : parseReais(custo);
   const custoInvalido = custo.trim() !== '' && (centavos === null || centavos < 0);
   const rotuloUn = sel ? (sel.tipo === 'garrafa' ? 'garrafa' : sel.unidade) : '';
+  // unitário exato (gelo: R$ 0,004 por g); até 4 casas só para mostrar
   const unitario =
     sel && qtdOk && centavos !== null && centavos >= 0
-      ? semNbsp(`${formatarReais(Math.round(centavos / (qtd * fator)))} por ${rotuloUn}`)
+      ? semNbsp(`${unitarioFmt.format(centavos / (qtd * fator) / 100)} por ${rotuloUn}`)
       : null;
 
   async function confirmar() {

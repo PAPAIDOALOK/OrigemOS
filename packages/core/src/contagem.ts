@@ -19,7 +19,7 @@ export function ajusteContagem(
   const mov = (parte: Movimento['parte'], quantidade: number): void => {
     movimentos.push({
       id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: insumo.id, parte, quantidade, tipo: 'ajuste_contagem',
-      custoUnitarioCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+      custoUnitarioCentavos: null, custoTotalCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
     });
   };
 

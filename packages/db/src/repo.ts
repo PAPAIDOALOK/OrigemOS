@@ -1,9 +1,16 @@
 import type { Insumo, Movimento, Produto, Saldo, TipoMovimento } from '@origem/core';
 import type { SqlDriver } from './driver';
-import { SCHEMA } from './schema';
+import { MIGRACOES } from './schema';
 
+/** Aplica as migrações pendentes, cada uma na sua transação (junto com o novo user_version). */
 export function migrar(db: SqlDriver): void {
-  db.exec(SCHEMA);
+  const atual = db.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  for (let v = atual; v < MIGRACOES.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRACOES[v]!);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
 }
 
 interface LinhaInsumo {
@@ -16,7 +23,7 @@ interface LinhaProduto {
 }
 interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: Movimento['parte']; quantidade: number; tipo: TipoMovimento;
-  custo_unitario_centavos: number | null; referencia: string | null; aparelho: string; criado_em: string;
+  custo_unitario_centavos: number | null; custo_total_centavos: number | null; referencia: string | null; aparelho: string; criado_em: string;
 }
 
 const paraInsumo = (r: LinhaInsumo): Insumo => ({
@@ -29,7 +36,7 @@ const paraProduto = (r: LinhaProduto): Produto => ({
 });
 const paraMovimento = (r: LinhaMovimento): Movimento => ({
   id: r.id, lojaId: r.loja_id, insumoId: r.insumo_id, parte: r.parte, quantidade: r.quantidade, tipo: r.tipo,
-  custoUnitarioCentavos: r.custo_unitario_centavos, referencia: r.referencia, aparelho: r.aparelho, criadoEm: r.criado_em,
+  custoUnitarioCentavos: r.custo_unitario_centavos, custoTotalCentavos: r.custo_total_centavos, referencia: r.referencia, aparelho: r.aparelho, criadoEm: r.criado_em,
 });
 
 export const repo = {
@@ -68,10 +75,11 @@ export const repo = {
       let n = 0;
       for (const m of ms) {
         n += db.run(
-          `INSERT INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, custo_total_centavos,
+             referencia, aparelho, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO NOTHING`,
-          [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.referencia, m.aparelho, m.criadoEm],
+          [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.custoTotalCentavos ?? null, m.referencia, m.aparelho, m.criadoEm],
         );
       }
       return n;

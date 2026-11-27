@@ -12,7 +12,8 @@ export interface LinhaProduto {
 }
 export interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: 'principal' | 'aberta'; quantidade: number; tipo: TipoMovimento;
-  custo_unitario_centavos: number | null; referencia: string | null; aparelho: string; criado_em: string;
+  custo_unitario_centavos: number | null; custo_total_centavos: number | null; referencia: string | null; aparelho: string;
+  criado_em: string;
 }
 
 export const insumoParaLinha = (i: Insumo): LinhaInsumo => ({
@@ -33,7 +34,13 @@ export const linhaParaProduto = (l: LinhaProduto): Produto => ({
 });
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,
-  custo_unitario_centavos: m.custoUnitarioCentavos, referencia: m.referencia, aparelho: m.aparelho, criado_em: m.criadoEm,
+  custo_unitario_centavos: m.custoUnitarioCentavos, custo_total_centavos: m.custoTotalCentavos,
+  referencia: m.referencia, aparelho: m.aparelho, criado_em: m.criadoEm,
+});
+export const linhaParaMovimento = (l: LinhaMovimento): Movimento => ({
+  id: l.id, lojaId: l.loja_id, insumoId: l.insumo_id, parte: l.parte, quantidade: l.quantidade, tipo: l.tipo,
+  custoUnitarioCentavos: l.custo_unitario_centavos, custoTotalCentavos: l.custo_total_centavos ?? null,
+  referencia: l.referencia, aparelho: l.aparelho, criadoEm: l.criado_em,
 });
 
 const PAGINA = 1000;

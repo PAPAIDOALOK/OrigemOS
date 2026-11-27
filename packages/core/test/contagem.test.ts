@@ -19,7 +19,7 @@ describe('ajusteContagem', () => {
     expect(r.movimentos).toHaveLength(1);
     expect(r.movimentos[0]).toMatchObject({
       id: 'm1', lojaId: 'L1', insumoId: 'i1', parte: 'aberta', quantidade: 100, tipo: 'ajuste_contagem',
-      custoUnitarioCentavos: null, referencia: 'cont1', aparelho: 'A1', criadoEm: '2026-02-02T10:00:00Z',
+      custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 'cont1', aparelho: 'A1', criadoEm: '2026-02-02T10:00:00Z',
     });
     expect(r.divergencia).toEqual({ quantidadeBase: 100, valorCentavos: 300 });
   });
