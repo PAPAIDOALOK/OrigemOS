@@ -1,4 +1,4 @@
 export * from './driver';
 export * from './schema';
-export { migrar, repo } from './repo';
+export { migrar, repo, type FiltroMovimentos } from './repo';
 export * from './servicos';

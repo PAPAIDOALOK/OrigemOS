@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Insumo, Movimento, Saldo, TipoMovimento } from '@origem/core';
 import { fmtDif, msgErro, reais, textoSaldo } from './formato';
 import './telas.css';
@@ -11,6 +11,15 @@ const TIPOS: { valor: TipoMovimento; rotulo: string }[] = [
   { valor: 'abertura_garrafa', rotulo: 'Abertura de garrafa' },
 ];
 const rotuloTipo = (t: TipoMovimento) => TIPOS.find((x) => x.valor === t)?.rotulo ?? t;
+
+export const POR_PAGINA = 200;
+
+/** data local (AAAA-MM-DD) de `dias` atrás; o histórico abre nos últimos 7 dias (hoje e os 6 anteriores) */
+export function diaLocal(dias = 0, hoje = new Date()): string {
+  const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - dias);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
 
 /** quantidade na unidade base (garrafa: ml; simples: a unidade do insumo) */
 function baseQtd(i: Insumo, s: Saldo | undefined): number {
@@ -31,8 +40,10 @@ export function Posicao() {
   const [movimentos, setMovimentos] = useState<Movimento[]>([]);
   const [fInsumo, setFInsumo] = useState('');
   const [fTipo, setFTipo] = useState('');
-  const [de, setDe] = useState('');
+  const [de, setDe] = useState(() => diaLocal(6));
   const [ate, setAte] = useState('');
+  const [temMais, setTemMais] = useState(false);
+  const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,19 +58,41 @@ export function Posicao() {
     );
   }, []);
 
-  useEffect(() => {
-    if (de && ate && de > ate) { setErro('Período inválido'); setMovimentos([]); return; }
-    setErro(null);
-    const filtro: { insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string } = {};
-    if (fInsumo) filtro.insumoId = fInsumo;
-    if (fTipo) filtro.tipo = fTipo as TipoMovimento;
-    if (de) filtro.de = new Date(`${de}T00:00:00`).toISOString();
-    if (ate) filtro.ate = new Date(`${ate}T23:59:59.999`).toISOString();
-    window.api.listarMovimentos(filtro).then(
-      (l) => setMovimentos([...l].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))),
-      (e: unknown) => setErro(msgErro(e)),
-    );
+  const filtro = useMemo(() => {
+    const f: { insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string } = {};
+    if (fInsumo) f.insumoId = fInsumo;
+    if (fTipo) f.tipo = fTipo as TipoMovimento;
+    if (de) f.de = new Date(`${de}T00:00:00`).toISOString();
+    if (ate) f.ate = new Date(`${ate}T23:59:59.999`).toISOString();
+    return f;
   }, [fInsumo, fTipo, de, ate]);
+  const periodoInvalido = Boolean(de && ate && de > ate);
+
+  // primeira página a cada mudança de filtro (mais recentes primeiro)
+  useEffect(() => {
+    if (periodoInvalido) { setErro('Período inválido'); setMovimentos([]); setTemMais(false); return; }
+    setErro(null);
+    let vivo = true;
+    window.api.listarMovimentos({ ...filtro, limite: POR_PAGINA, offset: 0 }).then(
+      (l) => { if (vivo) { setMovimentos(l); setTemMais(l.length === POR_PAGINA); } },
+      (e: unknown) => { if (vivo) setErro(msgErro(e)); },
+    );
+    return () => { vivo = false; };
+  }, [filtro, periodoInvalido]);
+
+  async function carregarMais() {
+    if (carregando) return;
+    setCarregando(true);
+    try {
+      const l = await window.api.listarMovimentos({ ...filtro, limite: POR_PAGINA, offset: movimentos.length });
+      setMovimentos((atual) => [...atual, ...l]);
+      setTemMais(l.length === POR_PAGINA);
+    } catch (e) {
+      setErro(msgErro(e));
+    } finally {
+      setCarregando(false);
+    }
+  }
 
   const valorDe = (i: Insumo) => Math.round(baseQtd(i, saldos.get(i.id)) * (custos[i.id] ?? 0));
   const total = insumos.reduce((a, i) => a + valorDe(i), 0);
@@ -113,6 +146,9 @@ export function Posicao() {
           ))}
         </tbody>
       </table>
+      {temMais && (
+        <button type="button" disabled={carregando} onClick={() => void carregarMais()}>Carregar mais</button>
+      )}
     </section>
   );
 }

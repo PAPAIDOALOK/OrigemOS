@@ -66,6 +66,22 @@ describe('repo', () => {
     expect(ids({ lojaId: 'L1', de: '2026-01-02T00:00:00Z', ate: '2026-01-02T00:00:00Z' })).toEqual(['b']);
   });
 
+  it('listarMovimentos com limite/offset pagina do mais recente para o mais antigo', () => {
+    repo.inserirMovimentos(db, [
+      mov('a', 'vodka', 'principal', 1, { criadoEm: '2026-01-01T00:00:00Z' }),
+      mov('b', 'vodka', 'principal', 1, { criadoEm: '2026-01-03T00:00:00Z' }),
+      mov('c', 'vodka', 'principal', 1, { criadoEm: '2026-01-02T00:00:00Z' }),
+      mov('d', 'vodka', 'principal', 1, { criadoEm: '2026-01-03T00:00:00Z' }), // empate: o inserido depois vem antes
+      mov('e', 'copo', 'principal', 1, { criadoEm: '2026-01-04T00:00:00Z' }),
+    ]);
+    const ids = (f: Parameters<typeof repo.listarMovimentos>[1]) => repo.listarMovimentos(db, f).map((m) => m.id);
+    expect(ids({ lojaId: 'L1', limite: 2 })).toEqual(['e', 'd']);
+    expect(ids({ lojaId: 'L1', limite: 2, offset: 2 })).toEqual(['b', 'c']);
+    expect(ids({ lojaId: 'L1', limite: 2, offset: 4 })).toEqual(['a']);
+    expect(ids({ lojaId: 'L1', insumoId: 'vodka', limite: 10, de: '2026-01-02T00:00:00Z' })).toEqual(['d', 'b', 'c']);
+    expect(ids({ lojaId: 'L1' })).toEqual(['a', 'c', 'b', 'd', 'e']); // sem limite: cronológico
+  });
+
   it('buscarProduto acha por id e loja', () => {
     repo.salvarProduto(db, produto());
     expect(repo.buscarProduto(db, 'L1', 'drink')).toEqual(produto());

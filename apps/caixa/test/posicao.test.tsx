@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Insumo, Movimento } from '@origem/core';
-import { Posicao } from '../src/renderer/src/telas/Posicao';
+import { diaLocal, Posicao } from '../src/renderer/src/telas/Posicao';
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const vodka: Insumo = { ...base, id: 'vodka', nome: 'Vodka', unidade: 'un', tipo: 'garrafa', volumeMl: 1000, embalagens: [] };
@@ -56,8 +56,44 @@ describe('Posicao', () => {
       tipo: 'perda',
       de: new Date('2026-03-01T00:00:00').toISOString(),
       ate: new Date('2026-03-02T23:59:59.999').toISOString(),
+      limite: 200,
+      offset: 0,
     }));
     fireEvent.change(screen.getByLabelText('De'), { target: { value: '2026-03-05' } });
     expect(await screen.findByText('Período inválido')).toBeTruthy();
+  });
+
+  it('abre nos últimos 7 dias (data local), 200 por página, e "Carregar mais" busca a próxima', async () => {
+    const m = (k: number): Movimento => ({
+      id: `m${k}`, lojaId: 'origem', insumoId: 'cerveja', parte: 'principal', quantidade: -1, tipo: 'venda',
+      custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: `v${k}`, aparelho: 'caixa',
+      criadoEm: new Date(Date.UTC(2026, 2, 1) - k * 1000).toISOString(),
+    });
+    const pagina1 = Array.from({ length: 200 }, (_, k) => m(k));
+    const pagina2 = [m(200), m(201)];
+    const listarMovimentos = vi.fn(async (f: { offset?: number }) => (f.offset === 0 ? pagina1 : pagina2));
+    (window as unknown as { api: unknown }).api = {
+      listarInsumos: vi.fn(async () => [cerveja]),
+      saldos: vi.fn(async () => []),
+      custosBase: vi.fn(async () => ({})),
+      listarMovimentos,
+    };
+    const user = userEvent.setup();
+    render(<Posicao />);
+    expect((screen.getByLabelText('De') as HTMLInputElement).value).toBe(diaLocal(6));
+    await waitFor(() => expect(listarMovimentos).toHaveBeenCalledWith({
+      de: new Date(`${diaLocal(6)}T00:00:00`).toISOString(), limite: 200, offset: 0,
+    }));
+    const botao = await screen.findByRole('button', { name: 'Carregar mais' });
+    expect(screen.getAllByText('−1 un')).toHaveLength(200);
+    await user.click(botao);
+    await waitFor(() => expect(screen.getAllByText('−1 un')).toHaveLength(202));
+    expect(listarMovimentos).toHaveBeenLastCalledWith(expect.objectContaining({ limite: 200, offset: 200 }));
+    expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull(); // página curta: acabou
+  });
+
+  it('diaLocal conta dias no calendário local', () => {
+    expect(diaLocal(6, new Date(2026, 2, 3, 23, 30))).toBe('2026-02-25');
+    expect(diaLocal(0, new Date(2026, 0, 1, 0, 5))).toBe('2026-01-01');
   });
 });

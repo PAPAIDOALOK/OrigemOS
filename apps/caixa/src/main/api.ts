@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
-  custoMedio, custoPorUnidadeBase, type Contado, type Contexto, type Insumo, type Produto, type Saldo, type TipoMovimento,
+  custoMedio, custoPorUnidadeBase, type Contado, type Contexto, type Insumo, type Produto, type Saldo,
 } from '@origem/core';
 import {
-  registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda, type SqlDriver,
+  registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda, type FiltroMovimentos, type SqlDriver,
 } from '@origem/db';
 
 export interface EstadoSync { ativo: boolean; ultimo: string | null; erro: string | null }
 type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]> };
-type FiltroMovimentos = { insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string; referencia?: string };
 
 export interface ApiCaixa {
   listarInsumos(): Promise<Insumo[]>;

@@ -13,6 +13,12 @@ export function migrar(db: SqlDriver): void {
   }
 }
 
+export interface FiltroMovimentos {
+  insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string; referencia?: string;
+  /** página: mais recentes primeiro (criado_em DESC); offset só vale com limite */
+  limite?: number; offset?: number;
+}
+
 interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Insumo['unidade']; tipo: Insumo['tipo'];
   volume_ml: number | null; embalagens: string; estoque_minimo: number; ativo: number; atualizado_em: string;
@@ -88,7 +94,7 @@ export const repo = {
 
   listarMovimentos(
     db: SqlDriver,
-    f: { lojaId: string; insumoId?: string; tipo?: TipoMovimento; de?: string; ate?: string; referencia?: string },
+    f: FiltroMovimentos & { lojaId: string },
   ): Movimento[] {
     const where = ['loja_id = ?'];
     const params: unknown[] = [f.lojaId];
@@ -97,9 +103,15 @@ export const repo = {
     if (f.de !== undefined) { where.push('criado_em >= ?'); params.push(f.de); }
     if (f.ate !== undefined) { where.push('criado_em <= ?'); params.push(f.ate); }
     if (f.referencia !== undefined) { where.push('referencia = ?'); params.push(f.referencia); }
-    return db
-      .all<LinhaMovimento>(`SELECT * FROM movimentos WHERE ${where.join(' AND ')} ORDER BY criado_em, rowid`, params)
-      .map(paraMovimento);
+    // com limite: página dos mais recentes primeiro (histórico); sem limite: tudo em ordem cronológica
+    let sql = `SELECT * FROM movimentos WHERE ${where.join(' AND ')}`;
+    if (f.limite !== undefined) {
+      sql += ' ORDER BY criado_em DESC, rowid DESC LIMIT ? OFFSET ?';
+      params.push(f.limite, f.offset ?? 0);
+    } else {
+      sql += ' ORDER BY criado_em, rowid';
+    }
+    return db.all<LinhaMovimento>(sql, params).map(paraMovimento);
   },
 
   buscarProduto(db: SqlDriver, lojaId: string, id: string): Produto | undefined {
