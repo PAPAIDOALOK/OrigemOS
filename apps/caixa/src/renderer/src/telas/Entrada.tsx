@@ -35,7 +35,8 @@ export function Entrada() {
   async function confirmar() {
     if (!sel) return;
     if (!qtdOk) { setMsg({ ok: false, texto: 'Quantidade inválida' }); return; }
-    if (centavos === null || centavos < 0) { setMsg({ ok: false, texto: 'Valor inválido' }); return; }
+    if (custo.trim() === '') { setMsg({ ok: false, texto: 'Informe o custo total' }); return; }
+    if (centavos === null || centavos < 0) { setMsg(null); return; } // "Valor inválido" já aparece junto ao campo
     try {
       await window.api.registrarEntrada({
         insumoId: sel.id,
@@ -52,7 +53,7 @@ export function Entrada() {
   }
 
   return (
-    <section className="entrada">
+    <section className="tela entrada">
       <div className="escolha">
         <input aria-label="Buscar insumo" placeholder="Buscar insumo" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
         <ul className="lista-insumos">

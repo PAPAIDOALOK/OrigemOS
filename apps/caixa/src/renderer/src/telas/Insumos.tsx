@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Insumo, Saldo } from '@origem/core';
 import { fmtNum, textoSaldo } from './formato';
 import './telas.css';
 
 type Erros = Partial<Record<'nome' | 'volume' | 'minimo' | 'embalagens', string>>;
-type LinhaEmb = { nome: string; fator: string };
+type LinhaEmb = { chave: number; nome: string; fator: string };
 
 const num = (t: string) => Number(t.trim().replace(',', '.'));
 
@@ -17,6 +17,7 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
   const [embs, setEmbs] = useState<LinhaEmb[]>([]);
   const [erros, setErros] = useState<Erros>({});
   const [erroGeral, setErroGeral] = useState('');
+  const proxima = useRef(0);
 
   const garrafa = tipo === 'garrafa';
 
@@ -30,6 +31,8 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
     const embalagens = embs.map((r) => ({ nome: r.nome.trim(), fator: num(r.fator), vazio: r.fator.trim() === '' }));
     if (embalagens.some((r) => !r.nome || r.vazio || !Number.isFinite(r.fator) || r.fator <= 0)) {
       e.embalagens = 'Preencha nome e fator (maior que zero) de cada embalagem';
+    } else if (new Set(embalagens.map((r) => r.nome.toLowerCase())).size < embalagens.length) {
+      e.embalagens = 'Embalagem repetida';
     }
     setErros(e);
     if (Object.keys(e).length > 0) return;
@@ -80,7 +83,7 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
       <fieldset>
         <legend>Embalagens</legend>
         {embs.map((r, k) => (
-          <div className="linha-emb" key={k}>
+          <div className="linha-emb" key={r.chave}>
             <input
               aria-label={`Nome da embalagem ${k + 1}`}
               placeholder="ex.: fardo"
@@ -97,7 +100,7 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
             <button type="button" onClick={() => setEmbs(embs.filter((_, j) => j !== k))}>Remover</button>
           </div>
         ))}
-        <button type="button" onClick={() => setEmbs([...embs, { nome: '', fator: '' }])}>Adicionar embalagem</button>
+        <button type="button" onClick={() => setEmbs([...embs, { chave: proxima.current++, nome: '', fator: '' }])}>Adicionar embalagem</button>
         {erros.embalagens && <p className="erro">{erros.embalagens}</p>}
       </fieldset>
       {erroGeral && <p className="erro">{erroGeral}</p>}
@@ -128,7 +131,7 @@ export function Insumos() {
   useEffect(() => { void carregar(); }, [carregar]);
 
   return (
-    <section>
+    <section className="tela">
       <div className="barra">
         <button className="primario" onClick={() => setNovo(true)}>Novo insumo</button>
       </div>

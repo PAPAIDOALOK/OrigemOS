@@ -107,3 +107,98 @@ describe('Entrada', () => {
     expect(await screen.findByText('falhou')).toBeTruthy();
   });
 });
+
+describe('Insumos: embalagens e lista', () => {
+  it('adiciona e remove embalagens; salva só as restantes', async () => {
+    const api = fakeApi([], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await user.type(screen.getByLabelText('Nome'), 'Água');
+    await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
+    await user.type(screen.getByLabelText('Nome da embalagem 1'), 'fardo');
+    await user.type(screen.getByLabelText('Fator da embalagem 1'), '12');
+    await user.type(screen.getByLabelText('Nome da embalagem 2'), 'caixa');
+    await user.type(screen.getByLabelText('Fator da embalagem 2'), '24');
+    await user.click(screen.getAllByRole('button', { name: 'Remover' })[0]!);
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenCalledWith(
+      expect.objectContaining({ embalagens: [{ nome: 'caixa', fator: 24 }] }),
+    );
+  });
+
+  it('rejeita embalagem repetida', async () => {
+    const api = fakeApi([], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await user.type(screen.getByLabelText('Nome'), 'Água');
+    for (let k = 1; k <= 2; k++) {
+      await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
+      await user.type(screen.getByLabelText(`Nome da embalagem ${k}`), 'fardo');
+      await user.type(screen.getByLabelText(`Fator da embalagem ${k}`), '12');
+    }
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(screen.getAllByText('Embalagem repetida')).toHaveLength(1);
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+  });
+
+  it('mostra o novo item na lista depois de salvar', async () => {
+    const api = fakeApi([], []);
+    const gin: Insumo = { ...base, id: 'gin', nome: 'Gin', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [] };
+    api.listarInsumos.mockResolvedValueOnce([]).mockResolvedValue([gin]);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await user.type(screen.getByLabelText('Nome'), 'Gin');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Gin')).toBeTruthy();
+  });
+});
+
+describe('Entrada: validações e rótulos', () => {
+  it('garrafa mostra "por garrafa"', async () => {
+    fakeApi([vodka], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Vodka' }));
+    await user.clear(screen.getByLabelText('Quantidade'));
+    await user.type(screen.getByLabelText('Quantidade'), '4');
+    await user.type(screen.getByLabelText('Custo total'), '200,00');
+    expect(screen.getByText('R$ 50,00 por garrafa')).toBeTruthy();
+  });
+
+  it('custo vazio bloqueia e mostra a mensagem uma vez', async () => {
+    const api = fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
+    expect(api.registrarEntrada).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Informe o custo total')).toHaveLength(1);
+  });
+
+  it('quantidade inválida bloqueia e mostra a mensagem uma vez', async () => {
+    const api = fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.clear(screen.getByLabelText('Quantidade'));
+    await user.type(screen.getByLabelText('Quantidade'), '0');
+    await user.type(screen.getByLabelText('Custo total'), '10,00');
+    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
+    expect(api.registrarEntrada).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Quantidade inválida')).toHaveLength(1);
+  });
+
+  it('custo inválido mostra "Valor inválido" uma só vez após confirmar', async () => {
+    fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.type(screen.getByLabelText('Custo total'), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
+    expect(screen.getAllByText('Valor inválido')).toHaveLength(1);
+  });
+});
