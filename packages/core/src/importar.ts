@@ -125,7 +125,7 @@ export function importarExportSaipos(
     const comTamanho = nt !== '' && nt !== normalize('Único') && nt !== 'diversos';
     const prato: PratoLinha = {
       linha, nome, categoria, tamanho, preco, codigo: texto(celula(l, M.codigo)),
-      ativo: normalize(texto(celula(l, 'Inativo'))) === 'ativo',
+      ativo: normalize(texto(celula(l, 'Inativo'))) !== 'inativo',
     };
     const chave = `${normalize(categoria)}|${normalize(nome)}`;
     const g = grupos.get(chave);
@@ -185,7 +185,7 @@ export function importarExportSaipos(
       grupo = { id: ctx.novoId(), nome: nomeGrupo, min: 0, max: 1, opcoes: [] };
       pai.ficha.grupos.push(grupo);
       const n = normalize(nomeGrupo);
-      if (n.startsWith('+') || n.startsWith('add') || n.startsWith('acompanhamentos') || n.startsWith('complementos')) multi.add(grupo);
+      if (nomeGrupo.trimStart().startsWith('+') || n.startsWith('add') || n.startsWith('acompanhamentos') || n.startsWith('complementos')) multi.add(grupo);
     }
     grupo.opcoes.push({ id: ctx.novoId(), nome: nomeOpcao, componentes: [], acrescimoCentavos: preco });
     if (multi.has(grupo)) grupo.max = grupo.opcoes.length;

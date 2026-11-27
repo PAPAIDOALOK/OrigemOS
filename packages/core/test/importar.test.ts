@@ -136,3 +136,17 @@ test('saipos: duplicada Único é ignorada, primeira vence', () => {
   expect(r.novos[0]!.precoCentavos).toBe(100);
   expect(r.ignoradas).toEqual([{ linha: 3, motivo: 'Duplicada na planilha' }]);
 });
+
+test('saipos: grupo que começa com + (sem ADD) permite todas as opções', () => {
+  const r = importarExportSaipos([
+    prato({ 'Descrição': 'X-BURGUER', 'Código Saipos': '20', Categoria: 'LANCHES' }),
+    compl({ Complemento: '+ PORCAO DE BATATA ORIGEM (200g) - BATATA', 'Código Saipos': '20.1' }),
+    compl({ Complemento: '+ PORCAO DE BATATA ORIGEM (200g) - BATATA C/ CHEDDAR', 'Código Saipos': '20.2' }),
+  ], [], ctx());
+  expect(r.novos[0]!.ficha.grupos[0]).toMatchObject({ nome: '+ PORCAO DE BATATA ORIGEM (200g)', max: 2 });
+});
+
+test('saipos: sem coluna Inativo o produto fica ativo', () => {
+  const { Inativo: _i, ...sem } = prato({});
+  expect(importarExportSaipos([sem], [], ctx()).novos[0]!.ativo).toBe(true);
+});
