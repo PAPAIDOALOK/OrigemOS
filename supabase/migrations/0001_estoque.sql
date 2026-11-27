@@ -49,6 +49,21 @@ create index idx_movimentos_loja_insumo on movimentos (loja_id, insumo_id);
 create index idx_insumos_atualizado on insumos (atualizado_em);
 create index idx_produtos_atualizado on produtos (atualizado_em);
 
+-- guarda: uma escrita mais antiga nunca sobrescreve uma edição mais nova
+create function manter_edicao_mais_nova() returns trigger language plpgsql as $$
+begin
+  if new.atualizado_em < old.atualizado_em then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger insumos_edicao_mais_nova before update on insumos
+  for each row execute function manter_edicao_mais_nova();
+create trigger produtos_edicao_mais_nova before update on produtos
+  for each row execute function manter_edicao_mais_nova();
+
 alter table membros enable row level security;
 alter table insumos enable row level security;
 alter table produtos enable row level security;

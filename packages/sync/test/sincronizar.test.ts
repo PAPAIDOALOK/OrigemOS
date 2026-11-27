@@ -34,8 +34,9 @@ class RemotoFalso implements Remoto {
   async enviarCadastros(c: { insumos: Insumo[]; produtos: Produto[] }): Promise<void> {
     if (this.falhar) throw this.falhar;
     this.chamadasCadastros++;
-    for (const i of c.insumos) this.insumos.set(i.id, i);
-    for (const p of c.produtos) this.produtos.set(p.id, p);
+    // mesma regra do trigger: escrita mais antiga nunca sobrescreve a mais nova
+    for (const i of c.insumos) if (!(this.insumos.get(i.id) && i.atualizadoEm < this.insumos.get(i.id)!.atualizadoEm)) this.insumos.set(i.id, i);
+    for (const p of c.produtos) if (!(this.produtos.get(p.id) && p.atualizadoEm < this.produtos.get(p.id)!.atualizadoEm)) this.produtos.set(p.id, p);
   }
   async buscarCadastrosDesde(iso: string) {
     if (this.falhar) throw this.falhar;
@@ -124,7 +125,6 @@ describe('sincronizar', () => {
 
   it('última edição vence: remoto mais novo sobrescreve o local', async () => {
     repo.salvarInsumo(db, insumo({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
-    db.run("INSERT INTO sync_estado (chave, valor) VALUES ('ultimo_envio_cadastros', '2026-02-01T00:00:00.000Z')"); // local já foi enviado antes
     remoto.insumos.set('vodka', insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
     const r = await sincronizar(db, remoto, AGORA);
     expect(r.recebidos).toBe(1);
@@ -132,6 +132,18 @@ describe('sincronizar', () => {
     expect(local.nome).toBe('Remoto');
     expect(local.atualizadoEm).toBe('2026-03-01T00:00:00.000Z');
     expect(estado('ultimo_recebimento_cadastros')).toBe('2026-03-01T00:00:00.000Z');
+  });
+
+  it('local mais antigo e não enviado não sobrescreve remoto mais novo', async () => {
+    repo.salvarInsumo(db, insumo({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
+    repo.salvarProduto(db, produto({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
+    remoto.insumos.set('vodka', insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    remoto.produtos.set('drink', produto({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    await sincronizar(db, remoto, AGORA);
+    expect(repo.listarInsumos(db, 'L1')[0]!.nome).toBe('Remoto');
+    expect(repo.buscarProduto(db, 'L1', 'drink')!.nome).toBe('Remoto');
+    expect(remoto.insumos.get('vodka')!.nome).toBe('Remoto');
+    expect(remoto.produtos.get('drink')!.nome).toBe('Remoto');
   });
 
   it('última edição vence: local mais novo prevalece e vai ao remoto', async () => {

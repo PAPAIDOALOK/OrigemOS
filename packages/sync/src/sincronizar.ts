@@ -36,14 +36,7 @@ export async function sincronizar(
       enviados += lote.length;
     }
 
-    // 2) cadastros alterados localmente desde o último envio
-    const alterados = repo.cadastrosAlteradosDesde(db, lerEstado(db, CHAVE_ENVIO));
-    if (alterados.insumos.length > 0 || alterados.produtos.length > 0) {
-      await remoto.enviarCadastros(alterados);
-    }
-    gravarEstado(db, CHAVE_ENVIO, agora);
-
-    // 3) cadastros remotos desde o último recebimento; última edição vence
+    // 2) cadastros remotos desde o último recebimento; última edição vence
     const desde = lerEstado(db, CHAVE_RECEBIMENTO);
     const remotos = await remoto.buscarCadastrosDesde(desde);
     let maior = desde;
@@ -64,6 +57,13 @@ export async function sincronizar(
       if (r.atualizadoEm > maior) maior = r.atualizadoEm;
     }
     if (maior !== desde) gravarEstado(db, CHAVE_RECEBIMENTO, maior);
+    // 3) cadastros alterados localmente desde o último envio
+    const alterados = repo.cadastrosAlteradosDesde(db, lerEstado(db, CHAVE_ENVIO));
+    if (alterados.insumos.length > 0 || alterados.produtos.length > 0) {
+      await remoto.enviarCadastros(alterados);
+    }
+    gravarEstado(db, CHAVE_ENVIO, agora);
+
     return { enviados, recebidos, erro: null };
   } catch (e) {
     return { enviados, recebidos, erro: mensagem(e) };
