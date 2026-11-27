@@ -97,9 +97,15 @@ describe('repo', () => {
 
 describe('transaction', () => {
   it('commit e rollback', () => {
-    db.transaction(() => repo.inserirMovimentos(db, [mov('a', 'x', 'principal', 1)]));
-    expect(() => db.transaction(() => { repo.inserirMovimentos(db, [mov('b', 'x', 'principal', 1)]); throw new Error('boom'); })).toThrow('boom');
+    repo.inserirMovimentos(db, [mov('a', 'x', 'principal', 1)]);
+    expect(() => db.transaction(() => { db.run("INSERT INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, aparelho, criado_em) VALUES ('b','L1','x','principal',1,'venda','c','2026-01-01')"); throw new Error('boom'); })).toThrow('boom');
     expect(repo.listarMovimentos(db, { lojaId: 'L1' }).map((m) => m.id)).toEqual(['a']);
+  });
+  it('inserirMovimentos é atômico', () => {
+    const ok = mov('ok', 'x', 'principal', 1);
+    const ruim = { ...mov('ruim', 'x', 'principal', 1), quantidade: {} } as unknown as Movimento;
+    expect(() => repo.inserirMovimentos(db, [ok, ruim])).toThrow();
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toEqual([]);
   });
   it('aninhada lança', () => {
     expect(() => db.transaction(() => db.transaction(() => 1))).toThrow();

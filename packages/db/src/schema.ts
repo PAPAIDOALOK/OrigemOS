@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS movimentos (
 );
 CREATE INDEX IF NOT EXISTS idx_movimentos_loja_insumo ON movimentos (loja_id, insumo_id);
 CREATE INDEX IF NOT EXISTS idx_movimentos_referencia ON movimentos (referencia);
+CREATE INDEX IF NOT EXISTS idx_movimentos_sincronizado ON movimentos (sincronizado);
 
 CREATE TABLE IF NOT EXISTS sync_estado (
   chave TEXT PRIMARY KEY,

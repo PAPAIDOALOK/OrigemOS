@@ -64,18 +64,17 @@ export const repo = {
   },
 
   inserirMovimentos(db: SqlDriver, ms: Movimento[]): number {
-    let n = 0;
-    for (const m of ms) {
-      const existe = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM movimentos WHERE id = ?', [m.id])?.c ?? 0;
-      if (existe > 0) continue;
-      db.run(
-        `INSERT OR IGNORE INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.referencia, m.aparelho, m.criadoEm],
-      );
-      n++;
-    }
-    return n;
+    return db.transaction(() => {
+      let n = 0;
+      for (const m of ms) {
+        n += db.run(
+          `INSERT OR IGNORE INTO movimentos (id, loja_id, insumo_id, parte, quantidade, tipo, custo_unitario_centavos, referencia, aparelho, criado_em)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.referencia, m.aparelho, m.criadoEm],
+        );
+      }
+      return n;
+    });
   },
 
   listarMovimentos(
