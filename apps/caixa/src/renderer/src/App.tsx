@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { EstadoSync } from '../../main/api';
+import { Insumos } from './telas/Insumos';
+import { Entrada } from './telas/Entrada';
 
 export const TELAS = [
   'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
@@ -39,7 +41,7 @@ export function App() {
       </nav>
       <main className="conteudo">
         <h2>{tela}</h2>
-        <p>Em construção</p>
+        {tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada /> : <p>Em construção</p>}
       </main>
       <footer className="rodape">{textoSync(sync)}</footer>
     </div>
