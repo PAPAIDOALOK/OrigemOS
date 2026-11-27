@@ -18,3 +18,17 @@
 .tela .escolha { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .tela .lista-insumos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
 .tela .lista-insumos button { width: 100%; text-align: left; }
+.tela .busca-produtos { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.tela .busca-produtos input { font-size: 18px; padding: 10px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .busca-produtos h3 { margin: 12px 0 6px; }
+.tela .ficha { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.tela .ficha input, .tela .ficha select, .tela .simular input[type='number'] { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .ficha .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.tela .ficha fieldset { border: 1px solid #b8b8ae; border-radius: 8px; padding: 12px; }
+.tela .ficha .opcao { margin: 8px 0 8px 16px; padding-left: 12px; border-left: 3px solid #d0d0c8; }
+.tela .ficha .resumo { font-size: 20px; font-weight: 600; margin: 0; }
+.tela .simular { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.tela .simular .opcoes label { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 18px; }
+.tela .simular .opcoes input { width: 24px; height: 24px; }
+.tela .simular .baixas { padding-left: 20px; font-size: 18px; }
+.tela .simular .aviso { color: #b3261e; font-weight: 600; }

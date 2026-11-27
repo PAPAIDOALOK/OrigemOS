@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Contado, Contexto, Insumo, Produto, Saldo, TipoMovimento } from '@origem/core';
+import {
+  custoMedio, custoPorUnidadeBase, type Contado, type Contexto, type Insumo, type Produto, type Saldo, type TipoMovimento,
+} from '@origem/core';
 import {
   registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda, type SqlDriver,
 } from '@origem/db';
@@ -21,6 +23,8 @@ export interface ApiCaixa {
   registrarEntrada(e: Parameters<typeof registrarEntrada>[1]): Promise<ReturnType<typeof registrarEntrada>>;
   registrarPerda(p: Parameters<typeof registrarPerda>[1]): Promise<ReturnType<typeof registrarPerda>>;
   registrarContagem(itens: { insumoId: string; contado: Contado }[]): Promise<ReturnType<typeof registrarContagem>>;
+  /** custo por unidade base (garrafa: por ml) de cada insumo, em centavos */
+  custosBase(): Promise<Record<string, number>>;
   estadoSync(): Promise<EstadoSync>;
 }
 
@@ -45,6 +49,14 @@ export function criarApi(
     async registrarEntrada(e) { return registrarEntrada(db, e, ctx()); },
     async registrarPerda(p) { return registrarPerda(db, p, ctx()); },
     async registrarContagem(itens) { return registrarContagem(db, itens, ctx()); },
+    async custosBase() {
+      const out: Record<string, number> = {};
+      for (const i of repo.listarInsumos(db, lojaId)) {
+        const ms = repo.listarMovimentos(db, { lojaId, insumoId: i.id, tipo: 'entrada' });
+        out[i.id] = custoPorUnidadeBase(i, custoMedio(ms, i.id));
+      }
+      return out;
+    },
     async estadoSync() { return lerEstadoSync(); },
   };
 }

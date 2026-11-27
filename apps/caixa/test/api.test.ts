@@ -70,6 +70,18 @@ describe('ponte', () => {
   });
 });
 
+describe('custosBase', () => {
+  it('devolve custo por unidade base (garrafa por ml) com custo médio das entradas', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo(insumo());
+    await api.salvarInsumo({ ...insumo(), id: 'vodka', nome: 'Vodka', tipo: 'garrafa', volumeMl: 1000, embalagens: [] });
+    await api.salvarInsumo({ ...insumo(), id: 'gelo', nome: 'Gelo' });
+    await api.registrarEntrada({ insumoId: 'cerveja', embalagem: null, quantidade: 5, custoTotalCentavos: 500 });
+    await api.registrarEntrada({ insumoId: 'vodka', embalagem: null, quantidade: 2, custoTotalCentavos: 6000 });
+    expect(await api.custosBase()).toEqual({ cerveja: 100, vodka: 3, gelo: 0 });
+  });
+});
+
 describe('semearCardapio', () => {
   it('semeia uma vez e a segunda chamada não faz nada', () => {
     expect(semearCardapio(db, [produto('a'), produto('b')])).toBe(2);

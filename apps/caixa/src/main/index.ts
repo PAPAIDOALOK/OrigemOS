@@ -11,7 +11,7 @@ import { iniciarSync, lerCredenciais } from './sync';
 
 const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
-  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'estadoSync',
+  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
 ] as const;
 
 // .env simples (CHAVE=valor); nunca é commitado e nada dele vai para o log

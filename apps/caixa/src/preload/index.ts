@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 const NOMES = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
-  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'estadoSync',
+  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
 ] as const;
 
 type Resposta = { ok: true; valor: unknown } | { ok: false; erro: string };
