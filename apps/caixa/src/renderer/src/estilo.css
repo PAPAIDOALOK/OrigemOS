@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #fafaf7; color: #222; }
+.app { display: grid; grid-template-columns: 200px 1fr; grid-template-rows: 1fr auto; height: 100vh; }
+.menu { background: #1f2a24; color: #fff; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.menu h1 { font-size: 18px; margin: 4px 8px 12px; }
+.menu button { background: none; border: 0; color: inherit; text-align: left; padding: 10px 12px; border-radius: 6px; font-size: 15px; cursor: pointer; }
+.menu button:hover { background: #2f3f36; }
+.menu button.ativo { background: #3f7a5a; }
+.conteudo { padding: 24px; overflow: auto; }
+.rodape { grid-column: 1 / -1; padding: 6px 16px; font-size: 13px; background: #e8e8e2; border-top: 1px solid #d0d0c8; }

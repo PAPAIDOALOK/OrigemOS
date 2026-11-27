@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Insumo, Produto } from '@origem/core';
+import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
+import { criarApi, semearCardapio } from '../src/main/api';
+
+const insumo = (): Insumo => ({
+  id: 'cerveja', lojaId: 'origem', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null,
+  embalagens: [{ nome: 'fardo', fator: 12 }], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+});
+const produto = (id = 'p1'): Produto => ({
+  id, lojaId: 'origem', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+});
+
+let db: SqlDriver;
+beforeEach(() => {
+  db = driverNodeSqlite(':memory:');
+  migrar(db);
+});
+
+describe('criarApi', () => {
+  it('registra uma entrada e devolve o saldo', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo(insumo());
+    await api.registrarEntrada({ insumoId: 'cerveja', embalagem: 'fardo', quantidade: 2, custoTotalCentavos: 6000 });
+    const saldos = await api.saldos();
+    expect(saldos.get('cerveja')?.principal).toBe(24);
+    const ms = await api.listarMovimentos({ tipo: 'entrada' });
+    expect(ms[0]).toMatchObject({ aparelho: 'caixa-1', lojaId: 'origem' });
+    expect(ms[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('erros dos serviços chegam como rejeição com a mensagem', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await expect(api.registrarEntrada({ insumoId: 'x', embalagem: null, quantidade: 1, custoTotalCentavos: 0 }))
+      .rejects.toThrow('Insumo não encontrado');
+  });
+
+  it('venda baixa o estoque; estadoSync padrão é desligado', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo(insumo());
+    await api.salvarProduto(produto());
+    await api.registrarEntrada({ insumoId: 'cerveja', embalagem: null, quantidade: 5, custoTotalCentavos: 500 });
+    await api.registrarVenda({ id: 'v1', produtoId: 'p1', quantidade: 1, escolhas: {} });
+    expect((await api.saldos(['cerveja'])).get('cerveja')?.principal).toBe(4);
+    expect(await api.estadoSync()).toEqual({ ativo: false, ultimo: null, erro: null });
+  });
+});
+
+describe('semearCardapio', () => {
+  it('semeia uma vez e a segunda chamada não faz nada', () => {
+    expect(semearCardapio(db, [produto('a'), produto('b')])).toBe(2);
+    expect(repo.listarProdutos(db, 'origem')).toHaveLength(2);
+    expect(semearCardapio(db, [produto('c')])).toBe(0);
+    expect(repo.listarProdutos(db, 'origem')).toHaveLength(2);
+  });
+});
