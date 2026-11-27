@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Contado, Contexto, Insumo, Produto, TipoMovimento } from '@origem/core';
+import type { Contado, Contexto, Insumo, Produto, Saldo, TipoMovimento } from '@origem/core';
 import {
   registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda, type SqlDriver,
 } from '@origem/db';
@@ -14,7 +14,7 @@ export interface ApiCaixa {
   listarProdutos(): Promise<Produto[]>;
   salvarProduto(p: Produto): Promise<void>;
   buscarProduto(id: string): Promise<Produto | undefined>;
-  saldos(insumoIds?: string[]): Promise<ReturnType<typeof repo.saldos>>;
+  saldos(insumoIds?: string[]): Promise<Saldo[]>; // só dados simples (JSON): nada de Map/Set/Date
   listarMovimentos(filtro?: FiltroMovimentos): Promise<ReturnType<typeof repo.listarMovimentos>>;
   registrarVenda(venda: Venda & { id: string }): Promise<ReturnType<typeof registrarVenda>>;
   simularVenda(venda: Venda): Promise<ReturnType<typeof simularVenda>>;
@@ -34,11 +34,11 @@ export function criarApi(
   const { lojaId } = ctxBase;
   return {
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
-    async salvarInsumo(i) { repo.salvarInsumo(db, i); },
+    async salvarInsumo(i) { repo.salvarInsumo(db, { ...i, lojaId }); },
     async listarProdutos() { return repo.listarProdutos(db, lojaId); },
-    async salvarProduto(p) { repo.salvarProduto(db, p); },
+    async salvarProduto(p) { repo.salvarProduto(db, { ...p, lojaId }); },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
-    async saldos(ids) { return repo.saldos(db, lojaId, ids); },
+    async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
     async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { lojaId, ...f }); },
     async registrarVenda(v) { return registrarVenda(db, v, ctx()); },
     async simularVenda(v) { return simularVenda(db, v, ctx()); },

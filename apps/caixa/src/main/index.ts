@@ -38,7 +38,13 @@ function criarJanela(): void {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true },
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => {
+    const origem = process.env['ELECTRON_RENDERER_URL'];
+    const permitido = origem ? url.startsWith(origem) : url.startsWith('file://');
+    if (!permitido) e.preventDefault();
   });
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
@@ -64,7 +70,10 @@ void app.whenReady().then(() => {
   ipcMain.on('rede:online', () => sync.disparar());
 
   criarJanela();
-  app.on('before-quit', () => sync.parar());
+  app.on('before-quit', () => {
+    sync.parar();
+    db.close();
+  });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) criarJanela();
   });

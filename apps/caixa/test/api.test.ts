@@ -24,7 +24,7 @@ describe('criarApi', () => {
     await api.salvarInsumo(insumo());
     await api.registrarEntrada({ insumoId: 'cerveja', embalagem: 'fardo', quantidade: 2, custoTotalCentavos: 6000 });
     const saldos = await api.saldos();
-    expect(saldos.get('cerveja')?.principal).toBe(24);
+    expect(saldos.find((x) => x.insumoId === 'cerveja')?.principal).toBe(24);
     const ms = await api.listarMovimentos({ tipo: 'entrada' });
     expect(ms[0]).toMatchObject({ aparelho: 'caixa-1', lojaId: 'origem' });
     expect(ms[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -42,8 +42,31 @@ describe('criarApi', () => {
     await api.salvarProduto(produto());
     await api.registrarEntrada({ insumoId: 'cerveja', embalagem: null, quantidade: 5, custoTotalCentavos: 500 });
     await api.registrarVenda({ id: 'v1', produtoId: 'p1', quantidade: 1, escolhas: {} });
-    expect((await api.saldos(['cerveja'])).get('cerveja')?.principal).toBe(4);
+    expect((await api.saldos(['cerveja']))[0]?.principal).toBe(4);
     expect(await api.estadoSync()).toEqual({ ativo: false, ultimo: null, erro: null });
+  });
+});
+
+describe('ponte', () => {
+  it('resultados são JSON puro (saldos e simularVenda)', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo(insumo());
+    await api.salvarProduto(produto());
+    await api.registrarEntrada({ insumoId: 'cerveja', embalagem: null, quantidade: 5, custoTotalCentavos: 500 });
+    const saldos = await api.saldos();
+    expect(saldos.length).toBe(1);
+    expect(JSON.parse(JSON.stringify(saldos))).toEqual(saldos);
+    const sim = await api.simularVenda({ produtoId: 'p1', quantidade: 1, escolhas: {} });
+    expect(JSON.parse(JSON.stringify(sim))).toEqual(sim);
+  });
+
+  it('salvar força a lojaId da API, ignorando o que o renderer manda', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo({ ...insumo(), lojaId: 'outra' });
+    await api.salvarProduto({ ...produto(), lojaId: 'outra' });
+    expect((await api.listarInsumos()).map((i) => i.lojaId)).toEqual(['origem']);
+    expect((await api.listarProdutos()).map((p) => p.lojaId)).toEqual(['origem']);
+    expect(repo.listarProdutos(db, 'outra')).toHaveLength(0);
   });
 });
 
