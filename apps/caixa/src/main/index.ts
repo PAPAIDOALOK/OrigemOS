@@ -7,6 +7,7 @@ import { driverNodeSqlite, migrar } from '@origem/db';
 import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio } from './api';
 import { LOJA_ID } from './config';
+import { protegerNavegacao } from './janela';
 import { iniciarSync, lerCredenciais } from './sync';
 
 const NOMES_API = [
@@ -40,12 +41,7 @@ function criarJanela(): void {
     height: 800,
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e, url) => {
-    const origem = process.env['ELECTRON_RENDERER_URL'];
-    const permitido = origem ? url.startsWith(origem) : url.startsWith('file://');
-    if (!permitido) e.preventDefault();
-  });
+  protegerNavegacao(win.webContents);
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
 }
