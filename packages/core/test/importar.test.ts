@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { importarCardapio, MAPA_SAIPOS } from '../src/importar';
+import { importarCardapio, importarExportSaipos, MAPA_SIMPLES } from '../src/importar';
 import type { Contexto, Produto } from '../src/tipos';
 
 let n = 0;
@@ -66,6 +66,73 @@ test('linhas inválidas são ignoradas com número da linha', () => {
 test('cabeçalhos em minúsculas sem acento funcionam', () => {
   const r = importarCardapio([{ produto: 'Coca', categoria: 'Bebidas', preco: '6,00' }], [], ctx());
   expect(r.novos[0]!.precoCentavos).toBe(600);
-  const r2 = importarCardapio([{ ' PRODUTO ': 'Coca', CATEGORIA: 'Bebidas', 'PREÇO': 6 }], [], ctx(), MAPA_SAIPOS);
+  const r2 = importarCardapio([{ ' PRODUTO ': 'Coca', CATEGORIA: 'Bebidas', 'PREÇO': 6 }], [], ctx(), MAPA_SIMPLES);
   expect(r2.novos).toHaveLength(1);
+});
+
+const prato = (o: Record<string, string>) => ({
+  Tipo: 'PRATO', Categoria: 'BEBIDAS', Tamanho: 'Único', 'Descrição': 'X', Complemento: ' - ', 'Preço': 'R$1,00',
+  'Pesável': 'Não', 'Código Saipos': '1', Inativo: 'Ativo', ...o,
+});
+const compl = (o: Record<string, string>) => prato({ Tipo: 'COMPLEMENTO', ...o });
+
+test('saipos: prato simples', () => {
+  const r = importarExportSaipos([prato({ 'Descrição': 'Aguá 500ml', 'Preço': 'R$3,00', 'Código Saipos': '41677786' })], [], ctx());
+  expect(r.novos).toHaveLength(1);
+  expect(r.novos[0]).toMatchObject({ nome: 'Aguá 500ml', categoria: 'BEBIDAS', precoCentavos: 300, codigo: '41677786', ativo: true });
+  expect(r.resumo).toEqual({ produtos: 1, categorias: 1, grupos: 0, opcoes: 0 });
+});
+
+test('saipos: inativo vira ativo=false e categoria é aparada', () => {
+  const r = importarExportSaipos([prato({ Categoria: 'PORÇÕES ', Inativo: 'Inativo' })], [], ctx());
+  expect(r.novos[0]).toMatchObject({ ativo: false, categoria: 'PORÇÕES' });
+});
+
+test('saipos: tamanhos viram um produto com grupo Tamanho', () => {
+  const c = (tamanho: string, preco: string, cod: string) =>
+    prato({ Categoria: 'CAFE COADO ', Tamanho: tamanho, 'Descrição': 'CAFE COADO', 'Preço': preco, 'Código Saipos': cod });
+  const r = importarExportSaipos([c('CAFE C/ LEITE', 'R$6,00', '4'), c('50ML', 'R$2,00', '1'), c('70ML', 'R$3,00', '2'), c('100ML', 'R$5,00', '3')], [], ctx());
+  expect(r.novos).toHaveLength(1);
+  const p = r.novos[0]!;
+  expect(p.precoCentavos).toBe(200);
+  expect(p.codigo).toBe('1');
+  expect(p.ficha.grupos).toHaveLength(1);
+  expect(p.ficha.grupos[0]).toMatchObject({ nome: 'Tamanho', min: 1, max: 1 });
+  expect(p.ficha.grupos[0]!.opcoes.map((o) => o.acrescimoCentavos)).toEqual([400, 0, 100, 300]);
+});
+
+test('saipos: complementos viram grupo com opções', () => {
+  const r = importarExportSaipos([
+    prato({ 'Descrição': 'Batida de pinga/vodka', 'Código Saipos': '41677846', 'Preço': 'R$12,00' }),
+    compl({ Complemento: 'Escolha sua pinga/vodka - 51', 'Preço': 'R$0,00', 'Código Saipos': '41677846.26918996' }),
+    compl({ Complemento: 'Escolha sua pinga/vodka - PITU', 'Preço': 'R$8,00', 'Código Saipos': '41677846.26919003' }),
+  ], [], ctx());
+  const g = r.novos[0]!.ficha.grupos;
+  expect(g).toHaveLength(1);
+  expect(g[0]).toMatchObject({ nome: 'Escolha sua pinga/vodka', min: 0, max: 1 });
+  expect(g[0]!.opcoes.map((o) => [o.nome, o.acrescimoCentavos])).toEqual([['51', 0], ['PITU', 800]]);
+  expect(r.resumo).toEqual({ produtos: 1, categorias: 1, grupos: 1, opcoes: 2 });
+});
+
+test('saipos: grupo "+ADD" permite todas as opções', () => {
+  const r = importarExportSaipos([
+    prato({ 'Descrição': 'Lanche', 'Código Saipos': '10', Categoria: 'LANCHES' }),
+    compl({ Complemento: '+ADD TUBINADA PRO MAX (LANCHE) - HAMBURGER ', 'Código Saipos': '10.1' }),
+    compl({ Complemento: '+ADD TUBINADA PRO MAX (LANCHE) - BACON', 'Código Saipos': '10.2' }),
+  ], [], ctx());
+  expect(r.novos[0]!.ficha.grupos[0]).toMatchObject({ nome: '+ADD TUBINADA PRO MAX (LANCHE)', max: 2 });
+  expect(r.novos[0]!.ficha.grupos[0]!.opcoes[0]!.nome).toBe('HAMBURGER');
+});
+
+test('saipos: complemento sem produto é ignorado', () => {
+  const r = importarExportSaipos([compl({ Complemento: 'G - O', 'Código Saipos': '99.1' })], [], ctx());
+  expect(r.ignoradas).toEqual([{ linha: 2, motivo: 'Complemento sem produto' }]);
+});
+
+test('saipos: duplicada Único é ignorada, primeira vence', () => {
+  const t = (preco: string, cod: string) => prato({ Categoria: 'MERCENARIA', 'Descrição': 'Tang uva 18g', 'Preço': preco, 'Código Saipos': cod });
+  const r = importarExportSaipos([t('R$1,00', '1'), t('R$2,00', '2')], [], ctx());
+  expect(r.novos).toHaveLength(1);
+  expect(r.novos[0]!.precoCentavos).toBe(100);
+  expect(r.ignoradas).toEqual([{ linha: 3, motivo: 'Duplicada na planilha' }]);
 });
