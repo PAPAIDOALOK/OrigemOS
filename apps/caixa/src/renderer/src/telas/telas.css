@@ -32,3 +32,17 @@
 .tela .simular .opcoes input { width: 24px; height: 24px; }
 .tela .simular .baixas { padding-left: 20px; font-size: 18px; }
 .tela .simular .aviso { color: #b3261e; font-weight: 600; }
+.tela .linha-contagem { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tela .linha-contagem input, .tela.contagem td > input, .tela .filtros input, .tela .filtros select, .tela.importar input { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .linha-contagem input { width: 90px; }
+.tela .tabela tr.sobra { color: #1b6e3c; }
+.tela .tabela tr.falta { color: #b3261e; }
+.tela .tabela tr.sobra td, .tela .tabela tr.falta td { font-weight: 600; }
+.tela .total { font-size: 20px; font-weight: 600; }
+.tela .total.sobra { color: #1b6e3c; }
+.tela .total.falta { color: #b3261e; }
+.tela .divergencias { margin-top: 24px; }
+.tela .filtros { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.tela .filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.tela .previa .resumo { font-size: 20px; font-weight: 600; }
+.tela .ignoradas { color: #b3261e; }

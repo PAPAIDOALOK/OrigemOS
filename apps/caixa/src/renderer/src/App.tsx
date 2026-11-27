@@ -4,6 +4,10 @@ import { Insumos } from './telas/Insumos';
 import { Entrada } from './telas/Entrada';
 import { Produtos } from './telas/Produtos';
 import { SimularVenda } from './telas/SimularVenda';
+import { Contagem } from './telas/Contagem';
+import { Perdas } from './telas/Perdas';
+import { Posicao } from './telas/Posicao';
+import { Importar } from './telas/Importar';
 
 export const TELAS = [
   'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
@@ -45,7 +49,11 @@ export function App() {
         <h2>{tela}</h2>
         {tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada />
           : tela === 'Produtos' ? <Produtos />
-          : tela === 'Simular venda' ? <SimularVenda /> : <p>Em construção</p>}
+          : tela === 'Contagem' ? <Contagem />
+          : tela === 'Perdas' ? <Perdas />
+          : tela === 'Posição' ? <Posicao />
+          : tela === 'Importar' ? <Importar />
+          : <SimularVenda />}
       </main>
       <footer className="rodape">{textoSync(sync)}</footer>
     </div>

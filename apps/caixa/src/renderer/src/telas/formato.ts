@@ -13,4 +13,6 @@ export function textoSaldo(i: Insumo, s: Saldo | undefined): string {
 /** formatarReais usa espaço não separável entre "R$" e o valor */
 export const reais = (centavos: number): string => formatarReais(centavos).replace(/ /g, ' ');
 export const msgErro = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-export const num = (t: string): number => Number(t.trim().replace(',', '.'));
+/** Diferença com sinal: negativos usam o menos tipográfico (U+2212), ex.: "−1.400 ml" */
+export const fmtDif = (n: number): string => (n < 0 ? `−${fmtNum(-n)}` : fmtNum(n));
+export const num =(t: string): number => Number(t.trim().replace(',', '.'));
