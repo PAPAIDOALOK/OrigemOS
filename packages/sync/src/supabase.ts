@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Embalagem, FaixaPreco, FichaTecnica, Insumo, Movimento, Produto, TipoMovimento, Unidade } from '@origem/core';
 import type { Remoto } from './remoto';
 
@@ -36,37 +36,49 @@ export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   custo_unitario_centavos: m.custoUnitarioCentavos, referencia: m.referencia, aparelho: m.aparelho, criado_em: m.criadoEm,
 });
 
-export function remotoSupabase(url: string, chave: string): Remoto {
-  const cliente = createClient(url, chave);
+const PAGINA = 1000;
+
+export function remotoSupabase(cliente: SupabaseClient): Remoto {
   const conferir = (erro: { message: string } | null): void => {
     if (erro) throw new Error(erro.message);
   };
+  // pagina por recebido_em (cursor do servidor) até uma página curta; PostgREST limita 1000 linhas por resposta
+  async function buscarTabela<L extends { recebido_em: string }>(tabela: 'insumos' | 'produtos', cursor: string): Promise<L[]> {
+    const todas: L[] = [];
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await cliente
+        .from(tabela).select('*').gt('recebido_em', cursor)
+        .order('recebido_em', { ascending: true }).order('loja_id', { ascending: true }).order('id', { ascending: true })
+        .range(de, de + PAGINA - 1);
+      conferir(error);
+      const pagina = (data ?? []) as L[];
+      todas.push(...pagina);
+      if (pagina.length < PAGINA) return todas;
+    }
+  }
   return {
     async enviarMovimentos(ms) {
       if (ms.length === 0) return;
       // insert-only: sem UPDATE em movimentos (RLS); duplicados são ignorados
-      const { error } = await cliente.from('movimentos').upsert(ms.map(movimentoParaLinha), { onConflict: 'id', ignoreDuplicates: true });
+      const { error } = await cliente.from('movimentos').upsert(ms.map(movimentoParaLinha), { onConflict: 'loja_id,id', ignoreDuplicates: true });
       conferir(error);
     },
     async enviarCadastros(c) {
       if (c.insumos.length > 0) {
-        const { error } = await cliente.from('insumos').upsert(c.insumos.map(insumoParaLinha), { onConflict: 'id' });
+        const { error } = await cliente.from('insumos').upsert(c.insumos.map(insumoParaLinha), { onConflict: 'loja_id,id' });
         conferir(error);
       }
       if (c.produtos.length > 0) {
-        const { error } = await cliente.from('produtos').upsert(c.produtos.map(produtoParaLinha), { onConflict: 'id' });
+        const { error } = await cliente.from('produtos').upsert(c.produtos.map(produtoParaLinha), { onConflict: 'loja_id,id' });
         conferir(error);
       }
     },
-    async buscarCadastrosDesde(iso) {
-      const ins = await cliente.from('insumos').select('*').gt('atualizado_em', iso);
-      conferir(ins.error);
-      const pro = await cliente.from('produtos').select('*').gt('atualizado_em', iso);
-      conferir(pro.error);
-      return {
-        insumos: ((ins.data ?? []) as LinhaInsumo[]).map(linhaParaInsumo),
-        produtos: ((pro.data ?? []) as LinhaProduto[]).map(linhaParaProduto),
-      };
+    async buscarCadastrosDesde(cursor) {
+      const ins = await buscarTabela<LinhaInsumo & { recebido_em: string }>('insumos', cursor);
+      const pro = await buscarTabela<LinhaProduto & { recebido_em: string }>('produtos', cursor);
+      let maior = cursor;
+      for (const l of [...ins, ...pro]) if (l.recebido_em > maior) maior = l.recebido_em;
+      return { insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto), cursor: maior };
     },
   };
 }

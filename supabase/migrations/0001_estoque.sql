@@ -7,7 +7,7 @@ create table membros (
 );
 
 create table insumos (
-  id text primary key,
+  id text not null,
   loja_id text not null,
   nome text not null,
   unidade text not null,
@@ -16,11 +16,13 @@ create table insumos (
   embalagens jsonb not null,
   estoque_minimo double precision not null,
   ativo boolean not null,
-  atualizado_em text not null
+  atualizado_em text not null,
+  recebido_em timestamptz not null default now(),
+  primary key (loja_id, id)
 );
 
 create table produtos (
-  id text primary key,
+  id text not null,
   loja_id text not null,
   nome text not null,
   categoria text not null,
@@ -29,11 +31,13 @@ create table produtos (
   faixas_preco jsonb not null,
   ficha jsonb not null,
   ativo boolean not null,
-  atualizado_em text not null
+  atualizado_em text not null,
+  recebido_em timestamptz not null default now(),
+  primary key (loja_id, id)
 );
 
 create table movimentos (
-  id text primary key,
+  id text not null,
   loja_id text not null,
   insumo_id text not null,
   parte text not null,
@@ -42,26 +46,37 @@ create table movimentos (
   custo_unitario_centavos integer,
   referencia text,
   aparelho text not null,
-  criado_em text not null
+  criado_em text not null,
+  primary key (loja_id, id)
 );
 
 create index idx_movimentos_loja_insumo on movimentos (loja_id, insumo_id);
-create index idx_insumos_atualizado on insumos (atualizado_em);
-create index idx_produtos_atualizado on produtos (atualizado_em);
+create index idx_insumos_recebido on insumos (recebido_em);
+create index idx_produtos_recebido on produtos (recebido_em);
 
--- guarda: uma escrita mais antiga nunca sobrescreve uma edição mais nova
+-- guarda + cursor do servidor: escrita mais antiga nunca sobrescreve a mais nova (mantém OLD, sem
+-- mexer em recebido_em); insert e update que muda a linha recebem recebido_em = now(), o marco que
+-- os aparelhos usam para receber (independe do relógio do cliente).
 create function manter_edicao_mais_nova() returns trigger language plpgsql as $$
 begin
+  if tg_op = 'INSERT' then
+    new.recebido_em := now();
+    return new;
+  end if;
   if new.atualizado_em < old.atualizado_em then
     return old;
+  end if;
+  new.recebido_em := old.recebido_em;
+  if new is distinct from old then
+    new.recebido_em := now();
   end if;
   return new;
 end;
 $$;
 
-create trigger insumos_edicao_mais_nova before update on insumos
+create trigger insumos_edicao_mais_nova before insert or update on insumos
   for each row execute function manter_edicao_mais_nova();
-create trigger produtos_edicao_mais_nova before update on produtos
+create trigger produtos_edicao_mais_nova before insert or update on produtos
   for each row execute function manter_edicao_mais_nova();
 
 alter table membros enable row level security;

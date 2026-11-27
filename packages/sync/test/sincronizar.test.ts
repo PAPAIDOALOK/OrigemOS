@@ -21,29 +21,44 @@ class RemotoFalso implements Remoto {
   movimentos = new Map<string, Movimento>();
   insumos = new Map<string, Insumo>();
   produtos = new Map<string, Produto>();
+  recebido = new Map<string, string>(); // recebido_em atribuído pelo "servidor", crescente
   lotes: number[] = [];
   falhar: Error | null = null;
   falharNoLote: number | null = null;
   chamadasCadastros = 0;
+  private n = 0;
+  private proximo(): string {
+    return new Date(Date.UTC(2030, 0, 1) + ++this.n * 1000).toISOString();
+  }
+  // mesma regra do trigger: mais antigo nunca sobrescreve o mais novo; recebido_em só muda se a linha mudar
+  private gravar<T extends { atualizadoEm: string }>(mapa: Map<string, T>, chave: string, item: T): void {
+    const atual = mapa.get(chave);
+    if (atual && item.atualizadoEm < atual.atualizadoEm) return;
+    if (atual && JSON.stringify(atual) === JSON.stringify(item)) return;
+    mapa.set(chave, item);
+    this.recebido.set(chave, this.proximo());
+  }
+  semearInsumo(i: Insumo): void { this.gravar(this.insumos, `i:${i.lojaId}:${i.id}`, i); }
+  semearProduto(p: Produto): void { this.gravar(this.produtos, `p:${p.lojaId}:${p.id}`, p); }
   async enviarMovimentos(ms: Movimento[]): Promise<void> {
     if (this.falhar) throw this.falhar;
     if (this.falharNoLote !== null && this.lotes.length + 1 === this.falharNoLote) throw new Error('rede caiu');
     this.lotes.push(ms.length);
-    for (const m of ms) this.movimentos.set(m.id, m);
+    for (const m of ms) this.movimentos.set(`${m.lojaId}:${m.id}`, m);
   }
   async enviarCadastros(c: { insumos: Insumo[]; produtos: Produto[] }): Promise<void> {
     if (this.falhar) throw this.falhar;
     this.chamadasCadastros++;
-    // mesma regra do trigger: escrita mais antiga nunca sobrescreve a mais nova
-    for (const i of c.insumos) if (!(this.insumos.get(i.id) && i.atualizadoEm < this.insumos.get(i.id)!.atualizadoEm)) this.insumos.set(i.id, i);
-    for (const p of c.produtos) if (!(this.produtos.get(p.id) && p.atualizadoEm < this.produtos.get(p.id)!.atualizadoEm)) this.produtos.set(p.id, p);
+    c.insumos.forEach((i) => this.semearInsumo(i));
+    c.produtos.forEach((p) => this.semearProduto(p));
   }
-  async buscarCadastrosDesde(iso: string) {
+  async buscarCadastrosDesde(cursor: string) {
     if (this.falhar) throw this.falhar;
-    return {
-      insumos: [...this.insumos.values()].filter((i) => i.atualizadoEm > iso),
-      produtos: [...this.produtos.values()].filter((p) => p.atualizadoEm > iso),
-    };
+    const novos = <T,>(mapa: Map<string, T>) => [...mapa.entries()].filter(([k]) => this.recebido.get(k)! > cursor);
+    const ins = novos(this.insumos);
+    const pro = novos(this.produtos);
+    const maior = [...ins, ...pro].map(([k]) => this.recebido.get(k)!).reduce((x, y) => (y > x ? y : x), cursor);
+    return { insumos: ins.map(([, v]) => v), produtos: pro.map(([, v]) => v), cursor: maior };
   }
 }
 
@@ -115,8 +130,8 @@ describe('sincronizar', () => {
     repo.salvarInsumo(db, insumo());
     repo.salvarProduto(db, produto());
     await sincronizar(db, remoto, AGORA);
-    expect(remoto.insumos.has('vodka')).toBe(true);
-    expect(remoto.produtos.has('drink')).toBe(true);
+    expect(remoto.insumos.has('i:L1:vodka')).toBe(true);
+    expect(remoto.produtos.has('p:L1:drink')).toBe(true);
     expect(estado('ultimo_envio_cadastros')).toBe(AGORA);
     expect(remoto.chamadasCadastros).toBe(1);
     await sincronizar(db, remoto, '2026-06-02T00:00:00.000Z');
@@ -125,38 +140,49 @@ describe('sincronizar', () => {
 
   it('última edição vence: remoto mais novo sobrescreve o local', async () => {
     repo.salvarInsumo(db, insumo({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
-    remoto.insumos.set('vodka', insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    remoto.semearInsumo(insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
     const r = await sincronizar(db, remoto, AGORA);
     expect(r.recebidos).toBe(1);
     const local = repo.listarInsumos(db, 'L1')[0]!;
     expect(local.nome).toBe('Remoto');
     expect(local.atualizadoEm).toBe('2026-03-01T00:00:00.000Z');
-    expect(estado('ultimo_recebimento_cadastros')).toBe('2026-03-01T00:00:00.000Z');
+    expect(estado('ultimo_recebimento_cadastros')).toBe([...remoto.recebido.values()][0]);
   });
 
   it('local mais antigo e não enviado não sobrescreve remoto mais novo', async () => {
     repo.salvarInsumo(db, insumo({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
     repo.salvarProduto(db, produto({ nome: 'Local', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
-    remoto.insumos.set('vodka', insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
-    remoto.produtos.set('drink', produto({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    remoto.semearInsumo(insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    remoto.semearProduto(produto({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
     await sincronizar(db, remoto, AGORA);
     expect(repo.listarInsumos(db, 'L1')[0]!.nome).toBe('Remoto');
     expect(repo.buscarProduto(db, 'L1', 'drink')!.nome).toBe('Remoto');
-    expect(remoto.insumos.get('vodka')!.nome).toBe('Remoto');
-    expect(remoto.produtos.get('drink')!.nome).toBe('Remoto');
+    expect(remoto.insumos.get('i:L1:vodka')!.nome).toBe('Remoto');
+    expect(remoto.produtos.get('p:L1:drink')!.nome).toBe('Remoto');
+  });
+
+  it('registro com atualizadoEm antigo enviado depois do cursor ainda é recebido', async () => {
+    remoto.semearInsumo(insumo({ id: 'gin', nome: 'Gin', atualizadoEm: '2026-05-01T00:00:00.000Z' }));
+    await sincronizar(db, remoto, AGORA);
+    expect(repo.listarInsumos(db, 'L1')).toHaveLength(1);
+    // outro aparelho sobe depois uma edição feita offline há muito tempo
+    remoto.semearInsumo(insumo({ id: 'rum', nome: 'Rum', atualizadoEm: '2026-01-01T00:00:00.000Z' }));
+    const r = await sincronizar(db, remoto, '2026-06-02T00:00:00.000Z');
+    expect(r.recebidos).toBe(1);
+    expect(repo.listarInsumos(db, 'L1').map((i) => i.id).sort()).toEqual(['gin', 'rum']);
   });
 
   it('última edição vence: local mais novo prevalece e vai ao remoto', async () => {
     repo.salvarInsumo(db, insumo({ nome: 'Local', atualizadoEm: '2026-05-01T00:00:00.000Z' }));
-    remoto.insumos.set('vodka', insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    remoto.semearInsumo(insumo({ nome: 'Remoto', atualizadoEm: '2026-03-01T00:00:00.000Z' }));
     const r = await sincronizar(db, remoto, AGORA);
     expect(r.recebidos).toBe(0);
     expect(repo.listarInsumos(db, 'L1')[0]!.nome).toBe('Local');
-    expect(remoto.insumos.get('vodka')!.nome).toBe('Local');
+    expect(remoto.insumos.get('i:L1:vodka')!.nome).toBe('Local');
   });
 
   it('recebe cadastro novo (produto) que não existe localmente', async () => {
-    remoto.produtos.set('drink', produto({ atualizadoEm: '2026-02-01T00:00:00.000Z' }));
+    remoto.semearProduto(produto({ atualizadoEm: '2026-02-01T00:00:00.000Z' }));
     const r = await sincronizar(db, remoto, AGORA);
     expect(r.recebidos).toBe(1);
     expect(repo.buscarProduto(db, 'L1', 'drink')?.atualizadoEm).toBe('2026-02-01T00:00:00.000Z');

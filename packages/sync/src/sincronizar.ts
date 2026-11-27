@@ -39,14 +39,12 @@ export async function sincronizar(
     // 2) cadastros remotos desde o último recebimento; última edição vence
     const desde = lerEstado(db, CHAVE_RECEBIMENTO);
     const remotos = await remoto.buscarCadastrosDesde(desde);
-    let maior = desde;
     for (const r of remotos.insumos) {
-      const local = db.get<{ atualizado_em: string }>('SELECT atualizado_em FROM insumos WHERE id = ?', [r.id]);
+      const local = db.get<{ atualizado_em: string }>('SELECT atualizado_em FROM insumos WHERE loja_id = ? AND id = ?', [r.lojaId, r.id]);
       if (!local || r.atualizadoEm > local.atualizado_em) {
         repo.salvarInsumo(db, r);
         recebidos++;
       }
-      if (r.atualizadoEm > maior) maior = r.atualizadoEm;
     }
     for (const r of remotos.produtos) {
       const local = repo.buscarProduto(db, r.lojaId, r.id);
@@ -54,9 +52,9 @@ export async function sincronizar(
         repo.salvarProduto(db, r);
         recebidos++;
       }
-      if (r.atualizadoEm > maior) maior = r.atualizadoEm;
     }
-    if (maior !== desde) gravarEstado(db, CHAVE_RECEBIMENTO, maior);
+    if (remotos.cursor !== desde) gravarEstado(db, CHAVE_RECEBIMENTO, remotos.cursor);
+
     // 3) cadastros alterados localmente desde o último envio
     const alterados = repo.cadastrosAlteradosDesde(db, lerEstado(db, CHAVE_ENVIO));
     if (alterados.insumos.length > 0 || alterados.produtos.length > 0) {
