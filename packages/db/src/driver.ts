@@ -13,6 +13,9 @@ type Param = null | number | bigint | string | Uint8Array;
 
 export function driverNodeSqlite(caminho: string): SqlDriver {
   const db = new DatabaseSync(caminho);
+  // espera em vez de falhar na hora se outro processo segura o arquivo; WAL deixa ler enquanto se escreve
+  db.exec('PRAGMA busy_timeout = 5000');
+  if (caminho !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
   let emTransacao = false;
   return {
     exec: (sql) => { db.exec(sql); },
@@ -22,14 +25,16 @@ export function driverNodeSqlite(caminho: string): SqlDriver {
     get: <T>(sql: string, params: unknown[] = []) => db.prepare(sql).get(...(params as Param[])) as T | undefined,
     transaction<T>(fn: () => T): T {
       if (emTransacao) return fn();
-      emTransacao = true;
-      db.exec('BEGIN');
       try {
+        db.exec('BEGIN'); // se falhar, a trava nunca chega a ser ligada
+        emTransacao = true;
         const r = fn();
         db.exec('COMMIT');
         return r;
       } catch (e) {
-        db.exec('ROLLBACK');
+        if (emTransacao) {
+          try { db.exec('ROLLBACK'); } catch { /* o erro que importa é o original */ }
+        }
         throw e;
       } finally {
         emTransacao = false;
