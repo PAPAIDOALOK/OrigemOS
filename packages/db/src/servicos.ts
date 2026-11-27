@@ -1,0 +1,121 @@
+import {
+  ajusteContagem, calcularBaixa, custoMedio, custoPorUnidadeBase, custoTeorico,
+  type Aviso, type Contado, type Contexto, type Insumo, type Movimento, type Produto,
+} from '@origem/core';
+import type { SqlDriver } from './driver';
+import { repo } from './repo';
+
+export interface VendaEntrada { produtoId: string; quantidade: number; escolhas: Record<string, string[]> }
+
+function achar<T extends { id: string }>(lista: T[], id: string, erro: string): T {
+  const r = lista.find((x) => x.id === id);
+  if (!r) throw new Error(erro);
+  return r;
+}
+
+function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: Contexto) {
+  const produto: Produto = achar(repo.listarProdutos(db, ctx.lojaId), venda.produtoId, 'Produto não encontrado');
+  const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));
+  const saldos = repo.saldos(db, ctx.lojaId);
+  const baixa = calcularBaixa({ produto, quantidade: venda.quantidade, escolhas: venda.escolhas }, insumos, saldos, referencia, ctx);
+  return { produto, insumos, ...baixa };
+}
+
+function custoBaseDe(db: SqlDriver, insumo: Insumo, ctx: Contexto): number {
+  const ms = repo.listarMovimentos(db, { lojaId: ctx.lojaId, insumoId: insumo.id, tipo: 'entrada' });
+  return custoPorUnidadeBase(insumo, custoMedio(ms, insumo.id));
+}
+
+export function registrarVenda(
+  db: SqlDriver,
+  venda: VendaEntrada & { id: string },
+  ctx: Contexto,
+): { avisos: Aviso[]; jaRegistrada: boolean } {
+  return db.transaction(() => {
+    if (repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: venda.id }).length > 0) {
+      return { avisos: [], jaRegistrada: true };
+    }
+    const { movimentos, avisos } = calcular(db, venda, venda.id, ctx);
+    repo.inserirMovimentos(db, movimentos);
+    return { avisos, jaRegistrada: false };
+  });
+}
+
+export function simularVenda(
+  db: SqlDriver,
+  venda: VendaEntrada,
+  ctx: Contexto,
+): { movimentos: Movimento[]; avisos: Aviso[]; custoTeoricoCentavos: number } {
+  return db.transaction(() => {
+    const { produto, insumos, movimentos, avisos } = calcular(db, venda, 'simulacao', ctx);
+    const custoBase = new Map<string, number>();
+    for (const i of insumos.values()) custoBase.set(i.id, custoBaseDe(db, i, ctx));
+    const unitario = custoTeorico(produto, venda.escolhas, insumos, custoBase);
+    return { movimentos, avisos, custoTeoricoCentavos: unitario * venda.quantidade };
+  });
+}
+
+export function registrarEntrada(
+  db: SqlDriver,
+  e: { insumoId: string; embalagem: string | null; quantidade: number; custoTotalCentavos: number },
+  ctx: Contexto,
+): Movimento {
+  return db.transaction(() => {
+    const insumo = achar(repo.listarInsumos(db, ctx.lojaId), e.insumoId, 'Insumo não encontrado');
+    let fator = 1;
+    if (e.embalagem !== null) {
+      const emb = insumo.embalagens.find((x) => x.nome === e.embalagem);
+      if (!emb) throw new Error('Embalagem não encontrada');
+      fator = emb.fator;
+    }
+    if (!(e.quantidade > 0)) throw new Error(`Quantidade inválida: ${e.quantidade}`);
+    if (!(e.custoTotalCentavos >= 0)) throw new Error(`Custo inválido: ${e.custoTotalCentavos}`);
+    const quantidadePrincipal = e.quantidade * fator;
+    const m: Movimento = {
+      id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: insumo.id, parte: 'principal', quantidade: quantidadePrincipal,
+      tipo: 'entrada', custoUnitarioCentavos: Math.round(e.custoTotalCentavos / quantidadePrincipal),
+      referencia: null, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+    };
+    repo.inserirMovimentos(db, [m]);
+    return m;
+  });
+}
+
+export function registrarPerda(
+  db: SqlDriver,
+  p: { insumoId: string; parte: 'principal' | 'aberta'; quantidade: number; motivo: string },
+  ctx: Contexto,
+): Movimento {
+  return db.transaction(() => {
+    const insumo = achar(repo.listarInsumos(db, ctx.lojaId), p.insumoId, 'Insumo não encontrado');
+    if (!(p.quantidade > 0)) throw new Error(`Quantidade inválida: ${p.quantidade}`);
+    const m: Movimento = {
+      id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: insumo.id, parte: p.parte, quantidade: -p.quantidade,
+      tipo: 'perda', custoUnitarioCentavos: null, referencia: `perda:${p.motivo}`, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+    };
+    repo.inserirMovimentos(db, [m]);
+    return m;
+  });
+}
+
+export function registrarContagem(
+  db: SqlDriver,
+  itens: { insumoId: string; contado: Contado }[],
+  ctx: Contexto,
+): { insumoId: string; quantidadeBase: number; valorCentavos: number }[] {
+  return db.transaction(() => {
+    const insumos = repo.listarInsumos(db, ctx.lojaId);
+    const saldos = repo.saldos(db, ctx.lojaId);
+    const referencia = ctx.novoId();
+    const todos: Movimento[] = [];
+    const resultado = itens.map((it) => {
+      const insumo = achar(insumos, it.insumoId, 'Insumo não encontrado');
+      const saldo = saldos.get(insumo.id) ?? { insumoId: insumo.id, principal: 0, abertaMl: 0 };
+      const { movimentos, divergencia } = ajusteContagem(insumo, saldo, it.contado, custoBaseDe(db, insumo, ctx), referencia, ctx);
+      todos.push(...movimentos);
+      return { insumoId: insumo.id, ...divergencia };
+    });
+    repo.inserirMovimentos(db, todos);
+    return resultado;
+  });
+}
