@@ -94,10 +94,22 @@ export const repo = {
       .map(paraMovimento);
   },
 
-  saldos(db: SqlDriver, lojaId: string): Map<string, Saldo> {
+  buscarProduto(db: SqlDriver, lojaId: string, id: string): Produto | undefined {
+    const l = db.get<LinhaProduto>('SELECT * FROM produtos WHERE loja_id = ? AND id = ?', [lojaId, id]);
+    return l ? paraProduto(l) : undefined;
+  },
+
+  saldos(db: SqlDriver, lojaId: string, insumoIds?: string[]): Map<string, Saldo> {
+    const params: unknown[] = [lojaId];
+    let filtro = '';
+    if (insumoIds !== undefined) {
+      if (insumoIds.length === 0) return new Map();
+      filtro = ` AND insumo_id IN (${insumoIds.map(() => '?').join(',')})`;
+      params.push(...insumoIds);
+    }
     const linhas = db.all<{ insumo_id: string; parte: string; soma: number }>(
-      'SELECT insumo_id, parte, SUM(quantidade) AS soma FROM movimentos WHERE loja_id = ? GROUP BY insumo_id, parte ORDER BY MIN(rowid)',
-      [lojaId],
+      `SELECT insumo_id, parte, SUM(quantidade) AS soma FROM movimentos WHERE loja_id = ?${filtro} GROUP BY insumo_id, parte ORDER BY MIN(rowid)`,
+      params,
     );
     const mapa = new Map<string, Saldo>();
     for (const l of linhas) {

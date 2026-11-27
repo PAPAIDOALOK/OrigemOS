@@ -13,10 +13,18 @@ function achar<T extends { id: string }>(lista: T[], id: string, erro: string): 
   return r;
 }
 
+function idsDaFicha(p: Produto): string[] {
+  const ids = new Set<string>();
+  for (const c of p.ficha.fixos) ids.add(c.insumoId);
+  for (const g of p.ficha.grupos) for (const o of g.opcoes) for (const c of o.componentes) ids.add(c.insumoId);
+  return [...ids];
+}
+
 function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: Contexto) {
-  const produto: Produto = achar(repo.listarProdutos(db, ctx.lojaId), venda.produtoId, 'Produto não encontrado');
+  const produto: Produto | undefined = repo.buscarProduto(db, ctx.lojaId, venda.produtoId);
+  if (!produto) throw new Error('Produto não encontrado');
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));
-  const saldos = repo.saldos(db, ctx.lojaId);
+  const saldos = repo.saldos(db, ctx.lojaId, idsDaFicha(produto));
   const baixa = calcularBaixa({ produto, quantidade: venda.quantidade, escolhas: venda.escolhas }, insumos, saldos, referencia, ctx);
   return { produto, insumos, ...baixa };
 }
@@ -49,7 +57,10 @@ export function simularVenda(
   return db.transaction(() => {
     const { produto, insumos, movimentos, avisos } = calcular(db, venda, 'simulacao', ctx);
     const custoBase = new Map<string, number>();
-    for (const i of insumos.values()) custoBase.set(i.id, custoBaseDe(db, i, ctx));
+    for (const id of idsDaFicha(produto)) {
+      const i = insumos.get(id);
+      if (i) custoBase.set(id, custoBaseDe(db, i, ctx));
+    }
     const unitario = custoTeorico(produto, venda.escolhas, insumos, custoBase);
     return { movimentos, avisos, custoTeoricoCentavos: unitario * venda.quantidade };
   });
@@ -105,7 +116,9 @@ export function registrarContagem(
 ): { insumoId: string; quantidadeBase: number; valorCentavos: number }[] {
   return db.transaction(() => {
     const insumos = repo.listarInsumos(db, ctx.lojaId);
-    const saldos = repo.saldos(db, ctx.lojaId);
+    const ids = itens.map((it) => it.insumoId);
+    if (new Set(ids).size !== ids.length) throw new Error('Insumo repetido na contagem');
+    const saldos = repo.saldos(db, ctx.lojaId, ids);
     const referencia = ctx.novoId();
     const todos: Movimento[] = [];
     const resultado = itens.map((it) => {

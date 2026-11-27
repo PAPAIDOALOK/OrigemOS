@@ -54,7 +54,22 @@ describe('servicos', () => {
   it('editar a ficha depois da venda não muda o saldo', () => {
     registrarVenda(db, venda, ctx());
     repo.salvarProduto(db, produto(5));
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'v1' })[0]?.quantidade).toBe(-1);
     expect(repo.saldos(db, 'L1').get('cerveja')?.principal).toBe(23);
+  });
+
+  it('ErroEscolha em registrarVenda não grava nada', () => {
+    const p = produto();
+    p.ficha.grupos = [{ id: 'g', nome: 'G', min: 1, max: 1, opcoes: [{ id: 'o', nome: 'O', componentes: [], acrescimoCentavos: 0 }] }];
+    repo.salvarProduto(db, p);
+    expect(() => registrarVenda(db, venda, ctx())).toThrow();
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'venda' })).toHaveLength(0);
+  });
+
+  it('contagem com insumo repetido lança sem gravar', () => {
+    const it = { insumoId: 'cerveja', contado: { principal: 1 } };
+    expect(() => registrarContagem(db, [it, it], ctx())).toThrow('Insumo repetido na contagem');
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'ajuste_contagem' })).toHaveLength(0);
   });
 
   it('venda com produto inexistente lança', () => {

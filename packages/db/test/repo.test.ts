@@ -66,6 +66,21 @@ describe('repo', () => {
     expect(ids({ lojaId: 'L1', de: '2026-01-02T00:00:00Z', ate: '2026-01-02T00:00:00Z' })).toEqual(['b']);
   });
 
+  it('buscarProduto acha por id e loja', () => {
+    repo.salvarProduto(db, produto());
+    expect(repo.buscarProduto(db, 'L1', 'drink')).toEqual(produto());
+    expect(repo.buscarProduto(db, 'L2', 'drink')).toBeUndefined();
+    expect(repo.buscarProduto(db, 'L1', 'x')).toBeUndefined();
+  });
+
+  it('saldos filtra por insumoIds', () => {
+    repo.inserirMovimentos(db, [mov('m1', 'a', 'principal', 5), mov('m2', 'b', 'principal', 3), mov('m3', 'b', 'aberta', 7)]);
+    expect([...repo.saldos(db, 'L1', ['b']).keys()]).toEqual(['b']);
+    expect(repo.saldos(db, 'L1', ['b']).get('b')).toEqual({ insumoId: 'b', principal: 3, abertaMl: 7 });
+    expect(repo.saldos(db, 'L1', []).size).toBe(0);
+    expect(repo.saldos(db, 'L1').size).toBe(2);
+  });
+
   it('saldos bate com calcularSaldos', () => {
     const ms = [
       mov('1', 'vodka', 'principal', 5, { tipo: 'entrada' }), mov('2', 'vodka', 'principal', -1, { tipo: 'abertura_garrafa' }),
