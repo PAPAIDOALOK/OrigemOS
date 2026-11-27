@@ -17,6 +17,7 @@ export function Entrada() {
   const [quantidade, setQuantidade] = useState('1');
   const [custo, setCusto] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
     window.api.listarInsumos().then(setInsumos, (e: unknown) => setMsg({ ok: false, texto: msgErro(e) }));
@@ -36,10 +37,11 @@ export function Entrada() {
       : null;
 
   async function confirmar() {
-    if (!sel) return;
+    if (!sel || salvando) return;
     if (!qtdOk) { setMsg({ ok: false, texto: 'Quantidade inválida' }); return; }
     if (custo.trim() === '') { setMsg({ ok: false, texto: 'Informe o custo total' }); return; }
     if (centavos === null || centavos < 0) { setMsg(null); return; } // "Valor inválido" já aparece junto ao campo
+    setSalvando(true);
     try {
       await window.api.registrarEntrada({
         insumoId: sel.id,
@@ -52,6 +54,8 @@ export function Entrada() {
       setQuantidade('1');
     } catch (e) {
       setMsg({ ok: false, texto: msgErro(e) });
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -85,7 +89,7 @@ export function Entrada() {
           <label>Custo total<input inputMode="decimal" placeholder="0,00" value={custo} onChange={(e) => setCusto(e.target.value)} /></label>
           {custoInvalido && <p className="erro">Valor inválido</p>}
           {unitario && <p className="unitario">{unitario}</p>}
-          <button type="submit" className="primario">Confirmar entrada</button>
+          <button type="submit" className="primario" disabled={salvando}>Confirmar entrada</button>
         </form>
       )}
       {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}

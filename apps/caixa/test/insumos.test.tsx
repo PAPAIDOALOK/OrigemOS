@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Insumo, Saldo } from '@origem/core';
-import { Insumos } from '../src/renderer/src/telas/Insumos';
+import { AVISO_MUDANCA, Insumos } from '../src/renderer/src/telas/Insumos';
 import { Entrada } from '../src/renderer/src/telas/Entrada';
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
@@ -15,14 +15,22 @@ function fakeApi(insumos: Insumo[], saldos: Saldo[]) {
   const api = {
     listarInsumos: vi.fn(async () => insumos),
     saldos: vi.fn(async () => saldos),
-    salvarInsumo: vi.fn(async () => undefined),
-    registrarEntrada: vi.fn(async () => ({})),
+    salvarInsumo: vi.fn(async (_i: Insumo) => undefined),
+    registrarEntrada: vi.fn(async (_e: unknown) => ({})),
+    listarMovimentos: vi.fn(async (_f?: unknown): Promise<unknown[]> => []),
   };
   (window as unknown as { api: unknown }).api = api;
   return api;
 }
 
 beforeEach(() => vi.restoreAllMocks());
+
+/** promessa que só resolve quando o teste mandar: deixa a gravação "em andamento" */
+function adiada<T>() {
+  let resolver!: (v: T) => void;
+  const promessa = new Promise<T>((r) => { resolver = r; });
+  return { promessa, resolver };
+}
 afterEach(() => cleanup());
 
 describe('Insumos', () => {
@@ -235,5 +243,118 @@ describe('Entrada: validações e rótulos', () => {
     await user.type(screen.getByLabelText('Custo total'), 'abc');
     await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
     expect(screen.getAllByText('Valor inválido')).toHaveLength(1);
+  });
+});
+
+describe('cliques duplos', () => {
+  it('Entrada: dois cliques em Confirmar registram uma vez só', async () => {
+    const api = fakeApi([cerveja], []);
+    const g = adiada<object>();
+    api.registrarEntrada.mockImplementation(() => g.promessa);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.type(screen.getByLabelText('Custo total'), '10,00');
+    const botao = screen.getByRole('button', { name: 'Confirmar entrada' });
+    await user.dblClick(botao);
+    expect(api.registrarEntrada).toHaveBeenCalledTimes(1);
+    expect((botao as HTMLButtonElement).disabled).toBe(true);
+    g.resolver({});
+    expect(await screen.findByText('Entrada registrada')).toBeTruthy();
+    expect((botao as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('Novo insumo: dois cliques em Salvar gravam uma vez só', async () => {
+    const api = fakeApi([], []);
+    const g = adiada<undefined>();
+    api.salvarInsumo.mockImplementation(() => g.promessa);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await user.type(screen.getByLabelText('Nome'), 'Gin');
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    await user.dblClick(botao);
+    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    expect((botao as HTMLButtonElement).disabled).toBe(true);
+    g.resolver(undefined);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull());
+  });
+});
+
+describe('Insumos: editar e desativar', () => {
+  it('clicar no insumo abre o formulário preenchido; salvar mantém o id e atualiza atualizadoEm', async () => {
+    const api = fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    expect(screen.getByText('Editar Cerveja')).toBeTruthy();
+    expect((screen.getByLabelText('Nome') as HTMLInputElement).value).toBe('Cerveja');
+    expect((screen.getByLabelText('Nome da embalagem 1') as HTMLInputElement).value).toBe('fardo');
+    expect((screen.getByLabelText('Fator da embalagem 1') as HTMLInputElement).value).toBe('12');
+    expect((screen.getByLabelText('Ativo') as HTMLInputElement).checked).toBe(true);
+    await user.clear(screen.getByLabelText('Nome'));
+    await user.type(screen.getByLabelText('Nome'), 'Cerveja lata');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    const salvo = api.salvarInsumo.mock.calls[0]![0];
+    expect(salvo).toMatchObject({ id: 'cerveja', nome: 'Cerveja lata', embalagens: [{ nome: 'fardo', fator: 12 }], ativo: true });
+    expect(salvo.atualizadoEm > cerveja.atualizadoEm).toBe(true);
+    expect(api.listarMovimentos).not.toHaveBeenCalled(); // tipo e volume iguais: nada a confirmar
+  });
+
+  it('desmarcar "Ativo" desativa; inativo aparece marcado e pode ser reativado', async () => {
+    const api = fakeApi([cerveja, { ...gelo, ativo: false }], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.click(screen.getByLabelText('Ativo'));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'cerveja', ativo: false }));
+
+    const linhaGelo = (await screen.findByRole('button', { name: 'Gelo' })).closest('tr')!;
+    expect(linhaGelo.textContent).toContain('Inativo');
+    expect(linhaGelo.textContent).not.toContain('Abaixo do mínimo');
+    await user.click(screen.getByRole('button', { name: 'Gelo' }));
+    expect((screen.getByLabelText('Ativo') as HTMLInputElement).checked).toBe(false);
+    await user.click(screen.getByLabelText('Ativo'));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gelo', ativo: true }));
+  });
+
+  it('mudar o volume de insumo com movimentos pede confirmação no formulário', async () => {
+    const api = fakeApi([vodka], []);
+    api.listarMovimentos.mockResolvedValue([{ id: 'm1' }]);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Vodka' }));
+    expect((screen.getByLabelText('Volume (ml)') as HTMLInputElement).value).toBe('1000');
+    await user.clear(screen.getByLabelText('Volume (ml)'));
+    await user.type(screen.getByLabelText('Volume (ml)'), '750');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText(AVISO_MUDANCA)).toBeTruthy();
+    expect(api.listarMovimentos).toHaveBeenCalledWith(expect.objectContaining({ insumoId: 'vodka' }));
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' })); // cancela só o aviso
+    expect(screen.queryByText(AVISO_MUDANCA)).toBeNull();
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+    expect(screen.getByText('Editar Vodka')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirmar' }));
+    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    expect(api.salvarInsumo).toHaveBeenCalledWith(expect.objectContaining({ id: 'vodka', volumeMl: 750 }));
+  });
+
+  it('mudar o tipo de insumo sem movimentos salva direto', async () => {
+    const api = fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'garrafa');
+    await user.type(screen.getByLabelText('Volume (ml)'), '600');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.salvarInsumo).toHaveBeenCalledWith(expect.objectContaining({ id: 'cerveja', tipo: 'garrafa', volumeMl: 600 })));
+    expect(screen.queryByText(AVISO_MUDANCA)).toBeNull();
   });
 });

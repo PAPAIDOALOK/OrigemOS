@@ -46,3 +46,11 @@
 .tela .filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .tela .previa .resumo { font-size: 20px; font-weight: 600; }
 .tela .ignoradas { color: #b3261e; }
+.tela .selo.neutro { background: #6b6b63; }
+.tela .tabela tr.inativo { color: #6b6b63; }
+.tela .tabela button.link { border: none; background: none; padding: 0; min-height: 48px; text-align: left; text-decoration: underline; color: inherit; font-size: 16px; }
+.tela .form label.check { flex-direction: row; align-items: center; gap: 10px; min-height: 48px; }
+.tela .form label.check input { width: 24px; height: 24px; min-height: 0; }
+.tela .confirmacao { border: 2px solid #b3261e; border-radius: 8px; padding: 12px; }
+.tela .confirmacao .aviso { color: #b3261e; font-weight: 600; margin: 0 0 8px; }
+.tela .nota { color: #6b4e00; background: #fff4d6; border-radius: 6px; padding: 8px 12px; margin: 0; }

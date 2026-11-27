@@ -1,25 +1,54 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Insumo, Saldo } from '@origem/core';
-import { fmtNum, num, textoSaldo } from './formato';
+import { fmtNum, msgErro, num, textoSaldo } from './formato';
 import './telas.css';
 
 type Erros = Partial<Record<'nome' | 'volume' | 'minimo' | 'embalagens', string>>;
 type LinhaEmb = { chave: number; nome: string; fator: string };
 
-function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise<void>; aoCancelar: () => void }) {
-  const [nome, setNome] = useState('');
-  const [unidade, setUnidade] = useState<Insumo['unidade']>('un');
-  const [tipo, setTipo] = useState<Insumo['tipo']>('simples');
-  const [volume, setVolume] = useState('');
-  const [minimo, setMinimo] = useState('0');
-  const [embs, setEmbs] = useState<LinhaEmb[]>([]);
+const dec = (n: number): string => String(n).replace('.', ',');
+
+export const AVISO_MUDANCA =
+  'Este insumo já tem movimentos. Mudar o tipo ou o volume altera o estoque calculado. Confirmar?';
+
+function FormInsumo({ inicial, aoSalvar, aoCancelar }: {
+  inicial: Insumo | null;
+  aoSalvar: (i: Insumo) => Promise<void>;
+  aoCancelar: () => void;
+}) {
+  const [nome, setNome] = useState(inicial?.nome ?? '');
+  const [unidade, setUnidade] = useState<Insumo['unidade']>(inicial?.unidade ?? 'un');
+  const [tipo, setTipo] = useState<Insumo['tipo']>(inicial?.tipo ?? 'simples');
+  const [volume, setVolume] = useState(inicial?.volumeMl != null ? dec(inicial.volumeMl) : '');
+  const [minimo, setMinimo] = useState(inicial ? dec(inicial.estoqueMinimo) : '0');
+  const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
+  const proxima = useRef(0);
+  const [embs, setEmbs] = useState<LinhaEmb[]>(
+    () => (inicial?.embalagens ?? []).map((e) => ({ chave: proxima.current++, nome: e.nome, fator: dec(e.fator) })),
+  );
   const [erros, setErros] = useState<Erros>({});
   const [erroGeral, setErroGeral] = useState('');
-  const proxima = useRef(0);
+  const [salvando, setSalvando] = useState(false);
+  // insumo pronto para salvar, esperando o "Confirmar" do aviso de mudança
+  const [aConfirmar, setAConfirmar] = useState<Insumo | null>(null);
+  const ocupado = useRef(false); // trava síncrona: dois cliques no mesmo tick não passam
 
   const garrafa = tipo === 'garrafa';
 
+  async function gravar(i: Insumo) {
+    setSalvando(true);
+    try {
+      await aoSalvar(i);
+    } catch (err) {
+      setErroGeral(msgErro(err));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   async function salvar() {
+    if (ocupado.current) return;
+    setErroGeral('');
     const e: Erros = {};
     if (!nome.trim()) e.nome = 'Informe o nome';
     const vol = num(volume);
@@ -34,27 +63,55 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
     }
     setErros(e);
     if (Object.keys(e).length > 0) return;
+    const i: Insumo = {
+      id: inicial?.id ?? crypto.randomUUID(),
+      lojaId: inicial?.lojaId ?? '',
+      nome: nome.trim(),
+      unidade: garrafa ? 'un' : unidade,
+      tipo,
+      volumeMl: garrafa ? vol : null,
+      embalagens: embalagens.map(({ nome: n, fator }) => ({ nome: n, fator })),
+      estoqueMinimo: min,
+      ativo,
+      atualizadoEm: new Date().toISOString(),
+    };
+    ocupado.current = true;
     try {
-      await aoSalvar({
-        id: crypto.randomUUID(),
-        lojaId: '',
-        nome: nome.trim(),
-        unidade: garrafa ? 'un' : unidade,
-        tipo,
-        volumeMl: garrafa ? vol : null,
-        embalagens: embalagens.map(({ nome: n, fator }) => ({ nome: n, fator })),
-        estoqueMinimo: min,
-        ativo: true,
-        atualizadoEm: new Date().toISOString(),
-      });
-    } catch (err) {
-      setErroGeral(err instanceof Error ? err.message : String(err));
+      // mudar tipo/volume de quem já tem movimentos muda o saldo calculado: pede confirmação no próprio formulário
+      if (inicial && (i.tipo !== inicial.tipo || i.volumeMl !== inicial.volumeMl)) {
+        setSalvando(true);
+        let temMovimentos: boolean;
+        try {
+          temMovimentos = (await window.api.listarMovimentos({ insumoId: inicial.id, limite: 1 })).length > 0;
+        } catch (err) {
+          setErroGeral(msgErro(err));
+          setSalvando(false);
+          return;
+        }
+        setSalvando(false);
+        if (temMovimentos) { setAConfirmar(i); return; }
+      }
+      await gravar(i);
+    } finally {
+      ocupado.current = false;
+    }
+  }
+
+  async function confirmarMudanca() {
+    if (!aConfirmar || ocupado.current) return;
+    const i = aConfirmar;
+    ocupado.current = true;
+    try {
+      await gravar(i);
+      setAConfirmar(null);
+    } finally {
+      ocupado.current = false;
     }
   }
 
   return (
     <form className="form" onSubmit={(ev) => { ev.preventDefault(); void salvar(); }} noValidate>
-      <h3>Novo insumo</h3>
+      <h3>{inicial ? `Editar ${inicial.nome}` : 'Novo insumo'}</h3>
       <label>Nome<input value={nome} onChange={(ev) => setNome(ev.target.value)} /></label>
       {erros.nome && <p className="erro">{erros.nome}</p>}
       <label>Tipo
@@ -101,11 +158,25 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
         <button type="button" onClick={() => setEmbs([...embs, { chave: proxima.current++, nome: '', fator: '' }])}>Adicionar embalagem</button>
         {erros.embalagens && <p className="erro">{erros.embalagens}</p>}
       </fieldset>
+      <label className="check">
+        <input type="checkbox" checked={ativo} onChange={(ev) => setAtivo(ev.target.checked)} />
+        Ativo
+      </label>
       {erroGeral && <p className="erro">{erroGeral}</p>}
-      <div className="acoes">
-        <button type="submit" className="primario">Salvar</button>
-        <button type="button" onClick={aoCancelar}>Cancelar</button>
-      </div>
+      {aConfirmar ? (
+        <div className="confirmacao" role="alertdialog" aria-label="Confirmar mudança">
+          <p className="aviso">{AVISO_MUDANCA}</p>
+          <div className="acoes">
+            <button type="button" className="primario" disabled={salvando} onClick={() => void confirmarMudanca()}>Confirmar</button>
+            <button type="button" disabled={salvando} onClick={() => setAConfirmar(null)}>Cancelar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="acoes">
+          <button type="submit" className="primario" disabled={salvando}>Salvar</button>
+          <button type="button" onClick={aoCancelar}>Cancelar</button>
+        </div>
+      )}
     </form>
   );
 }
@@ -113,7 +184,8 @@ function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise
 export function Insumos() {
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [saldos, setSaldos] = useState<Map<string, Saldo>>(new Map());
-  const [novo, setNovo] = useState(false);
+  // null: formulário fechado; 'novo': cadastro; Insumo: edição
+  const [form, setForm] = useState<'novo' | Insumo | null>(null);
   const [erro, setErro] = useState('');
 
   const carregar = useCallback(async () => {
@@ -123,7 +195,7 @@ export function Insumos() {
       setSaldos(new Map(ss.map((s) => [s.insumoId, s])));
       setErro('');
     } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
+      setErro(msgErro(e));
     }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -131,15 +203,17 @@ export function Insumos() {
   return (
     <section className="tela">
       <div className="barra">
-        <button className="primario" onClick={() => setNovo(true)}>Novo insumo</button>
+        <button className="primario" onClick={() => setForm('novo')}>Novo insumo</button>
       </div>
       {erro && <p className="erro">{erro}</p>}
-      {novo && (
+      {form !== null && (
         <FormInsumo
-          aoCancelar={() => setNovo(false)}
+          key={form === 'novo' ? 'novo' : form.id}
+          inicial={form === 'novo' ? null : form}
+          aoCancelar={() => setForm(null)}
           aoSalvar={async (i) => {
             await window.api.salvarInsumo(i);
-            setNovo(false);
+            setForm(null);
             await carregar();
           }}
         />
@@ -151,13 +225,18 @@ export function Insumos() {
         <tbody>
           {insumos.map((i) => {
             const s = saldos.get(i.id);
-            const abaixo = (s?.principal ?? 0) < i.estoqueMinimo;
+            const abaixo = i.ativo && (s?.principal ?? 0) < i.estoqueMinimo;
+            const classe = [abaixo ? 'abaixo-minimo' : '', i.ativo ? '' : 'inativo'].filter(Boolean).join(' ');
             return (
-              <tr key={i.id} className={abaixo ? 'abaixo-minimo' : ''}>
-                <td>{i.nome}</td>
+              <tr key={i.id} className={classe}>
+                <td><button type="button" className="link" onClick={() => setForm(i)}>{i.nome}</button></td>
                 <td>{textoSaldo(i, s)}</td>
                 <td>{fmtNum(i.estoqueMinimo)}</td>
-                <td>{abaixo && <span className="selo">Abaixo do mínimo</span>}</td>
+                <td>
+                  {!i.ativo
+                    ? <span className="selo neutro">Inativo</span>
+                    : abaixo && <span className="selo">Abaixo do mínimo</span>}
+                </td>
               </tr>
             );
           })}
