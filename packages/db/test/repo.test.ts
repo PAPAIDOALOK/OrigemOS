@@ -107,7 +107,19 @@ describe('transaction', () => {
     expect(() => repo.inserirMovimentos(db, [ok, ruim])).toThrow();
     expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toEqual([]);
   });
-  it('aninhada lança', () => {
-    expect(() => db.transaction(() => db.transaction(() => 1))).toThrow();
+  it('aninhada participa da transação externa', () => {
+    db.transaction(() => {
+      db.transaction(() => repo.inserirMovimentos(db, [mov('i', 'x', 'principal', 1)]));
+      repo.inserirMovimentos(db, [mov('o', 'x', 'principal', 1)]);
+    });
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' }).map((m) => m.id)).toEqual(['i', 'o']);
+  });
+  it('erro na interna desfaz a externa', () => {
+    expect(() => db.transaction(() => {
+      repo.inserirMovimentos(db, [mov('o', 'x', 'principal', 1)]);
+      db.transaction(() => { throw new Error('interna'); });
+    })).toThrow('interna');
+    expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toEqual([]);
+    expect(db.transaction(() => 7)).toBe(7);
   });
 });

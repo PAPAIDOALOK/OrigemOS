@@ -19,7 +19,7 @@ export function driverNodeSqlite(caminho: string): SqlDriver {
     all: <T>(sql: string, params: unknown[] = []) => db.prepare(sql).all(...(params as Param[])) as T[],
     get: <T>(sql: string, params: unknown[] = []) => db.prepare(sql).get(...(params as Param[])) as T | undefined,
     transaction<T>(fn: () => T): T {
-      if (emTransacao) throw new Error('transação aninhada não suportada');
+      if (emTransacao) return fn();
       emTransacao = true;
       db.exec('BEGIN');
       try {
