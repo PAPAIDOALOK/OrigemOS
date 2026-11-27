@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Insumo } from '@origem/core';
 import { parseReais } from '@origem/core';
+import { num } from './formato';
 import './telas.css';
 
 // Intl usa espaço não separável entre "R$" e o valor
@@ -23,7 +24,7 @@ export function Entrada() {
 
   const lista = insumos.filter((i) => i.ativo && i.nome.toLowerCase().includes(filtro.trim().toLowerCase()));
   const fator = sel?.embalagens.find((e) => e.nome === embalagem)?.fator ?? 1;
-  const qtd = Number(quantidade.trim().replace(',', '.'));
+  const qtd = num(quantidade);
   const qtdOk = quantidade.trim() !== '' && Number.isFinite(qtd) && qtd > 0;
   const centavos = custo.trim() === '' ? null : parseReais(custo);
   const custoInvalido = custo.trim() !== '' && (centavos === null || centavos < 0);

@@ -1,6 +1,7 @@
 export * from './busca';
 export * from './tipos';
 export * from './dinheiro';
+export * from './numero';
 export * from './baixa';
 export * from './saldo';
 export * from './custo';

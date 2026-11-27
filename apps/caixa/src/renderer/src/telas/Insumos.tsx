@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Insumo, Saldo } from '@origem/core';
-import { fmtNum, textoSaldo } from './formato';
+import { fmtNum, num, textoSaldo } from './formato';
 import './telas.css';
 
 type Erros = Partial<Record<'nome' | 'volume' | 'minimo' | 'embalagens', string>>;
 type LinhaEmb = { chave: number; nome: string; fator: string };
-
-const num = (t: string) => Number(t.trim().replace(',', '.'));
 
 function FormInsumo({ aoSalvar, aoCancelar }: { aoSalvar: (i: Insumo) => Promise<void>; aoCancelar: () => void }) {
   const [nome, setNome] = useState('');

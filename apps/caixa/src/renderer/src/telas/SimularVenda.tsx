@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Aviso, Insumo, Movimento, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
-import { fmtNum, msgErro, reais } from './formato';
+import { fmtNum, msgErro, num, reais } from './formato';
 import './telas.css';
 
 type Resultado = { movimentos: Movimento[]; avisos: Aviso[]; custoTeoricoCentavos: number };
@@ -54,7 +54,7 @@ export function SimularVenda() {
   }, []);
 
   const mapa = useMemo(() => new Map(insumos.map((i) => [i.id, i])), [insumos]);
-  const qtd = Number(quantidade.trim());
+  const qtd = num(quantidade);
   const qtdOk = Number.isInteger(qtd) && qtd > 0;
   const faltando = prod?.ficha.grupos.find((g) => (escolhas[g.id]?.length ?? 0) < g.min) ?? null;
   const pronto = prod !== null && faltando === null && qtdOk;

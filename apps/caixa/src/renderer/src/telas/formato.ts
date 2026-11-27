@@ -1,5 +1,5 @@
 import type { Insumo, Saldo } from '@origem/core';
-import { formatarReais } from '@origem/core';
+import { formatarReais, parseNumeroBR } from '@origem/core';
 
 const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
 export const fmtNum = (n: number): string => numero.format(n);
@@ -15,4 +15,5 @@ export const reais = (centavos: number): string => formatarReais(centavos).repla
 export const msgErro = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** Diferença com sinal: negativos usam o menos tipográfico (U+2212), ex.: "−1.400 ml" */
 export const fmtDif = (n: number): string => (n < 0 ? `−${fmtNum(-n)}` : fmtNum(n));
-export const num = (t: string): number => Number(t.trim().replace(',', '.'));
+/** número digitado em pt-BR ('1.000' -> 1000, '1,5' -> 1.5); NaN se inválido */
+export const num = (t: string): number => parseNumeroBR(t);

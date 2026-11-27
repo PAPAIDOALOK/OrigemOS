@@ -1,3 +1,5 @@
+import { parseNumeroBR } from './numero';
+
 const formatador = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /**
@@ -13,21 +15,7 @@ export function parseReais(texto: string | number): number | null {
   }
 
   const limpo = texto.replace(/R\$/g, '').replace(/\s/g, '');
-  if (limpo === '') return null;
-
-  let normalizado: string;
-  if (limpo.includes(',')) {
-    if (!/^-?(\d{1,3}(\.\d{3})+|\d+),\d+$/.test(limpo)) return null;
-    normalizado = limpo.replace(/\./g, '').replace(',', '.');
-  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(limpo)) {
-    normalizado = limpo.replace(/\./g, '');
-  } else if (/^-?\d+(\.\d+)?$/.test(limpo)) {
-    normalizado = limpo;
-  } else {
-    return null;
-  }
-
-  const valor = Number(normalizado);
+  const valor = parseNumeroBR(limpo);
   return Number.isFinite(valor) ? Math.round(valor * 100) : null;
 }
 

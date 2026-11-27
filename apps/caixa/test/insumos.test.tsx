@@ -53,6 +53,18 @@ describe('Insumos', () => {
     expect(api.salvarInsumo).not.toHaveBeenCalled();
   });
 
+  it('estoque mínimo em pt-BR: "1.500" vira 1500', async () => {
+    const api = fakeApi([], []);
+    const user = userEvent.setup();
+    render(<Insumos />);
+    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await user.type(screen.getByLabelText('Nome'), 'Gelo');
+    await user.clear(screen.getByLabelText('Estoque mínimo'));
+    await user.type(screen.getByLabelText('Estoque mínimo'), '1.500');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenCalledWith(expect.objectContaining({ estoqueMinimo: 1500 }));
+  });
+
   it('salva garrafa com volume', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
@@ -167,6 +179,18 @@ describe('Entrada: validações e rótulos', () => {
     await user.selectOptions(screen.getByLabelText('Embalagem'), 'saco');
     await user.type(screen.getByLabelText('Custo total'), '20,00');
     expect(screen.getByText('R$ 0,004 por g')).toBeTruthy();
+  });
+
+  it('quantidade em pt-BR: "1.000" é mil, não 1', async () => {
+    const api = fakeApi([gelo], []);
+    const user = userEvent.setup();
+    render(<Entrada />);
+    await user.click(await screen.findByRole('button', { name: 'Gelo' }));
+    await user.clear(screen.getByLabelText('Quantidade'));
+    await user.type(screen.getByLabelText('Quantidade'), '1.000');
+    await user.type(screen.getByLabelText('Custo total'), '10,00');
+    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
+    expect(api.registrarEntrada).toHaveBeenCalledWith(expect.objectContaining({ quantidade: 1000 }));
   });
 
   it('garrafa mostra "por garrafa"', async () => {
