@@ -210,6 +210,30 @@ describe('executarComando: transferência e concorrência', () => {
     expect(lerComanda(db, 'L1', 'c2')?.itens[0]?.cancelado).toBe(false);
   });
 
+  it('id de item já usado na loja (lançado ou criado por transferência) é recusado; o comando não grava nada', () => {
+    abrir('c1', 10); abrir('c2', 11);
+    lancar('c1', 'lote1', [{ id: 'i1', quantidade: 2 }]);
+    exec({ tipo: 'transferir', comandaId: 'c1', paraComandaId: 'c2', itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'i1b' }] });
+    const antes = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos')!.n;
+    expect(() => lancar('c2', 'lote2', [{ id: 'i1' }])).toThrow('Item repetido');
+    expect(() => lancar('c1', 'lote3', [{ id: 'i1b' }])).toThrow('Item repetido');
+    expect(() => exec({ tipo: 'transferir', comandaId: 'c2', paraComandaId: 'c1', itens: [{ itemId: 'i1b', quantidade: 1, novoItemId: 'i1' }] }))
+      .toThrow('Item repetido');
+    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos')!.n).toBe(antes);
+    // ids de outra loja não contam
+    expect(executarComando(db, { tipo: 'abrir', comandaId: 'x1', mesaId: null, cartao: 1 }, garcom, { ...ctx(), lojaId: 'L2' }).jaExecutado).toBe(false);
+  });
+
+  it('eventos restaurados da nuvem também contam para item repetido', () => {
+    abrir('c1', 10);
+    repo.inserirEventosRecebidos(db, [{
+      id: 'ev-nuvem', seq: 999, loja_id: 'L1', comanda_id: 'c-antiga', sessao_id: null, tipo: 'itens_lancados',
+      dados: JSON.stringify({ loteId: 'lote-antigo', itens: [{ id: 'i-antigo', produtoId: 'p-cerveja', quantidade: 1, escolhas: {}, observacao: '' }] }),
+      pessoa_id: 'ana', aparelho: 'outro', criado_em: AGORA,
+    }]);
+    expect(() => lancar('c1', 'lote1', [{ id: 'i-antigo' }])).toThrow('Item repetido');
+  });
+
   it('comando que falha não grava nada', () => {
     abrir('c1', 10);
     expect(() => abrir('c2', 10)).toThrow('Cartão 10 já está aberto');
@@ -410,6 +434,16 @@ describe('caixa e leitura', () => {
     expect(s2.esperadoDinheiroCentavos).toBe(TROCO - 5000);
     const fechada = executarComandoCaixa(db, { tipo: 'fechar_caixa', contadoDinheiroCentavos: TROCO - 5000 }, caixa, ctx());
     expect(fechada.resumo.diferencaCentavos).toBe(0);
+  });
+
+  it('comanda fechada ao juntar não aparece entre as fechadas do caixa', () => {
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, caixa, ctx());
+    abrir('c1', 10); abrir('c2', 11);
+    lancar('c1', 'lote1', [{ id: 'i1' }]);
+    exec({ tipo: 'juntar', comandaId: 'c1', paraComandaId: 'c2', novosIds: { i1: 'i1j' } }, caixa);
+    expect(lerComanda(db, 'L1', 'c1')?.situacao).toBe('fechada');
+    expect(comandasFechadasDaSessao(db, 'L1', 's1')).toEqual([]);
+    expect(() => exec({ tipo: 'reabrir', comandaId: 'c1', motivo: 'errou' }, { ...caixa, gerente }, 'r1')).toThrow('Comanda sem itens');
   });
 
   it('comandasFechadasDaSessao lista só as fechadas na sessão e some quando reabre', () => {

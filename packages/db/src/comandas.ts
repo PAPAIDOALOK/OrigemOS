@@ -56,7 +56,10 @@ export function comandasAbertas(db: SqlDriver, lojaId: string): EstadoComanda[] 
   return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
 }
 
-/** Comandas cuja última situação é "fechada" e que fecharam na sessão de caixa informada (candidatas a reabrir). */
+/**
+ * Comandas cuja última situação é "fechada" e que fecharam na sessão de caixa informada (candidatas a reabrir).
+ * Fica de fora a que fechou sem itens (a origem de um juntar): não há o que reabrir.
+ */
 export function comandasFechadasDaSessao(db: SqlDriver, lojaId: string, sessaoId: string): EstadoComanda[] {
   const ids = db.all<{ comanda_id: string }>(
     `SELECT e.comanda_id FROM eventos e
@@ -66,7 +69,8 @@ export function comandasFechadasDaSessao(db: SqlDriver, lojaId: string, sessaoId
      ORDER BY e.seq DESC`,
     [lojaId, sessaoId],
   );
-  return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
+  return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)))
+    .filter((c) => c.itens.some((i) => !i.cancelado));
 }
 
 function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao {
@@ -147,6 +151,23 @@ function impressos(db: SqlDriver, lojaId: string, ids: string[]): Set<string> {
   return new Set(linhas.map((l) => l.id));
 }
 
+/** Ids novos de item que o comando quer criar. */
+function idsNovos(cmd: Comando): string[] {
+  if (cmd.tipo === 'lancar') return cmd.itens.map((i) => i.id);
+  if (cmd.tipo === 'transferir') return cmd.itens.map((t) => t.novoItemId);
+  if (cmd.tipo === 'juntar') return Object.values(cmd.novosIds);
+  return [];
+}
+
+/** Dos ids informados, os que a loja já usou (tabela itens_usados, mantida por gatilho a cada evento gravado). */
+function itensExistentes(db: SqlDriver, lojaId: string, ids: string[]): Set<string> {
+  if (ids.length === 0) return new Set();
+  const linhas = db.all<{ id: string }>(
+    `SELECT id FROM itens_usados WHERE loja_id = ? AND id IN (${ids.map(() => '?').join(',')})`, [lojaId, ...ids],
+  );
+  return new Set(linhas.map((l) => l.id));
+}
+
 function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   const envolvidas = [cmd.comandaId];
   if (cmd.tipo === 'transferir' || cmd.tipo === 'juntar') envolvidas.push(cmd.paraComandaId);
@@ -167,6 +188,7 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     produtos: new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
     sessaoAberta: sessao ? sessao.sessaoId : null,
     itensImpressos: impressos(db, lojaId, [...new Set(linhagem)]),
+    itensExistentes: itensExistentes(db, lojaId, [...new Set(idsNovos(cmd))]),
   };
 }
 

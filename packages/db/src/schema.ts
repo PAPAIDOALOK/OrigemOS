@@ -87,6 +87,21 @@ CREATE INDEX idx_eventos_sessao ON eventos (sessao_id);
 CREATE INDEX idx_eventos_loja_tipo ON eventos (loja_id, tipo);
 CREATE INDEX idx_eventos_sincronizado ON eventos (sincronizado);
 
+-- ids de item já usados na loja (lançados ou criados por transferência), mantidos pelo gatilho abaixo:
+-- vale também para eventos restaurados da nuvem; serve para recusar id repetido vindo do aparelho
+CREATE TABLE itens_usados (
+  loja_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  PRIMARY KEY (loja_id, id)
+);
+CREATE TRIGGER eventos_itens_usados AFTER INSERT ON eventos
+WHEN NEW.tipo IN ('itens_lancados', 'itens_transferidos')
+BEGIN
+  INSERT OR IGNORE INTO itens_usados (loja_id, id)
+  SELECT NEW.loja_id, COALESCE(json_extract(j.value, '$.novoItemId'), json_extract(j.value, '$.id'))
+  FROM json_each(NEW.dados, '$.itens') j;
+END;
+
 CREATE TABLE comandos_executados (
   loja_id TEXT NOT NULL,
   id TEXT NOT NULL,

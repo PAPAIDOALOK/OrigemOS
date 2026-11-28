@@ -36,7 +36,7 @@ const pg = (id: string, valorCentavos: number, estornado = false) =>
 const situacao = (comandas: EstadoComanda[] = [], extra: Partial<Situacao> = {}): Situacao => ({
   comandas: new Map(comandas.map((c) => [c.id, c])), abertasPorCartao: new Map(),
   mesas: new Map([['M1', { id: 'M1', lojaId: 'L1', numero: 1, nome: null, ativo: true, atualizadoEm: '' }]]),
-  produtos: new Map([['lata', lata], ['copao', copao]]), sessaoAberta: 'S1', itensImpressos: new Set(), ...extra,
+  produtos: new Map([['lata', lata], ['copao', copao]]), sessaoAberta: 'S1', itensImpressos: new Set(), itensExistentes: new Set(), ...extra,
 });
 
 const erro = (cmd: Comando, s: Situacao, autor: Autor = caixa): string => {
@@ -96,6 +96,10 @@ describe('lancar', () => {
     for (const q of [0, -1, 1.5]) {
       expect(erro(lanc([{ ...base, quantidade: q }]), situacao([comanda('C1', [])]))).toBe('Quantidade inválida');
     }
+  });
+  it('id de item que já existe na loja, ou repetido no lote', () => {
+    expect(erro(lanc([base]), situacao([comanda('C1', [])], { itensExistentes: new Set(['i1']) }))).toBe('Item repetido');
+    expect(erro(lanc([base, { ...base, quantidade: 1 }]), situacao([comanda('C1', [])]))).toBe('Item repetido');
   });
 });
 
@@ -164,6 +168,22 @@ describe('transferir e juntar', () => {
     expect(erro(tr([{ itemId: 'i1', quantidade: 0, novoItemId: 'n' }]), dois([item('i1', 2)]))).toBe('Quantidade inválida');
     expect(erro(tr([{ itemId: 'i1', quantidade: 5, novoItemId: 'n' }]), dois([item('i1', 2)]))).toBe('Quantidade inválida');
   });
+  it('novoItemId que já existe na loja, ou repetido no comando', () => {
+    const s = dois([item('i1', 3)]);
+    expect(erro(tr([{ itemId: 'i1', quantidade: 1, novoItemId: 'i1' }]), s)).toBe('Item repetido');
+    expect(erro(tr(), situacao([comanda('C1', [item('i1', 3)]), comanda('C2', [])], { itensExistentes: new Set(['n1']) })))
+      .toBe('Item repetido');
+    expect(erro(tr([{ itemId: 'i1', quantidade: 1, novoItemId: 'n1' }, { itemId: 'i1', quantidade: 1, novoItemId: 'n1' }]), s))
+      .toBe('Item repetido');
+    const j: Comando = { tipo: 'juntar', comandaId: 'C1', paraComandaId: 'C2', novosIds: { i1: 'n1', i2: 'n1' } };
+    expect(erro(j, dois([item('i1', 1), item('i2', 1)]))).toBe('Item repetido');
+  });
+  it('não transfere nem junta para o balcão', () => {
+    const s = dois([item('i1', 1)], {}, { balcao: true, cartao: null });
+    expect(erro(tr(), s)).toBe('Não dá para transferir para o balcão');
+    expect(erro({ tipo: 'juntar', comandaId: 'C1', paraComandaId: 'C2', novosIds: { i1: 'n1' } }, s))
+      .toBe('Não dá para transferir para o balcão');
+  });
   it('destino não aberto', () => {
     expect(erro(tr(), dois([item('i1', 1)], {}, { situacao: 'fechada' }))).toBe('Comanda de destino não está aberta');
     expect(erro(tr(), situacao([comanda('C1', [item('i1', 1)])]))).toBe('Comanda de destino não está aberta');
@@ -222,6 +242,14 @@ describe('pagar', () => {
 
   it('sem sessão', () => {
     expect(erro(pagar(), s([item('i1', 2)], {}, { sessaoAberta: null }))).toBe('Abra o caixa antes de receber');
+  });
+  it('só dinheiro, pix, débito e crédito (fiado fica para a parte 3)', () => {
+    for (const forma of ['fiado', 'cheque', '']) {
+      expect(erro(pagar({ forma: forma as 'pix' }), s())).toBe('Forma de pagamento inválida');
+    }
+    for (const forma of ['dinheiro', 'pix', 'debito', 'credito'] as const) {
+      expect(decidir(pagar({ forma, valorCentavos: 100 }), s(), caixa, ctx())[0]).toMatchObject({ forma });
+    }
   });
   it('pagamento parcial sem itens', () => {
     const [e] = decidir(pagar({ valorCentavos: 400 }), s(), caixa, ctx());
@@ -340,17 +368,22 @@ describe('fechar', () => {
 
 describe('reabrir', () => {
   const reabrir: Comando = { tipo: 'reabrir', comandaId: 'C1', motivo: 'esqueci' };
-  const fechada = (sessao: string | null) => situacao([comanda('C1', [], { situacao: 'fechada', fechadaNaSessao: sessao })]);
+  const fechada = (sessao: string | null, itens: ItemComanda[] = [item('i1', 1)]) =>
+    situacao([comanda('C1', itens, { situacao: 'fechada', fechadaNaSessao: sessao })]);
   it('sem gerente', () => { expect(erro(reabrir, fechada('S1'))).toBe('Precisa do PIN de um gerente'); });
   it('reabre com gerente na mesma sessão', () => {
     expect(decidir(reabrir, fechada('S1'), comGerente, ctx())[0])
       .toMatchObject({ tipo: 'comanda_reaberta', motivo: 'esqueci', gerenteId: 'g1' });
   });
+  it('comanda sem itens (fechada ao juntar) não reabre', () => {
+    expect(erro(reabrir, fechada('S1', []), comGerente)).toBe('Comanda sem itens');
+    expect(erro(reabrir, fechada('S1', [item('i1', 1, { cancelado: true })]), comGerente)).toBe('Comanda sem itens');
+  });
   it('fechada em outra sessão', () => {
     expect(erro(reabrir, fechada('S0'), comGerente)).toBe('O caixa em que ela fechou já foi fechado');
   });
   it('sem caixa aberto', () => {
-    const s = situacao([comanda('C1', [], { situacao: 'fechada', fechadaNaSessao: 'S1' })], { sessaoAberta: null });
+    const s = situacao([comanda('C1', [item('i1', 1)], { situacao: 'fechada', fechadaNaSessao: 'S1' })], { sessaoAberta: null });
     expect(erro(reabrir, s, comGerente)).toBe('Abra o caixa antes de reabrir');
   });
   it('sem motivo e comanda aberta', () => {

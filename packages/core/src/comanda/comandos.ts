@@ -24,6 +24,8 @@ export interface Situacao {
   comandas: Map<string, EstadoComanda>; // as comandas envolvidas no comando
   abertasPorCartao: Map<number, string>; mesas: Map<string, Mesa>; produtos: Map<string, Produto>;
   sessaoAberta: string | null; itensImpressos: Set<string>;
+  /** ids de item (lançados ou criados por transferência) que já existem na loja, entre os que o comando quer criar */
+  itensExistentes: Set<string>;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -71,8 +73,24 @@ function comandaAberta(s: Situacao, id: string): EstadoComanda {
 function destinoAberto(s: Situacao, origem: EstadoComanda, id: string): EstadoComanda {
   const d = s.comandas.get(id);
   if (!d || d.situacao !== 'aberta' || d.id === origem.id) throw new ErroComando('Comanda de destino não está aberta');
+  if (d.balcao) throw new ErroComando('Não dá para transferir para o balcão');
   return d;
 }
+
+/**
+ * Confere que cada id novo de item é inédito: nem já existe na loja, nem nas comandas envolvidas, nem repete no
+ * próprio comando (o id vem do aparelho; repetido, duas linhas teriam o mesmo id).
+ */
+function exigirIdsNovos(s: Situacao, ids: string[]): void {
+  const usados = new Set([...s.comandas.values()].flatMap((c) => c.itens.flatMap((i) => [i.id, ...i.origemIds])));
+  for (const id of ids) {
+    if (s.itensExistentes.has(id) || usados.has(id)) throw new ErroComando('Item repetido');
+    usados.add(id);
+  }
+}
+
+/** Formas que o caixa recebe hoje; `fiado` existe no tipo, mas só entra na parte 3. */
+const FORMAS_ACEITAS: readonly FormaPagamento[] = ['dinheiro', 'pix', 'debito', 'credito'];
 
 const quantidadeValida = (q: number): boolean => Number.isInteger(q) && q > 0;
 const pagoDe = (i: ItemComanda): number => i.pagas.reduce((t, p) => t + p.quantidade, 0);
@@ -116,6 +134,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     case 'lancar': {
       comandaAberta(s, cmd.comandaId);
       if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para lançar');
+      exigirIdsNovos(s, cmd.itens.map((i) => i.id));
       for (const item of cmd.itens) {
         if (!quantidadeValida(item.quantidade)) throw new ErroComando('Quantidade inválida');
         const produto = s.produtos.get(item.produtoId);
@@ -141,6 +160,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       const origem = comandaAberta(s, cmd.comandaId);
       const destino = destinoAberto(s, origem, cmd.paraComandaId);
       if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para transferir');
+      exigirIdsNovos(s, cmd.itens.map((t) => t.novoItemId));
       const usado = new Map<string, number>();
       const itens = cmd.itens.map((t) => {
         const item = origem.itens.find((i) => i.id === t.itemId && !i.cancelado);
@@ -168,6 +188,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         if (!novoItemId) throw new ErroComando('Item não está nesta comanda');
         return instantaneo(item, item.quantidade, novoItemId);
       });
+      exigirIdsNovos(s, itens.map((t) => t.novoItemId));
       const eventos: Evento[] = [];
       if (itens.length > 0) {
         eventos.push(
@@ -189,6 +210,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     case 'pagar': {
       exigirCaixa(autor);
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
+      if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
       const conta = calcularConta(c, s.produtos);
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
@@ -258,6 +280,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de reabrir');
       const c = comandaDe(s, cmd.comandaId);
       if (c.situacao !== 'fechada') throw new ErroComando('Comanda não está fechada');
+      // fechada ao juntar (os itens foram para outra comanda): reabrir daria uma comanda vazia
+      if (!c.itens.some((i) => !i.cancelado)) throw new ErroComando('Comanda sem itens');
       if (c.fechadaNaSessao !== s.sessaoAberta) throw new ErroComando('O caixa em que ela fechou já foi fechado');
       return [evento(cmd.comandaId, { tipo: 'comanda_reaberta', motivo: cmd.motivo, gerenteId: gerente.id })];
     }
