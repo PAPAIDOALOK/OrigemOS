@@ -780,3 +780,97 @@ describe('lancar combo', () => {
     expect(decidir(lancarCombo(1, [], 'lata'), s(), caixa, ctx())).toHaveLength(1);
   });
 });
+
+describe('fix 1: desconto, Leve N e pagar por unidade', () => {
+  const regras = [leve3(1000)];
+  const pagar1 = (id: string, valorCentavos: number, itemId = 'i1'): Comando =>
+    ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos, recebidoCentavos: null, itens: [{ itemId, quantidade: 1 }] });
+  const proxima = (l: ReturnType<typeof livro>, rs: RegraLeveN[]) => {
+    const u = l.conta('C1', rs).linhas[0]!.unidades[0]!;
+    return u.precoCentavos - u.reducaoCentavos;
+  };
+  it('pagar 1 unidade de um grupo com desconto não recobra o desconto: 700 continua 700', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(desconto({ valor: 300 }), { ...sem, regras }); // 99/99/102
+    expect(l.conta('C1', regras).totalCentavos).toBe(700);
+    l.fazer(pagar1('P1', 234), { regras });
+    expect(l.conta('C1', regras)).toMatchObject({ totalCentavos: 700, restanteCentavos: 466 });
+    l.fazer(pagar1('P2', proxima(l, regras)), { regras });
+    expect(l.conta('C1', regras)).toMatchObject({ totalCentavos: 700 });
+    l.fazer(pagar1('P3', proxima(l, regras)), { regras });
+    expect(l.conta('C1', regras)).toMatchObject({ totalCentavos: 700, restanteCentavos: 0, creditoCentavos: 0 });
+  });
+  it('4 latas no grupo + desconto R$ 1: 1400 em cada pagamento por unidade', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 4 }]).fazer(desconto({ valor: 100 }), { ...sem, regras });
+    expect(l.conta('C1', regras).totalCentavos).toBe(1400);
+    for (const id of ['P1', 'P2', 'P3', 'P4']) {
+      l.fazer(pagar1(id, proxima(l, regras)), { regras });
+      expect(l.conta('C1', regras).totalCentavos).toBe(1400);
+    }
+    expect(l.conta('C1', regras)).toMatchObject({ restanteCentavos: 0, creditoCentavos: 0 });
+  });
+  it('remover o desconto depois de pagar 1 unidade só cobra a parte das abertas', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(desconto({ valor: 300 }), { ...sem, regras });
+    l.fazer(pagar1('P1', 234), { regras });
+    l.fazer({ tipo: 'remover_desconto', comandaId: 'C1', descontoId: 'D1', motivo: 'x' }, { regras });
+    // a paga fica com o seu desconto (99): no grupo vale 333; as abertas voltam a 333/334
+    expect(l.conta('C1', regras)).toMatchObject({ totalCentavos: 234 + 667, pagoCentavos: 234 });
+    expect(l.estado('C1').itens[0]!.reducoes[0]).toEqual([{ descontoId: 'D1', centavos: 99 }]);
+  });
+  it('desconto só em unidades pagas não é encontrado para remover', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 1 }]).fazer(desconto({ valor: 100 }), sem).fazer(pagar1('P1', 400));
+    expect(erro({ tipo: 'remover_desconto', comandaId: 'C1', descontoId: 'D1', motivo: 'x' }, l.situacao())).toBe('Desconto não encontrado');
+  });
+});
+
+describe('fix 2: estorno de pagamento por unidade com desconto', () => {
+  const pagar1 = (id: string, valorCentavos: number): Comando =>
+    ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos, recebidoCentavos: null, itens: [{ itemId: 'i1', quantidade: 1 }] });
+  const estornar = (id: string): Comando => ({ tipo: 'estornar', comandaId: 'C1', pagamentoId: id, motivo: 'errei' });
+  it('estornar o 1º pagamento não aplica o desconto duas vezes', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(pagar1('P1', 500))
+      .fazer(desconto({ valor: 200 }), sem); // abertas 100/100
+    expect(l.conta('C1').totalCentavos).toBe(1300);
+    l.fazer(pagar1('P2', 400)).fazer(estornar('P1'));
+    expect(l.conta('C1')).toMatchObject({ totalCentavos: 1300, pagoCentavos: 400, restanteCentavos: 900 });
+    expect(l.estado('C1').itens[0]!.reducoes.map((u) => u.reduce((t, r) => t + r.centavos, 0))).toEqual([100, 0, 100]);
+  });
+  it('variante de 1 centavo', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(pagar1('P1', 500))
+      .fazer(desconto({ valor: 2 }), sem); // abertas 1/1
+    expect(l.conta('C1').totalCentavos).toBe(1498);
+    l.fazer(pagar1('P2', 499)).fazer(estornar('P1'));
+    expect(l.conta('C1')).toMatchObject({ totalCentavos: 1498, pagoCentavos: 499, restanteCentavos: 999 });
+  });
+});
+
+describe('fix 3 e 4: teto do desconto', () => {
+  it('não passa do restante da comanda (pagamento genérico)', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 2 }])
+      .fazer({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 900, recebidoCentavos: null, itens: [] });
+    expect(erro(desconto({ valor: 101 }), l.situacao(sem))).toBe('Desconto maior que o restante');
+    expect(erro(desconto({ modo: 'percentual', valor: 50 }), l.situacao(sem))).toBe('Desconto maior que o restante');
+    l.fazer(desconto({ valor: 100 }), sem);
+    expect(l.conta('C1')).toMatchObject({ totalCentavos: 900, restanteCentavos: 0, creditoCentavos: 0 });
+  });
+  it('% num alvo sem nada em aberto', () => {
+    const pago = item('i1', 1, { pagas: [{ quantidade: 1, precoUnitarioCentavos: 500, pagamentoId: 'P0' }] });
+    const s = situacao([comanda('C1', [pago, item('i2', 1)], { pagamentos: [pg('P0', 500)] })], sem);
+    expect(erro(desconto({ alvo: 'item', itemId: 'i1', modo: 'percentual', valor: 10 }), s)).toBe('Desconto maior que o valor em aberto');
+  });
+});
+
+describe('fix 5: linhasFinais das pagas com o desconto', () => {
+  it('a paga grava preço cheio e a sua redução; a conta fechada mostra o desconto todo', () => {
+    const pagar1 = (id: string): Comando =>
+      ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos: 400, recebidoCentavos: null, itens: [{ itemId: 'i1', quantidade: 1 }] });
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(desconto({ valor: 300 }), sem)
+      .fazer(pagar1('P1')).fazer(pagar1('P2')).fazer(pagar1('P3'));
+    const [e] = decidir({ tipo: 'fechar', comandaId: 'C1' }, l.situacao(), caixa, ctx()) as [EventoDe<'comanda_fechada'>];
+    expect(e).toMatchObject({ totalCentavos: 1200, linhasFinais: [{ itemId: 'i1', unidades: [
+      { precoCentavos: 500, reducaoCentavos: 100, regra: 'Pago' }, { precoCentavos: 500, reducaoCentavos: 100, regra: 'Pago' },
+      { precoCentavos: 500, reducaoCentavos: 100, regra: 'Pago' }] }] });
+    l.evs.push(e);
+    expect(l.conta('C1')).toMatchObject({ totalCentavos: 1200, pagoCentavos: 1200, restanteCentavos: 0, descontoCentavos: 300 });
+    expect(l.conta('C1').linhas[0]).toMatchObject({ totalPagoPorItemCentavos: 1200, totalAbertoCentavos: 0 });
+  });
+});

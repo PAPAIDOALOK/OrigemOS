@@ -91,7 +91,17 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
       case 'pagamento_estornado': {
         const pg = estado.pagamentos.find((p) => p.id === e.pagamentoId);
         if (pg) pg.estornado = true;
-        for (const i of estado.itens) i.pagas = i.pagas.filter((p) => p.pagamentoId !== e.pagamentoId);
+        for (const i of estado.itens) {
+          // as posições pagas seguem a ordem de pagas: as do estorno saem do bloco pago e vão para a frente das
+          // abertas, levando as suas reduções (cada unidade continua com o seu slot)
+          const donos = i.pagas.flatMap((p) => Array<string>(p.quantidade).fill(p.pagamentoId));
+          if (!donos.includes(e.pagamentoId)) continue;
+          const slot = (k: number) => i.reducoes[k] ?? [];
+          const ficam = donos.flatMap((d, k) => (d === e.pagamentoId ? [] : [slot(k)]));
+          const voltam = donos.flatMap((d, k) => (d === e.pagamentoId ? [slot(k)] : []));
+          i.reducoes = [...ficam, ...voltam, ...i.reducoes.slice(donos.length)];
+          i.pagas = i.pagas.filter((p) => p.pagamentoId !== e.pagamentoId);
+        }
         break;
       }
       case 'desconto_aplicado':
@@ -106,7 +116,11 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         }
         break;
       case 'desconto_removido':
-        for (const i of estado.itens) i.reducoes = i.reducoes.map((u) => u.filter((r) => r.descontoId !== e.descontoId));
+        // só das abertas: a unidade paga fica com o desconto que já levou (o preço dela está congelado)
+        for (const i of estado.itens) {
+          const pagas = i.pagas.reduce((t, p) => t + p.quantidade, 0);
+          i.reducoes = i.reducoes.map((u, k) => (k < pagas ? u : u.filter((r) => r.descontoId !== e.descontoId)));
+        }
         break;
       case 'comanda_fechada':
         estado.situacao = 'fechada';

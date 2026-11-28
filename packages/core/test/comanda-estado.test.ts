@@ -142,3 +142,30 @@ describe('origemIds', () => {
     expect(estadoComanda([ab('C3'), t2]).itens[0]).toMatchObject({ id: 'n2', origemIds: ['i1', 'n1'] });
   });
 });
+
+describe('reduções das unidades pagas', () => {
+  const lanc = () => ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 3)] });
+  const pagar = (id: string, preco: number) => ev('C1', { tipo: 'pagamento', pagamentoId: id, forma: 'pix', valorCentavos: preco,
+    recebidoCentavos: null, itens: [{ itemId: 'i1', quantidade: 1, precoUnitarioCentavos: preco }] });
+  const desc = (porUnidade: number[]) => ev('C1', { tipo: 'desconto_aplicado', descontoId: 'D1', alvo: 'conta', itemId: null, motivo: 'm',
+    gerenteId: null, reducoes: [{ itemId: 'i1', centavosPorUnidade: porUnidade }] });
+  const soma = (s: ReturnType<typeof estadoComanda>) => s.itens[0]!.reducoes.map((u) => u.reduce((t, r) => t + r.centavos, 0));
+  it('desconto removido tira só das unidades abertas; a paga fica com o seu', () => {
+    const s = estadoComanda([abre(), lanc(), desc([100, 100, 100]), pagar('pg1', 900),
+      ev('C1', { tipo: 'desconto_removido', descontoId: 'D1', motivo: 'x' })]);
+    expect(soma(s)).toEqual([100, 0, 0]);
+  });
+  it('estorno tira as unidades do pagamento do bloco pago e as põe na frente das abertas, com as reduções', () => {
+    const s = estadoComanda([abre(), lanc(), pagar('pg1', 1000), desc([100, 100]), pagar('pg2', 900),
+      ev('C1', { tipo: 'pagamento_estornado', pagamentoId: 'pg1', motivo: 'x' })]);
+    expect(s.itens[0]!.pagas).toMatchObject([{ pagamentoId: 'pg2', precoUnitarioCentavos: 900 }]);
+    expect(soma(s)).toEqual([100, 0, 100]);
+  });
+  it('estorno de pagamento agregado (várias unidades numa entrada) move todas', () => {
+    const agregado = ev('C1', { tipo: 'pagamento', pagamentoId: 'pg1', forma: 'pix', valorCentavos: 1800, recebidoCentavos: null,
+      itens: [{ itemId: 'i1', quantidade: 2, precoUnitarioCentavos: 900 }] });
+    const s = estadoComanda([abre(), lanc(), desc([100, 100, 50]), agregado, pagar('pg2', 950),
+      ev('C1', { tipo: 'pagamento_estornado', pagamentoId: 'pg1', motivo: 'x' })]);
+    expect(soma(s)).toEqual([50, 100, 100]);
+  });
+});

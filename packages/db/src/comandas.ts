@@ -138,6 +138,7 @@ function chaveDe(cmd: Comando, comandoId: string | undefined): string | null {
   if (cmd.tipo === 'lancar') return `lancar:${cmd.loteId}`;
   if (cmd.tipo === 'pagar') return `pagar:${cmd.pagamentoId}`;
   if (cmd.tipo === 'aplicar_desconto') return `desconto:${cmd.descontoId}`;
+  if (cmd.tipo === 'remover_desconto') return `remover_desconto:${cmd.descontoId}`;
   return comandoId === undefined ? null : `comando:${comandoId}`;
 }
 

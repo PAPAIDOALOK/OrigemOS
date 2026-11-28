@@ -346,6 +346,20 @@ describe('executarComando: idempotência dos demais comandos', () => {
     expect(sessaoAberta(db, 'L1')?.porForma.pix).toBe(800);
   });
 
+  it('aplicar e remover desconto com o mesmo descontoId duas vezes → jaExecutado', () => {
+    abrir('c1', 10);
+    lancar('c1', 'lote1', [{ id: 'i1', quantidade: 2 }]);
+    const comGerente = { ...caixa, gerente };
+    const aplicar: Comando = { tipo: 'aplicar_desconto', comandaId: 'c1', descontoId: 'd1', alvo: 'conta', itemId: null,
+      modo: 'reais', valor: 100, motivo: 'cortesia' };
+    expect(exec(aplicar, comGerente).jaExecutado).toBe(false);
+    expect(exec(aplicar, comGerente).jaExecutado).toBe(true);
+    const remover: Comando = { tipo: 'remover_desconto', comandaId: 'c1', descontoId: 'd1', motivo: 'engano' };
+    expect(exec(remover, caixa).jaExecutado).toBe(false);
+    expect(exec(remover, caixa).jaExecutado).toBe(true);
+    expect(lerComanda(db, 'L1', 'c1')?.itens[0]?.reducoes).toEqual([[], []]);
+  });
+
   it('comandoId opcional protege os comandos sem id próprio', () => {
     abrir('c1', 10);
     lancar('c1', 'lote1', [{ id: 'i1', quantidade: 2 }]);

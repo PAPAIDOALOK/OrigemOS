@@ -36,14 +36,17 @@ interface Unidade {
   item: ItemComanda; produto: Produto; retrato: RetratoPreco; combo: boolean;
   /** posição da unidade no item (as pagas vêm primeiro) */
   indice: number;
-  /** preço congelado, se paga */
+  /** preço congelado (líquido, já com o desconto), se paga */
   paga: number | null;
   /** preço base + acréscimos (ordena e reparte os grupos Leve N) */
   referencia: number;
-  /** soma das reduções de desconto da posição (só conta nas abertas) */
+  /** soma das reduções de desconto da posição (na paga, a parte do desconto que ela já levou) */
   reducao: number;
   emGrupo: boolean; precoCentavos: number; regra: string;
 }
+
+/** Quanto a unidade paga vale dentro de um grupo: o preço pago mais o desconto que ela levou (o preço cheio da parte dela). */
+const cheiaDaPaga = (u: Unidade): number => (u.paga ?? 0) + u.reducao;
 
 const instante = (iso: string): number => {
   const t = Date.parse(iso);
@@ -94,7 +97,7 @@ function proximoGrupo(r: RegraLeveN, unidades: Unidade[], contagem: Map<string, 
     .sort(ordemDoGrupo);
   if (candidatas.length < r.n) return null;
   const grupo = candidatas.slice(0, r.n);
-  const pagariam = grupo.reduce((s, u) => s + (u.paga ?? precoSemGrupo(u, contagem).precoCentavos), 0);
+  const pagariam = grupo.reduce((s, u) => s + (u.paga !== null ? cheiaDaPaga(u) : precoSemGrupo(u, contagem).precoCentavos), 0);
   const economia = pagariam - r.precoGrupoCentavos;
   return economia > 0 ? { grupo, economia } : null;
 }
@@ -108,7 +111,8 @@ function fecharGrupo(r: RegraLeveN, grupo: Unidade[]): void {
   }
   const abertas = grupo.filter((u) => u.paga === null);
   if (abertas.length === 0) return;
-  const pagas = grupo.reduce((s, u) => s + (u.paga ?? 0), 0);
+  // a paga conta pelo preço cheio dela: o desconto que levou não volta a ser cobrado das abertas
+  const pagas = grupo.reduce((s, u) => s + (u.paga !== null ? cheiaDaPaga(u) : 0), 0);
   const alvo = Math.max(0, r.precoGrupoCentavos - pagas);
   const somaReferencia = abertas.reduce((s, u) => s + u.referencia, 0);
   let resto = alvo;
@@ -168,7 +172,8 @@ function contaGravada(c: EstadoComanda, final: NonNullable<EstadoComanda['final'
     const liquido = (u: { precoCentavos: number; reducaoCentavos?: number }) => u.precoCentavos - (u.reducaoCentavos ?? 0);
     const unidades = l.unidades.slice(quantidadePaga)
       .map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos ?? 0, regra: u.regra }));
-    descontoCentavos += unidades.reduce((s, u) => s + u.reducaoCentavos, 0);
+    // fechada: o desconto de todas as unidades, pagas inclusive
+    descontoCentavos += l.unidades.reduce((s, u) => s + (u.reducaoCentavos ?? 0), 0);
     return {
       itemId: l.itemId, quantidadeAberta: unidades.length, unidades,
       totalAbertoCentavos: unidades.reduce((s, u) => s + liquido(u), 0),

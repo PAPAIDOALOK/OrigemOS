@@ -167,13 +167,23 @@ function repartirDesconto(linhas: LinhaConta[], centavos: number): { itemId: str
   return linhas.map((l, i) => ({ itemId: l.itemId, centavosPorUnidade: partes[i]! }));
 }
 
-/** Linhas finais do fechamento: todas as unidades de cada item não cancelado, pagas primeiro (preço congelado). */
+/** Soma das reduções de uma posição do item. */
+const reducaoDoSlot = (item: ItemComanda, k: number): number =>
+  Math.max(0, (item.reducoes[k] ?? []).reduce((t, r) => t + r.centavos, 0));
+
+/**
+ * Linhas finais do fechamento: todas as unidades de cada item não cancelado, pagas primeiro. A paga grava o
+ * preço cheio (o pago mais a redução que levou) e a redução, assim o líquido é o preço congelado.
+ */
 function linhasFinaisDe(c: EstadoComanda, conta: Conta): LinhaFinal[] {
   return conta.linhas.map((l) => {
     const item = c.itens.find((i) => i.id === l.itemId)!;
+    const pagas = item.pagas.flatMap((p) => Array<number>(p.quantidade).fill(p.precoUnitarioCentavos));
     return { itemId: l.itemId, unidades: [
-      ...item.pagas.flatMap((p) => Array.from({ length: p.quantidade },
-        () => ({ precoCentavos: p.precoUnitarioCentavos, reducaoCentavos: 0, regra: 'Pago' }))),
+      ...pagas.map((preco, k) => {
+        const reducaoCentavos = reducaoDoSlot(item, k);
+        return { precoCentavos: preco + reducaoCentavos, reducaoCentavos, regra: 'Pago' };
+      }),
       ...l.unidades.map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos, regra: u.regra })),
     ] };
   });
@@ -385,6 +395,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (alvo.length === 0) throw new ErroComando('Item não está nesta comanda');
       const linhas = alvo.filter((l) => l.unidades.length > 0);
       const aberto = linhas.reduce((t, l) => t + l.unidades.reduce((u, x) => u + liquido(x), 0), 0);
+      if (aberto === 0) throw new ErroComando('Desconto maior que o valor em aberto');
 
       const v = cmd.valor;
       let centavos: number;
@@ -392,6 +403,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       else if (cmd.modo === 'percentual' && Number.isFinite(v) && v > 0) centavos = Math.floor((aberto * v) / 100);
       else throw new ErroComando('Valor inválido');
       if (centavos > aberto) throw new ErroComando('Desconto maior que o valor em aberto');
+      // depois de pagamentos sem itens, o desconto não pode virar crédito
+      if (centavos > conta.restanteCentavos) throw new ErroComando('Desconto maior que o restante');
       if (centavos <= 0) throw new ErroComando('Valor inválido');
       // limite por desconto, em % do valor em aberto do alvo
       const gerenteId = centavos * 100 > s.descontoMaximoPercentual * aberto ? exigirGerente(autor).id : null;
@@ -405,7 +418,9 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       const c = comandaAberta(s, cmd.comandaId);
       exigirMotivo(cmd.motivo);
-      const existe = c.itens.some((i) => !i.cancelado && i.reducoes.some((u) => u.some((r) => r.descontoId === cmd.descontoId)));
+      // só as abertas perdem o desconto ao remover (as pagas ficam com o seu)
+      const existe = c.itens.some((i) => !i.cancelado
+        && i.reducoes.slice(pagoDe(i)).some((u) => u.some((r) => r.descontoId === cmd.descontoId)));
       if (!existe) throw new ErroComando('Desconto não encontrado');
       return [evento(cmd.comandaId, { tipo: 'desconto_removido', descontoId: cmd.descontoId, motivo: cmd.motivo })];
     }
