@@ -53,7 +53,12 @@ export function salvarPessoa(db: SqlDriver, p: Pessoa, pin: string | null): void
   db.transaction(() => {
     let hash: string | null = null;
     let sal: string | null = null;
-    if (pin !== null) {
+    let limparPin = false;
+    if (pin === null) {
+      // voltar a ficar ativo (ou mudar de loja) sem PIN novo apaga o antigo: ele pode ter sido dado a outra pessoa
+      const atual = db.get<{ ativo: number; loja_id: string }>('SELECT ativo, loja_id FROM pessoas WHERE id = ?', [p.id]);
+      limparPin = atual !== undefined && p.ativo && (atual.ativo === 0 || atual.loja_id !== p.lojaId);
+    } else {
       if (p.ativo && donosDoPin(db, p.lojaId, pin).some((l) => l.id !== p.id)) {
         throw new Error('PIN já usado por outra pessoa');
       }
@@ -65,8 +70,9 @@ export function salvarPessoa(db: SqlDriver, p: Pessoa, pin: string | null): void
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, gerente = excluded.gerente,
          ativo = excluded.ativo, atualizado_em = excluded.atualizado_em,
-         pin_hash = COALESCE(excluded.pin_hash, pessoas.pin_hash), pin_sal = COALESCE(excluded.pin_sal, pessoas.pin_sal)`,
-      [p.id, p.lojaId, p.nome, p.gerente ? 1 : 0, p.ativo ? 1 : 0, hash, sal, p.atualizadoEm],
+         pin_hash = CASE WHEN ? THEN NULL ELSE COALESCE(excluded.pin_hash, pessoas.pin_hash) END,
+         pin_sal = CASE WHEN ? THEN NULL ELSE COALESCE(excluded.pin_sal, pessoas.pin_sal) END`,
+      [p.id, p.lojaId, p.nome, p.gerente ? 1 : 0, p.ativo ? 1 : 0, hash, sal, p.atualizadoEm, limparPin ? 1 : 0, limparPin ? 1 : 0],
     );
   });
 }

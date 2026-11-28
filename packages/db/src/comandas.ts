@@ -63,29 +63,47 @@ function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao
 
 /** A sessão de caixa aberta da loja (a última aberta, se ainda não foi fechada), ou null. */
 export function sessaoAberta(db: SqlDriver, lojaId: string): ResumoSessao | null {
-  const ultima = db.get<{ sessao_id: string }>(
-    "SELECT sessao_id FROM eventos WHERE loja_id = ? AND tipo = 'caixa_aberto' ORDER BY rowid DESC LIMIT 1",
-    [lojaId],
-  );
-  if (!ultima) return null;
-  const resumo = resumoDe(db, lojaId, ultima.sessao_id);
+  const ultima = ultimaSessao(db, lojaId);
+  if (ultima === undefined) return null;
+  const resumo = resumoDe(db, lojaId, ultima);
   return resumo.fechada ? null : resumo;
 }
 
+function ultimaSessao(db: SqlDriver, lojaId: string): string | undefined {
+  return db.get<{ sessao_id: string }>(
+    "SELECT sessao_id FROM eventos WHERE loja_id = ? AND tipo = 'caixa_aberto' ORDER BY rowid DESC LIMIT 1",
+    [lojaId],
+  )?.sessao_id;
+}
+
+/** `comandoId`: chave de idempotência para sangria, suprimento e fechamento (a abertura usa o sessaoId). */
 export function executarComandoCaixa(
   db: SqlDriver, cmd: ComandoCaixa, autor: Autor, ctx: Contexto,
-): { eventos: Evento[]; resumo: ResumoSessao } {
+  comandoId?: string,
+): { eventos: Evento[]; resumo: ResumoSessao; jaExecutado: boolean } {
   return db.transaction(() => {
-    if (cmd.tipo === 'abrir_caixa' &&
-        db.get("SELECT 1 FROM eventos WHERE loja_id = ? AND sessao_id = ? AND tipo = 'caixa_aberto'", [ctx.lojaId, cmd.sessaoId])) {
-      return { eventos: [], resumo: resumoDe(db, ctx.lojaId, cmd.sessaoId) }; // reenvio da mesma abertura
+    const chave = cmd.tipo === 'abrir_caixa' ? `abrir_caixa:${cmd.sessaoId}` : comandoId === undefined ? null : `comando:${comandoId}`;
+    if (jaExecutado(db, ctx, chave)) {
+      const sessaoId = cmd.tipo === 'abrir_caixa' ? cmd.sessaoId : ultimaSessao(db, ctx.lojaId)!;
+      return { eventos: [], resumo: resumoDe(db, ctx.lojaId, sessaoId), jaExecutado: true };
     }
     const atual = sessaoAberta(db, ctx.lojaId);
     const eventos = decidirCaixa(cmd, atual, autor, ctx);
     gravarEventos(db, eventos);
     const sessaoId = cmd.tipo === 'abrir_caixa' ? cmd.sessaoId : atual!.sessaoId;
-    return { eventos, resumo: resumoDe(db, ctx.lojaId, sessaoId) };
+    return { eventos, resumo: resumoDe(db, ctx.lojaId, sessaoId), jaExecutado: false };
   });
+}
+
+/**
+ * Idempotência: true se a chave já foi executada nesta loja; senão a registra (na transação do comando,
+ * então some junto se o comando falhar). Sem chave, nunca é repetido.
+ */
+function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string | null): boolean {
+  if (chave === null) return false;
+  if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [ctx.lojaId, chave])) return true;
+  db.run('INSERT INTO comandos_executados (loja_id, id, criado_em) VALUES (?, ?, ?)', [ctx.lojaId, chave, ctx.agora]);
+  return false;
 }
 
 /** Chave de idempotência: o id que o próprio comando traz, ou o `comandoId` que o chamador mandar. */
@@ -139,13 +157,25 @@ function quantidadeLancada(db: SqlDriver, lojaId: string, itemId: string): numbe
   )?.q;
 }
 
+/** Mesmo aviso (tipo + insumo) uma vez só, na ordem da primeira aparição. */
+function semRepetir(avisos: Aviso[]): Aviso[] {
+  const vistos = new Set<string>();
+  return avisos.filter((a) => {
+    const k = `${a.tipo}:${a.insumoId}`;
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+}
+
 /**
- * Devolve o estoque de um item: o oposto dos movimentos da baixa do item original (o primeiro da linhagem),
- * na proporção da quantidade que está neste item.
+ * Devolve o estoque de um item: o oposto dos movimentos de consumo (tipo 'venda') da baixa do item original
+ * (o primeiro da linhagem), na proporção da quantidade que está neste item. A abertura de garrafa não volta:
+ * a garrafa continua aberta, só a dose retorna para a parte aberta.
  */
 function devolverEstoque(db: SqlDriver, item: ItemComanda, ctx: Contexto): void {
   const original = item.origemIds[0] ?? item.id;
-  const baixa = repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: original });
+  const baixa = repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: original, tipo: 'venda' });
   if (baixa.length === 0) return;
   const lancada = quantidadeLancada(db, ctx.lojaId, original) ?? item.quantidade;
   const opostos: Movimento[] = baixa.map((m) => ({
@@ -203,12 +233,8 @@ function avisarCancelamento(
  */
 export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: Contexto, comandoId?: string): ResultadoComando {
   return db.transaction(() => {
-    const chave = chaveDe(cmd, comandoId);
-    if (chave !== null) {
-      if (db.get('SELECT 1 FROM comandos_executados WHERE id = ?', [chave])) {
-        return { eventos: [], avisos: [], jaExecutado: true, comandasAlteradas: [] };
-      }
-      db.run('INSERT INTO comandos_executados (id, criado_em) VALUES (?, ?)', [chave, ctx.agora]);
+    if (jaExecutado(db, ctx, chaveDe(cmd, comandoId))) {
+      return { eventos: [], avisos: [], jaExecutado: true, comandasAlteradas: [] };
     }
 
     const s = montarSituacao(db, cmd, ctx.lojaId);
@@ -243,6 +269,6 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
     }
 
     const comandasAlteradas = [...new Set(eventos.map((e) => e.comandaId).filter((id): id is string => id !== null))];
-    return { eventos, avisos, jaExecutado: false, comandasAlteradas };
+    return { eventos, avisos: semRepetir(avisos), jaExecutado: false, comandasAlteradas };
   });
 }

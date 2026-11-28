@@ -54,6 +54,25 @@ describe('pessoas e PIN', () => {
     expect(() => salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil' }), '1234')).not.toThrow();
   });
 
+  it('reativar sem PIN novo apaga o antigo (ele pode ter ido para outra pessoa)', () => {
+    salvarPessoa(db, pessoa(), '1234');
+    salvarPessoa(db, pessoa({ ativo: false }), null);
+    salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil' }), '1234');
+    salvarPessoa(db, pessoa(), null);
+    expect(conferirPin(db, 'L1', '1234')?.id).toBe('gil');
+    const ana = db.get<{ pin_hash: string | null; pin_sal: string | null }>('SELECT pin_hash, pin_sal FROM pessoas WHERE id = ?', ['ana']);
+    expect(ana).toEqual({ pin_hash: null, pin_sal: null });
+    expect(() => salvarPessoa(db, pessoa(), '1234')).toThrow('PIN já usado por outra pessoa');
+    salvarPessoa(db, pessoa(), '5678');
+    expect(conferirPin(db, 'L1', '5678')?.id).toBe('ana');
+  });
+
+  it('mudar de loja sem PIN novo apaga o antigo', () => {
+    salvarPessoa(db, pessoa(), '1234');
+    salvarPessoa(db, pessoa({ lojaId: 'L2' }), null);
+    expect(conferirPin(db, 'L2', '1234')).toBeNull();
+  });
+
   it('o banco não guarda o PIN em texto', () => {
     salvarPessoa(db, pessoa(), '482913');
     const l = db.get<Record<string, unknown>>('SELECT * FROM pessoas WHERE id = ?', ['ana'])!;

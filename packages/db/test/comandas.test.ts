@@ -109,6 +109,27 @@ describe('executarComando: lançar e estoque', () => {
     expect(saldo('cerveja')).toBe(24);
   });
 
+  it('cancelar dose devolve só o consumo: a garrafa aberta continua aberta', () => {
+    repo.salvarInsumo(db, insumo({ id: 'gin', nome: 'Gin', tipo: 'garrafa', volumeMl: 1000 }));
+    repo.salvarProduto(db, produto({ id: 'p-dose', nome: 'Dose de gin', categoria: 'Drinks', ficha: { fixos: [{ insumoId: 'gin', quantidade: 50 }], grupos: [] } }));
+    registrarEntrada(db, { insumoId: 'gin', embalagem: null, quantidade: 2, custoTotalCentavos: 10000 }, ctx());
+    abrir('c1', 10);
+    lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-dose', quantidade: 2 }]);
+    const gin = () => repo.saldos(db, 'L1').get('gin');
+    expect(gin()).toMatchObject({ principal: 1, abertaMl: 900 });
+    exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' });
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'cancelamento:i1' }).map((m) => [m.tipo, m.parte, m.quantidade]))
+      .toEqual([['venda', 'aberta', 100]]);
+    expect(gin()).toMatchObject({ principal: 1, abertaMl: 1000 });
+  });
+
+  it('o mesmo aviso sai uma vez só por comando', () => {
+    abrir('c1', 10);
+    const copao = { produtoId: 'p-copao', escolhas: { 'g-dest': ['o-vodka'] } };
+    const r = lancar('c1', 'lote1', [{ id: 'i1', ...copao }, { id: 'i2', ...copao }]);
+    expect(r.avisos).toEqual([{ tipo: 'estoque_negativo', insumoId: 'vodka' }]);
+  });
+
   it('cancelar_comanda devolve o estoque de todos os itens não cancelados', () => {
     abrir('c1', 10);
     lancar('c1', 'lote1', [{ id: 'i1', quantidade: 2 }, { id: 'i2', quantidade: 1 }]);
@@ -273,7 +294,31 @@ describe('caixa e leitura', () => {
     executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 10000 }, caixa, ctx());
     const r = executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 10000 }, caixa, ctx());
     expect(r.eventos).toEqual([]);
+    expect(r.jaExecutado).toBe(true);
     expect(r.resumo.sessaoId).toBe('s1');
+  });
+
+  it('sangria, suprimento e fechamento reenviados com o mesmo comandoId não duplicam', () => {
+    const c = ctx();
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 10000 }, caixa, c);
+    const sangria = { tipo: 'sangria' as const, valorCentavos: 3000, motivo: 'banco' };
+    expect(executarComandoCaixa(db, sangria, caixa, c, 'k1').jaExecutado).toBe(false);
+    expect(executarComandoCaixa(db, sangria, caixa, c, 'k1')).toMatchObject({ eventos: [], jaExecutado: true });
+    executarComandoCaixa(db, { tipo: 'suprimento', valorCentavos: 500, motivo: 'troco' }, caixa, c, 'k2');
+    executarComandoCaixa(db, { tipo: 'suprimento', valorCentavos: 500, motivo: 'troco' }, caixa, c, 'k2');
+    expect(sessaoAberta(db, 'L1')).toMatchObject({ sangriasCentavos: 3000, suprimentosCentavos: 500 });
+    const fechar = { tipo: 'fechar_caixa' as const, contadoDinheiroCentavos: 7500 };
+    executarComandoCaixa(db, fechar, caixa, c, 'k3');
+    const r = executarComandoCaixa(db, fechar, caixa, c, 'k3');
+    expect(r).toMatchObject({ eventos: [], jaExecutado: true, resumo: { sessaoId: 's1', fechada: true, diferencaCentavos: 0 } });
+    expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo IN ('sangria', 'suprimento', 'caixa_fechado')")?.n).toBe(3);
+  });
+
+  it('chave de idempotência é por loja', () => {
+    abrir('c1', 10);
+    const r = executarComando(db, { tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: 10 }, garcom, { ...ctx(), lojaId: 'L2' });
+    expect(r.jaExecutado).toBe(false);
+    expect(lerComanda(db, 'L2', 'c1')).toBeDefined();
   });
 
   it('lerComanda é por loja e devolve undefined para comanda inexistente', () => {

@@ -87,8 +87,10 @@ CREATE INDEX idx_eventos_loja_tipo ON eventos (loja_id, tipo);
 CREATE INDEX idx_eventos_sincronizado ON eventos (sincronizado);
 
 CREATE TABLE comandos_executados (
-  id TEXT PRIMARY KEY,
-  criado_em TEXT NOT NULL
+  loja_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  PRIMARY KEY (loja_id, id)
 );
 
 CREATE TABLE pessoas (
