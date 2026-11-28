@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { GrupoEscolha, ItemLancado, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
 import { msgErro } from './formato';
-import { BOTAO, textoEscolhas } from './estilo';
+import { BOTAO, OPCAO, textoEscolhas } from './estilo';
 
 /**
  * Busca → escolhas → quantidade/observação → "Adicionar"; carrinho; "Enviar".
@@ -44,8 +44,9 @@ export function LancarItem({ produtos, aoLancar }: { produtos: Produto[]; aoLanc
     setEnviando(true);
     setErro(null);
     try {
+      const enviados = new Set(carrinho.map((x) => x.id));
       await aoLancar(carrinho);
-      setCarrinho([]);
+      setCarrinho((c) => c.filter((x) => !enviados.has(x.id)));
     } catch (e) {
       setErro(msgErro(e));
     } finally {
@@ -64,13 +65,13 @@ export function LancarItem({ produtos, aoLancar }: { produtos: Produto[]; aoLanc
             <fieldset key={g.id} className="opcoes">
               <legend>{g.nome} (escolha {g.min === g.max ? g.min : `${g.min} a ${g.max}`})</legend>
               {g.min === 0 && g.max === 1 && (
-                <label style={BOTAO}>
+                <label style={OPCAO}>
                   <input type="radio" name={g.id} checked={(escolhas[g.id] ?? []).length === 0} onChange={() => setEscolhas({ ...escolhas, [g.id]: [] })} />
                   Nenhum
                 </label>
               )}
               {g.opcoes.map((o) => (
-                <label key={o.id} style={BOTAO}>
+                <label key={o.id} style={OPCAO}>
                   <input type={g.max === 1 ? 'radio' : 'checkbox'} name={g.id} checked={(escolhas[g.id] ?? []).includes(o.id)} onChange={() => alternar(g, o.id)} />
                   {o.nome}
                 </label>

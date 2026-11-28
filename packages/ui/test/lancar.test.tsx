@@ -90,3 +90,35 @@ describe('LancarItem', () => {
     expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe('LancarItem (alvos de toque e envio)', () => {
+  it('opções e botões têm 44 px de altura mínima (label em flex)', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={[copao]} aoLancar={async () => {}} />);
+    const produto = screen.getByRole('button', { name: 'Copão' });
+    expect(produto.style.minHeight).toBe('44px');
+    expect(screen.getByLabelText('Buscar produto').style.minHeight).toBe('44px');
+    await u.click(produto);
+    const label = screen.getByRole('radio', { name: 'Vodka' }).closest('label')!;
+    expect(label.style.display).toBe('flex');
+    expect(label.style.minHeight).toBe('44px');
+  });
+
+  it('item adicionado durante o envio continua no carrinho após o sucesso', async () => {
+    const u = userEvent.setup();
+    let fim!: () => void;
+    const aoLancar = vi.fn(() => new Promise<void>((r) => { fim = r; }));
+    render(<LancarItem produtos={[agua, { ...agua, id: 'suco', nome: 'Suco' }]} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Água' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(true);
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    fim();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).disabled).toBe(false));
+    const carrinho = screen.getByRole('list', { name: 'Carrinho' });
+    expect(carrinho.textContent).toContain('Suco');
+    expect(carrinho.textContent).not.toContain('Água');
+  });
+});

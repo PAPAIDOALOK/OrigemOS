@@ -3,9 +3,12 @@ import type { Conta, EstadoComanda, Mesa } from '@origem/core';
 import { reais } from './formato';
 import { BOTAO } from './estilo';
 
+const OCUPADA = { background: '#ffe9c7', border: '2px solid #c77700' } as const;
+const LIVRE = { background: '#eef6ee', border: '1px solid #8aa88a' } as const;
+
 const minutosDesde = (iso: string, agora: number): number => Math.max(0, Math.floor((agora - Date.parse(iso)) / 60000));
 
-/** Mesas (livres e ocupadas) e, à parte, os cartões abertos. Comandas de balcão não aparecem. */
+/** `abertas` deve conter só comandas abertas. Mesas (livres e ocupadas) e, à parte, os cartões abertos. Comandas de balcão não aparecem. */
 export function MapaMesas({ mesas, abertas, contas, aoAbrirMesa, aoAbrirCartao, aoVerComanda, agora = Date.now() }: {
   mesas: Mesa[]; abertas: EstadoComanda[]; contas: Map<string, Conta>;
   aoAbrirMesa: (mesaId: string) => void; aoAbrirCartao: (numero: number) => void; aoVerComanda: (comandaId: string) => void;
@@ -26,7 +29,7 @@ export function MapaMesas({ mesas, abertas, contas, aoAbrirMesa, aoAbrirCartao, 
           const c = doMesa.get(m.id);
           const rotulo = m.nome ? `${m.nome}` : `Mesa ${m.numero}`;
           return (
-            <button key={m.id} type="button" style={{ ...BOTAO, minWidth: 96 }} className={c ? 'mesa ocupada' : 'mesa livre'}
+            <button key={m.id} type="button" style={{ ...BOTAO, minWidth: 96, ...(c ? OCUPADA : LIVRE) }} className={c ? 'mesa ocupada' : 'mesa livre'}
               onClick={() => (c ? aoVerComanda(c.id) : aoAbrirMesa(m.id))}>
               <strong>{rotulo}</strong>
               {m.nome && <span> (mesa {m.numero})</span>}

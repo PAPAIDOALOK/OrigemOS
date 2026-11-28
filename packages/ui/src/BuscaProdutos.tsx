@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Produto } from '@origem/core';
 import { createMenuSearch } from '@origem/core';
+import { BOTAO } from './estilo';
 
 /** Lista de produtos agrupada por categoria, com busca tolerante a acentos e erros de digitação. */
 export function BuscaProdutos({ produtos, aoEscolher }: { produtos: Produto[]; aoEscolher: (p: Produto) => void }) {
@@ -18,7 +19,7 @@ export function BuscaProdutos({ produtos, aoEscolher }: { produtos: Produto[]; a
 
   return (
     <div className="busca-produtos">
-      <input aria-label="Buscar produto" placeholder="Buscar produto" value={consulta} onChange={(e) => setConsulta(e.target.value)} />
+      <input style={BOTAO} aria-label="Buscar produto" placeholder="Buscar produto" value={consulta} onChange={(e) => setConsulta(e.target.value)} />
       {r.total === 0 && consulta.trim() !== '' && (
         <p>Nenhum produto encontrado{r.suggestion ? `. Quis dizer "${r.suggestion}"?` : ''}</p>
       )}
@@ -27,7 +28,7 @@ export function BuscaProdutos({ produtos, aoEscolher }: { produtos: Produto[]; a
           <h3>{String(c.name)}</h3>
           <ul className="lista-insumos">
             {(c.items as Produto[]).map((p) => (
-              <li key={p.id}><button onClick={() => aoEscolher(p)}>{p.nome}</button></li>
+              <li key={p.id}><button type="button" style={BOTAO} onClick={() => aoEscolher(p)}>{p.nome}</button></li>
             ))}
           </ul>
         </section>
