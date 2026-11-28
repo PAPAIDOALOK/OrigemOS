@@ -252,7 +252,7 @@ describe('restaurarMovimentos (reinstalação)', () => {
     expect(r).toEqual({ restaurados: 0, pulou: true });
     expect(remoto.paginasPedidas).toEqual([]);
     expect(repo.listarMovimentos(db, { lojaId: 'L1' }).map((m) => m.id)).toEqual(['local']);
-    expect(estado('restaurado')).toBeUndefined();
+    expect(estado('restaurado')).toBe('sim'); // o movimento local já marcou o banco como em uso
   });
 
   it('falha no meio não grava nada (a próxima tentativa recomeça)', async () => {

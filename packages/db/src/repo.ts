@@ -2,6 +2,9 @@ import type { Insumo, Movimento, Produto, Saldo, TipoMovimento } from '@origem/c
 import type { SqlDriver } from './driver';
 import { MIGRACOES } from './schema';
 
+/** chave em sync_estado: 'sim' = banco restaurado da nuvem ou com dados gravados aqui (não restaura mais). */
+const CHAVE_RESTAURADO = 'restaurado';
+
 /** Aplica as migrações pendentes, cada uma na sua transação (junto com o novo user_version). */
 export function migrar(db: SqlDriver): void {
   const atual = db.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
@@ -96,6 +99,8 @@ export const repo = {
           [m.id, m.lojaId, m.insumoId, m.parte, m.quantidade, m.tipo, m.custoUnitarioCentavos, m.custoTotalCentavos ?? null, m.referencia, m.aparelho, m.criadoEm, sinc],
         );
       }
+      // movimento local (não veio da nuvem): o banco está em uso e nunca mais é restaurado por cima
+      if (!opcoes.sincronizado && ms.length > 0) repo.marcarBancoEmUso(db);
       return n;
     });
   },
@@ -151,6 +156,24 @@ export const repo = {
   /** há algum movimento no banco (de qualquer loja)? */
   temMovimentos(db: SqlDriver): boolean {
     return db.get<{ x: number }>('SELECT 1 AS x FROM movimentos LIMIT 1') !== undefined;
+  },
+
+  /**
+   * Banco de reinstalação, que pode ser restaurado da nuvem: sem movimentos, sem eventos e nunca marcado como
+   * restaurado/em uso. Um cardápio sem ficha técnica gera só eventos, então movimentos sozinhos não bastam.
+   */
+  bancoVazio(db: SqlDriver): boolean {
+    if (repo.temMovimentos(db)) return false;
+    if (db.get('SELECT 1 AS x FROM eventos LIMIT 1') !== undefined) return false;
+    return db.get<{ valor: string | null }>('SELECT valor FROM sync_estado WHERE chave = ?', [CHAVE_RESTAURADO])?.valor !== 'sim';
+  },
+
+  /** Marca o banco como restaurado ou com dados locais: a restauração da nuvem não roda mais. */
+  marcarBancoEmUso(db: SqlDriver): void {
+    db.run(
+      `INSERT INTO sync_estado (chave, valor) VALUES (?, 'sim') ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor`,
+      [CHAVE_RESTAURADO],
+    );
   },
 
   pendentesSync(db: SqlDriver, limite: number): Movimento[] {

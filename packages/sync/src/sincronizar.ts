@@ -5,7 +5,6 @@ const EPOCA = '1970-01-01T00:00:00.000Z';
 const TAM_LOTE = 500;
 const CHAVE_ENVIO = 'ultimo_envio_cadastros';
 const CHAVE_RECEBIMENTO = 'ultimo_recebimento_cadastros';
-const CHAVE_RESTAURADO = 'restaurado';
 
 function lerEstado(db: SqlDriver, chave: string): string {
   return db.get<{ valor: string | null }>('SELECT valor FROM sync_estado WHERE chave = ?', [chave])?.valor ?? EPOCA;
@@ -44,13 +43,13 @@ export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<n
 }
 
 /**
- * Reinstalação: com a tabela local de movimentos vazia, puxa todos os movimentos da nuvem e grava como já
- * sincronizados (não voltam a subir). Tudo numa transação só, depois de baixar todas as páginas: se a rede cair no
- * meio, nada fica pela metade e a próxima tentativa recomeça. Com movimentos locais, não faz nada.
+ * Reinstalação: com o banco local vazio (`repo.bancoVazio`: sem movimentos, sem eventos, nunca restaurado), puxa
+ * todos os movimentos da nuvem e grava como já sincronizados (não voltam a subir). Tudo numa transação só, depois de baixar todas as páginas: se a rede cair no
+ * meio, nada fica pela metade e a próxima tentativa recomeça. Com dados locais, não faz nada.
  * Os eventos das comandas da loja vêm junto, na mesma transação (`restaurados` conta só movimentos).
  */
 export async function restaurarMovimentos(db: SqlDriver, remoto: Remoto, lojaId: string): Promise<{ restaurados: number; pulou: boolean }> {
-  if (repo.temMovimentos(db)) return { restaurados: 0, pulou: true };
+  if (!repo.bancoVazio(db)) return { restaurados: 0, pulou: true };
   const todos: Awaited<ReturnType<Remoto['buscarMovimentos']>> = [];
   for (let pagina = 0; ; pagina++) {
     const lote = await remoto.buscarMovimentos(null, pagina);
@@ -64,10 +63,10 @@ export async function restaurarMovimentos(db: SqlDriver, remoto: Remoto, lojaId:
     if (lote.length < PAGINA_EVENTOS) break;
   }
   const restaurados = db.transaction(() => {
-    if (repo.temMovimentos(db)) return 0; // alguém gravou enquanto baixava: não mistura
+    if (!repo.bancoVazio(db)) return 0; // alguém gravou enquanto baixava: não mistura
     repo.inserirEventosRecebidos(db, eventos);
     const n = repo.inserirMovimentos(db, todos, { sincronizado: true });
-    gravarEstado(db, CHAVE_RESTAURADO, 'sim');
+    repo.marcarBancoEmUso(db);
     return n;
   });
   return { restaurados, pulou: false };

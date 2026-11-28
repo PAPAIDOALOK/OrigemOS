@@ -36,9 +36,9 @@ export function iniciarSync(
   const conectar = deps.conectar ?? conectarSupabase;
 
   estado.ativo = true;
-  // reinstalação (banco sem movimentos): antes de liberar registros, puxa cadastros e movimentos da nuvem.
+  // reinstalação (banco vazio: sem movimentos, sem eventos, nunca restaurado): antes de liberar registros, puxa cadastros e movimentos da nuvem.
   // Sem rede, continua restaurando (registros bloqueados) e tenta de novo a cada intervalo.
-  estado.restaurando = !repo.temMovimentos(db);
+  estado.restaurando = repo.bancoVazio(db);
   let rodando = false;
   let remoto: Remoto | null = null;
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Movimento } from '@origem/core';
-import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
+import { driverNodeSqlite, migrar, repo, salvarPessoa, type SqlDriver } from '@origem/db';
 import type { Remoto } from '@origem/sync';
 import { criarApi } from '../src/main/api';
 import { iniciarSync, type Sincronizador } from '../src/main/sync';
@@ -63,6 +63,25 @@ describe('iniciarSync: restauração na reinstalação', () => {
     sync = iniciarSync(db, cred, { conectar: async () => { throw new Error('sem rede'); }, intervaloMs: 1e9 });
     await sync.primeira;
     expect(sync.estado()).toMatchObject({ ativo: true, restaurando: true, erro: 'sem rede' });
+  });
+
+  it('banco só com eventos (cardápio sem ficha) e sem rede: não restaura e aceita comandos', async () => {
+    const api0 = criarApi(db, { lojaId: 'origem', aparelho: 'pc' });
+    salvarPessoa(db, { id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: '2026-03-01T00:00:00.000Z' }, '1234');
+    await api0.entrarOperador('1234');
+    await api0.executarComandoCaixa({ tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 });
+    expect(repo.temMovimentos(db)).toBe(false);
+
+    // reinício: sync configurado, nuvem fora do ar
+    sync = iniciarSync(db, cred, { conectar: async () => { throw new Error('sem rede'); }, intervaloMs: 1e9 });
+    expect(sync.estado().restaurando).toBe(false);
+    await sync.primeira;
+    expect(sync.estado()).toMatchObject({ restaurando: false, erro: 'sem rede' });
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'pc' }, sync.estado);
+    await api.entrarOperador('1234');
+    await api.executarComando({ tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: 7 });
+    await api.executarComandoCaixa({ tipo: 'sangria', valorCentavos: 100, motivo: 'banco' }, 'sg1');
+    expect((await api.comandasAbertas()).map((c) => c.id)).toEqual(['c1']);
   });
 
   it('banco com movimentos não restaura; sem credenciais nada muda', async () => {

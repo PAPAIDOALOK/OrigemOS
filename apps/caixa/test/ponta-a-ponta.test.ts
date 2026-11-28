@@ -169,11 +169,13 @@ describe('da mesa ao fechamento do caixa', () => {
 
     // ---- sincronização: eventos e movimentos ficaram pendentes de envio ----
     const eventos = repo.eventosPendentes(db, 1000);
-    const tipos = new Set(eventos.map((e) => e.tipo as Evento['tipo']));
-    for (const t of ['caixa_aberto', 'comanda_aberta', 'itens_lancados', 'itens_transferidos', 'pagamento', 'comanda_fechada', 'caixa_fechado'] as const) {
-      expect(tipos.has(t)).toBe(true);
-    }
-    expect(eventos.length).toBeGreaterThan(0);
+    const porTipo: Partial<Record<Evento['tipo'], number>> = {};
+    for (const e of eventos) porTipo[e.tipo as Evento['tipo']] = (porTipo[e.tipo as Evento['tipo']] ?? 0) + 1;
+    expect(porTipo).toEqual({
+      caixa_aberto: 1, comanda_aberta: 2, itens_lancados: 2,
+      itens_transferidos: 2, // uma cópia na origem e outra no destino
+      pagamento: 3, comanda_fechada: 2, caixa_fechado: 1,
+    });
     expect(repo.pendentesSync(db, 1000).length).toBeGreaterThan(0);
   });
 });

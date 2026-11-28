@@ -176,6 +176,41 @@ describe('restaurarMovimentos: eventos', () => {
     expect(remoto.paginasPedidas).toEqual([]);
   });
 
+  it('com eventos locais (sem nenhum movimento) não restaura: nunca mistura com um banco em uso', async () => {
+    remoto.movimentos.set('L1:r1', {
+      id: 'r1', lojaId: 'L1', insumoId: 'x', parte: 'principal', quantidade: 1, tipo: 'entrada', custoUnitarioCentavos: 1,
+      custoTotalCentavos: 1, referencia: null, aparelho: 'A', criadoEm: AGORA,
+    });
+    abrirComandaComItem('c1', 1); // o produto não tem ficha: só eventos, nenhum movimento
+    expect(repo.temMovimentos(db)).toBe(false);
+    expect(repo.bancoVazio(db)).toBe(false);
+    const eventosAntes = total(db);
+    expect(await restaurarMovimentos(db, remoto, 'L1')).toEqual({ restaurados: 0, pulou: true });
+    expect(total(db)).toBe(eventosAntes);
+    expect(repo.temMovimentos(db)).toBe(false);
+  });
+
+  it('banco marcado como restaurado não restaura de novo, mesmo sem nada gravado', async () => {
+    const novo = novoBanco();
+    expect(repo.bancoVazio(novo)).toBe(true);
+    await restaurarMovimentos(novo, remoto, 'L1'); // nuvem vazia: marca
+    expect(repo.bancoVazio(novo)).toBe(false);
+    expect(await restaurarMovimentos(novo, remoto, 'L1')).toEqual({ restaurados: 0, pulou: true });
+  });
+
+  it('gravar evento ou movimento local marca o banco como em uso', () => {
+    const a = novoBanco();
+    repo.salvarProduto(a, produto);
+    executarComando(a, { tipo: 'abrir', comandaId: 'c9', mesaId: null, cartao: 9 }, autor, ctx());
+    expect(a.get<{ valor: string }>('SELECT valor FROM sync_estado WHERE chave = ?', ['restaurado'])?.valor).toBe('sim');
+    const b = novoBanco();
+    repo.inserirMovimentos(b, [{
+      id: 'm1', lojaId: 'L1', insumoId: 'x', parte: 'principal', quantidade: 1, tipo: 'entrada', custoUnitarioCentavos: 1,
+      custoTotalCentavos: 1, referencia: null, aparelho: 'A', criadoEm: AGORA,
+    }]);
+    expect(b.get<{ valor: string }>('SELECT valor FROM sync_estado WHERE chave = ?', ['restaurado'])?.valor).toBe('sim');
+  });
+
   it('falha ao baixar eventos não grava nada', async () => {
     abrirComandaComItem('c1', 1);
     await sincronizar(db, remoto, AGORA);

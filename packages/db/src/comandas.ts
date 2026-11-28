@@ -21,6 +21,7 @@ const paraEvento = (r: LinhaEvento): Evento => ({
 }) as Evento;
 
 function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
+  if (eventos.length > 0) repo.marcarBancoEmUso(db);
   for (const e of eventos) {
     const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
     db.run(
