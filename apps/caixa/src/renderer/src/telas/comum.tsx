@@ -60,28 +60,40 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
   const depois = useRef(aoConcluir);
   depois.current = aoConcluir;
 
-  /** `montar` recebe o id da ação; devolve o id se deu certo, ou null. */
-  async function executar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string | null> {
-    if (trava.current) return null;
+  async function tentar(chave: string, montar: (id: string) => Comando, gerentePin: string | undefined, mostrar: boolean): Promise<{ id: string } | { erro: string }> {
+    if (trava.current) return { erro: 'Aguarde a ação anterior terminar' };
     trava.current = true;
     setOcupado(true);
-    setErro(null);
+    if (mostrar) setErro(null);
     const id = ids.current.get(chave) ?? crypto.randomUUID();
     ids.current.set(chave, id);
     try {
       await window.api.executarComando(montar(id), gerentePin, id);
       ids.current.delete(chave);
       await depois.current();
-      return id;
+      return { id };
     } catch (e) {
-      setErro(msgErro(e));
-      return null;
+      if (mostrar) setErro(msgErro(e));
+      return { erro: msgErro(e) };
     } finally {
       trava.current = false;
       setOcupado(false);
     }
   }
-  return { executar, erro, ocupado, limparErro: () => setErro(null) };
+
+  /** `montar` recebe o id da ação; devolve o id se deu certo, ou null (o motivo vai para `erro`). */
+  async function executar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string | null> {
+    const r = await tentar(chave, montar, gerentePin, true);
+    return 'id' in r ? r.id : null;
+  }
+
+  /** Para quem mostra o próprio erro (LancarItem): lança o texto real do servidor, sem usar `erro`. */
+  async function executarOuLancar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string> {
+    const r = await tentar(chave, montar, gerentePin, false);
+    if ('erro' in r) throw new Error(r.erro);
+    return r.id;
+  }
+  return { executar, executarOuLancar, erro, ocupado, limparErro: () => setErro(null) };
 }
 
 /** Pedido de motivo e/ou PIN do gerente antes de uma ação. */

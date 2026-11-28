@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Conta, EstadoComanda, ItemLancado, Mesa, Pessoa, Produto } from '@origem/core';
-import { ComandaView, LancarItem, MapaMesas, msgErro } from '@origem/ui';
+import { ComandaView, LancarItem, MapaMesas, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
 import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor } from './comum';
 import './telas.css';
@@ -34,19 +34,16 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
   const { estado, conta } = dados;
   const aberta = estado.situacao === 'aberta';
   const nome = rotuloComanda(estado, mesas);
-  const destinos = abertas.filter((c) => c.id !== estado.id);
+  const destinos = abertas.filter((c) => c.id !== estado.id && !c.balcao);
   const destino = painel?.tipo === 'transferir' ? destinos.find((c) => c.id === painel.destinoId) : undefined;
-  const transferiveis = estado.itens.filter((i) => !i.cancelado && i.quantidade - i.pagas.reduce((t, p) => t + p.quantidade, 0) > 0);
+  const livre = (i: EstadoComanda['itens'][number]) => i.quantidade - i.pagas.reduce((t, p) => t + p.quantidade, 0);
+  const transferiveis = estado.itens.filter((i) => !i.cancelado && livre(i) > 0);
   const nomeItem = (produtoId: string) => produtos.get(produtoId)?.nome ?? produtoId;
 
   const fechar = () => { setPainel(null); setQtds({}); };
 
   async function lancar(itens: ItemLancado[]) {
-    const id = await ex.executar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
-    if (id) return;
-    const msg = ex.erro ?? 'Não foi possível enviar';
-    ex.limparErro();
-    throw new Error(msg);
+    await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
   }
 
   async function pedirConferencia() {
@@ -80,7 +77,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
 
   const qtdsOk = transferiveis.every((i) => {
     const q = Number(qtds[i.id] ?? '0');
-    return Number.isInteger(q) && q >= 0 && q <= i.quantidade - i.pagas.reduce((t, p) => t + p.quantidade, 0);
+    return Number.isInteger(q) && q >= 0 && q <= livre(i);
   });
   const algumaQtd = transferiveis.some((i) => Number(qtds[i.id] ?? '0') > 0);
   const ocupadas = new Set(abertas.filter((c) => c.id !== estado.id && c.mesaId).map((c) => c.mesaId));
@@ -138,8 +135,8 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
           {destino && !painel.juntar && (
             <div className="form">
               {transferiveis.map((i) => (
-                <label key={i.id}>{nomeItem(i.produtoId)} ({i.quantidade})
-                  <input type="number" min={0} max={i.quantidade} step={1} aria-label={`Quantidade de ${nomeItem(i.produtoId)}`}
+                <label key={i.id}>{nomeItem(i.produtoId)} ({livre(i)})
+                  <input type="number" min={0} max={livre(i)} step={1} aria-label={`Quantidade de ${nomeItem(i.produtoId)}`}
                     value={qtds[i.id] ?? '0'} onChange={(e) => setQtds({ ...qtds, [i.id]: e.target.value })} />
                 </label>
               ))}
@@ -173,6 +170,27 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
   );
 }
 
+function ListaComandas({ titulo, comandas, contas, mesas, aoVer }: {
+  titulo: string; comandas: EstadoComanda[]; contas: Map<string, Conta> | null; mesas: Mesa[]; aoVer: (id: string) => void;
+}) {
+  if (comandas.length === 0) return null;
+  return (
+    <section className="painel">
+      <h3>{titulo}</h3>
+      <ul aria-label={titulo}>
+        {comandas.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => aoVer(c.id)}>
+              {rotuloComanda(c, mesas)} {new Date(c.abertaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+              {contas?.get(c.id) && ` · ${reais(contas.get(c.id)!.totalCentavos)}`}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Mapa de mesas e cartões; tocar abre ou mostra a comanda com lançar, transferir, conferência e fechamento. */
 export function Comandas() {
   const [mesas, setMesas] = useState<Mesa[]>([]);
@@ -181,6 +199,7 @@ export function Comandas() {
   const [cadastros, setCadastros] = useState<Cadastros>(SEM_CADASTROS);
   const [agora, setAgora] = useState(Date.now());
   const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [fechadas, setFechadas] = useState<EstadoComanda[]>([]);
   const [erroLista, setErroLista] = useState<string | null>(null);
 
   async function carregar() {
@@ -188,9 +207,11 @@ export function Comandas() {
       const [m, a, ps, pe] = await Promise.all([
         window.api.listarMesas(), window.api.comandasAbertas(), window.api.listarProdutos(), window.api.listarPessoas(),
       ]);
+      const fe = await window.api.comandasFechadasDaSessao();
       const cs = await Promise.all(a.map(async (c) => [c.id, await window.api.contaDe(c.id)] as const));
       setMesas(m);
       setAbertas(a);
+      setFechadas(fe);
       setContas(new Map(cs));
       setCadastros({ mesas: m, produtos: new Map(ps.map((p) => [p.id, p])), pessoas: new Map(pe.map((p) => [p.id, p])) });
       setAgora(Date.now());
@@ -219,6 +240,8 @@ export function Comandas() {
             aoAbrirCartao={(n) => void abrir(`abrir:cartao:${n}`, null, n)}
             aoVerComanda={setSelecionada} />
           {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
+          <ListaComandas titulo="Vendas de balcão em aberto" comandas={abertas.filter((c) => c.balcao)} contas={contas} mesas={mesas} aoVer={setSelecionada} />
+          <ListaComandas titulo="Fechadas neste caixa" comandas={fechadas} contas={null} mesas={mesas} aoVer={setSelecionada} />
         </>
       )}
     </div>

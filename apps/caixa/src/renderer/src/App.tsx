@@ -65,7 +65,7 @@ function textoSync(s: EstadoSync | null): string {
 
 export function App() {
   const [tela, setTela] = useState<Tela>('Comandas');
-  const [operador, setOperador] = useState<Pessoa | null>(null);
+  const [operador, setOperador] = useState<Pessoa | null | undefined>(undefined); // undefined: ainda perguntando ao main
   const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
 
@@ -93,12 +93,13 @@ export function App() {
         ))}
         <div className="operador">
           {operador && <span>Operador: {operador.nome}</span>}
-          <button onClick={() => { setTela('Comandas'); setTrocando(true); }}>Trocar operador</button>
+          {operador && <button onClick={() => { setTela('Comandas'); setTrocando(true); }}>Trocar operador</button>}
         </div>
       </nav>
       <main className="conteudo">
         <h2>{tela}</h2>
-        {COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
+        {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
+          : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
           <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
         ) : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
           : tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada restaurando={restaurando} />

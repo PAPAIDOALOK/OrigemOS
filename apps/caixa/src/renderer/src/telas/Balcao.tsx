@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ItemLancado, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
@@ -7,13 +7,23 @@ import './telas.css';
 
 /** Venda de balcão: lança e recebe na mesma tela. A comanda (sem mesa nem cartão) só é aberta no primeiro envio. */
 export function Balcao() {
-  const [comandaId, setComandaId] = useState(() => crypto.randomUUID());
+  const [comandaId, setComandaId] = useState<string>(() => crypto.randomUUID());
   const [produtos, setProdutos] = useState<Map<string, Produto>>(new Map());
   const [pessoas, setPessoas] = useState<Map<string, Pessoa>>(new Map());
   const [cancelando, setCancelando] = useState<string | null>(null);
   const [erroCadastro, setErroCadastro] = useState<string | null>(null);
   const { dados, recarregar } = useComanda(comandaId);
   const ex = useExecutor(recarregar);
+
+  // retoma a venda de balcão que ficou aberta (a mais antiga), em vez de deixá-la órfã
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(() => window.api.comandasAbertas()).then((abertas) => {
+      const antiga = abertas.filter((c) => c.balcao).sort((x, y) => x.abertaEm.localeCompare(y.abertaEm))[0];
+      if (vivo && antiga) setComandaId(antiga.id);
+    }, () => {});
+    return () => { vivo = false; };
+  }, []);
 
   useAtualizar(async () => {
     try {
@@ -27,17 +37,8 @@ export function Balcao() {
   }, null);
 
   async function lancar(itens: ItemLancado[]) {
-    let ok = true;
-    if (!dados) {
-      ok = (await ex.executar('abrir', () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }))) !== null;
-    }
-    if (ok) {
-      ok = (await ex.executar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }))) !== null;
-    }
-    if (ok) return;
-    const msg = ex.erro ?? 'Não foi possível enviar';
-    ex.limparErro();
-    throw new Error(msg);
+    if (!dados) await ex.executarOuLancar('abrir', () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }));
+    await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
   }
 
   const encerrada = dados !== null && dados.estado.situacao !== 'aberta';

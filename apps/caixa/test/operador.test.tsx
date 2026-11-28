@@ -26,6 +26,7 @@ describe('operador do caixa', () => {
     instalar(null, entrar);
     render(<App />);
     expect(await screen.findByText('Entre com seu PIN')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Trocar operador' })).toBeNull();
     await user.type(screen.getByLabelText('PIN'), '1111');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Muitas tentativas. Tente de novo em 5 minutos');

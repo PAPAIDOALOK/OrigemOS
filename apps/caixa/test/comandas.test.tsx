@@ -12,7 +12,7 @@ const mesa = (id: string, numero: number): Mesa => ({ ...base, id, numero, nome:
 const pessoa: Pessoa = { ...base, id: 'g1', nome: 'Ana', gerente: false };
 const item = (id: string, quantidade: number) => ({
   id, produtoId: 'lata', quantidade, escolhas: {}, observacao: '', pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
-  cancelado: false, origemIds: [], pagas: [],
+  cancelado: false, origemIds: [], pagas: [] as EstadoComanda['itens'][number]['pagas'],
 });
 const aberta = (id: string, mesaId: string | null, cartao: number | null, itens = [item(`${id}-i`, 2)]): EstadoComanda => ({
   id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [],
@@ -28,14 +28,16 @@ const contaDe = (c: EstadoComanda): Conta => {
 const ok = { eventos: [], avisos: [], jaExecutado: false, comandasAlteradas: [] };
 
 let comandas: EstadoComanda[];
+let fechadas: EstadoComanda[];
 let executarComando: ReturnType<typeof vi.fn>;
 function instalar(extra: Record<string, unknown> = {}) {
   executarComando = vi.fn(async () => ok);
   (window as unknown as { api: unknown }).api = {
     operadorAtual: vi.fn(async () => pessoa),
     comandasAbertas: vi.fn(async () => comandas),
-    lerComanda: vi.fn(async (id: string) => comandas.find((c) => c.id === id)),
-    contaDe: vi.fn(async (id: string) => contaDe(comandas.find((c) => c.id === id)!)),
+    comandasFechadasDaSessao: vi.fn(async () => fechadas),
+    lerComanda: vi.fn(async (id: string) => [...comandas, ...fechadas].find((c) => c.id === id)),
+    contaDe: vi.fn(async (id: string) => contaDe([...comandas, ...fechadas].find((c) => c.id === id)!)),
     listarProdutos: vi.fn(async () => [lata]),
     listarMesas: vi.fn(async () => [mesa('m1', 1), mesa('m2', 2), mesa('m3', 3)]),
     listarPessoas: vi.fn(async () => [pessoa]),
@@ -48,6 +50,7 @@ function instalar(extra: Record<string, unknown> = {}) {
 }
 beforeEach(() => {
   comandas = [aberta('c1', 'm1', null), aberta('c2', 'm2', null), aberta('c3', null, 7)];
+  fechadas = [];
   instalar();
 });
 afterEach(() => cleanup());
@@ -142,7 +145,56 @@ describe('Comandas', () => {
   });
 });
 
+describe('Comandas: correções da revisão', () => {
+  it('erro do servidor ao lançar chega ao LancarItem com o texto real', async () => {
+    const user = userEvent.setup();
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    await user.click(await screen.findByRole('button', { name: /Lata/ }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    executarComando.mockRejectedValueOnce(new Error('Comanda não está aberta'));
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+    const alertas = await screen.findAllByRole('alert');
+    expect(alertas.map((a) => a.textContent)).toEqual(['Comanda não está aberta']);
+    expect(screen.getByRole('list', { name: 'Carrinho' })).toBeTruthy();
+  });
+
+  it('destinos de transferência não incluem balcão; quantidade usa só o não pago', async () => {
+    const user = userEvent.setup();
+    const paga = aberta('c1', 'm1', null, [{ ...item('c1-i', 4), pagas: [{ quantidade: 1, precoUnitarioCentavos: 500, pagamentoId: 'p' }] }]);
+    comandas = [paga, aberta('c2', 'm2', null), { ...aberta('b1', null, null), balcao: true }];
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Transferir' }));
+    expect(screen.queryByRole('button', { name: /Destino: Balcão/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Destino: Mesa 2/ }));
+    const campo = screen.getByLabelText('Quantidade de Lata') as HTMLInputElement;
+    expect(campo.max).toBe('3');
+  });
+
+  it('lista vendas de balcão em aberto e fechadas deste caixa (com Reabrir)', async () => {
+    const user = userEvent.setup();
+    comandas = [...comandas, { ...aberta('b1', null, null), balcao: true }];
+    fechadas = [{ ...aberta('f1', 'm3', null), situacao: 'fechada', fechadaNaSessao: 's1' }];
+    render(<Comandas />);
+    expect(await screen.findByRole('list', { name: 'Vendas de balcão em aberto' })).toBeTruthy();
+    const lista = await screen.findByRole('list', { name: 'Fechadas neste caixa' });
+    await user.click(lista.querySelector('button')!);
+    expect(await screen.findByRole('button', { name: 'Reabrir' })).toBeTruthy();
+  });
+});
+
 describe('Balcão', () => {
+  it('retoma a venda de balcão aberta mais antiga em vez de criar outra', async () => {
+    comandas = [
+      { ...aberta('b2', null, null), balcao: true, abertaEm: '2026-01-02T10:00:00Z' },
+      { ...aberta('b1', null, null), balcao: true, abertaEm: '2026-01-01T10:00:00Z' },
+    ];
+    render(<Balcao />);
+    expect(await screen.findByRole('button', { name: 'Pagar por itens' })).toBeTruthy();
+    expect(window.api.lerComanda).toHaveBeenLastCalledWith('b1');
+  });
+
   it('lança e recebe na mesma tela; a comanda de balcão fecha sem mesa nem cartão', async () => {
     const user = userEvent.setup();
     let atual: EstadoComanda | undefined;

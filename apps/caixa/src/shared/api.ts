@@ -62,6 +62,8 @@ export interface ApiCaixa {
   executarComando(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<ResultadoComando>;
   executarComandoCaixa(cmd: ComandoCaixa): Promise<ReturnType<typeof executarComandoCaixa>>;
   comandasAbertas(): Promise<EstadoComanda[]>;
+  /** comandas fechadas na sessão de caixa aberta (para reabrir); vazio sem caixa aberto */
+  comandasFechadasDaSessao(): Promise<EstadoComanda[]>;
   lerComanda(id: string): Promise<EstadoComanda | undefined>;
   contaDe(id: string): Promise<Conta>;
   sessaoAberta(): Promise<ResumoSessao | null>;
@@ -94,7 +96,7 @@ export interface ApiCaixa {
 export const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
   'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
-  'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'lerComanda', 'contaDe',
+  'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'comandasFechadasDaSessao', 'lerComanda', 'contaDe',
   'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'enderecoServidor', 'filaImpressao',
   'reimprimir', 'marcarVisto', 'listarPessoas', 'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras',
   'salvarImpressora', 'categoriasCozinha', 'definirCategoriasCozinha',

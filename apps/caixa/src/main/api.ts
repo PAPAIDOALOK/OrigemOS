@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { custoMedio, custoPorUnidadeBase, type Autor, type Contexto, type Pessoa, type Produto } from '@origem/core';
 import {
-  categoriasCozinha, comandasAbertas, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
+  categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo,
   salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
@@ -108,6 +108,10 @@ export function criarApi(
       return executarComandoCaixa(db, cmd, autor(), ctx());
     },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
+    async comandasFechadasDaSessao() {
+      const s = sessaoAberta(db, lojaId);
+      return s ? comandasFechadasDaSessao(db, lojaId, s.sessaoId) : [];
+    },
     async lerComanda(id) { return lerComanda(db, lojaId, id); },
     async contaDe(id) { return comandaComConta(db, lojaId, id).conta; },
     async sessaoAberta() { return sessaoAberta(db, lojaId); },

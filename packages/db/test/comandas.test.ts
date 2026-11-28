@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Autor, Comando, Contexto, Insumo, Pessoa, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, registrarEntrada, repo, type SqlDriver } from '../src';
 import {
-  comandasAbertas, executarComando, executarComandoCaixa, lerComanda, sessaoAberta,
+  comandasAbertas, comandasFechadasDaSessao, executarComando, executarComandoCaixa, lerComanda, sessaoAberta,
 } from '../src/comandas';
 import { definirCategoriasCozinha, salvarMesa } from '../src/pessoas';
 
@@ -361,5 +361,18 @@ describe('caixa e leitura', () => {
     expect(comandasAbertas(db, 'L1')).toEqual([]);
     exec({ tipo: 'reabrir', comandaId: 'c1', motivo: 'errou' }, { ...caixa, gerente }, 'r1');
     expect(comandasAbertas(db, 'L1').map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('comandasFechadasDaSessao lista só as fechadas na sessão e some quando reabre', () => {
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, caixa, ctx());
+    abrir('c1', 10);
+    abrir('c2', 11);
+    lancar('c1', 'lote1', [{ id: 'i1' }]);
+    exec({ tipo: 'pagar', comandaId: 'c1', pagamentoId: 'pg1', forma: 'pix', valorCentavos: 800, recebidoCentavos: null, itens: [] }, caixa);
+    exec({ tipo: 'fechar', comandaId: 'c1' }, caixa);
+    expect(comandasFechadasDaSessao(db, 'L1', 's1').map((c) => c.id)).toEqual(['c1']);
+    expect(comandasFechadasDaSessao(db, 'L1', 'outra')).toEqual([]);
+    exec({ tipo: 'reabrir', comandaId: 'c1', motivo: 'errou' }, { ...caixa, gerente }, 'r1');
+    expect(comandasFechadasDaSessao(db, 'L1', 's1')).toEqual([]);
   });
 });

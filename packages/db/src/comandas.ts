@@ -55,6 +55,19 @@ export function comandasAbertas(db: SqlDriver, lojaId: string): EstadoComanda[] 
   return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
 }
 
+/** Comandas cuja última situação é "fechada" e que fecharam na sessão de caixa informada (candidatas a reabrir). */
+export function comandasFechadasDaSessao(db: SqlDriver, lojaId: string, sessaoId: string): EstadoComanda[] {
+  const ids = db.all<{ comanda_id: string }>(
+    `SELECT e.comanda_id FROM eventos e
+     WHERE e.loja_id = ? AND e.tipo = 'comanda_fechada' AND e.sessao_id = ?
+       AND e.seq = (SELECT MAX(u.seq) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
+                      AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))
+     ORDER BY e.seq DESC`,
+    [lojaId, sessaoId],
+  );
+  return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
+}
+
 function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao {
   const eventos = db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND sessao_id = ? ORDER BY seq, rowid', [lojaId, sessaoId])
     .map(paraEvento);

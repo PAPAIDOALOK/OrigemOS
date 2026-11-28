@@ -20,7 +20,8 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
   const [valorTxt, setValorTxt] = useState('');
   const [recebidoTxt, setRecebidoTxt] = useState('');
   const [pessoas, setPessoas] = useState('2');
-  const [partes, setPartes] = useState<{ rodada: number; valores: number[]; pagas: Set<number> } | null>(null);
+  const [partes, setPartes] = useState<{ rodada: number; base: number; valores: number[]; pagas: Set<number> } | null>(null);
+  const [recebidosParte, setRecebidosParte] = useState<Record<number, string>>({});
   const [qtds, setQtds] = useState<Record<string, string>>({});
   const [pedido, setPedido] = useState<Pedido | null>(null);
 
@@ -29,11 +30,17 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
 
   // ---- valor livre
   const valor = valorTxt.trim() === '' ? restante : parseReais(valorTxt);
-  const recebido = recebidoTxt.trim() === '' ? null : parseReais(recebidoTxt);
-  const aplicado = valor === null ? 0 : Math.min(valor, restante);
-  const troco = forma === 'dinheiro' && recebido !== null ? recebido - aplicado : 0;
-  const valorOk = valor !== null && valor > 0 && (forma === 'dinheiro' || valor <= restante)
-    && (forma !== 'dinheiro' || recebidoTxt.trim() === '' || (recebido !== null && recebido >= aplicado));
+  const dinheiro = forma === 'dinheiro';
+  /** recebido digitado (null = não informado); `ok` segue o core: recebido menor que o valor não passa */
+  const conferir = (txt: string, valorCentavos: number) => {
+    const informado = txt.trim() === '' ? null : parseReais(txt);
+    const efetivo = informado ?? valorCentavos;
+    const aplicadoDe = Math.min(valorCentavos, restante);
+    return { informado, troco: Math.max(0, efetivo - aplicadoDe), ok: txt.trim() === '' || (informado !== null && informado >= valorCentavos) };
+  };
+  const cv = valor === null ? null : conferir(recebidoTxt, valor);
+  const troco = dinheiro && cv ? cv.troco : 0;
+  const valorOk = valor !== null && valor > 0 && (dinheiro || valor <= restante) && (!dinheiro || (cv?.ok ?? false));
 
   // ---- por itens
   const nomeDe = (itemId: string) => {
@@ -45,6 +52,7 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
   const qtdsOk = escolhidos.every(({ l, q }) => Number.isInteger(q) && q >= 0 && q <= l.quantidadeAberta);
   const itensEscolhidos = escolhidos.filter(({ q }) => q > 0);
   const valorItens = itensEscolhidos.reduce((t, { l, q }) => t + q * l.precoUnitarioCentavos, 0);
+  const ci = conferir(recebidoTxt, valorItens);
 
   const pagar = (chave: string, valorCentavos: number, recebidoCentavos: number | null, itens: { itemId: string; quantidade: number }[]) =>
     ex.executar(chave, (pagamentoId) => ({
@@ -53,27 +61,37 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
 
   async function receberValor() {
     if (valor === null) return;
-    const id = await pagar('pagar:valor', valor, forma === 'dinheiro' ? recebido : null, []);
+    const id = await pagar('pagar:valor', valor, dinheiro ? cv!.informado : null, []);
     if (id) { setValorTxt(''); setRecebidoTxt(''); }
   }
 
   async function receberItens() {
     const itens = itensEscolhidos.map(({ l, q }) => ({ itemId: l.itemId, quantidade: q }));
-    const id = await pagar('pagar:itens', valorItens, null, itens);
-    if (id) setQtds({});
+    const id = await pagar('pagar:itens', valorItens, dinheiro ? ci.informado : null, itens);
+    if (id) { setQtds({}); setRecebidoTxt(''); }
   }
 
   function calcularPartes() {
     const n = Number(pessoas);
     if (!Number.isInteger(n) || n < 1 || restante <= 0) return;
-    setPartes({ rodada: (partes?.rodada ?? 0) + 1, valores: dividirIgual(restante, n), pagas: new Set() });
+    setPartes({ rodada: (partes?.rodada ?? 0) + 1, base: restante, valores: dividirIgual(restante, n), pagas: new Set() });
+    setRecebidosParte({});
   }
 
   async function receberParte(i: number) {
     if (!partes) return;
-    const id = await pagar(`pagar:parte:${partes.rodada}:${i}`, partes.valores[i]!, null, []);
-    if (id) setPartes({ ...partes, pagas: new Set([...partes.pagas, i]) });
+    const v = partes.valores[i]!;
+    const c = conferir(recebidosParte[i] ?? '', v);
+    if (dinheiro && !c.ok) return;
+    const antes = partes;
+    setPartes({ ...partes, pagas: new Set([...partes.pagas, i]) }); // marca já: o total muda assim que o pagamento grava
+    const id = await pagar(`pagar:parte:${partes.rodada}:${i}`, v, dinheiro ? c.informado : null, []);
+    if (!id) setPartes(antes);
   }
+
+  // as partes só valem enquanto o restante é o do cálculo menos o que elas mesmas receberam
+  const somaPagas = partes ? [...partes.pagas].reduce((t, i) => t + partes.valores[i]!, 0) : 0;
+  const partesValidas = partes !== null && (restante === partes.base || restante === partes.base - somaPagas);
 
   async function confirmar(d: { motivo: string; pin: string | undefined }) {
     if (!pedido) return;
@@ -153,15 +171,29 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
                 <input type="number" min={1} step={1} value={pessoas} onChange={(e) => setPessoas(e.target.value)} />
               </label>
               <button type="button" onClick={calcularPartes}>Calcular partes</button>
-              {partes && (
+              {partes && !partesValidas && <p className="erro">O total mudou, calcule de novo</p>}
+              {partes && partesValidas && (
                 <ul aria-label="Partes">
-                  {partes.valores.map((v, i) => (
-                    <li key={i}>
-                      Parte {i + 1}: {reais(v)}{' '}
-                      {partes.pagas.has(i) ? <span className="ok">recebida</span>
-                        : <button type="button" disabled={ex.ocupado || v <= 0} onClick={() => void receberParte(i)}>Receber</button>}
-                    </li>
-                  ))}
+                  {partes.valores.map((v, i) => {
+                    const c = conferir(recebidosParte[i] ?? '', v);
+                    return (
+                      <li key={i}>
+                        Parte {i + 1}: {reais(v)}{' '}
+                        {partes.pagas.has(i) ? <span className="ok">recebida</span> : (
+                          <>
+                            {dinheiro && (
+                              <label>Recebido
+                                <input type="text" inputMode="decimal" aria-label={`Recebido da parte ${i + 1}`} value={recebidosParte[i] ?? ''}
+                                  onChange={(e) => setRecebidosParte({ ...recebidosParte, [i]: e.target.value })} />
+                              </label>
+                            )}
+                            {dinheiro && c.troco > 0 && <span> Troco {reais(c.troco)} </span>}
+                            <button type="button" disabled={ex.ocupado || v <= 0 || (dinheiro && !c.ok)} onClick={() => void receberParte(i)}>Receber</button>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -176,7 +208,13 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
                 </label>
               ))}
               <p className="unitario">Valor dos itens: {reais(valorItens)}</p>
-              <button type="button" className="primario" disabled={!qtdsOk || valorItens <= 0 || ex.ocupado} onClick={() => void receberItens()}>Receber itens</button>
+              {dinheiro && (
+                <label>Recebido
+                  <input type="text" inputMode="decimal" value={recebidoTxt} onChange={(e) => setRecebidoTxt(e.target.value)} />
+                </label>
+              )}
+              {dinheiro && ci.troco > 0 && <p className="unitario">Troco {reais(ci.troco)}</p>}
+              <button type="button" className="primario" disabled={!qtdsOk || valorItens <= 0 || ex.ocupado || (dinheiro && !ci.ok)} onClick={() => void receberItens()}>Receber itens</button>
             </div>
           )}
         </div>

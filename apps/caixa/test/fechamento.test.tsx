@@ -166,4 +166,63 @@ describe('Fechamento', () => {
     render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
     expect(await screen.findByRole('button', { name: /Abrir gaveta/ })).toBeTruthy();
   });
+
+  it('dinheiro: recebido menor que o valor bloqueia o Receber', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.type(screen.getByLabelText('Recebido'), '90,00');
+    expect((screen.getByRole('button', { name: 'Receber' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('dividir e itens em dinheiro pedem Recebido, mostram Troco e mandam recebidoCentavos', async () => {
+    const user = userEvent.setup();
+    const estado = comanda([item('l1', 'lata', 6)]);
+    const c = conta([{ itemId: 'l1', quantidadeAberta: 6, precoUnitarioCentavos: 500, totalAbertoCentavos: 3000, totalPagoPorItemCentavos: 0 }], 3000, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Dividir igual' }));
+    await user.click(screen.getByRole('button', { name: 'Calcular partes' }));
+    await user.type(screen.getByLabelText('Recebido da parte 1'), '20,00');
+    expect(screen.getByText(/Troco R\$ 5,00/)).toBeTruthy();
+    await user.click(within(screen.getAllByRole('listitem').find((li) => /^Parte 1/.test(li.textContent ?? ''))!).getByRole('button', { name: 'Receber' }));
+    expect(cmds()[0]).toMatchObject({ valorCentavos: 1500, recebidoCentavos: 2000, forma: 'dinheiro' });
+
+    await user.click(screen.getByRole('button', { name: 'Pagar por itens' }));
+    await user.clear(screen.getByLabelText('Quantidade de Lata'));
+    await user.type(screen.getByLabelText('Quantidade de Lata'), '2');
+    await user.type(screen.getByLabelText('Recebido'), '20,00');
+    expect(screen.getByText('Troco R$ 10,00')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Receber itens' }));
+    expect(cmds()[1]).toMatchObject({ valorCentavos: 1000, recebidoCentavos: 2000 });
+  });
+
+  it('partes calculadas somem quando o total muda por fora', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    const { rerender } = render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Dividir igual' }));
+    await user.click(screen.getByRole('button', { name: 'Calcular partes' }));
+    expect(screen.getByRole('list', { name: 'Partes' })).toBeTruthy();
+    rerender(<Fechamento estado={estado} conta={conta(c.linhas, 10000, 2500)} produtos={produtos} recarregar={async () => {}} />);
+    expect(screen.getByText('O total mudou, calcule de novo')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Partes' })).toBeNull();
+  });
+
+  it('clique duplo não repete; tentar de novo após falha reusa comandoId e pagamentoId', async () => {
+    const user = userEvent.setup();
+    let solta: () => void = () => {};
+    executarComando.mockImplementationOnce(() => new Promise((_, rej) => { solta = () => rej(new Error('falhou')); }));
+    const { estado, conta: c } = picanha();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Receber' }));
+    expect(executarComando).toHaveBeenCalledTimes(1);
+    solta();
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Receber' }));
+    expect(executarComando).toHaveBeenCalledTimes(2);
+    const [a, b] = executarComando.mock.calls;
+    expect(b![2]).toBe(a![2]);
+    expect((b![0] as { pagamentoId: string }).pagamentoId).toBe((a![0] as { pagamentoId: string }).pagamentoId);
+  });
 });
