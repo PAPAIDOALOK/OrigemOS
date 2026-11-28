@@ -4,12 +4,12 @@ import { msgErro } from '@origem/ui';
 import './telas.css';
 
 /** Intervalo da atualização periódica (os minutos do mapa e o que o aviso do main possa ter perdido). */
+export const ATUALIZAR_MS = 60_000;
+
 /** O App escuta este evento para atualizar o "Operador: ..." quando alguém entra por uma tela. */
 export const EVENTO_OPERADOR = 'operador:mudou';
 const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
-const TIPOS_CAIXA: readonly string[] = ['abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa'];
-
-export const ATUALIZAR_MS = 60_000;
+const TIPOS_CAIXA: readonly ComandoCaixa['tipo'][] = ['abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa'];
 
 /** Chama `carregar` ao montar, quando o main avisa que comandas mudaram e a cada minuto. */
 export function useAtualizar(carregar: () => Promise<void>, chave: unknown): void {
@@ -74,7 +74,7 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
     ids.current.set(chave, id);
     try {
       const cmd = montar(id);
-      if (TIPOS_CAIXA.includes(cmd.tipo)) await window.api.executarComandoCaixa(cmd as ComandoCaixa, id);
+      if ((TIPOS_CAIXA as readonly string[]).includes(cmd.tipo)) await window.api.executarComandoCaixa(cmd as ComandoCaixa, id);
       else await window.api.executarComando(cmd as Comando, gerentePin, id);
       ids.current.delete(chave);
       await depois.current();
@@ -153,12 +153,12 @@ function EntrarComoGerente() {
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [entrou, setEntrou] = useState<Pessoa | null>(null);
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
+  async function enviar() {
     if (pin.trim() === '') return;
     setErro(null);
     try {
       const p = await window.api.entrarOperador(pin.trim());
+      if (!p.gerente) { setErro('Este PIN não é de gerente'); setPin(''); return; }
       setEntrou(p);
       setPin('');
       window.dispatchEvent(new CustomEvent(EVENTO_OPERADOR, { detail: p }));
@@ -169,16 +169,18 @@ function EntrarComoGerente() {
   if (entrou) return <p className="ok" role="status">{`Entrou como ${entrou.nome}. Tente de novo.`}</p>;
   if (!aberto) return <button type="button" onClick={() => setAberto(true)}>Entrar como gerente</button>;
   return (
-    <form className="form pedido" onSubmit={(e) => void enviar(e)}>
+    // div e não form: esta caixa aparece dentro de formulários (Atacado, Cadastros) e form dentro de form é inválido
+    <div className="form pedido">
       <label>PIN do gerente
-        <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} />
+        <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void enviar(); } }} />
       </label>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="acoes">
-        <button type="submit" className="primario" disabled={pin.trim() === ''}>Entrar</button>
+        <button type="button" className="primario" disabled={pin.trim() === ''} onClick={() => void enviar()}>Entrar</button>
         <button type="button" onClick={() => setAberto(false)}>Cancelar</button>
       </div>
-    </form>
+    </div>
   );
 }
 

@@ -114,6 +114,7 @@ describe('imprimirTeste e idempotência do caixa', () => {
     expect(fila).toHaveLength(1);
     expect(fila[0]).toMatchObject({ papel: 'caixa', estado: 'pendente', conteudo: { tipo: 'pedido', comanda: 'TESTE' } });
     expect(avisos).toBe(1);
+    expect(fila[0]!.impressoraId).toBe('i-caixa');
     await expect(api.imprimirTeste('nao-existe')).rejects.toThrow('Impressora não encontrada');
   });
 

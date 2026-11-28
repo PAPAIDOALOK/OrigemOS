@@ -76,6 +76,42 @@ describe('Caixa (sessão)', () => {
     expect(api.executarComandoCaixa).toHaveBeenCalledWith({ tipo: 'fechar_caixa', contadoDinheiroCentavos: 6900 }, expect.any(String));
   });
 
+  it('troco inválido e sangria incompleta mostram mensagem', async () => {
+    const user = userEvent.setup();
+    const api = instalar({ sessaoAberta: vi.fn(async () => null) });
+    render(<App />);
+    await user.type(await screen.findByLabelText('Troco inicial (R$)'), 'abc');
+    await user.click(screen.getByRole('button', { name: 'Abrir caixa' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Troco inválido');
+    expect(api.executarComandoCaixa).not.toHaveBeenCalled();
+  });
+
+  it('sangria sem motivo ou com valor inválido mostra mensagem', async () => {
+    const user = userEvent.setup();
+    const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Sangria' }));
+    await user.type(screen.getByLabelText('Valor (R$)'), '10');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Informe o motivo');
+    await user.clear(screen.getByLabelText('Valor (R$)'));
+    await user.type(screen.getByLabelText('Motivo'), 'banco');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Informe um valor maior que zero');
+    expect(api.executarComandoCaixa).not.toHaveBeenCalled();
+  });
+
+  it('depois de fechar mostra "Caixa fechado" uma vez só', async () => {
+    const user = userEvent.setup();
+    const sessaoAberta = vi.fn().mockResolvedValueOnce(resumo()).mockResolvedValue(null);
+    instalar({ sessaoAberta });
+    render(<App />);
+    await user.type(await screen.findByLabelText('Dinheiro contado (R$)'), '69');
+    await user.click(screen.getByRole('button', { name: 'Fechar caixa' }));
+    await screen.findByText(/Diferença/);
+    expect(screen.getAllByText(/Caixa fechado/)).toHaveLength(1);
+  });
+
   it('sangria pede valor e motivo', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });
@@ -89,6 +125,21 @@ describe('Caixa (sessão)', () => {
 });
 
 describe('Cozinha', () => {
+  it('atualiza a fila a cada 5 segundos', async () => {
+    vi.useFakeTimers();
+    try {
+      const filaImpressao = vi.fn(async () => []);
+      (window as unknown as { api: unknown }).api = { filaImpressao };
+      render(<Cozinha />);
+      await vi.advanceTimersByTimeAsync(0);
+      const antes = filaImpressao.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(filaImpressao.mock.calls.length).toBeGreaterThan(antes);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   const linha = (id: string, extra: Partial<ItemFila>): ItemFila => ({
     id, papel: 'cozinha', estado: 'pendente', visto: false, jaImpresso: false, tentativas: 0, erro: null, impressoraId: null,
     criadoEm: '2026-11-28T20:00:00Z',

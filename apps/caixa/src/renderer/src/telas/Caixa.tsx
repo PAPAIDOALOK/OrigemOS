@@ -38,6 +38,7 @@ export function Caixa() {
   const [mov, setMov] = useState<'sangria' | 'suprimento' | null>(null);
   const [valor, setValor] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [aviso, setAviso] = useState<string | null>(null);
   const [fechado, setFechado] = useState<{ contado: number; esperado: number } | null>(null);
 
   const carregar = useCallback(async () => {
@@ -55,7 +56,8 @@ export function Caixa() {
   async function abrir(e: FormEvent) {
     e.preventDefault();
     const c = troco.trim() === '' ? 0 : parseReais(troco);
-    if (c === null || c < 0) return;
+    setAviso(null);
+    if (c === null || c < 0) { setAviso('Troco inválido'); return; }
     if (await ex.executar('abrir', (id) => ({ tipo: 'abrir_caixa', sessaoId: id, trocoCentavos: c }))) {
       setTroco('');
       setFechado(null);
@@ -65,7 +67,9 @@ export function Caixa() {
   async function fechar(e: FormEvent) {
     e.preventDefault();
     const c = parseReais(contado);
-    if (c === null || c < 0 || !sessao) return;
+    setAviso(null);
+    if (c === null || c < 0) { setAviso('Dinheiro contado inválido'); return; }
+    if (!sessao) return;
     const esperado = sessao.esperadoDinheiroCentavos;
     if (await ex.executar('fechar', () => ({ tipo: 'fechar_caixa', contadoDinheiroCentavos: c }))) {
       setFechado({ contado: c, esperado });
@@ -76,7 +80,10 @@ export function Caixa() {
   async function movimentar(e: FormEvent) {
     e.preventDefault();
     const v = parseReais(valor);
-    if (!mov || v === null || v <= 0 || motivo.trim() === '') return;
+    setAviso(null);
+    if (!mov) return;
+    if (v === null || v <= 0) { setAviso('Informe um valor maior que zero'); return; }
+    if (motivo.trim() === '') { setAviso('Informe o motivo'); return; }
     const tipo = mov;
     if (await ex.executar(`mov:${tipo}`, () => ({ tipo, valorCentavos: v, motivo: motivo.trim() }))) {
       setMov(null); setValor(''); setMotivo('');
@@ -91,9 +98,10 @@ export function Caixa() {
     <section className="tela caixa">
       <ErroTela erro={erroCarga} />
       <ErroTela erro={ex.erro} />
+      {aviso && <p className="erro" role="alert">{aviso}</p>}
       {fechado && (
         <div>
-          <p className="ok" role="status">Caixa fechado</p>
+          <p className="ok" role="status">Caixa fechado e conferido</p>
           <p className={classeDif(fechado.contado - fechado.esperado)}>
             {`Diferença: ${dinheiro(fechado.contado - fechado.esperado)} (esperado ${reais(fechado.esperado)}, contado ${reais(fechado.contado)})`}
           </p>
@@ -101,7 +109,7 @@ export function Caixa() {
       )}
       {sessao === undefined ? <p>Carregando…</p> : sessao === null ? (
         <form className="form" onSubmit={(e) => void abrir(e)}>
-          <p><strong>Caixa fechado</strong></p>
+          <p><strong>Abrir o caixa</strong></p>
           <label>Troco inicial (R$)
             <input inputMode="decimal" placeholder="0,00" value={troco} onChange={(e) => setTroco(e.target.value)} />
           </label>

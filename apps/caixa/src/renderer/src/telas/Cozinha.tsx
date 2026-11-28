@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { msgErro } from '@origem/ui';
 import type { ItemFila } from '../../../shared/api';
 import { useAtualizar } from './comum';
@@ -35,6 +35,11 @@ export function Cozinha() {
     }
   }, []);
   useAtualizar(carregar, 'cozinha');
+  // a impressão acontece no main sem aviso para cá: olha a fila de novo a cada 5 s
+  useEffect(() => {
+    const t = setInterval(() => { void carregar(); }, 5000);
+    return () => clearInterval(t);
+  }, [carregar]);
 
   async function agir(acao: 'reimprimir' | 'marcarVisto', id: string) {
     try {

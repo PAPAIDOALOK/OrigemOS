@@ -32,6 +32,19 @@ beforeEach(() => {
   migrar(db);
 });
 
+describe('processarFila com impressora definida na linha', () => {
+  it('usa a impressora da linha, não a primeira do papel', async () => {
+    impressora('a'); impressora('b');
+    pedido('teste');
+    db.run("UPDATE fila_impressao SET impressora_id = 'b' WHERE id = 'teste'");
+    const usadas: string[] = [];
+    const transportes = (id: string): Transporte => ({ async enviar() { usadas.push(id); } });
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    expect(usadas).toEqual(['b']);
+    expect(linha('teste').impressora_id).toBe('b');
+  });
+});
+
 describe('processarFila', () => {
   it('Sem papel deixa a linha em erro; a próxima tentativa imprime; a terceira não repete', async () => {
     pedido('lote1');

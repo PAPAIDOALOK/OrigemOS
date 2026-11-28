@@ -104,6 +104,29 @@ describe('Atacado', () => {
   });
 });
 
+describe('Entrar como gerente', () => {
+  it('PIN que não é de gerente não troca o operador', async () => {
+    const user = userEvent.setup();
+    const vendo = vi.fn();
+    window.addEventListener('operador:mudou', vendo);
+    const api = instalar({
+      salvarProduto: vi.fn(async () => { throw new Error('Precisa do PIN de um gerente'); }),
+      entrarOperador: vi.fn(async () => pessoa('b', 'Bia')),
+    });
+    render(<Atacado produto={lata} aoFechar={() => {}} />);
+    await user.type(screen.getByLabelText('A partir de'), '6');
+    await user.type(screen.getByLabelText('Preço unitário (R$)'), '4,50');
+    await user.click(screen.getByRole('button', { name: 'Adicionar faixa' }));
+    await user.click(await screen.findByRole('button', { name: 'Entrar como gerente' }));
+    await user.type(screen.getByLabelText('PIN do gerente'), '1111');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText('Este PIN não é de gerente')).toBeTruthy();
+    expect(api.entrarOperador).toHaveBeenCalled();
+    expect(vendo).not.toHaveBeenCalled();
+    window.removeEventListener('operador:mudou', vendo);
+  });
+});
+
 describe('FichaEditor sem gerente', () => {
   it('mostra a mensagem e o botão Entrar como gerente', async () => {
     const user = userEvent.setup();
@@ -232,5 +255,6 @@ describe('Cadastros', () => {
     await user.click(screen.getByRole('button', { name: 'Criar mesas de 1 até 2' }));
     expect(await screen.findByText('Precisa do PIN de um gerente')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Entrar como gerente' })).toBeTruthy();
+    expect((screen.getByLabelText('Até a mesa') as HTMLInputElement).value).toBe('2');
   });
 });

@@ -81,13 +81,13 @@ function Mesas({ mesas, executar }: { mesas: Mesa[]; executar: (f: () => Promise
     e.preventDefault();
     if (!valido) return;
     const existentes = new Set(mesas.map((m) => m.numero));
-    await executar(async () => {
+    const feito = await executar(async () => {
       for (let i = 1; i <= n; i++) {
         if (existentes.has(i)) continue;
         await window.api.salvarMesa({ id: crypto.randomUUID(), lojaId: LOJA, numero: i, nome: null, ativo: true, atualizadoEm: agora() });
       }
     });
-    setAte('');
+    if (feito) setAte('');
   }
 
   return (

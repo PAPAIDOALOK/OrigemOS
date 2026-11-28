@@ -158,8 +158,8 @@ export function criarApi(
         itens: [{ produto: 'Teste de impressão', quantidade: 1, escolhas: [], observacao: '' }],
       };
       db.run(
-        "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, ?, ?, '[]', ?)",
-        [randomUUID(), lojaId, i.papel, new TextEncoder().encode(JSON.stringify(teste)), agora],
+        "INSERT INTO fila_impressao (id, loja_id, papel, impressora_id, conteudo, itens, criado_em) VALUES (?, ?, ?, ?, ?, '[]', ?)",
+        [randomUUID(), lojaId, i.papel, i.id, new TextEncoder().encode(JSON.stringify(teste)), agora],
       );
       opcoes.aoImprimir?.();
     },

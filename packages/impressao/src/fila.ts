@@ -8,6 +8,7 @@ interface LinhaFila {
   loja_id: string;
   papel: 'cozinha' | 'caixa';
   conteudo: Uint8Array;
+  impressora_id: string | null;
 }
 
 interface ItemPayload { produto: string; quantidade: number; escolhas: string[]; observacao: string }
@@ -63,13 +64,17 @@ async function processar(
   db: SqlDriver, transportes: (impressoraId: string) => Transporte | null,
 ): Promise<{ impressos: number; erros: number }> {
   const linhas = db.all<LinhaFila>(
-    `SELECT id, loja_id, papel, conteudo FROM fila_impressao
+    `SELECT id, loja_id, papel, conteudo, impressora_id FROM fila_impressao
      WHERE estado IN ('pendente', 'erro') AND visto = 0 ORDER BY criado_em, rowid`,
   );
   let impressos = 0;
   let erros = 0;
   for (const l of linhas) {
-    const impressora = db.get<{ id: string; largura: Largura }>(
+    // linha com impressora definida (página de teste) usa essa; as demais, a primeira do papel
+    const definida = l.impressora_id === null ? undefined : db.get<{ id: string; largura: Largura }>(
+      'SELECT id, largura FROM impressoras WHERE loja_id = ? AND id = ?', [l.loja_id, l.impressora_id],
+    );
+    const impressora = definida ?? db.get<{ id: string; largura: Largura }>(
       'SELECT id, largura FROM impressoras WHERE loja_id = ? AND papel = ? ORDER BY rowid LIMIT 1', [l.loja_id, l.papel],
     );
     const transporte = impressora ? transportes(impressora.id) : null;
