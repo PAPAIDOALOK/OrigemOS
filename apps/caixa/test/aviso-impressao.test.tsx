@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen } from '@testing-library/react';
+import { App } from '../src/renderer/src/App';
+import { resumoFila } from '../src/renderer/src/telas/Cozinha';
+import type { ItemFila } from '../src/shared/api';
+
+afterEach(() => cleanup());
+
+const AGORA = Date.parse('2026-11-28T20:00:00Z');
+const linha = (id: string, extra: Partial<ItemFila> = {}): ItemFila => ({
+  id, papel: 'cozinha', estado: 'pendente', visto: false, jaImpresso: false, tentativas: 0, erro: null, impressoraId: null,
+  criadoEm: new Date(AGORA - 60_000).toISOString(),
+  conteudo: { tipo: 'pedido', comanda: 'Mesa 1', garcom: 'Ana', hora: '', itens: [{ produto: 'Pastel', quantidade: 1, escolhas: [], observacao: '' }] },
+  ...extra,
+});
+
+describe('resumoFila', () => {
+  it('conta pedidos da cozinha parados (pendente há mais de 10 s ou com erro) e traz o último erro', () => {
+    const fila = [
+      linha('erro-novo', { estado: 'erro', erro: 'Sem papel', tentativas: 2 }),
+      linha('recente', { criadoEm: new Date(AGORA - 2_000).toISOString() }), // a fila ainda vai imprimir
+      linha('parado'),
+      linha('visto', { visto: true }),
+      linha('impresso', { estado: 'impresso', jaImpresso: true }),
+      linha('conferencia', { papel: 'caixa', estado: 'erro', erro: 'Impressora desligada' }),
+    ];
+    expect(resumoFila(fila, AGORA)).toEqual({ semImprimir: 2, erro: 'Sem papel' });
+    expect(resumoFila([], AGORA)).toEqual({ semImprimir: 0, erro: null });
+    expect(resumoFila([linha('c', { papel: 'caixa', estado: 'erro', erro: 'Impressora desligada' })], AGORA))
+      .toEqual({ semImprimir: 0, erro: 'Impressora desligada' });
+  });
+});
+
+describe('aviso da impressão em todas as telas', () => {
+  it('mostra os pedidos sem imprimir e o erro da impressora; clicar abre a Cozinha', async () => {
+    const user = userEvent.setup();
+    const haUmMinuto = () => new Date(Date.now() - 60_000).toISOString(); // o aviso usa o relógio de verdade
+    const filaImpressao = vi.fn(async () => [
+      linha('a', { estado: 'erro', erro: 'Impressora desligada', tentativas: 1, criadoEm: haUmMinuto() }),
+      linha('b', { criadoEm: haUmMinuto() }),
+    ]);
+    (window as unknown as { api: unknown }).api = {
+      estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+      operadorAtual: vi.fn(async () => null),
+      filaImpressao,
+      listarInsumos: vi.fn(async () => []), saldos: vi.fn(async () => []),
+    };
+    render(<App />);
+    const aviso = await screen.findByRole('button', { name: /2 pedidos da cozinha sem imprimir/ });
+    expect(aviso.textContent).toContain('Impressora com erro: Impressora desligada');
+    await user.click(screen.getByRole('button', { name: 'Insumos' }));
+    expect(screen.getByRole('button', { name: /2 pedidos da cozinha sem imprimir/ })).toBeTruthy(); // segue em outra tela
+    await user.click(screen.getByRole('button', { name: /pedidos da cozinha sem imprimir/ }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Cozinha');
+  });
+
+  it('fila em dia: sem aviso', async () => {
+    (window as unknown as { api: unknown }).api = {
+      estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+      operadorAtual: vi.fn(async () => null),
+      filaImpressao: vi.fn(async () => [linha('ok', { estado: 'impresso', jaImpresso: true })]),
+    };
+    render(<App />);
+    await screen.findByText('Entre com seu PIN');
+    await Promise.resolve();
+    expect(screen.queryByRole('button', { name: /sem imprimir|Impressora com erro/ })).toBeNull();
+  });
+});

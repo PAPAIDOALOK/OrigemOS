@@ -9,3 +9,9 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #fafaf7; color
 .conteudo { padding: 24px; overflow: auto; }
 .rodape { grid-column: 1 / -1; padding: 6px 16px; font-size: 13px; background: #e8e8e2; border-top: 1px solid #d0d0c8; }
 .menu .operador { margin-top: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; padding: 8px; }
+
+/* aviso da fila de impressão, no topo de todas as telas */
+.aviso-impressao {
+  display: block; width: 100%; text-align: left; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: 6px;
+  background: #b3261e; color: #fff; font-weight: 600; cursor: pointer;
+}

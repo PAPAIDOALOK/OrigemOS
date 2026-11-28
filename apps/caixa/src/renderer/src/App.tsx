@@ -14,7 +14,7 @@ import { Comandas } from './telas/Comandas';
 import { Balcao } from './telas/Balcao';
 import { Caixa } from './telas/Caixa';
 import { Cadastros } from './telas/Cadastros';
-import { Cozinha } from './telas/Cozinha';
+import { AvisoImpressao, Cozinha } from './telas/Cozinha';
 import { EVENTO_OPERADOR } from './telas/comum';
 
 export const TELAS = [
@@ -108,6 +108,7 @@ export function App() {
         </div>
       </nav>
       <main className="conteudo">
+        <AvisoImpressao aoAbrir={() => setTela('Cozinha')} />
         <h2>{tela}</h2>
         {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
           : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (

@@ -6,6 +6,45 @@ import './telas.css';
 
 const ESTADOS: Record<ItemFila['estado'], string> = { pendente: 'Pendente', impresso: 'Impresso', erro: 'Erro' };
 
+/** Pedido pendente há mais que isso conta como parado (a fila roda a cada 3 s; antes disso é só a impressão a caminho). */
+export const PARADO_APOS_MS = 10_000;
+
+/**
+ * Para o aviso no topo de todas as telas: pedidos da cozinha não vistos que não saíram (com erro, ou pendentes há mais
+ * de `PARADO_APOS_MS`) e a mensagem do erro mais recente da fila (cozinha ou caixa). `fila` vem do mais novo ao mais velho.
+ */
+export function resumoFila(fila: ItemFila[], agora: number): { semImprimir: number; erro: string | null } {
+  const abertas = fila.filter((i) => !i.visto && i.estado !== 'impresso');
+  const semImprimir = abertas.filter((i) => i.papel === 'cozinha'
+    && (i.estado === 'erro' || agora - Date.parse(i.criadoEm) > PARADO_APOS_MS)).length;
+  const erro = abertas.find((i) => i.estado === 'erro')?.erro ?? null;
+  return { semImprimir, erro };
+}
+
+/** Aviso fixo no topo (todas as telas): impressora com erro e pedidos da cozinha sem imprimir. Clicar abre a Cozinha. */
+export function AvisoImpressao({ aoAbrir }: { aoAbrir: () => void }) {
+  const [resumo, setResumo] = useState<{ semImprimir: number; erro: string | null }>({ semImprimir: 0, erro: null });
+  useEffect(() => {
+    let vivo = true;
+    const ler = () => {
+      Promise.resolve().then(() => window.api.filaImpressao()).then(
+        (fila) => { if (vivo) setResumo(resumoFila(fila, Date.now())); },
+        () => {},
+      );
+    };
+    ler();
+    const t = setInterval(ler, 5000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+  if (resumo.semImprimir === 0 && !resumo.erro) return null;
+  const partes: string[] = [];
+  if (resumo.erro) partes.push(`Impressora com erro: ${resumo.erro}`);
+  if (resumo.semImprimir > 0) {
+    partes.push(`${resumo.semImprimir} ${resumo.semImprimir === 1 ? 'pedido' : 'pedidos'} da cozinha sem imprimir`);
+  }
+  return <button type="button" className="aviso-impressao" onClick={aoAbrir}>{partes.join(' · ')}</button>;
+}
+
 function titulo(i: ItemFila): string {
   const c = i.conteudo;
   if (!c) return 'Impressão';
