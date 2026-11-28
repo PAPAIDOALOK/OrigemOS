@@ -40,6 +40,8 @@ interface Unidade {
   paga: number | null;
   /** preço base + acréscimos (ordena e reparte os grupos Leve N) */
   referencia: number;
+  /** soma das reduções de desconto da posição (só conta nas abertas) */
+  reducao: number;
   emGrupo: boolean; precoCentavos: number; regra: string;
 }
 
@@ -63,15 +65,19 @@ function contagemSemGrupo(unidades: Unidade[]): Map<string, number> {
   return m;
 }
 
-/** Passos 3–4: atacado pelas unidades fora de grupo do mesmo produto; senão promoção do retrato; senão normal. */
+/**
+ * Passos 3–4: atacado pelas unidades fora de grupo do mesmo produto, só se a faixa for mais barata que a
+ * promoção vigente (ou o preço base); senão promoção do retrato; senão normal.
+ */
 function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentavos: number; regra: string } {
   const acrescimo = u.retrato.acrescimoCentavos;
+  const promocao = u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm) ? u.retrato.promocao : null;
+  const semFaixa = promocao ? promocao.precoCentavos : u.retrato.precoBaseCentavos;
   const faixa = faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0);
-  if (faixa) return { precoCentavos: faixa.precoUnitarioCentavos + acrescimo, regra: `Atacado ${faixa.aPartirDe}+` };
-  if (u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm)) {
-    return { precoCentavos: u.retrato.promocao.precoCentavos + acrescimo, regra: 'Promoção' };
+  if (faixa && faixa.precoUnitarioCentavos < semFaixa) {
+    return { precoCentavos: faixa.precoUnitarioCentavos + acrescimo, regra: `Atacado ${faixa.aPartirDe}+` };
   }
-  return { precoCentavos: u.retrato.precoBaseCentavos + acrescimo, regra: 'Normal' };
+  return { precoCentavos: semFaixa + acrescimo, regra: promocao ? 'Promoção' : 'Normal' };
 }
 
 function precoCombo(u: Unidade): number {
@@ -82,7 +88,7 @@ function precoCombo(u: Unidade): number {
 
 /** Próximo grupo da regra (as N mais caras ainda sem grupo) e quanto ele economiza; null se não fecha. */
 function proximoGrupo(r: RegraLeveN, unidades: Unidade[], contagem: Map<string, number>): { grupo: Unidade[]; economia: number } | null {
-  if (!Number.isInteger(r.n) || r.n < 1) return null;
+  if (!Number.isInteger(r.n) || r.n < 2 || !Number.isInteger(r.precoGrupoCentavos) || r.precoGrupoCentavos < 0) return null;
   const candidatas = unidades
     .filter((u) => !u.emGrupo && !u.combo && r.categorias.includes(u.produto.categoria) && regraVigente(r, u.item.lancadoEm))
     .sort(ordemDoGrupo);
@@ -135,6 +141,25 @@ function melhorGrupo(regras: RegraLeveN[], unidades: Unidade[]): { regra: RegraL
   return melhor;
 }
 
+type Grupo = { regra: RegraLeveN; grupo: Unidade[] };
+
+/** Preço de todas as unidades abertas com só estes grupos fechados (passos 2–5); devolve o total aberto líquido. */
+function precificar(unidades: Unidade[], grupos: Grupo[]): number {
+  for (const u of unidades) Object.assign(u, { emGrupo: false, precoCentavos: 0, regra: '' });
+  for (const g of grupos) fecharGrupo(g.regra, g.grupo);
+  const contagem = contagemSemGrupo(unidades);
+  let total = 0;
+  for (const u of unidades) {
+    if (u.paga !== null) continue;
+    if (!u.emGrupo) {
+      if (u.combo) Object.assign(u, { precoCentavos: precoCombo(u), regra: 'Combo' });
+      else Object.assign(u, precoSemGrupo(u, contagem));
+    }
+    total += u.precoCentavos - Math.min(u.reducao, u.precoCentavos);
+  }
+  return total;
+}
+
 function contaGravada(c: EstadoComanda, final: NonNullable<EstadoComanda['final']>): Conta {
   let descontoCentavos = 0;
   const linhas = final.linhas.map((l): LinhaConta => {
@@ -167,7 +192,8 @@ function fecharConta(c: EstadoComanda, linhas: LinhaConta[], totalCentavos: numb
 /**
  * Motor de preço. Ordem fixa: grupos Leve N → atacado (nas unidades que sobraram) → promoção → normal;
  * combo tem preço próprio e fica fora de Leve N e atacado. Unidades pagas ficam congeladas, mas contam
- * para formar grupos e faixas. Promoção e Leve N valem pela hora de lançamento do item. Descontos
+ * para formar grupos e faixas. Promoção e Leve N valem pela hora de lançamento do item. Uma promoção
+ * nunca encarece a conta: dos grupos Leve N, ficam os primeiros k que dão o menor total. Descontos
  * (reduções por unidade) saem do preço de cada unidade aberta, sem deixá-la negativa.
  * Comanda fechada com valores gravados (`c.final`) é lida deles, nunca recalculada.
  */
@@ -187,32 +213,39 @@ export function calcularConta(c: EstadoComanda, produtos: Map<string, Produto>, 
     for (let indice = 0; indice < item.quantidade; indice++) {
       lista.push({
         item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice] ?? null,
-        referencia: retrato.precoBaseCentavos + retrato.acrescimoCentavos, emGrupo: false, precoCentavos: 0, regra: '',
+        referencia: retrato.precoBaseCentavos + retrato.acrescimoCentavos,
+        reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)),
+        emGrupo: false, precoCentavos: 0, regra: '',
       });
     }
     porItem.set(item.id, lista);
     unidades.push(...lista);
   }
 
-  // passo 2: grupos Leve N, um por vez, sempre o que mais economiza
-  for (let g = melhorGrupo(regras, unidades); g; g = melhorGrupo(regras, unidades)) fecharGrupo(g.regra, g.grupo);
-
-  // passos 3–5
-  const contagem = contagemSemGrupo(unidades);
-  for (const u of unidades) {
-    if (u.emGrupo || u.paga !== null) continue;
-    if (u.combo) Object.assign(u, { precoCentavos: precoCombo(u), regra: 'Combo' });
-    else Object.assign(u, precoSemGrupo(u, contagem));
+  // passo 2: sequência de grupos Leve N, um por vez, sempre o que mais economiza naquele momento
+  const sequencia: Grupo[] = [];
+  for (let g = melhorGrupo(regras, unidades); g; g = melhorGrupo(regras, unidades)) {
+    fecharGrupo(g.regra, g.grupo);
+    sequencia.push(g);
   }
+  // promoção nunca encarece: fica com os k primeiros grupos de menor total (empate: mais grupos)
+  let melhorK = 0;
+  let menorTotal = Infinity;
+  for (let k = 0; k <= sequencia.length; k++) {
+    const total = precificar(unidades, sequencia.slice(0, k));
+    if (total <= menorTotal) {
+      menorTotal = total;
+      melhorK = k;
+    }
+  }
+  precificar(unidades, sequencia.slice(0, melhorK));
 
   const linhas: LinhaConta[] = [];
   let totalCentavos = 0;
   let descontoCentavos = 0;
   for (const item of ativos) {
-    const abertas = porItem.get(item.id)!.filter((u) => u.paga === null).map((u): UnidadeAberta => {
-      const reducao = (item.reducoes?.[u.indice] ?? []).reduce((s, r) => s + r.centavos, 0);
-      return { precoCentavos: u.precoCentavos, reducaoCentavos: Math.min(Math.max(0, reducao), u.precoCentavos), regra: u.regra };
-    });
+    const abertas = porItem.get(item.id)!.filter((u) => u.paga === null).map((u): UnidadeAberta => (
+      { precoCentavos: u.precoCentavos, reducaoCentavos: Math.min(u.reducao, u.precoCentavos), regra: u.regra }));
     const totalAbertoCentavos = abertas.reduce((s, u) => s + u.precoCentavos - u.reducaoCentavos, 0);
     const totalPagoPorItemCentavos = item.pagas.reduce((s, p) => s + p.quantidade * p.precoUnitarioCentavos, 0);
     descontoCentavos += abertas.reduce((s, u) => s + u.reducaoCentavos, 0);

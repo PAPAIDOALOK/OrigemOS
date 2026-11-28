@@ -125,6 +125,70 @@ describe('motor de preço: Leve N', () => {
   });
 });
 
+describe('motor de preço: promoção nunca encarece', () => {
+  it('grupo que tira as sobras da faixa e encarece a conta não fecha (contraexemplo da revisão)', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 350 }] });
+    const conta = calcularConta(comanda([item('i', lata, 7)]), mapa(lata), [regra({ nome: '3 por R$ 10,40', precoGrupoCentavos: 1040 })]);
+    expect(conta.totalCentavos).toBe(2450);
+    expect(regras(conta, 'i')).toEqual(Array(7).fill('Atacado 6+'));
+  });
+
+  it('dois produtos da mesma categoria com faixa: fica a quantidade de grupos de menor total', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 350 }] });
+    const long = produto({ id: 'long', precoCentavos: 600 });
+    // sequência: (long, long, lata), (lata ×3), (lata ×3). Totais: 0 grupos 4000; 1 grupo 1000 + 7 × 350 = 3450;
+    // 2 grupos 2000 + 4 × 500 = 4000; 3 grupos 3000 + 500 = 3500 → fica 1 grupo
+    const conta = calcularConta(comanda([item('il', long, 2), item('ia', lata, 8)]), mapa(lata, long), [regra({ nome: '3 por R$ 10', precoGrupoCentavos: 1000 })]);
+    expect(precos(conta, 'il')).toEqual([352, 352]);
+    expect(precos(conta, 'ia')).toEqual([296, 350, 350, 350, 350, 350, 350, 350]);
+    expect(regras(conta, 'ia').slice(0, 2)).toEqual(['Leve N: 3 por R$ 10', 'Atacado 6+']);
+    expect(conta.totalCentavos).toBe(3450);
+  });
+
+  it('dois produtos da mesma categoria: todos os grupos quando é o menor total', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }] });
+    const long = produto({ id: 'long', precoCentavos: 600 });
+    // 0 grupos 4350; 1 grupo 3900; 2 grupos 3900; 3 grupos (sem sobras) 3600
+    const conta = calcularConta(comanda([item('il', long, 2), item('ia', lata, 7)]), mapa(lata, long), [regra({ nome: '3 por R$ 12', precoGrupoCentavos: 1200 })]);
+    expect(precos(conta, 'ia')).toEqual([354, 400, 400, 400, 400, 400, 400]);
+    expect(conta.totalCentavos).toBe(3600);
+  });
+
+  it('grupo a grupo entre duas regras (difere de regra por regra)', () => {
+    const cerveja = produto({ id: 'x', categoria: 'Cervejas', precoCentavos: 1000 });
+    const drink = produto({ id: 'd', categoria: 'Drinks', precoCentavos: 700 });
+    const a = regra({ id: 'a', nome: 'A', categorias: ['Cervejas', 'Drinks'], n: 2, precoGrupoCentavos: 1200 });
+    const b = regra({ id: 'b', nome: 'B', categorias: ['Drinks'], n: 2, precoGrupoCentavos: 700 });
+    // regra por regra: A fecha (x, x) e depois (d, d) = 2400; grupo a grupo: A (x, x), depois B (d, d) = 1900
+    const conta = calcularConta(comanda([item('ix', cerveja, 2), item('id', drink, 2)]), mapa(cerveja, drink), [a, b]);
+    expect(regras(conta, 'ix')).toEqual(['Leve N: A', 'Leve N: A']);
+    expect(regras(conta, 'id')).toEqual(['Leve N: B', 'Leve N: B']);
+    expect(conta.totalCentavos).toBe(1900);
+  });
+
+  it('faixa só vale se for mais barata que a promoção', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }],
+      promocao: { precoCentavos: 300, inicio: '2026-11-28T00:00:00Z', fim: '2026-11-29T00:00:00Z' } });
+    const conta = calcularConta(comanda([item('i', lata, 6)]), mapa(lata), []);
+    expect(conta.totalCentavos).toBe(1800);
+    expect(regras(conta, 'i')).toEqual(Array(6).fill('Promoção'));
+  });
+
+  it('faixa mais cara que o preço base não vale', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 2, precoUnitarioCentavos: 500 }] });
+    const conta = calcularConta(comanda([item('i', lata, 2)]), mapa(lata), []);
+    expect(regras(conta, 'i')).toEqual(['Normal', 'Normal']);
+  });
+
+  it('regras inválidas são ignoradas', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const invalidas = [regra({ id: 'n1', n: 1, precoGrupoCentavos: 500 }), regra({ id: 'nf', n: 2.5 }),
+      regra({ id: 'neg', precoGrupoCentavos: -1 }), regra({ id: 'frac', precoGrupoCentavos: 10.5 })];
+    const conta = calcularConta(comanda([item('i', p, 3)]), mapa(p), invalidas);
+    expect(conta.totalCentavos).toBe(3000);
+  });
+});
+
 describe('motor de preço: promoção e combo', () => {
   it('promoção vale pela hora do lançamento, mesmo depois do fim', () => {
     const p = produto({ precoCentavos: 1000, promocao: { precoCentavos: 700, inicio: '2026-11-28T20:00:00Z', fim: '2026-11-28T22:00:00Z' } });
