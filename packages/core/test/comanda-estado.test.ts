@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { estadoComanda } from '../src/comanda';
+import type { Evento } from '../src/comanda';
+
+let n = 0;
+const base = (comandaId: string | null, extra: Record<string, unknown> = {}) => ({
+  id: `e${++n}`, lojaId: 'L1', comandaId, sessaoId: 'S1', pessoaId: 'u1', aparelho: 'a1',
+  criadoEm: `2026-01-01T00:00:${String(n).padStart(2, '0')}Z`, ...extra,
+});
+const ev = (comandaId: string | null, corpo: object, extra: Record<string, unknown> = {}) =>
+  ({ ...base(comandaId, extra), ...corpo }) as Evento;
+const item = (id: string, qtd = 1) => ({ id, produtoId: 'p1', quantidade: qtd, escolhas: { A: ['x'] }, observacao: 'obs' });
+const abre = (id = 'C1') => ev(id, { tipo: 'comanda_aberta', mesaId: null, cartao: 7 });
+
+describe('estadoComanda', () => {
+  it('abre por cartão', () => {
+    const s = estadoComanda([abre()]);
+    expect(s).toMatchObject({ id: 'C1', cartao: 7, mesaId: null, balcao: false, situacao: 'aberta', abertaPor: 'u1', itens: [], pagamentos: [] });
+  });
+
+  it('lança dois itens e cancela um (cancelado=true, continua na lista)', () => {
+    const s = estadoComanda([abre(),
+      ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1'), item('i2')] }),
+      ev('C1', { tipo: 'item_cancelado', itemId: 'i1', motivo: 'erro', gerenteId: null })]);
+    expect(s.itens.map((i) => [i.id, i.cancelado])).toEqual([['i1', true], ['i2', false]]);
+  });
+
+  it('transferir 2 de 5 sai como novo item com novoItemId na comanda destino e deixa 3 na origem', () => {
+    const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 5)] });
+    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1' }] });
+    const origem = estadoComanda([abre(), lanc, transf]);
+    expect(origem.itens).toMatchObject([{ id: 'i1', quantidade: 3 }]);
+    const destino = estadoComanda([abre('C2'), lanc, transf]);
+    expect(destino.itens).toMatchObject([{ id: 'n1', quantidade: 2, produtoId: 'p1', escolhas: { A: ['x'] }, observacao: 'obs', pessoaId: 'u1', cancelado: false }]);
+  });
+
+  it('pagamento por itens marca pagas com o preço congelado; estorno marca estornado=true e libera as pagas', () => {
+    const antes = [abre(), ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 2)] }),
+      ev('C1', { tipo: 'pagamento', pagamentoId: 'pg1', forma: 'pix', valorCentavos: 3000, recebidoCentavos: null,
+        itens: [{ itemId: 'i1', quantidade: 1, precoUnitarioCentavos: 3000 }] })];
+    const s = estadoComanda(antes);
+    expect(s.itens[0]?.pagas).toEqual([{ quantidade: 1, precoUnitarioCentavos: 3000, pagamentoId: 'pg1' }]);
+    expect(s.pagamentos[0]).toMatchObject({ id: 'pg1', forma: 'pix', estornado: false, sessaoId: 'S1' });
+    const e = estadoComanda([...antes, ev('C1', { tipo: 'pagamento_estornado', pagamentoId: 'pg1', motivo: 'x' })]);
+    expect(e.pagamentos[0]?.estornado).toBe(true);
+    expect(e.itens[0]?.pagas).toEqual([]);
+  });
+
+  it('fechada, reaberta, aberta', () => {
+    const f = estadoComanda([abre(), ev('C1', { tipo: 'comanda_fechada' }, { sessaoId: 'S9' })]);
+    expect(f).toMatchObject({ situacao: 'fechada', fechadaNaSessao: 'S9' });
+    const r = estadoComanda([abre(), ev('C1', { tipo: 'comanda_fechada' }), ev('C1', { tipo: 'comanda_reaberta', motivo: 'm', gerenteId: 'g' })]);
+    expect(r).toMatchObject({ situacao: 'aberta', fechadaNaSessao: null });
+  });
+
+  it('cancelada marca todos os itens como cancelados', () => {
+    const s = estadoComanda([abre(), ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1')] }),
+      ev('C1', { tipo: 'comanda_cancelada', motivo: 'm', gerenteId: 'g' })]);
+    expect(s.situacao).toBe('cancelada');
+    expect(s.itens[0]?.cancelado).toBe(true);
+  });
+
+  it('ignora eventos de outra comanda e aplica troca de mesa', () => {
+    const s = estadoComanda([abre(), ev('C9', { tipo: 'comanda_fechada' }), ev('C1', { tipo: 'mesa_trocada', mesaId: 'M2' })]);
+    expect(s).toMatchObject({ situacao: 'aberta', mesaId: 'M2' });
+  });
+});
