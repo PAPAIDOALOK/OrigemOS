@@ -99,3 +99,32 @@ describe('semearCardapio', () => {
     expect(repo.listarProdutos(db, 'origem')).toHaveLength(2);
   });
 });
+
+describe('imprimirTeste e idempotência do caixa', () => {
+  const imp = (papel: 'cozinha' | 'caixa') => ({
+    id: `i-${papel}`, lojaId: 'origem', nome: papel, tipo: 'rede' as const, endereco: '192.168.0.50', largura: 80 as const, papel, gaveta: false,
+  });
+
+  it('enfileira uma página de teste para o papel da impressora e avisa a impressão', async () => {
+    let avisos = 0;
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoImprimir: () => { avisos++; } });
+    await api.salvarImpressora(imp('caixa'));
+    await api.imprimirTeste('i-caixa');
+    const fila = await api.filaImpressao();
+    expect(fila).toHaveLength(1);
+    expect(fila[0]).toMatchObject({ papel: 'caixa', estado: 'pendente', conteudo: { tipo: 'pedido', comanda: 'TESTE' } });
+    expect(avisos).toBe(1);
+    await expect(api.imprimirTeste('nao-existe')).rejects.toThrow('Impressora não encontrada');
+  });
+
+  it('sangria repetida com o mesmo comandoId vale uma vez só', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: 'x' }, '1234');
+    await api.entrarOperador('1234');
+    await api.executarComandoCaixa({ tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 5000 });
+    await api.executarComandoCaixa({ tipo: 'sangria', valorCentavos: 1000, motivo: 'banco' }, 'c1');
+    const r = await api.executarComandoCaixa({ tipo: 'sangria', valorCentavos: 1000, motivo: 'banco' }, 'c1');
+    expect(r.jaExecutado).toBe(true);
+    expect(r.resumo.sangriasCentavos).toBe(1000);
+  });
+});

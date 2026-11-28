@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { normalize, type Mesa, type Pessoa } from '@origem/core';
+import { msgErro } from '@origem/ui';
+import type { Impressora } from '@origem/db';
+import type { AparelhoPendente } from '../../../shared/api';
+import { ErroTela } from './comum';
+import './telas.css';
+
+const LOJA = 'origem';
+const CATEGORIAS_PADRAO = ['porcoes', 'lanche'];
+const agora = (): string => new Date().toISOString();
+const hora = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
+
+interface Dados {
+  pessoas: Pessoa[]; mesas: Mesa[]; pendentes: AparelhoPendente[]; impressoras: Impressora[];
+  categorias: string[]; salvas: string[];
+}
+
+function Pessoas({ pessoas, executar }: { pessoas: Pessoa[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [editando, setEditando] = useState<Pessoa | null>(null);
+  const [nome, setNome] = useState('');
+  const [pin, setPin] = useState('');
+  const [gerente, setGerente] = useState(false);
+  const precisaPin = editando === null || !editando.ativo;
+
+  function limpar() { setEditando(null); setNome(''); setPin(''); setGerente(false); }
+  function editar(p: Pessoa, reativar = false) {
+    setEditando(reativar ? { ...p, ativo: false } : p); setNome(p.nome); setPin(''); setGerente(p.gerente);
+  }
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (nome.trim() === '') return;
+    if (precisaPin && pin.trim() === '') { await executar(async () => { throw new Error('Informe um PIN de 4 a 6 números'); }); return; }
+    const p: Pessoa = {
+      id: editando?.id ?? crypto.randomUUID(), lojaId: LOJA, nome: nome.trim(), gerente, ativo: true, atualizadoEm: agora(),
+    };
+    if (await executar(() => window.api.salvarPessoa(p, pin.trim() === '' ? null : pin.trim()))) limpar();
+  }
+
+  return (
+    <fieldset>
+      <legend>Pessoas</legend>
+      <ul>
+        {pessoas.map((p) => (
+          <li key={p.id} className={p.ativo ? '' : 'inativo'}>
+            {`${p.nome}${p.gerente ? ' (gerente)' : ''}${p.ativo ? '' : ' (inativa)'} `}
+            <button type="button" aria-label={`Editar ${p.nome}`} onClick={() => editar(p)}>Editar</button>
+            {p.ativo
+              ? <button type="button" aria-label={`Desativar ${p.nome}`} onClick={() => void executar(() => window.api.salvarPessoa({ ...p, ativo: false, atualizadoEm: agora() }, null))}>Desativar</button>
+              : <button type="button" aria-label={`Ativar ${p.nome}`} onClick={() => editar(p, true)}>Ativar</button>}
+          </li>
+        ))}
+      </ul>
+      <form className="form" onSubmit={(e) => void salvar(e)}>
+        {editando && !editando.ativo && <p className="nota">Para ativar de novo, informe um PIN novo.</p>}
+        <label>Nome da pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} /></label>
+        <label>PIN
+          <input type="password" inputMode="numeric" autoComplete="off" placeholder={precisaPin ? '4 a 6 números' : 'Deixe vazio para manter'}
+            value={pin} onChange={(e) => setPin(e.target.value)} />
+        </label>
+        <label className="check"><input type="checkbox" checked={gerente} onChange={(e) => setGerente(e.target.checked)} />Gerente</label>
+        <div className="acoes">
+          <button type="submit" className="primario">Salvar pessoa</button>
+          {editando && <button type="button" onClick={limpar}>Cancelar</button>}
+        </div>
+      </form>
+    </fieldset>
+  );
+}
+
+function Mesas({ mesas, executar }: { mesas: Mesa[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [ate, setAte] = useState('');
+  const n = Number(ate);
+  const valido = Number.isInteger(n) && n >= 1 && n <= 200;
+
+  async function criar(e: FormEvent) {
+    e.preventDefault();
+    if (!valido) return;
+    const existentes = new Set(mesas.map((m) => m.numero));
+    await executar(async () => {
+      for (let i = 1; i <= n; i++) {
+        if (existentes.has(i)) continue;
+        await window.api.salvarMesa({ id: crypto.randomUUID(), lojaId: LOJA, numero: i, nome: null, ativo: true, atualizadoEm: agora() });
+      }
+    });
+    setAte('');
+  }
+
+  return (
+    <fieldset>
+      <legend>Mesas</legend>
+      <ul>
+        {mesas.map((m) => {
+          const rotulo = m.nome ?? `Mesa ${m.numero}`;
+          return (
+            <li key={m.id} className={m.ativo ? '' : 'inativo'}>
+              {`${rotulo}${m.ativo ? '' : ' (inativa)'} `}
+              <button type="button" aria-label={`${m.ativo ? 'Desativar' : 'Ativar'} ${rotulo}`}
+                onClick={() => void executar(() => window.api.salvarMesa({ ...m, ativo: !m.ativo, atualizadoEm: agora() }))}>
+                {m.ativo ? 'Desativar' : 'Ativar'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <form className="form" onSubmit={(e) => void criar(e)}>
+        <label>Até a mesa<input inputMode="numeric" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
+        <div className="acoes">
+          <button type="submit" disabled={!valido}>{valido ? `Criar mesas de 1 até ${n}` : 'Criar mesas'}</button>
+        </div>
+      </form>
+    </fieldset>
+  );
+}
+
+function Aparelhos({ pendentes, executar }: { pendentes: AparelhoPendente[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  return (
+    <fieldset>
+      <legend>Aparelhos pendentes</legend>
+      {pendentes.length === 0 ? <p>Nenhum aparelho esperando aprovação.</p> : (
+        <ul>
+          {pendentes.map((a) => (
+            <li key={a.id}>
+              <strong>{a.nome}</strong>{` · pediu acesso em ${hora(a.criadoEm)} `}
+              <button type="button" className="primario" onClick={() => void executar(() => window.api.aprovarAparelho(a.id, a.nome))}>Aprovar</button>
+              <button type="button" onClick={() => void executar(() => window.api.rejeitarAparelho(a.id))}>Rejeitar</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}
+
+function Impressoras({ impressoras, executar }: { impressoras: Impressora[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [id, setId] = useState<string | null>(null);
+  const [nome, setNome] = useState('');
+  const [tipo, setTipo] = useState<Impressora['tipo']>('rede');
+  const [endereco, setEndereco] = useState('');
+  const [largura, setLargura] = useState<Impressora['largura']>(80);
+  const [papel, setPapel] = useState<Impressora['papel']>('cozinha');
+  const [gaveta, setGaveta] = useState(false);
+
+  function limpar() { setId(null); setNome(''); setTipo('rede'); setEndereco(''); setLargura(80); setPapel('cozinha'); setGaveta(false); }
+  function editar(i: Impressora) {
+    setId(i.id); setNome(i.nome); setTipo(i.tipo); setEndereco(i.endereco); setLargura(i.largura); setPapel(i.papel); setGaveta(i.gaveta);
+  }
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (nome.trim() === '' || endereco.trim() === '') return;
+    const i: Impressora = { id: id ?? crypto.randomUUID(), lojaId: LOJA, nome: nome.trim(), tipo, endereco: endereco.trim(), largura, papel, gaveta };
+    if (await executar(() => window.api.salvarImpressora(i))) limpar();
+  }
+
+  return (
+    <fieldset>
+      <legend>Impressoras</legend>
+      <ul>
+        {impressoras.map((i) => (
+          <li key={i.id}>
+            {`${i.nome} · ${i.papel === 'cozinha' ? 'cozinha' : 'caixa'} · ${i.tipo === 'rede' ? 'rede' : 'Windows'} ${i.endereco} · ${i.largura} mm `}
+            <button type="button" aria-label={`Editar impressora ${i.nome}`} onClick={() => editar(i)}>Editar</button>
+            <button type="button" aria-label={`Imprimir teste ${i.nome}`} onClick={() => void executar(() => window.api.imprimirTeste(i.id), 'Teste enviado para a fila')}>Imprimir teste</button>
+          </li>
+        ))}
+      </ul>
+      <form className="form" onSubmit={(e) => void salvar(e)}>
+        <label>Nome da impressora<input value={nome} onChange={(e) => setNome(e.target.value)} /></label>
+        <label>Tipo
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as Impressora['tipo'])}>
+            <option value="rede">Rede (IP)</option>
+            <option value="windows">Windows (nome da impressora)</option>
+          </select>
+        </label>
+        <label>Endereço (IP ou nome)
+          <input placeholder={tipo === 'rede' ? '192.168.0.50 ou 192.168.0.50:9100' : 'Nome no Windows'} value={endereco} onChange={(e) => setEndereco(e.target.value)} />
+        </label>
+        <label>Largura do papel
+          <select value={largura} onChange={(e) => setLargura(Number(e.target.value) === 58 ? 58 : 80)}>
+            <option value={80}>80 mm</option>
+            <option value={58}>58 mm</option>
+          </select>
+        </label>
+        <label>Imprime
+          <select value={papel} onChange={(e) => setPapel(e.target.value as Impressora['papel'])}>
+            <option value="cozinha">Pedidos da cozinha</option>
+            <option value="caixa">Conferência do caixa</option>
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={gaveta} onChange={(e) => setGaveta(e.target.checked)} />Tem gaveta de dinheiro</label>
+        <div className="acoes">
+          <button type="submit" className="primario">Salvar impressora</button>
+          {id && <button type="button" onClick={limpar}>Cancelar</button>}
+        </div>
+      </form>
+    </fieldset>
+  );
+}
+
+function Categorias({ categorias, salvas, executar }: { categorias: string[]; salvas: string[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }
+) {
+  // nada salvo ainda: Porções e Lanche vêm marcadas
+  const [marcadas, setMarcadas] = useState<Set<string> | null>(null);
+  const atual = marcadas ?? new Set(salvas.length > 0 ? salvas : categorias.filter((c) => CATEGORIAS_PADRAO.includes(normalize(c))));
+  const todas = [...categorias, ...salvas.filter((s) => !categorias.includes(s))];
+  function alternar(c: string) {
+    const n = new Set(atual);
+    if (n.has(c)) n.delete(c); else n.add(c);
+    setMarcadas(n);
+  }
+  return (
+    <fieldset>
+      <legend>Categorias que vão para a cozinha</legend>
+      {todas.length === 0 ? <p>Nenhuma categoria no cardápio ainda.</p> : (
+        <div className="form">
+          {todas.map((c) => (
+            <label key={c} className="check"><input type="checkbox" checked={atual.has(c)} onChange={() => alternar(c)} />{c}</label>
+          ))}
+        </div>
+      )}
+      <div className="acoes">
+        <button type="button" className="primario" onClick={() => void executar(() => window.api.definirCategoriasCozinha(todas.filter((c) => atual.has(c))), 'Categorias salvas')}>
+          Salvar categorias
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro. */
+export function Cadastros() {
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      const [pessoas, mesas, pendentes, impressoras, produtos, salvas] = await Promise.all([
+        window.api.listarPessoas(), window.api.listarMesas(), window.api.aparelhosPendentes(),
+        window.api.listarImpressoras(), window.api.listarProdutos(), window.api.categoriasCozinha(),
+      ]);
+      setDados({ pessoas, mesas, pendentes, impressoras, categorias: [...new Set(produtos.map((p) => p.categoria))], salvas });
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }, []);
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  async function executar(f: () => Promise<void>, mensagem?: string): Promise<boolean> {
+    setErro(null);
+    setOk(null);
+    try {
+      await f();
+      if (mensagem) setOk(mensagem);
+      await carregar();
+      return true;
+    } catch (e) {
+      setErro(msgErro(e));
+      await carregar();
+      return false;
+    }
+  }
+
+  const semGerente = dados !== null && !dados.pessoas.some((p) => p.ativo && p.gerente);
+  return (
+    <section className="tela cadastros">
+      {semGerente && <p className="nota">Cadastre o primeiro gerente</p>}
+      <ErroTela erro={erro} />
+      {ok && <p className="ok" role="status">{ok}</p>}
+      {dados && (
+        <>
+          <Pessoas pessoas={dados.pessoas} executar={executar} />
+          <Mesas mesas={dados.mesas} executar={executar} />
+          <Aparelhos pendentes={dados.pendentes} executar={executar} />
+          <Impressoras impressoras={dados.impressoras} executar={executar} />
+          <Categorias key={dados.salvas.join('|')} categorias={dados.categorias} salvas={dados.salvas} executar={executar} />
+        </>
+      )}
+    </section>
+  );
+}

@@ -51,6 +51,14 @@ function donosDoPin(db: SqlDriver, lojaId: string, pin: string): LinhaPessoa[] {
 export function salvarPessoa(db: SqlDriver, p: Pessoa, pin: string | null): void {
   if (pin !== null && !PIN_VALIDO.test(pin)) throw new Error('PIN deve ter de 4 a 6 números');
   db.transaction(() => {
+    // o último gerente ativo não pode ser rebaixado nem desativado: ninguém mais conseguiria alterar cadastros
+    const antes = db.get<{ gerente: number; ativo: number; loja_id: string }>('SELECT gerente, ativo, loja_id FROM pessoas WHERE id = ?', [p.id]);
+    if (antes && antes.gerente === 1 && antes.ativo === 1 && !(p.gerente && p.ativo)) {
+      const outros = db.get<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM pessoas WHERE loja_id = ? AND gerente = 1 AND ativo = 1 AND id <> ?', [antes.loja_id, p.id],
+      );
+      if (!outros || outros.n === 0) throw new Error('Precisa ficar pelo menos um gerente ativo');
+    }
     let hash: string | null = null;
     let sal: string | null = null;
     let limparPin = false;

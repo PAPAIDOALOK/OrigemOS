@@ -12,13 +12,17 @@ import { Posicao } from './telas/Posicao';
 import { Importar } from './telas/Importar';
 import { Comandas } from './telas/Comandas';
 import { Balcao } from './telas/Balcao';
+import { Caixa } from './telas/Caixa';
+import { Cadastros } from './telas/Cadastros';
+import { Cozinha } from './telas/Cozinha';
+import { EVENTO_OPERADOR } from './telas/comum';
 
 export const TELAS = [
-  'Comandas', 'Balcão', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
+  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
 ] as const;
 type Tela = (typeof TELAS)[number];
 /** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres */
-const COM_OPERADOR: readonly Tela[] = ['Comandas', 'Balcão'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão'];
 
 function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => void; aoCancelar: (() => void) | null }) {
   const [pin, setPin] = useState('');
@@ -64,13 +68,20 @@ function textoSync(s: EstadoSync | null): string {
 }
 
 export function App() {
-  const [tela, setTela] = useState<Tela>('Comandas');
+  const [tela, setTela] = useState<Tela>('Caixa');
   const [operador, setOperador] = useState<Pessoa | null | undefined>(undefined); // undefined: ainda perguntando ao main
   const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
 
   useEffect(() => {
     Promise.resolve().then(() => window.api.operadorAtual()).then((p) => setOperador(p ?? null), () => setOperador(null));
+  }, []);
+
+  // alguém entrou como gerente por dentro de uma tela (Atacado, Cadastros...): o nome do operador acompanha
+  useEffect(() => {
+    const aoEntrar = (e: Event) => setOperador((e as CustomEvent<Pessoa>).detail);
+    window.addEventListener(EVENTO_OPERADOR, aoEntrar);
+    return () => window.removeEventListener(EVENTO_OPERADOR, aoEntrar);
   }, []);
 
   const restaurando = sync?.restaurando ?? false;
@@ -101,7 +112,8 @@ export function App() {
         {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
           : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
           <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
-        ) : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
+        ) : tela === 'Caixa' ? <Caixa /> : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
+          : tela === 'Cozinha' ? <Cozinha /> : tela === 'Cadastros' ? <Cadastros />
           : tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada restaurando={restaurando} />
           : tela === 'Produtos' ? <Produtos />
           : tela === 'Contagem' ? <Contagem restaurando={restaurando} />

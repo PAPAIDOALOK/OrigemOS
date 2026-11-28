@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { importarCardapio, importarExportSaipos, normalize, type Produto } from '@origem/core';
 import { msgErro } from './formato';
+import { ErroTela } from './comum';
 import './telas.css';
 
 interface Previa { novos: Produto[]; atualizados: Produto[]; ignoradas: { linha: number; motivo: string }[] }
@@ -80,7 +81,7 @@ export function Importar() {
           <button className="primario" disabled={salvando} onClick={() => void confirmar()}>Confirmar importação</button>
         </div>
       )}
-      {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
+      {msg && (msg.ok ? <p className="ok" role="status">{msg.texto}</p> : <ErroTela erro={msg.texto} papel="status" />)}
     </section>
   );
 }

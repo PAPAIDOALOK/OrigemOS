@@ -81,6 +81,21 @@ describe('pessoas e PIN', () => {
     expect(String(l.pin_sal)).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  it('não deixa rebaixar nem desativar o último gerente ativo', () => {
+    const msg = 'Precisa ficar pelo menos um gerente ativo';
+    salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil', gerente: true }), '9876');
+    expect(() => salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil', gerente: false }), null)).toThrow(msg);
+    expect(() => salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil', gerente: true, ativo: false }), null)).toThrow(msg);
+    expect(listarPessoas(db, 'L1')[0]).toMatchObject({ gerente: true, ativo: true });
+    // com outro gerente ativo, pode
+    salvarPessoa(db, pessoa({ id: 'bia', nome: 'Bia', gerente: true }), '5432');
+    expect(() => salvarPessoa(db, pessoa({ id: 'gil', nome: 'Gil', gerente: false }), null)).not.toThrow();
+    // agora Bia é a última
+    expect(() => salvarPessoa(db, pessoa({ id: 'bia', nome: 'Bia', gerente: true, ativo: false }), null)).toThrow(msg);
+    // renomear o último gerente continua valendo
+    expect(() => salvarPessoa(db, pessoa({ id: 'bia', nome: 'Bia Souza', gerente: true }), null)).not.toThrow();
+  });
+
   it('listarPessoas da loja, sem o PIN', () => {
     salvarPessoa(db, pessoa(), '1234');
     salvarPessoa(db, pessoa({ id: 'x', lojaId: 'L2' }), '1234');

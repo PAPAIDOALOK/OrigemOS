@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Insumo, Produto } from '@origem/core';
 import { custoTeorico, parseReais } from '@origem/core';
 import { fmtNum, msgErro, num, reais } from './formato';
+import { ErroTela } from './comum';
 import './telas.css';
 
 type Comp = { insumoId: string; qtd: string };
@@ -184,7 +185,7 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
         <button type="button" onClick={() => setGrupos([...grupos, { id: novoId(), nome: '', min: '0', max: '1', opcoes: [] }])}>Adicionar grupo</button>
         <button type="button" className="primario" onClick={() => void salvar()}>Salvar ficha</button>
       </div>
-      {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
+      {msg && (msg.ok ? <p className="ok" role="status">{msg.texto}</p> : <ErroTela erro={msg.texto} papel="status" />)}
     </section>
   );
 }

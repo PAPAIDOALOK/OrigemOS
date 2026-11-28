@@ -103,9 +103,9 @@ export function criarApi(
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;
     },
-    async executarComandoCaixa(cmd) {
+    async executarComandoCaixa(cmd, comandoId) {
       liberado();
-      return executarComandoCaixa(db, cmd, autor(), ctx());
+      return executarComandoCaixa(db, cmd, autor(), ctx(), comandoId);
     },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
     async comandasFechadasDaSessao() {
@@ -149,6 +149,20 @@ export function criarApi(
     async salvarMesa(m) { gerenteNoCaixa(); salvarMesa(db, { ...m, lojaId }); },
     async listarImpressoras() { return listarImpressoras(db, lojaId); },
     async salvarImpressora(i) { gerenteNoCaixa(); salvarImpressora(db, { ...i, lojaId }); },
+    async imprimirTeste(impressoraId) {
+      const i = listarImpressoras(db, lojaId).find((x) => x.id === impressoraId);
+      if (!i) throw new Error('Impressora não encontrada');
+      const agora = new Date().toISOString();
+      const teste: ConteudoFila = {
+        tipo: 'pedido', comanda: 'TESTE', garcom: i.nome, hora: agora,
+        itens: [{ produto: 'Teste de impressão', quantidade: 1, escolhas: [], observacao: '' }],
+      };
+      db.run(
+        "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, ?, ?, '[]', ?)",
+        [randomUUID(), lojaId, i.papel, new TextEncoder().encode(JSON.stringify(teste)), agora],
+      );
+      opcoes.aoImprimir?.();
+    },
     async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
     async definirCategoriasCozinha(categorias) { gerenteNoCaixa(); definirCategoriasCozinha(db, lojaId, categorias); },
   };

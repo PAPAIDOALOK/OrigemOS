@@ -61,3 +61,10 @@
 .tela .painel, .tela .fechamento, .tela .comanda-detalhe section { margin-top: 16px; }
 .tela .fechamento fieldset { border: 1px solid #b8b8ae; border-radius: 8px; margin: 8px 0; }
 .tela .opcao-forma { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-right: 16px; }
+.tela .resumo-caixa { list-style: none; padding: 0; max-width: 420px; }
+.tela .resumo-caixa li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #ddd; font-size: 18px; }
+.tela .qr-garcom { margin-top: 24px; }
+.tela.cozinha ul, .tela.cadastros ul, .tela.atacado ul { list-style: none; padding: 0; }
+.tela.cozinha li, .tela.cadastros li, .tela.atacado li { padding: 10px 0; border-bottom: 1px solid #ddd; }
+.tela.cozinha li.falta { color: inherit; background: #fde8e6; }
+.tela.cadastros fieldset { border: 1px solid #b8b8ae; border-radius: 8px; margin-bottom: 16px; }

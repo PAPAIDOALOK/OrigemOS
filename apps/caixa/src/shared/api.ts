@@ -60,7 +60,8 @@ export interface ApiCaixa {
   entrarOperador(pin: string): Promise<Pessoa>;
   operadorAtual(): Promise<Pessoa | null>;
   executarComando(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<ResultadoComando>;
-  executarComandoCaixa(cmd: ComandoCaixa): Promise<ReturnType<typeof executarComandoCaixa>>;
+  /** `comandoId`: chave de idempotência de sangria, suprimento e fechamento (repetir o mesmo não duplica) */
+  executarComandoCaixa(cmd: ComandoCaixa, comandoId?: string): Promise<ReturnType<typeof executarComandoCaixa>>;
   comandasAbertas(): Promise<EstadoComanda[]>;
   /** comandas fechadas na sessão de caixa aberta (para reabrir); vazio sem caixa aberto */
   comandasFechadasDaSessao(): Promise<EstadoComanda[]>;
@@ -87,6 +88,8 @@ export interface ApiCaixa {
   listarMesas(): Promise<Mesa[]>;
   salvarMesa(m: Mesa): Promise<void>;
   listarImpressoras(): Promise<Impressora[]>;
+  /** manda uma página de teste para a fila do papel (cozinha ou caixa) da impressora */
+  imprimirTeste(impressoraId: string): Promise<void>;
   salvarImpressora(i: Impressora): Promise<void>;
   categoriasCozinha(): Promise<string[]>;
   definirCategoriasCozinha(categorias: string[]): Promise<void>;
@@ -99,7 +102,7 @@ export const NOMES_API = [
   'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'comandasFechadasDaSessao', 'lerComanda', 'contaDe',
   'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'enderecoServidor', 'filaImpressao',
   'reimprimir', 'marcarVisto', 'listarPessoas', 'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras',
-  'salvarImpressora', 'categoriasCozinha', 'definirCategoriasCozinha',
+  'salvarImpressora', 'imprimirTeste', 'categoriasCozinha', 'definirCategoriasCozinha',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

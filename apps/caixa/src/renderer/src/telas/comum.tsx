@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Comando, Conta, EstadoComanda, Mesa } from '@origem/core';
+import type { Comando, ComandoCaixa, Conta, EstadoComanda, Mesa, Pessoa } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import './telas.css';
 
 /** Intervalo da atualização periódica (os minutos do mapa e o que o aviso do main possa ter perdido). */
+/** O App escuta este evento para atualizar o "Operador: ..." quando alguém entra por uma tela. */
+export const EVENTO_OPERADOR = 'operador:mudou';
+const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
+const TIPOS_CAIXA: readonly string[] = ['abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa'];
+
 export const ATUALIZAR_MS = 60_000;
 
 /** Chama `carregar` ao montar, quando o main avisa que comandas mudaram e a cada minuto. */
@@ -60,7 +65,7 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
   const depois = useRef(aoConcluir);
   depois.current = aoConcluir;
 
-  async function tentar(chave: string, montar: (id: string) => Comando, gerentePin: string | undefined, mostrar: boolean): Promise<{ id: string } | { erro: string }> {
+  async function tentar(chave: string, montar: (id: string) => Comando | ComandoCaixa, gerentePin: string | undefined, mostrar: boolean): Promise<{ id: string } | { erro: string }> {
     if (trava.current) return { erro: 'Aguarde a ação anterior terminar' };
     trava.current = true;
     setOcupado(true);
@@ -68,7 +73,9 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
     const id = ids.current.get(chave) ?? crypto.randomUUID();
     ids.current.set(chave, id);
     try {
-      await window.api.executarComando(montar(id), gerentePin, id);
+      const cmd = montar(id);
+      if (TIPOS_CAIXA.includes(cmd.tipo)) await window.api.executarComandoCaixa(cmd as ComandoCaixa, id);
+      else await window.api.executarComando(cmd as Comando, gerentePin, id);
       ids.current.delete(chave);
       await depois.current();
       return { id };
@@ -82,13 +89,13 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
   }
 
   /** `montar` recebe o id da ação; devolve o id se deu certo, ou null (o motivo vai para `erro`). */
-  async function executar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string | null> {
+  async function executar(chave: string, montar: (id: string) => Comando | ComandoCaixa, gerentePin?: string): Promise<string | null> {
     const r = await tentar(chave, montar, gerentePin, true);
     return 'id' in r ? r.id : null;
   }
 
   /** Para quem mostra o próprio erro (LancarItem): lança o texto real do servidor, sem usar `erro`. */
-  async function executarOuLancar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string> {
+  async function executarOuLancar(chave: string, montar: (id: string) => Comando | ComandoCaixa, gerentePin?: string): Promise<string> {
     const r = await tentar(chave, montar, gerentePin, false);
     if ('erro' in r) throw new Error(r.erro);
     return r.id;
@@ -138,4 +145,50 @@ export function BotaoGaveta() {
   }, []);
   if (!tem) return null;
   return <button type="button" disabled title="Em breve">Abrir gaveta (em breve)</button>;
+}
+
+/** Pede o PIN e entra como operador (para quem precisa de um gerente no meio de uma tela). */
+function EntrarComoGerente() {
+  const [aberto, setAberto] = useState(false);
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [entrou, setEntrou] = useState<Pessoa | null>(null);
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    if (pin.trim() === '') return;
+    setErro(null);
+    try {
+      const p = await window.api.entrarOperador(pin.trim());
+      setEntrou(p);
+      setPin('');
+      window.dispatchEvent(new CustomEvent(EVENTO_OPERADOR, { detail: p }));
+    } catch (err) {
+      setErro(msgErro(err));
+    }
+  }
+  if (entrou) return <p className="ok" role="status">{`Entrou como ${entrou.nome}. Tente de novo.`}</p>;
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)}>Entrar como gerente</button>;
+  return (
+    <form className="form pedido" onSubmit={(e) => void enviar(e)}>
+      <label>PIN do gerente
+        <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} />
+      </label>
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      <div className="acoes">
+        <button type="submit" className="primario" disabled={pin.trim() === ''}>Entrar</button>
+        <button type="button" onClick={() => setAberto(false)}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+/** Mensagem de erro; quando falta um gerente, oferece "Entrar como gerente" em vez de falhar em silêncio. */
+export function ErroTela({ erro, papel = 'alert' }: { erro: string | null | undefined; papel?: 'alert' | 'status' }) {
+  if (!erro) return null;
+  return (
+    <>
+      <p className="erro" role={papel}>{erro}</p>
+      {erro.includes(MSG_PRECISA_GERENTE) && <EntrarComoGerente />}
+    </>
+  );
 }
