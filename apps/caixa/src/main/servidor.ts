@@ -8,15 +8,16 @@ import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
   calcularConta, ErroComando, ErroEscolha,
-  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Mesa, type Pessoa,
+  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Mesa, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   comandasAbertas, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
+import { MSG_RESTAURANDO } from '../shared/api';
 import {
-  criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO, MSG_ENTRE, pedirAcesso,
-  pinDeGerente, situacaoAparelho,
+  chaveEntrar, chaveGerente, criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO,
+  MSG_ENTRE, pedirAcesso, pinDeGerente, situacaoAparelho,
 } from './acesso';
 
 export const PORTA_PADRAO = 5000;
@@ -28,11 +29,16 @@ const MSG_NAO_ENCONTRADA = 'Comanda não encontrada';
 // ---------- serviços usados pelo servidor e pelo IPC ----------
 
 /** Conta da comanda (com todos os produtos, inclusive os desativados depois do lançamento). */
-export function comandaComConta(db: SqlDriver, lojaId: string, comandaId: string): { estado: EstadoComanda; conta: Conta } {
+export function comandaComConta(
+  db: SqlDriver, lojaId: string, comandaId: string, produtos = mapaProdutos(db, lojaId),
+): { estado: EstadoComanda; conta: Conta } {
   const estado = lerComanda(db, lojaId, comandaId);
   if (!estado) throw new ErroComando(MSG_NAO_ENCONTRADA);
-  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
   return { estado, conta: calcularConta(estado, produtos) };
+}
+
+function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {
+  return new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
 }
 
 function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
@@ -46,17 +52,18 @@ function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
 
 /** Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). */
 export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string): void {
-  const { estado, conta } = comandaComConta(db, lojaId, comandaId);
-  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+  const produtos = mapaProdutos(db, lojaId);
+  const { estado, conta } = comandaComConta(db, lojaId, comandaId, produtos);
   const ativos = new Map(estado.itens.filter((i) => !i.cancelado).map((i) => [i.id, i]));
   const conferencia: Conferencia = {
     comanda: nomeComanda(estado, listarMesas(db, lojaId)),
-    linhas: conta.linhas.map((l) => {
-      const item = ativos.get(l.itemId)!;
-      return {
+    linhas: conta.linhas.flatMap((l) => {
+      const item = ativos.get(l.itemId);
+      if (!item) return [];
+      return [{
         quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
         totalCentavos: l.totalAbertoCentavos + l.totalPagoPorItemCentavos,
-      };
+      }];
     }),
     totalCentavos: conta.totalCentavos, pagoCentavos: conta.pagoCentavos, restanteCentavos: conta.restanteCentavos,
   };
@@ -171,6 +178,16 @@ function lerCorpo(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+/** Comanda que não existe vira 404 (e não 422). */
+function achar<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof ErroComando && e.message === MSG_NAO_ENCONTRADA) throw new ErroAcesso(404, MSG_NAO_ENCONTRADA);
+    throw e;
+  }
+}
+
 function decodificar(trecho: string): string {
   try {
     return decodeURIComponent(trecho);
@@ -211,6 +228,8 @@ export interface OpcoesServidor {
   host?: string;
   /** relógio em ms (testes) */
   agora?: () => number;
+  /** reinstalação puxando dados da nuvem: comandos ficam recusados (503), como os registros de estoque */
+  restaurando?: () => boolean;
 }
 
 export interface ServidorLoja {
@@ -225,6 +244,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
   const { db, lojaId } = o;
   const agora = o.agora ?? Date.now;
   const limitador = criarLimitador(agora);
+  // pedidos de acesso sem login: no máximo 5 por IP a cada 5 minutos (mesma regra do limitador de PIN)
+  const pedidosPorIp = criarLimitador(agora);
   const sessoes = criarSessoes(agora);
   const agoraIso = () => new Date(agora()).toISOString();
 
@@ -300,6 +321,9 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
   // ---- rotas ----
   async function api(req: IncomingMessage, metodo: string, caminho: string): Promise<unknown> {
     if (metodo === 'POST' && caminho === '/api/aparelho') {
+      const ip = `ip:${req.socket.remoteAddress ?? '?'}`;
+      pedidosPorIp.conferir(ip);
+      pedidosPorIp.falhou(ip); // todo pedido conta, bom ou ruim
       const corpo = await lerCorpo(req);
       const nome = ehObjeto(corpo) && ehTexto(corpo['nome']) ? corpo['nome'].trim().slice(0, 60) : '';
       if (!nome) throw new ErroAcesso(400, 'Informe o nome do aparelho');
@@ -308,7 +332,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     if (metodo === 'POST' && caminho === '/api/entrar') {
       const aparelhoId = aparelhoAprovado(req.headers['x-aparelho']);
       const corpo = await lerCorpo(req);
-      const pessoa = entrarComPin(db, lojaId, limitador, `aparelho:${aparelhoId}`, ehObjeto(corpo) ? corpo['pin'] : undefined);
+      const pessoa = entrarComPin(db, lojaId, limitador, chaveEntrar(aparelhoId), ehObjeto(corpo) ? corpo['pin'] : undefined);
       return { sessaoToken: sessoes.criar(pessoa.id, aparelhoId), pessoa };
     }
 
@@ -332,21 +356,16 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       };
     }
     if (rota === 'comandas') {
-      return comandasAbertas(db, lojaId).map((c) => comandaComConta(db, lojaId, c.id));
+      const produtos = mapaProdutos(db, lojaId);
+      return comandasAbertas(db, lojaId).map((c) => comandaComConta(db, lojaId, c.id, produtos));
     }
-    if (rota === 'comanda') {
-      try {
-        return comandaComConta(db, lojaId, decodificar(comanda![1]!));
-      } catch (e) {
-        if (e instanceof ErroComando && e.message === MSG_NAO_ENCONTRADA) throw new ErroAcesso(404, MSG_NAO_ENCONTRADA);
-        throw e;
-      }
-    }
+    if (rota === 'comanda') return achar(() => comandaComConta(db, lojaId, decodificar(comanda![1]!)));
     if (rota === 'conferencia') {
-      pedirConferencia(db, lojaId, decodificar(conferencia![1]!), agoraIso());
+      achar(() => pedirConferencia(db, lojaId, decodificar(conferencia![1]!), agoraIso()));
       o.aoImprimir?.();
       return { ok: true };
     }
+    if (o.restaurando?.()) throw new ErroAcesso(503, MSG_RESTAURANDO);
 
     // comando: { comando, gerentePin?, comandoId? }. Origem e autor vêm da sessão, nunca do corpo.
     const corpo = await lerCorpo(req);
@@ -354,7 +373,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     const comandoId = corpo['comandoId'];
     if (comandoId !== undefined && !ehTexto(comandoId)) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
     const gerente = corpo['gerentePin'] === undefined || corpo['gerentePin'] === null ? null
-      : pinDeGerente(db, lojaId, limitador, `aparelho:${g.aparelhoId}`, corpo['gerentePin']);
+      : pinDeGerente(db, lojaId, limitador, chaveGerente(g.aparelhoId), corpo['gerentePin']);
     const autor: Autor = { pessoa: g.pessoa, gerente, origem: 'celular', aparelho: g.aparelhoId };
     const ctx: Contexto = { lojaId, aparelho: g.aparelhoId, agora: agoraIso(), novoId: () => randomUUID() };
     const r = executarComando(db, corpo['comando'], autor, ctx, comandoId);

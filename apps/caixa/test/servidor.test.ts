@@ -6,7 +6,8 @@ import WebSocket from 'ws';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, salvarMesa, salvarPessoa, type SqlDriver } from '@origem/db';
 import { marcarVisto } from '@origem/impressao';
-import { aprovarAparelho } from '../src/main/acesso';
+import { aprovarAparelho, pedirAcesso } from '../src/main/acesso';
+import { MSG_RESTAURANDO } from '../src/shared/api';
 import { criarApi } from '../src/main/api';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
 import { iniciarServidor } from '../src/main/servidor';
@@ -23,11 +24,12 @@ let base: string;
 let agora: number;
 let mudou: string[][];
 let impressoes: number;
+let restaurando: boolean;
 
 async function subir(pastaGarcom = join(tmpdir(), 'origem-garcom-inexistente')): Promise<void> {
   srv = await iniciarServidor({
     db, lojaId: 'origem', porta: 0, pastaGarcom, host: '127.0.0.1', agora: () => agora,
-    aoMudar: (ids) => mudou.push(ids), aoImprimir: () => { impressoes++; },
+    aoMudar: (ids) => mudou.push(ids), aoImprimir: () => { impressoes++; }, restaurando: () => restaurando,
   });
   base = `http://127.0.0.1:${new URL(srv.endereco).port}`;
 }
@@ -42,6 +44,7 @@ beforeEach(async () => {
   agora = 1_000_000;
   mudou = [];
   impressoes = 0;
+  restaurando = false;
   await subir();
 });
 afterEach(async () => {
@@ -314,5 +317,53 @@ describe('arquivos do garçom', () => {
     expect(js.headers.get('content-type')).toContain('javascript');
     expect((await fetch(`${base}/nada.png`)).status).toBe(404);
     expect((await fetch(`${base}/..%2f..%2fetc%2fpasswd`)).status).toBe(404);
+  });
+});
+
+describe('revisão: limites e restauração', () => {
+  const cancelarComanda = { tipo: 'cancelar_comanda', comandaId: 'c1', motivo: 'x' };
+
+  it('PIN certo no meio não zera as tentativas de gerente', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    for (let i = 0; i < 4; i++) {
+      expect((await chamar('POST', '/api/comando', { comando: cancelarComanda, gerentePin: '0000' }, cab)).status).toBe(403);
+    }
+    const ap = { 'x-aparelho': cab['x-aparelho']! };
+    expect((await chamar('POST', '/api/entrar', { pin: '1234' }, ap)).status).toBe(200);
+    expect((await chamar('POST', '/api/comando', { comando: cancelarComanda, gerentePin: '0000' }, cab)).status).toBe(403);
+    expect(await chamar('POST', '/api/comando', { comando: cancelarComanda, gerentePin: '9999' }, cab))
+      .toEqual({ status: 429, json: { erro: 'Muitas tentativas. Aguarde 5 minutos.' } });
+    // entrar conta à parte: continua liberado
+    expect((await chamar('POST', '/api/entrar', { pin: '1234' }, ap)).status).toBe(200);
+    agora += 5 * 60_000;
+    expect((await chamar('POST', '/api/comando', { comando: cancelarComanda, gerentePin: '9999' }, cab)).status).toBe(422);
+  });
+
+  it('pedidos de acesso: no máximo 5 por IP em 5 minutos', async () => {
+    for (let i = 0; i < 5; i++) expect((await chamar('POST', '/api/aparelho', { nome: `C${i}` })).status).toBe(200);
+    expect((await chamar('POST', '/api/aparelho', { nome: 'C6' })).status).toBe(429);
+    agora += 5 * 60_000;
+    expect((await chamar('POST', '/api/aparelho', { nome: 'C7' })).status).toBe(200);
+  });
+
+  it('no máximo 20 pedidos pendentes por loja', async () => {
+    for (let i = 0; i < 20; i++) pedirAcesso(db, 'origem', `C${i}`, 'x');
+    expect(await chamar('POST', '/api/aparelho', { nome: 'mais um' }))
+      .toEqual({ status: 429, json: { erro: 'Muitos pedidos de acesso pendentes' } });
+  });
+
+  it('restaurando dados da nuvem: comandos recusados com 503', async () => {
+    const cab = await logado();
+    restaurando = true;
+    expect(await chamar('POST', '/api/comando', { comando: abrir }, cab)).toEqual({ status: 503, json: { erro: MSG_RESTAURANDO } });
+    expect((await chamar('GET', '/api/comandas', undefined, cab)).status).toBe(200);
+    restaurando = false;
+    expect((await chamar('POST', '/api/comando', { comando: abrir }, cab)).status).toBe(200);
+  });
+
+  it('conferência de comanda inexistente: 404', async () => {
+    const r = await chamar('POST', '/api/conferencia/nada', {}, await logado());
+    expect(r).toEqual({ status: 404, json: { erro: 'Comanda não encontrada' } });
   });
 });

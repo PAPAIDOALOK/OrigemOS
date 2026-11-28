@@ -11,6 +11,8 @@ export const MSG_ENTRE = 'Entre com seu PIN';
 export const MSG_PIN = 'PIN inválido';
 export const MSG_GERENTE = 'Precisa do PIN de um gerente';
 export const MSG_MUITAS = 'Muitas tentativas. Aguarde 5 minutos.';
+export const MSG_MUITOS_PEDIDOS = 'Muitos pedidos de acesso pendentes';
+export const MAX_PENDENTES = 20;
 
 /** Erro de acesso com o status HTTP que o servidor devolve (no IPC vale só a mensagem). */
 export class ErroAcesso extends Error {
@@ -33,6 +35,8 @@ function mesmoHash(a: string, b: string): boolean {
 
 /** Celular pedindo acesso: fica pendente até aprovarem no caixa. O token só sai daqui uma vez. */
 export function pedirAcesso(db: SqlDriver, lojaId: string, nome: string, agoraIso: string): { aparelhoId: string; token: string } {
+  const pendentes = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM aparelhos WHERE loja_id = ? AND aprovado = 0', [lojaId])?.n ?? 0;
+  if (pendentes >= MAX_PENDENTES) throw new ErroAcesso(429, MSG_MUITOS_PEDIDOS);
   const aparelhoId = randomUUID();
   const token = novoToken();
   db.run('INSERT INTO aparelhos (id, loja_id, nome, token_hash, aprovado, criado_em) VALUES (?, ?, ?, ?, 0, ?)',
@@ -57,6 +61,13 @@ export function aparelhosPendentes(db: SqlDriver, lojaId: string): AparelhoPende
 export function aprovarAparelho(db: SqlDriver, lojaId: string, id: string, nome: string): void {
   if (!db.get('SELECT 1 FROM aparelhos WHERE id = ? AND loja_id = ?', [id, lojaId])) throw new Error('Aparelho não encontrado');
   db.run('UPDATE aparelhos SET aprovado = 1, nome = ? WHERE id = ? AND loja_id = ?', [nome, id, lojaId]);
+}
+
+/** Recusa um pedido de acesso que ainda não foi aprovado (some da lista; aprovado não se apaga por aqui). */
+export function rejeitarAparelho(db: SqlDriver, lojaId: string, id: string): void {
+  if (db.run('DELETE FROM aparelhos WHERE id = ? AND loja_id = ? AND aprovado = 0', [id, lojaId]) === 0) {
+    throw new Error('Pedido de acesso não encontrado');
+  }
 }
 
 // ---------- sessões do garçom (em memória: reiniciar o caixa pede o PIN de novo) ----------
@@ -102,10 +113,12 @@ export interface Limitador {
   /** lança 429 se a chave (aparelho, ou o caixa) está bloqueada */
   conferir(chave: string): void;
   falhou(chave: string): void;
-  acertou(chave: string): void;
 }
 
-/** 5 PINs errados da mesma chave em 5 minutos: recusa tudo (até o PIN certo) por 5 minutos. */
+/**
+ * 5 falhas da mesma chave em 5 minutos: recusa tudo (até o PIN certo) por 5 minutos. Acertar não zera a conta:
+ * as falhas só saem quando passam da janela (senão um PIN certo no meio liberaria tentativas sem fim).
+ */
 export function criarLimitador(agora: () => number = Date.now): Limitador {
   const erros = new Map<string, number[]>();
   const bloqueio = new Map<string, number>();
@@ -127,9 +140,6 @@ export function criarLimitador(agora: () => number = Date.now): Limitador {
         erros.set(chave, recentes);
       }
     },
-    acertou(chave) {
-      erros.delete(chave);
-    },
   };
 }
 
@@ -143,9 +153,12 @@ function resolverPin(
     lim.falhou(chave);
     throw erro();
   }
-  lim.acertou(chave);
   return p;
 }
+
+/** Chaves do limitador: cada finalidade conta à parte (entrar e PIN de gerente). */
+export const chaveEntrar = (origem: string): string => `entrar:${origem}`;
+export const chaveGerente = (origem: string): string => `gerente:${origem}`;
 
 /** A pessoa dona do PIN; errado → 401 `PIN inválido` (conta tentativa). */
 export function entrarComPin(db: SqlDriver, lojaId: string, lim: Limitador, chave: string, pin: unknown): Pessoa {

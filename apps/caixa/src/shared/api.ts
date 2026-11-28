@@ -70,12 +70,15 @@ export interface ApiCaixa {
   // ---- servidor da loja e impressão ----
   aparelhosPendentes(): Promise<AparelhoPendente[]>;
   aprovarAparelho(id: string, nome: string): Promise<void>;
+  /** apaga um pedido de acesso ainda não aprovado */
+  rejeitarAparelho(id: string): Promise<void>;
   enderecoServidor(): Promise<EnderecoServidor>;
   filaImpressao(): Promise<ItemFila[]>;
   reimprimir(id: string): Promise<void>;
   marcarVisto(id: string): Promise<void>;
 
-  // ---- cadastros (lojaId vem do caixa) ----
+  // ---- cadastros (lojaId vem do caixa). Com algum gerente ativo, só o operador gerente altera cadastros
+  //      (também aprovar/rejeitar aparelho e salvarProduto); sem gerente ainda, liberado para criar o primeiro. ----
   listarPessoas(): Promise<Pessoa[]>;
   /** `pin`: 4 a 6 números, ou null para manter o atual */
   salvarPessoa(p: Pessoa, pin: string | null): Promise<void>;
@@ -92,7 +95,7 @@ export const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
   'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
   'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'lerComanda', 'contaDe',
-  'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'enderecoServidor', 'filaImpressao',
+  'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'enderecoServidor', 'filaImpressao',
   'reimprimir', 'marcarVisto', 'listarPessoas', 'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras',
   'salvarImpressora', 'categoriasCozinha', 'definirCategoriasCozinha',
 ] as const satisfies readonly (keyof ApiCaixa)[];

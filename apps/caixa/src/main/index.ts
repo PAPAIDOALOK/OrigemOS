@@ -69,6 +69,7 @@ void app.whenReady().then(() => {
       imprimir();
     },
     aoImprimir: imprimir,
+    restaurando: () => sync.estado().restaurando,
   }).then((s) => { servidor = s; }, (e: unknown) => {
     // porta ocupada, por exemplo: o caixa segue funcionando, só sem os celulares
     console.error('servidor da loja não subiu:', e instanceof Error ? e.message : e);
@@ -87,11 +88,20 @@ void app.whenReady().then(() => {
   ipcMain.on('rede:online', () => sync.disparar());
 
   criarJanela();
-  app.on('before-quit', () => {
+  // fecha o servidor (requisições em andamento) antes do banco; depois sai de verdade
+  let saindo = false;
+  app.on('before-quit', (e) => {
+    if (saindo) return;
+    saindo = true;
+    e.preventDefault();
     sync.parar();
     clearInterval(timerImpressao);
-    void servidor?.parar();
-    db.close();
+    void (servidor?.parar() ?? Promise.resolve())
+      .catch(() => {})
+      .finally(() => {
+        db.close();
+        app.quit();
+      });
   });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) criarJanela();

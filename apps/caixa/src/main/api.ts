@@ -11,7 +11,8 @@ import {
   ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoSync, type ItemFila,
 } from '../shared/api';
 import {
-  aparelhosPendentes, aprovarAparelho, criarLimitador, entrarComPin, MSG_ENTRE, pinDeGerente,
+  aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE, MSG_GERENTE,
+  pinDeGerente, rejeitarAparelho,
 } from './acesso';
 import { comandaComConta, pedirConferencia } from './servidor';
 
@@ -55,18 +56,24 @@ export function criarApi(
   // operador do caixa: só na memória do main; trocar de operador = digitar outro PIN
   let operador: Pessoa | null = null;
   const limitador = criarLimitador();
-  const CHAVE_PIN = 'caixa';
+  const operadorAtivo = (): Pessoa | undefined =>
+    operador ? listarPessoas(db, lojaId).find((p) => p.id === operador!.id && p.ativo) : undefined;
   const autor = (gerentePin?: string): Autor => {
-    const atual = operador && listarPessoas(db, lojaId).find((p) => p.id === operador!.id && p.ativo);
+    const atual = operadorAtivo();
     if (!atual) throw new Error(MSG_ENTRE);
-    const gerente = gerentePin === undefined ? null : pinDeGerente(db, lojaId, limitador, CHAVE_PIN, gerentePin);
+    const gerente = gerentePin === undefined ? null : pinDeGerente(db, lojaId, limitador, chaveGerente('caixa'), gerentePin);
     return { pessoa: atual, gerente, origem: 'caixa', aparelho: ctxBase.aparelho };
+  };
+  // cadastros: só o operador gerente; enquanto a loja não tem gerente ativo, liberado (para criar o primeiro)
+  const gerenteNoCaixa = (): void => {
+    if (!listarPessoas(db, lojaId).some((p) => p.ativo && p.gerente)) return;
+    if (!operadorAtivo()?.gerente) throw new Error(MSG_GERENTE);
   };
   return {
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
     async salvarInsumo(i) { repo.salvarInsumo(db, { ...i, lojaId }); },
     async listarProdutos() { return repo.listarProdutos(db, lojaId); },
-    async salvarProduto(p) { repo.salvarProduto(db, { ...p, lojaId }); },
+    async salvarProduto(p) { gerenteNoCaixa(); repo.salvarProduto(db, { ...p, lojaId }); },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
     async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
     async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { ...f, lojaId }); },
@@ -86,16 +93,20 @@ export function criarApi(
     async estadoSync() { return lerEstadoSync(); },
 
     async entrarOperador(pin) {
-      operador = entrarComPin(db, lojaId, limitador, CHAVE_PIN, pin);
+      operador = entrarComPin(db, lojaId, limitador, chaveEntrar('caixa'), pin);
       return operador;
     },
     async operadorAtual() { return operador; },
     async executarComando(cmd, gerentePin) {
+      liberado();
       const r = executarComando(db, cmd, autor(gerentePin), ctx());
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;
     },
-    async executarComandoCaixa(cmd) { return executarComandoCaixa(db, cmd, autor(), ctx()); },
+    async executarComandoCaixa(cmd) {
+      liberado();
+      return executarComandoCaixa(db, cmd, autor(), ctx());
+    },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
     async lerComanda(id) { return lerComanda(db, lojaId, id); },
     async contaDe(id) { return comandaComConta(db, lojaId, id).conta; },
@@ -106,7 +117,8 @@ export function criarApi(
     },
 
     async aparelhosPendentes() { return aparelhosPendentes(db, lojaId); },
-    async aprovarAparelho(id, nome) { aprovarAparelho(db, lojaId, id, nome); },
+    async aprovarAparelho(id, nome) { gerenteNoCaixa(); aprovarAparelho(db, lojaId, id, nome); },
+    async rejeitarAparelho(id) { gerenteNoCaixa(); rejeitarAparelho(db, lojaId, id); },
     async enderecoServidor() {
       const endereco = opcoes.endereco?.() ?? null;
       if (!endereco) throw new Error('Servidor da loja não está no ar');
@@ -128,13 +140,13 @@ export function criarApi(
     async marcarVisto(id) { marcarVisto(db, id); },
 
     async listarPessoas() { return listarPessoas(db, lojaId); },
-    async salvarPessoa(p, pin) { salvarPessoa(db, { ...p, lojaId }, pin); },
+    async salvarPessoa(p, pin) { gerenteNoCaixa(); salvarPessoa(db, { ...p, lojaId }, pin); },
     async listarMesas() { return listarMesas(db, lojaId); },
-    async salvarMesa(m) { salvarMesa(db, { ...m, lojaId }); },
+    async salvarMesa(m) { gerenteNoCaixa(); salvarMesa(db, { ...m, lojaId }); },
     async listarImpressoras() { return listarImpressoras(db, lojaId); },
-    async salvarImpressora(i) { salvarImpressora(db, { ...i, lojaId }); },
+    async salvarImpressora(i) { gerenteNoCaixa(); salvarImpressora(db, { ...i, lojaId }); },
     async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
-    async definirCategoriasCozinha(categorias) { definirCategoriasCozinha(db, lojaId, categorias); },
+    async definirCategoriasCozinha(categorias) { gerenteNoCaixa(); definirCategoriasCozinha(db, lojaId, categorias); },
   };
 }
 
