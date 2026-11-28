@@ -10,7 +10,7 @@ export interface Remoto {
   // em ordem de criado_em, id; uma página curta é a última
   buscarMovimentos(desde: string | null, pagina: number): Promise<Movimento[]>;
   enviarEventos(linhas: LinhaEvento[]): Promise<void>; // insert-only: id repetido é ignorado
-  // página `pagina` (0, 1, ...) de até `tamanho` eventos da loja, em ordem de criado_em, id; página curta é a última
+  // página `pagina` (0, 1, ...) de até `tamanho` eventos da loja, em ordem de criado_em, seq; página curta é a última
   baixarEventos(lojaId: string, pagina: number, tamanho: number): Promise<LinhaEvento[]>;
 }
 

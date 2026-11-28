@@ -108,11 +108,11 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
     async baixarEventos(lojaId, pagina, tamanho) {
       const de = pagina * tamanho;
       const { data, error } = await cliente.from('eventos').select('*').eq('loja_id', lojaId)
-        .order('criado_em', { ascending: true }).order('id', { ascending: true })
+        .order('criado_em', { ascending: true }).order('seq', { ascending: true })
         .range(de, de + tamanho - 1);
       conferir(error);
       return ((data ?? []) as (Omit<LinhaEvento, 'dados'> & { dados: unknown })[]).map((l) => ({
-        id: l.id, loja_id: l.loja_id, comanda_id: l.comanda_id, sessao_id: l.sessao_id, tipo: l.tipo,
+        id: l.id, seq: Number(l.seq), loja_id: l.loja_id, comanda_id: l.comanda_id, sessao_id: l.sessao_id, tipo: l.tipo,
         dados: JSON.stringify(l.dados), pessoa_id: l.pessoa_id, aparelho: l.aparelho, criado_em: l.criado_em,
       }));
     },

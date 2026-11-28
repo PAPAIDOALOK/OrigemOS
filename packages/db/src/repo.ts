@@ -21,7 +21,7 @@ export interface FiltroMovimentos {
 
 /** Linha da tabela `eventos` como vai e vem da nuvem; `dados` é o JSON em texto. */
 export interface LinhaEvento {
-  id: string; loja_id: string; comanda_id: string | null; sessao_id: string | null; tipo: string; dados: string;
+  id: string; seq: number; loja_id: string; comanda_id: string | null; sessao_id: string | null; tipo: string; dados: string;
   pessoa_id: string; aparelho: string; criado_em: string;
 }
 
@@ -170,8 +170,8 @@ export const repo = {
   /** Eventos das comandas ainda não enviados, na ordem de gravação. `dados` segue como texto JSON. */
   eventosPendentes(db: SqlDriver, limite: number): LinhaEvento[] {
     return db.all<LinhaEvento>(
-      `SELECT id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em
-       FROM eventos WHERE sincronizado = 0 ORDER BY rowid LIMIT ?`,
+      `SELECT id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em
+       FROM eventos WHERE sincronizado = 0 ORDER BY seq, rowid LIMIT ?`,
       [limite],
     );
   },
@@ -184,16 +184,16 @@ export const repo = {
     }
   },
 
-  /** Grava eventos vindos da nuvem já como sincronizados; id repetido é ignorado. Devolve quantos entraram. */
+  /** Grava eventos vindos da nuvem já como sincronizados, mantendo o seq de origem; id repetido é ignorado. Devolve quantos entraram. */
   inserirEventosRecebidos(db: SqlDriver, linhas: LinhaEvento[]): number {
     return db.transaction(() => {
       let n = 0;
       for (const l of linhas) {
         n += db.run(
-          `INSERT INTO eventos (id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em, sincronizado)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          `INSERT INTO eventos (id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em, sincronizado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
            ON CONFLICT(id) DO NOTHING`,
-          [l.id, l.loja_id, l.comanda_id, l.sessao_id, l.tipo, l.dados, l.pessoa_id, l.aparelho, l.criado_em],
+          [l.id, l.seq, l.loja_id, l.comanda_id, l.sessao_id, l.tipo, l.dados, l.pessoa_id, l.aparelho, l.criado_em],
         );
       }
       return n;

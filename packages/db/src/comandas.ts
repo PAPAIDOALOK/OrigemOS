@@ -24,8 +24,8 @@ function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
   for (const e of eventos) {
     const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
     db.run(
-      `INSERT INTO eventos (id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO eventos (id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em)
+       VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM eventos), ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, lojaId, comandaId, sessaoId, tipo, JSON.stringify(dados), pessoaId, aparelho, criadoEm],
     );
   }
@@ -33,7 +33,7 @@ function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
 
 /** Só os eventos gravados com comanda_id = esta comanda (cada cópia de uma transferência é lida uma vez só). */
 function eventosDaComanda(db: SqlDriver, lojaId: string, comandaId: string): Evento[] {
-  return db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND comanda_id = ? ORDER BY rowid', [lojaId, comandaId])
+  return db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND comanda_id = ? ORDER BY seq, rowid', [lojaId, comandaId])
     .map(paraEvento);
 }
 
@@ -47,16 +47,16 @@ export function comandasAbertas(db: SqlDriver, lojaId: string): EstadoComanda[] 
   const ids = db.all<{ comanda_id: string }>(
     `SELECT e.comanda_id FROM eventos e
      WHERE e.loja_id = ? AND e.tipo IN ('comanda_aberta', 'comanda_reaberta')
-       AND e.rowid = (SELECT MAX(u.rowid) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
+       AND e.seq = (SELECT MAX(u.seq) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
                       AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))
-     ORDER BY (SELECT MIN(a.rowid) FROM eventos a WHERE a.loja_id = e.loja_id AND a.comanda_id = e.comanda_id)`,
+     ORDER BY (SELECT MIN(a.seq) FROM eventos a WHERE a.loja_id = e.loja_id AND a.comanda_id = e.comanda_id)`,
     [lojaId],
   );
   return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
 }
 
 function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao {
-  const eventos = db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND sessao_id = ? ORDER BY rowid', [lojaId, sessaoId])
+  const eventos = db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND sessao_id = ? ORDER BY seq, rowid', [lojaId, sessaoId])
     .map(paraEvento);
   return resumoSessao(eventos);
 }
@@ -71,7 +71,7 @@ export function sessaoAberta(db: SqlDriver, lojaId: string): ResumoSessao | null
 
 function ultimaSessao(db: SqlDriver, lojaId: string): string | undefined {
   return db.get<{ sessao_id: string }>(
-    "SELECT sessao_id FROM eventos WHERE loja_id = ? AND tipo = 'caixa_aberto' ORDER BY rowid DESC LIMIT 1",
+    "SELECT sessao_id FROM eventos WHERE loja_id = ? AND tipo = 'caixa_aberto' ORDER BY seq DESC, rowid DESC LIMIT 1",
     [lojaId],
   )?.sessao_id;
 }

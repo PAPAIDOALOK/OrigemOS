@@ -2,6 +2,7 @@
 
 create table eventos (
   id text not null,
+  seq bigint not null, -- ordem de gravação no aparelho de origem (criado_em e id podem empatar)
   loja_id text not null,
   comanda_id text,
   sessao_id text,
@@ -14,7 +15,7 @@ create table eventos (
   primary key (loja_id, id)
 );
 
-create index idx_eventos_loja_criado on eventos (loja_id, criado_em, id);
+create index idx_eventos_loja_criado on eventos (loja_id, criado_em, seq);
 create index idx_eventos_comanda on eventos (loja_id, comanda_id);
 
 alter table eventos enable row level security;

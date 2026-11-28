@@ -142,6 +142,30 @@ describe('executarComando: lançar e estoque', () => {
     expect(comandasAbertas(db, 'L1')).toEqual([]);
   });
 
+  it('cada evento ganha um seq crescente, na ordem de gravação', () => {
+    abrir('c1', 10); abrir('c2', 11);
+    lancar('c1', 'lote1', [{ id: 'i1' }]);
+    const seqs = db.all<{ seq: number }>('SELECT seq FROM eventos ORDER BY rowid').map((r) => r.seq);
+    expect(seqs).toEqual(seqs.map((_, i) => i + 1));
+    expect(seqs.length).toBeGreaterThan(2);
+  });
+
+  it('o estado segue o seq, não o id nem o rowid', () => {
+    abrir('c1', 10);
+    lancar('c1', 'lote1', [{ id: 'i1' }]);
+    const antes = lerComanda(db, 'L1', 'c1');
+    // regrava as linhas em ordem inversa de rowid, mantendo o seq
+    const linhas = db.all<Record<string, unknown>>('SELECT * FROM eventos ORDER BY seq DESC');
+    db.run('DELETE FROM eventos');
+    for (const l of linhas) {
+      db.run(
+        'INSERT INTO eventos (id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em, sincronizado) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [l.id, l.seq, l.loja_id, l.comanda_id, l.sessao_id, l.tipo, l.dados, l.pessoa_id, l.aparelho, l.criado_em, l.sincronizado] as never,
+      );
+    }
+    expect(lerComanda(db, 'L1', 'c1')).toEqual(antes);
+  });
+
   it('transferir, juntar e trocar de mesa não criam movimentos', () => {
     abrir('c1', 10); abrir('c2', 11);
     lancar('c1', 'lote1', [{ id: 'i1', quantidade: 2 }, { id: 'i2' }]);

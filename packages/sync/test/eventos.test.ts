@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Autor, Comando, Contexto, Insumo, Movimento, Pessoa, Produto } from '@origem/core';
-import { comandasAbertas, driverNodeSqlite, executarComando, migrar, repo, type LinhaEvento, type SqlDriver } from '@origem/db';
+import { comandasAbertas, driverNodeSqlite, executarComando, lerComanda, migrar, repo, type LinhaEvento, type SqlDriver } from '@origem/db';
 import { PAGINA_EVENTOS, restaurarMovimentos, sincronizar, type Remoto } from '../src';
 
 const AGORA = '2026-11-28T20:00:00.000Z';
@@ -32,7 +32,7 @@ class RemotoFalso implements Remoto {
   async baixarEventos(lojaId: string, pagina: number, tamanho: number) {
     this.paginasPedidas.push(pagina);
     return [...this.eventos.values()].filter((l) => l.loja_id === lojaId)
-      .sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.id.localeCompare(b.id))
+      .sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.seq - b.seq)
       .slice(pagina * tamanho, (pagina + 1) * tamanho);
   }
 }
@@ -40,7 +40,7 @@ class RemotoFalso implements Remoto {
 let db: SqlDriver;
 let remoto: RemotoFalso;
 let n = 0;
-const ctx = (): Contexto => ({ lojaId: 'L1', aparelho: 'caixa-1', agora: AGORA, novoId: () => `id${++n}` });
+const ctx = (): Contexto => ({ lojaId: 'L1', aparelho: 'caixa-1', agora: AGORA, novoId: () => `id${String(9999 - ++n)}` }); // ids em ordem contrária à gravação; criado_em sempre igual
 const exec = (cmd: Comando) => executarComando(db, cmd, autor, ctx());
 const pendentes = (d: SqlDriver = db) => d.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos WHERE sincronizado = 0')!.n;
 const total = (d: SqlDriver) => d.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos')!.n;
@@ -130,11 +130,29 @@ describe('restaurarMovimentos: eventos', () => {
     expect(remoto.enviadosEmLotes).toEqual([]);
   });
 
+  it('empate de criado_em com ids em ordem contrária: a ordem e o estado sobrevivem à reinstalação', async () => {
+    abrirComandaComItem('c1', 1);
+    abrirComandaComItem('c2', 2);
+    exec({ tipo: 'juntar', comandaId: 'c1', paraComandaId: 'c2', novosIds: { 'item-c1': 'item-junto' } });
+    await sincronizar(db, remoto, AGORA);
+    const ordem = (d: SqlDriver) => d.all<{ id: string }>('SELECT id FROM eventos ORDER BY seq').map((r) => r.id);
+    const ids = ordem(db);
+    expect(ids).not.toEqual([...ids].sort()); // ids não acompanham a gravação
+
+    const novo = novoBanco();
+    await restaurarMovimentos(novo, remoto, 'L1');
+    expect(ordem(novo)).toEqual(ids);
+    for (const c of ['c1', 'c2']) expect(lerComanda(novo, 'L1', c)).toEqual(lerComanda(db, 'L1', c));
+    expect(lerComanda(novo, 'L1', 'c1')?.situacao).toBe('fechada');
+    expect(lerComanda(novo, 'L1', 'c2')?.itens.map((i) => i.id)).toEqual(lerComanda(db, 'L1', 'c2')!.itens.map((i) => i.id));
+    expect(comandasAbertas(novo, 'L1')).toEqual(comandasAbertas(db, 'L1'));
+  });
+
   it('pagina os eventos e só restaura os da loja', async () => {
     for (let i = 0; i < PAGINA_EVENTOS + 3; i++) {
       const id = `e${String(i).padStart(5, '0')}`;
       remoto.eventos.set(`L1:${id}`, {
-        id, loja_id: 'L1', comanda_id: null, sessao_id: 's1', tipo: 'caixa_aberto', dados: '{}', pessoa_id: 'ana',
+        id, seq: i + 1, loja_id: 'L1', comanda_id: null, sessao_id: 's1', tipo: 'caixa_aberto', dados: '{}', pessoa_id: 'ana',
         aparelho: 'caixa-1', criado_em: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(),
       });
     }

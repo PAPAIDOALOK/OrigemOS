@@ -71,6 +71,7 @@ CREATE INDEX IF NOT EXISTS idx_movimentos_loja_criado ON movimentos (loja_id, cr
   `
 CREATE TABLE eventos (
   id TEXT PRIMARY KEY,
+  seq INTEGER NOT NULL, -- ordem de gravação: o que decide a ordem dos eventos (criado_em e id podem empatar)
   loja_id TEXT NOT NULL,
   comanda_id TEXT,
   sessao_id TEXT,
