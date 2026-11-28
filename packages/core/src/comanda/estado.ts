@@ -46,9 +46,9 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         const { item } = t;
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-          observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo), retrato: structuredClone(item.retrato),
+          observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
           pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, cancelado: false, pagas: [],
-          origemIds: [...item.origemIds, item.id], reducoes: structuredClone(item.reducoes) });
+          origemIds: [...item.origemIds, item.id], reducoes: item.reducoes ? structuredClone(item.reducoes) : Array.from({ length: t.quantidade }, () => []) });
       }
       continue;
     }
@@ -57,7 +57,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     switch (e.tipo) {
       case 'itens_lancados':
         for (const i of e.itens) {
-          estado.itens.push({ ...i, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [], origemIds: [],
+          estado.itens.push({ ...i, escolhasCombo: i.escolhasCombo ?? null, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [], origemIds: [],
             reducoes: Array.from({ length: i.quantidade }, () => []) });
         }
         break;
@@ -71,7 +71,8 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
           const item = estado.itens.find((i) => i.id === t.itemId);
           if (!item) continue;
           item.quantidade -= t.quantidade;
-          item.reducoes.splice(0, t.quantidade);
+          // só as unidades abertas (as últimas) são transferidas
+          item.reducoes.splice(item.quantidade, t.quantidade);
           if (item.quantidade <= 0) estado.itens.splice(estado.itens.indexOf(item), 1);
         }
         break;
@@ -110,7 +111,8 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
       case 'comanda_fechada':
         estado.situacao = 'fechada';
         estado.fechadaNaSessao = e.sessaoId;
-        estado.final = { linhas: structuredClone(e.linhasFinais), totalCentavos: e.totalCentavos };
+        // eventos antigos (sem linhasFinais) não têm valores gravados
+        estado.final = e.linhasFinais ? { linhas: structuredClone(e.linhasFinais), totalCentavos: e.totalCentavos } : null;
         break;
       case 'comanda_reaberta':
         estado.situacao = 'aberta';

@@ -365,6 +365,15 @@ describe('fechar', () => {
     const s = situacao([comanda('C1', [item('i1', 1)], { pagamentos: [pg('P1', 500)] })]);
     expect(decidir(fechar, s, caixa, ctx())[0]).toMatchObject({ tipo: 'comanda_fechada', sessaoId: 'S1' });
   });
+  it('grava linhasFinais e totalCentavos com unidades pagas e abertas', () => {
+    const i1 = item('i1', 3, { pagas: [{ quantidade: 1, precoUnitarioCentavos: 400, pagamentoId: 'P0' }] });
+    const s = situacao([comanda('C1', [i1], { pagamentos: [pg('P0', 1400)] })]);
+    expect(decidir(fechar, s, caixa, ctx())[0]).toMatchObject({
+      tipo: 'comanda_fechada', totalCentavos: 1400,
+      linhasFinais: [{ itemId: 'i1', unidades: [
+        { precoCentavos: 400, regra: 'pago' }, { precoCentavos: 500, regra: 'normal' }, { precoCentavos: 500, regra: 'normal' }] }],
+    });
+  });
   it('sem sessão', () => {
     const s = situacao([comanda('C1', [])], { sessaoAberta: null });
     expect(erro(fechar, s)).toBe('Abra o caixa antes de fechar');

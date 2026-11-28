@@ -29,7 +29,7 @@ describe('estadoComanda', () => {
 
   it('transferir 2 de 5 sai como novo item com novoItemId na comanda destino e deixa 3 na origem', () => {
     const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 5)] });
-    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: { ...item('i1', 5), reducoes: [[{ descontoId: 'D1', centavos: 100 }], [{ descontoId: 'D1', centavos: 200 }], [], [], []], pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z', origemIds: [] } }] });
+    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: { ...item('i1', 5), reducoes: [[{ descontoId: 'D1', centavos: 100 }], [{ descontoId: 'D1', centavos: 200 }]], pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z', origemIds: [] } }] });
     const copiaDestino = { ...transf, comandaId: 'C2' } as Evento;
     const origem = estadoComanda([abre(), lanc, transf]);
     expect(origem.itens).toMatchObject([{ id: 'i1', quantidade: 3 }]);
@@ -67,18 +67,37 @@ describe('estadoComanda', () => {
     expect(r.itens[0]?.reducoes).toEqual([[], [], []]);
   });
 
-  it('transferir 2 de 4 unidades leva as duas primeiras reduções e deixa as outras na origem', () => {
+  it('transferir as 2 abertas de 4 unidades (2 pagas) leva as reduções das abertas', () => {
     const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 4)] });
+    const pago = ev('C1', { tipo: 'pagamento', pagamentoId: 'pg1', forma: 'pix', valorCentavos: 2000, recebidoCentavos: null,
+      itens: [{ itemId: 'i1', quantidade: 2, precoUnitarioCentavos: 1000 }] });
     const desc = ev('C1', { tipo: 'desconto_aplicado', descontoId: 'D1', alvo: 'item', itemId: 'i1', motivo: 'm', gerenteId: null,
-      reducoes: [{ itemId: 'i1', centavosPorUnidade: [10, 20, 30, 40] }] });
-    const origem0 = estadoComanda([abre(), lanc, desc]);
-    const snap = { ...item('i1', 2), reducoes: origem0.itens[0]!.reducoes.slice(0, 2), pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z', origemIds: [] };
+      reducoes: [{ itemId: 'i1', centavosPorUnidade: [10, 20] }] });
+    const origem0 = estadoComanda([abre(), lanc, pago, desc]);
+    expect(origem0.itens[0]?.reducoes.map((u) => u[0]?.centavos)).toEqual([undefined, undefined, 10, 20]);
+    const snap = { ...item('i1', 2), reducoes: origem0.itens[0]!.reducoes.slice(-2), pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z', origemIds: [] };
     const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: snap }] });
-    const origem = estadoComanda([abre(), lanc, desc, transf]);
-    expect(origem.itens[0]?.reducoes.map((u) => u[0]?.centavos)).toEqual([30, 40]);
+    const origem = estadoComanda([abre(), lanc, pago, desc, transf]);
+    expect(origem.itens[0]).toMatchObject({ quantidade: 2, reducoes: [[], []] });
     const destino = estadoComanda([abre('C2'), { ...transf, comandaId: 'C2' } as Evento]);
     expect(destino.itens[0]).toMatchObject({ id: 'n1', quantidade: 2, escolhasCombo: null, retrato });
     expect(destino.itens[0]?.reducoes.map((u) => u[0]?.centavos)).toEqual([10, 20]);
+  });
+
+  it('eventos antigos (sem retrato, reduções nem linhasFinais) reduzem sem lançar', () => {
+    const { retrato: _r, escolhasCombo: _e, ...antigo } = item('i1', 3);
+    const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [antigo] });
+    const { retrato: _r2, escolhasCombo: _e2, ...antigoSnap } = item('i1', 1);
+    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'n1',
+      item: { ...antigoSnap, pessoaId: 'u1', lancadoEm: '', origemIds: [] } }] });
+    const desc = ev('C2', { tipo: 'desconto_aplicado', descontoId: 'D1', alvo: 'conta', itemId: null, motivo: 'm', gerenteId: null,
+      reducoes: [{ itemId: 'n1', centavosPorUnidade: [50] }] });
+    const fecha = ev('C1', { tipo: 'comanda_fechada' });
+    const origem = estadoComanda([abre(), lanc, transf, fecha]);
+    expect(origem.itens[0]).toMatchObject({ quantidade: 2, escolhasCombo: null, reducoes: [[], []] });
+    expect(origem.final).toBeNull();
+    const destino = estadoComanda([abre('C2'), { ...transf, comandaId: 'C2' } as Evento, desc]);
+    expect(destino.itens[0]?.reducoes).toEqual([[{ descontoId: 'D1', centavos: 50 }]]);
   });
 
   it('fechamento grava final lido dos valores gravados; reabertura limpa', () => {

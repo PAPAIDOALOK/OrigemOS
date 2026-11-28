@@ -103,9 +103,10 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
     item: {
       id: item.id, produtoId: item.produtoId, quantidade,
       escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-      observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo), retrato: structuredClone(item.retrato),
+      observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
       pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, origemIds: [...item.origemIds],
-      reducoes: structuredClone(item.reducoes.slice(0, quantidade)),
+      // reduções ficam nos slots das unidades abertas (os últimos); as pagas vêm primeiro
+      reducoes: structuredClone(item.reducoes.slice(item.reducoes.length - quantidade)),
     },
   };
 }
