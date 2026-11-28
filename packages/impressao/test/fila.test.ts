@@ -149,6 +149,25 @@ describe('processarFila: chamadas sobrepostas', () => {
   });
 });
 
+describe('processarFila: linha alterada durante a rodada', () => {
+  it('lê a linha de novo antes de enviar: pedido esvaziado (item cancelado) enquanto outro imprimia não sai', async () => {
+    pedido('lote1');
+    pedido('lote2');
+    impressora('cz');
+    const enviados: string[] = [];
+    const t: Transporte = {
+      async enviar(b) {
+        enviados.push(Buffer.from(b).toString('latin1'));
+        // enquanto o lote1 imprime, o caixa cancela o único item do lote2
+        db.run("UPDATE fila_impressao SET visto = 1, itens = '[]' WHERE id = 'lote2'");
+      },
+    };
+    expect(await processarFila(db, () => t)).toEqual({ impressos: 1, erros: 0 });
+    expect(enviados).toHaveLength(1);
+    expect(linha('lote2')).toMatchObject({ estado: 'pendente', visto: 1, tentativas: 0 });
+  });
+});
+
 describe('item já impresso', () => {
   it('reimprimir não tira o item de itensImpressos: cancelar ainda exige o gerente', async () => {
     pedido('lote1');

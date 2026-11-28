@@ -79,8 +79,13 @@ async function processar(
     );
     const transporte = impressora ? transportes(impressora.id) : null;
     if (!impressora || !transporte) continue;
+    // a rodada espera cada envio: a linha pode ter mudado nesse meio-tempo (item cancelado, visto no caixa)
+    const atual = db.get<{ conteudo: Uint8Array }>(
+      "SELECT conteudo FROM fila_impressao WHERE id = ? AND visto = 0 AND estado IN ('pendente', 'erro')", [l.id],
+    );
+    if (!atual) continue;
     try {
-      await transporte.enviar(renderizar(l.conteudo, impressora.largura));
+      await transporte.enviar(renderizar(atual.conteudo, impressora.largura));
       db.run(
         `UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1, erro = NULL, impressora_id = ?, tentativas = tentativas + 1 WHERE id = ?`,
         [impressora.id, l.id],

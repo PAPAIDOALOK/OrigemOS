@@ -260,6 +260,38 @@ describe('executarComando: fila da cozinha', () => {
     expect(conteudo(f[1]!.conteudo)).toMatchObject({ tipo: 'cancelamento', comanda: 'Cartão 10', motivo: 'errado', itens: [{ produto: 'Batata frita', quantidade: 1 }] });
   });
 
+  it('cancelar item de pedido ainda não impresso tira o item do pedido, sem gerente e sem aviso de cancelamento', () => {
+    abrir('c1', 10);
+    lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-batata' }, { id: 'i2', produtoId: 'p-batata', quantidade: 2, observacao: 'sem sal' }]);
+    exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' });
+    let f = fila();
+    expect(f.map((l) => [l.id, l.estado])).toEqual([['lote1', 'pendente']]);
+    expect(JSON.parse(f[0]!.itens)).toEqual(['i2']);
+    expect(conteudo(f[0]!.conteudo).itens).toEqual([{ produto: 'Batata frita', quantidade: 2, escolhas: [], observacao: 'sem sal' }]);
+
+    // pedido com erro também: o último item cancelado deixa a linha dada por vista, sem imprimir
+    db.run("UPDATE fila_impressao SET estado = 'erro', erro = 'Impressora desligada' WHERE id = 'lote1'");
+    exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i2', motivo: 'errado' });
+    f = fila();
+    expect(f.map((l) => l.id)).toEqual(['lote1']);
+    expect(JSON.parse(f[0]!.itens)).toEqual([]);
+    expect(conteudo(f[0]!.conteudo).itens).toEqual([]);
+    expect(db.get("SELECT visto, ja_impresso FROM fila_impressao WHERE id = 'lote1'")).toEqual({ visto: 1, ja_impresso: 0 });
+  });
+
+  it('pedido pendente: cancelar parte transferida só desconta a quantidade dela; cancelar a comanda limpa o resto', () => {
+    abrir('c1', 10); abrir('c2', 11);
+    lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-batata', quantidade: 3 }]);
+    exec({ tipo: 'transferir', comandaId: 'c1', paraComandaId: 'c2', itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'i1b' }] });
+    exec({ tipo: 'cancelar_item', comandaId: 'c2', itemId: 'i1b', motivo: 'errado' });
+    expect(conteudo(fila()[0]!.conteudo).itens[0].quantidade).toBe(2);
+    expect(JSON.parse(fila()[0]!.itens)).toEqual(['i1']);
+    exec({ tipo: 'cancelar_comanda', comandaId: 'c1', motivo: 'foi embora' }, { ...caixa, gerente });
+    expect(fila().map((l) => l.id)).toEqual(['lote1']); // nenhum aviso de cancelamento: nada tinha saído
+    expect(conteudo(fila()[0]!.conteudo).itens).toEqual([]);
+    expect(db.get<{ visto: number }>("SELECT visto FROM fila_impressao WHERE id = 'lote1'")!.visto).toBe(1);
+  });
+
   it('item marcado como visto (sem impressora) conta como impresso, também depois de transferido', () => {
     abrir('c1', 10); abrir('c2', 11);
     lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-batata', quantidade: 2 }]);

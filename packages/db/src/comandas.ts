@@ -236,6 +236,37 @@ function enfileirar(db: SqlDriver, id: string, itens: string[], conteudo: unknow
   );
 }
 
+/**
+ * Item cancelado antes de o pedido da cozinha sair (linha pendente ou com erro, nunca impressa nem vista): desconta
+ * a quantidade dele do pedido (`itens` e o JSON andam na mesma ordem). Pedido que fica vazio é dado por visto, sem
+ * imprimir (ja_impresso continua 0). Pedido que já saiu não muda: aí vale o aviso de cancelamento.
+ */
+function tirarDoPedidoPendente(db: SqlDriver, lojaId: string, item: ItemComanda): void {
+  const linhagem = [item.id, ...item.origemIds];
+  const linhas = db.all<{ id: string; itens: string; conteudo: Uint8Array }>(
+    `SELECT DISTINCT f.id, f.itens, f.conteudo FROM fila_impressao f, json_each(f.itens) j
+     WHERE f.loja_id = ? AND f.papel = 'cozinha' AND f.ja_impresso = 0 AND f.visto = 0
+       AND j.value IN (${linhagem.map(() => '?').join(',')})`,
+    [lojaId, ...linhagem],
+  );
+  for (const l of linhas) {
+    const ids = JSON.parse(l.itens) as string[];
+    const pedido = JSON.parse(new TextDecoder().decode(l.conteudo)) as { itens: { quantidade: number }[] };
+    const k = ids.findIndex((id) => linhagem.includes(id));
+    const linha = pedido.itens[k];
+    if (k < 0 || !linha) continue;
+    linha.quantidade -= item.quantidade;
+    if (linha.quantidade <= 0) {
+      ids.splice(k, 1);
+      pedido.itens.splice(k, 1);
+    }
+    db.run(
+      'UPDATE fila_impressao SET itens = ?, conteudo = ?, visto = ? WHERE id = ?',
+      [JSON.stringify(ids), new TextEncoder().encode(JSON.stringify(pedido)), ids.length === 0 ? 1 : 0, l.id],
+    );
+  }
+}
+
 function avisarCancelamento(
   db: SqlDriver, s: Situacao, c: EstadoComanda, item: ItemComanda, motivo: string, autor: Autor, ctx: Contexto,
 ): void {
@@ -281,10 +312,12 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
       } else if (e.tipo === 'item_cancelado' && antes) {
         const item = antes.itens.find((i) => i.id === e.itemId)!;
         devolverEstoque(db, item, ctx);
+        tirarDoPedidoPendente(db, ctx.lojaId, item);
         avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
       } else if (e.tipo === 'comanda_cancelada' && antes) {
         for (const item of antes.itens.filter((i) => !i.cancelado)) {
           devolverEstoque(db, item, ctx);
+          tirarDoPedidoPendente(db, ctx.lojaId, item);
           avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
         }
       }
