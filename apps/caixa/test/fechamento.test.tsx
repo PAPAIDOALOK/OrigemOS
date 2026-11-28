@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import type { Conta, EstadoComanda, Produto } from '@origem/core';
+import { Fechamento } from '../src/renderer/src/telas/Fechamento';
+
+const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+const prod = (id: string, nome: string, preco: number): Produto => ({
+  ...base, id, nome, categoria: 'Bar', precoCentavos: preco, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] },
+});
+const produtos = new Map([['lata', prod('lata', 'Lata', 500)], ['pic', prod('pic', 'Picanha', 10000)]]);
+
+function comanda(itens: EstadoComanda['itens'], extra: Partial<EstadoComanda> = {}): EstadoComanda {
+  return { id: 'c1', mesaId: 'm1', cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-01-01T10:00:00Z',
+    abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [], ...extra };
+}
+const item = (id: string, produtoId: string, quantidade: number) => ({
+  id, produtoId, quantidade, escolhas: {}, observacao: '', pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
+  cancelado: false, origemIds: [], pagas: [],
+});
+const conta = (linhas: Conta['linhas'], total: number, pago: number): Conta => ({
+  linhas, totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total),
+});
+
+let executarComando: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  executarComando = vi.fn(async () => ({ eventos: [], avisos: [], jaExecutado: false, comandasAlteradas: ['c1'] }));
+  (window as unknown as { api: unknown }).api = {
+    executarComando,
+    listarImpressoras: vi.fn(async () => []),
+  };
+});
+afterEach(() => cleanup());
+
+const cmds = () => executarComando.mock.calls.map((c) => c[0] as Record<string, unknown>);
+
+describe('Fechamento', () => {
+  const picanha = () => ({
+    estado: comanda([item('i1', 'pic', 1)]),
+    conta: conta([{ itemId: 'i1', quantidadeAberta: 1, precoUnitarioCentavos: 10000, totalAbertoCentavos: 10000, totalPagoPorItemCentavos: 0 }], 10000, 0),
+  });
+
+  it('dividir igual por 3 mostra 33,33 / 33,33 / 33,34 e cada Receber manda um pagar com a parte', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Dividir igual' }));
+    await user.clear(screen.getByLabelText('Pessoas'));
+    await user.type(screen.getByLabelText('Pessoas'), '3');
+    await user.click(screen.getByRole('button', { name: 'Calcular partes' }));
+    const partes = screen.getAllByRole('listitem').filter((li) => /^Parte/.test(li.textContent ?? ''));
+    expect(partes.map((p) => p.textContent)).toEqual([
+      expect.stringContaining('R$ 33,33'), expect.stringContaining('R$ 33,33'), expect.stringContaining('R$ 33,34'),
+    ]);
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    for (const p of partes) await user.click(within(p).getByRole('button', { name: 'Receber' }));
+    expect(cmds().map((m) => [m['tipo'], m['valorCentavos'], m['forma']])).toEqual([
+      ['pagar', 3333, 'pix'], ['pagar', 3333, 'pix'], ['pagar', 3334, 'pix'],
+    ]);
+    expect(new Set(cmds().map((m) => m['pagamentoId'])).size).toBe(3);
+  });
+
+  it('pagar por itens: 2 de 6 latas manda itens com a quantidade e o valor das unidades', async () => {
+    const user = userEvent.setup();
+    const estado = comanda([item('l1', 'lata', 6)]);
+    const c = conta([{ itemId: 'l1', quantidadeAberta: 6, precoUnitarioCentavos: 500, totalAbertoCentavos: 3000, totalPagoPorItemCentavos: 0 }], 3000, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Pagar por itens' }));
+    await user.clear(screen.getByLabelText('Quantidade de Lata'));
+    await user.type(screen.getByLabelText('Quantidade de Lata'), '2');
+    await user.click(screen.getByRole('radio', { name: 'Débito' }));
+    await user.click(screen.getByRole('button', { name: 'Receber itens' }));
+    expect(cmds()).toEqual([expect.objectContaining({
+      tipo: 'pagar', comandaId: 'c1', forma: 'debito', valorCentavos: 1000, recebidoCentavos: null, itens: [{ itemId: 'l1', quantidade: 2 }],
+    })]);
+  });
+
+  it('dinheiro: recebido R$ 50,00 para restante R$ 45,00 mostra Troco R$ 5,00 e manda o recebido', async () => {
+    const user = userEvent.setup();
+    const estado = comanda([item('i1', 'pic', 1)]);
+    const c = conta([{ itemId: 'i1', quantidadeAberta: 1, precoUnitarioCentavos: 4500, totalAbertoCentavos: 4500, totalPagoPorItemCentavos: 0 }], 4500, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.type(screen.getByLabelText('Recebido'), '50,00');
+    expect(screen.getByText('Troco R$ 5,00')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Receber' }));
+    expect(cmds()[0]).toMatchObject({ tipo: 'pagar', forma: 'dinheiro', valorCentavos: 4500, recebidoCentavos: 5000 });
+  });
+
+  it('Fechar só habilita com restante 0 e sem crédito; com crédito mostra Estorne', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: aberta } = picanha();
+    const { rerender } = render(<Fechamento estado={estado} conta={aberta} produtos={produtos} recarregar={async () => {}} />);
+    expect((screen.getByRole('button', { name: 'Fechar comanda' }) as HTMLButtonElement).disabled).toBe(true);
+
+    const paga = conta(aberta.linhas, 10000, 10000);
+    rerender(<Fechamento estado={estado} conta={paga} produtos={produtos} recarregar={async () => {}} />);
+    expect((screen.getByRole('button', { name: 'Fechar comanda' }) as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Fechar comanda' }));
+    expect(cmds()).toEqual([{ tipo: 'fechar', comandaId: 'c1' }]);
+
+    const credito = conta(aberta.linhas, 10000, 11000);
+    rerender(<Fechamento estado={estado} conta={credito} produtos={produtos} recarregar={async () => {}} />);
+    expect(screen.getByText(/Estorne R\$ 10,00/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Fechar comanda' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('estornar pede o motivo', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    estado.pagamentos = [{ id: 'pg1', forma: 'pix', valorCentavos: 3000, recebidoCentavos: null, estornado: false, sessaoId: 's1' }];
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Estornar' }));
+    expect((screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.type(screen.getByLabelText('Motivo'), 'errei a forma');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(executarComando).toHaveBeenCalledTimes(1);
+    expect(cmds()[0]).toEqual({ tipo: 'estornar', comandaId: 'c1', pagamentoId: 'pg1', motivo: 'errei a forma' });
+    expect(executarComando.mock.calls[0]![1]).toBeUndefined();
+    expect(typeof executarComando.mock.calls[0]![2]).toBe('string');
+  });
+
+  it('cancelar comanda pede PIN de gerente e motivo; reabrir (fechada) também', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    const { rerender } = render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Cancelar comanda' }));
+    await user.type(screen.getByLabelText('Motivo'), 'cliente foi embora');
+    expect((screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.type(screen.getByLabelText('PIN do gerente'), '9999');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(cmds()[0]).toEqual({ tipo: 'cancelar_comanda', comandaId: 'c1', motivo: 'cliente foi embora' });
+    expect(executarComando.mock.calls[0]![1]).toBe('9999');
+
+    rerender(<Fechamento estado={{ ...estado, situacao: 'fechada' }} conta={conta(c.linhas, 10000, 10000)} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Reabrir' }));
+    await user.type(screen.getByLabelText('Motivo'), 'faltou pedir');
+    await user.type(screen.getByLabelText('PIN do gerente'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(cmds()[1]).toEqual({ tipo: 'reabrir', comandaId: 'c1', motivo: 'faltou pedir' });
+    expect(executarComando.mock.calls[1]![1]).toBe('1234');
+  });
+
+  it('mostra o texto de erro do PIN (bloqueio) e mantém o pedido aberto', async () => {
+    const user = userEvent.setup();
+    executarComando.mockRejectedValueOnce(new Error('PIN bloqueado por 5 minutos'));
+    const { estado, conta: c } = picanha();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Cancelar comanda' }));
+    await user.type(screen.getByLabelText('Motivo'), 'x');
+    await user.type(screen.getByLabelText('PIN do gerente'), '0000');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('PIN bloqueado por 5 minutos');
+    expect(screen.getByLabelText('PIN do gerente')).toBeTruthy();
+  });
+
+  it('Abrir gaveta só aparece com impressora do caixa com gaveta', async () => {
+    const { estado, conta: c } = picanha();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await Promise.resolve();
+    expect(screen.queryByRole('button', { name: /Abrir gaveta/ })).toBeNull();
+    cleanup();
+    (window as unknown as { api: { listarImpressoras: unknown } }).api.listarImpressoras = vi.fn(async () => [
+      { id: 'i1', lojaId: 'origem', nome: 'Caixa', tipo: 'rede', endereco: '1.1.1.1', largura: 80, papel: 'caixa', gaveta: true },
+    ]);
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    expect(await screen.findByRole('button', { name: /Abrir gaveta/ })).toBeTruthy();
+  });
+});

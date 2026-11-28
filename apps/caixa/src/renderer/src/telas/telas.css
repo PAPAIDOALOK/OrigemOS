@@ -54,3 +54,10 @@
 .tela .confirmacao { border: 2px solid #b3261e; border-radius: 8px; padding: 12px; }
 .tela .confirmacao .aviso { color: #b3261e; font-weight: 600; margin: 0 0 8px; }
 .tela .nota { color: #6b4e00; background: #fff4d6; border-radius: 6px; padding: 8px 12px; margin: 0; }
+.tela .comanda-view ul { list-style: none; padding: 0; }
+.tela .comanda-view li { padding: 8px 0; border-bottom: 1px solid #ddd; }
+.tela .comanda-view li.cancelado { color: #888; }
+.tela .mapa-mesas .mesas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tela .painel, .tela .fechamento, .tela .comanda-detalhe section { margin-top: 16px; }
+.tela .fechamento fieldset { border: 1px solid #b8b8ae; border-radius: 8px; margin: 8px 0; }
+.tela .opcao-forma { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-right: 16px; }

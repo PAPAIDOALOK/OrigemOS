@@ -59,7 +59,7 @@ export interface ApiCaixa {
   /** Operador do caixa: fica na memória do main até outro PIN. 5 PINs errados em 5 min bloqueiam por 5 min. */
   entrarOperador(pin: string): Promise<Pessoa>;
   operadorAtual(): Promise<Pessoa | null>;
-  executarComando(cmd: Comando, gerentePin?: string): Promise<ResultadoComando>;
+  executarComando(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<ResultadoComando>;
   executarComandoCaixa(cmd: ComandoCaixa): Promise<ReturnType<typeof executarComandoCaixa>>;
   comandasAbertas(): Promise<EstadoComanda[]>;
   lerComanda(id: string): Promise<EstadoComanda | undefined>;

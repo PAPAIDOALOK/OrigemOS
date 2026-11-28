@@ -8,3 +8,4 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #fafaf7; color
 .menu button.ativo { background: #3f7a5a; }
 .conteudo { padding: 24px; overflow: auto; }
 .rodape { grid-column: 1 / -1; padding: 6px 16px; font-size: 13px; background: #e8e8e2; border-top: 1px solid #d0d0c8; }
+.menu .operador { margin-top: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; padding: 8px; }

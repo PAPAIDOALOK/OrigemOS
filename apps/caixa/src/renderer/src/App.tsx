@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { Pessoa } from '@origem/core';
+import { msgErro } from '@origem/ui';
 import { MSG_RESTAURANDO, type EstadoSync } from '../../shared/api';
 import { Insumos } from './telas/Insumos';
 import { Entrada } from './telas/Entrada';
@@ -8,11 +10,47 @@ import { Contagem } from './telas/Contagem';
 import { Perdas } from './telas/Perdas';
 import { Posicao } from './telas/Posicao';
 import { Importar } from './telas/Importar';
+import { Comandas } from './telas/Comandas';
+import { Balcao } from './telas/Balcao';
 
 export const TELAS = [
-  'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
+  'Comandas', 'Balcão', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
 ] as const;
 type Tela = (typeof TELAS)[number];
+/** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres */
+const COM_OPERADOR: readonly Tela[] = ['Comandas', 'Balcão'];
+
+function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => void; aoCancelar: (() => void) | null }) {
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    if (enviando || pin.trim() === '') return;
+    setEnviando(true);
+    setErro(null);
+    try {
+      aoEntrar(await window.api.entrarOperador(pin.trim()));
+    } catch (err) {
+      setErro(msgErro(err));
+    } finally {
+      setEnviando(false);
+    }
+  }
+  return (
+    <form className="tela form" onSubmit={(e) => void enviar(e)}>
+      <p><strong>Entre com seu PIN</strong></p>
+      <label>PIN
+        <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} />
+      </label>
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      <div className="acoes">
+        <button type="submit" className="primario" disabled={enviando || pin.trim() === ''}>Entrar</button>
+        {aoCancelar && <button type="button" onClick={aoCancelar}>Cancelar</button>}
+      </div>
+    </form>
+  );
+}
 
 function textoSync(s: EstadoSync | null): string {
   if (!s || !s.ativo) return 'Sincronização: desligada';
@@ -26,8 +64,14 @@ function textoSync(s: EstadoSync | null): string {
 }
 
 export function App() {
-  const [tela, setTela] = useState<Tela>('Insumos');
+  const [tela, setTela] = useState<Tela>('Comandas');
+  const [operador, setOperador] = useState<Pessoa | null>(null);
+  const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
+
+  useEffect(() => {
+    Promise.resolve().then(() => window.api.operadorAtual()).then((p) => setOperador(p ?? null), () => setOperador(null));
+  }, []);
 
   const restaurando = sync?.restaurando ?? false;
   useEffect(() => {
@@ -47,10 +91,17 @@ export function App() {
         {TELAS.map((t) => (
           <button key={t} className={t === tela ? 'ativo' : ''} onClick={() => setTela(t)}>{t}</button>
         ))}
+        <div className="operador">
+          {operador && <span>Operador: {operador.nome}</span>}
+          <button onClick={() => { setTela('Comandas'); setTrocando(true); }}>Trocar operador</button>
+        </div>
       </nav>
       <main className="conteudo">
         <h2>{tela}</h2>
-        {tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada restaurando={restaurando} />
+        {COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
+          <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
+        ) : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
+          : tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada restaurando={restaurando} />
           : tela === 'Produtos' ? <Produtos />
           : tela === 'Contagem' ? <Contagem restaurando={restaurando} />
           : tela === 'Perdas' ? <Perdas restaurando={restaurando} />

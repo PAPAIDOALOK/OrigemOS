@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Comando, Conta, EstadoComanda, Mesa } from '@origem/core';
+import { msgErro } from '@origem/ui';
+import './telas.css';
+
+/** Intervalo da atualização periódica (os minutos do mapa e o que o aviso do main possa ter perdido). */
+export const ATUALIZAR_MS = 60_000;
+
+/** Chama `carregar` ao montar, quando o main avisa que comandas mudaram e a cada minuto. */
+export function useAtualizar(carregar: () => Promise<void>, chave: unknown): void {
+  const ref = useRef(carregar);
+  ref.current = carregar;
+  useEffect(() => {
+    const rodar = () => { void ref.current(); };
+    rodar();
+    const parar = window.eventos?.aoMudarComandas(rodar);
+    const t = setInterval(rodar, ATUALIZAR_MS);
+    return () => { clearInterval(t); parar?.(); };
+  }, [chave]);
+}
+
+/** Estado e conta de uma comanda, sempre atualizados. `dados` é null enquanto a comanda não existe. */
+export function useComanda(id: string | null) {
+  const [dados, setDados] = useState<{ estado: EstadoComanda; conta: Conta } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const rodada = useRef(0);
+  const carregar = useCallback(async () => {
+    const minha = ++rodada.current;
+    if (!id) { setDados(null); return; }
+    try {
+      const estado = await window.api.lerComanda(id);
+      const conta = estado ? await window.api.contaDe(id) : null;
+      if (minha !== rodada.current) return;
+      setDados(estado && conta ? { estado, conta } : null);
+      setErro(null);
+    } catch (e) {
+      if (minha === rodada.current) setErro(msgErro(e));
+    }
+  }, [id]);
+  useAtualizar(carregar, id);
+  return { dados, erro, recarregar: carregar };
+}
+
+export const rotuloComanda = (c: EstadoComanda, mesas: Mesa[]): string => {
+  if (c.balcao) return 'Balcão';
+  const m = c.mesaId ? mesas.find((x) => x.id === c.mesaId) : undefined;
+  if (m) return m.nome ?? `Mesa ${m.numero}`;
+  return c.cartao !== null ? `Cartão ${c.cartao}` : 'Comanda';
+};
+
+/**
+ * Executa comandos do caixa uma vez só. O `comandoId` de cada ação (chave) fica o mesmo até ela dar certo,
+ * então repetir o clique ou tentar de novo não duplica; um comando por vez.
+ */
+export function useExecutor(aoConcluir: () => void | Promise<void>) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const trava = useRef(false);
+  const ids = useRef(new Map<string, string>());
+  const depois = useRef(aoConcluir);
+  depois.current = aoConcluir;
+
+  /** `montar` recebe o id da ação; devolve o id se deu certo, ou null. */
+  async function executar(chave: string, montar: (id: string) => Comando, gerentePin?: string): Promise<string | null> {
+    if (trava.current) return null;
+    trava.current = true;
+    setOcupado(true);
+    setErro(null);
+    const id = ids.current.get(chave) ?? crypto.randomUUID();
+    ids.current.set(chave, id);
+    try {
+      await window.api.executarComando(montar(id), gerentePin, id);
+      ids.current.delete(chave);
+      await depois.current();
+      return id;
+    } catch (e) {
+      setErro(msgErro(e));
+      return null;
+    } finally {
+      trava.current = false;
+      setOcupado(false);
+    }
+  }
+  return { executar, erro, ocupado, limparErro: () => setErro(null) };
+}
+
+/** Pedido de motivo e/ou PIN do gerente antes de uma ação. */
+export function PedirDados({ titulo, motivo = false, pin = false, pinObrigatorio = false, ocupado = false, aoConfirmar, aoVoltar }: {
+  titulo: string; motivo?: boolean; pin?: boolean; pinObrigatorio?: boolean; ocupado?: boolean;
+  aoConfirmar: (d: { motivo: string; pin: string | undefined }) => void; aoVoltar: () => void;
+}) {
+  const [m, setM] = useState('');
+  const [p, setP] = useState('');
+  const pronto = (!motivo || m.trim() !== '') && (!pinObrigatorio || p.trim() !== '');
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    if (pronto && !ocupado) aoConfirmar({ motivo: m.trim(), pin: p.trim() === '' ? undefined : p.trim() });
+  };
+  return (
+    <form className="form pedido" onSubmit={enviar}>
+      <p><strong>{titulo}</strong></p>
+      {motivo && <label>Motivo<input type="text" value={m} onChange={(e) => setM(e.target.value)} autoFocus /></label>}
+      {pin && (
+        <label>{pinObrigatorio ? 'PIN do gerente' : 'PIN do gerente (se o item já saiu na cozinha)'}
+          <input type="password" inputMode="numeric" autoComplete="off" value={p} onChange={(e) => setP(e.target.value)} />
+        </label>
+      )}
+      <div className="acoes">
+        <button type="submit" className="primario" disabled={!pronto || ocupado}>Confirmar</button>
+        <button type="button" onClick={aoVoltar}>Voltar</button>
+      </div>
+    </form>
+  );
+}
+
+/** Abrir gaveta: só existe se a impressora do caixa tem gaveta. O comando de abrir ainda não existe no main. */
+export function BotaoGaveta() {
+  const [tem, setTem] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(() => window.api.listarImpressoras()).then(
+      (l) => { if (vivo) setTem(l.some((i) => i.papel === 'caixa' && i.gaveta)); },
+      () => {},
+    );
+    return () => { vivo = false; };
+  }, []);
+  if (!tem) return null;
+  return <button type="button" disabled title="Em breve">Abrir gaveta (em breve)</button>;
+}

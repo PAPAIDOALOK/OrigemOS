@@ -97,9 +97,9 @@ export function criarApi(
       return operador;
     },
     async operadorAtual() { return operador; },
-    async executarComando(cmd, gerentePin) {
+    async executarComando(cmd, gerentePin, comandoId) {
       liberado();
-      const r = executarComando(db, cmd, autor(gerentePin), ctx());
+      const r = executarComando(db, cmd, autor(gerentePin), ctx(), comandoId);
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;
     },
