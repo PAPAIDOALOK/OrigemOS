@@ -1,0 +1,261 @@
+import { calcularBaixa } from '../baixa';
+import { formatarReais } from '../dinheiro';
+import type { Contexto, Produto } from '../tipos';
+import { aplicarPagamento, calcularConta } from './conta';
+import type { EstadoComanda, ItemComanda } from './estado';
+import type { Evento, FormaPagamento, ItemLancado, Mesa, Pessoa } from './tipos';
+
+export type Origem = 'caixa' | 'celular';
+
+export type Comando =
+  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean }
+  | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancado[] }
+  | { tipo: 'cancelar_item'; comandaId: string; itemId: string; motivo: string }
+  | { tipo: 'transferir'; comandaId: string; paraComandaId: string; itens: { itemId: string; quantidade: number; novoItemId: string }[] }
+  | { tipo: 'juntar'; comandaId: string; paraComandaId: string; novosIds: Record<string, string> }
+  | { tipo: 'trocar_mesa'; comandaId: string; mesaId: string | null }
+  | { tipo: 'pagar'; comandaId: string; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null; itens: { itemId: string; quantidade: number }[] }
+  | { tipo: 'estornar'; comandaId: string; pagamentoId: string; motivo: string }
+  | { tipo: 'fechar'; comandaId: string }
+  | { tipo: 'reabrir'; comandaId: string; motivo: string }
+  | { tipo: 'cancelar_comanda'; comandaId: string; motivo: string };
+
+export interface Situacao {
+  comandas: Map<string, EstadoComanda>; // as comandas envolvidas no comando
+  abertasPorCartao: Map<number, string>; mesas: Map<string, Mesa>; produtos: Map<string, Produto>;
+  sessaoAberta: string | null; itensImpressos: Set<string>;
+}
+
+export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
+
+export class ErroComando extends Error {
+  constructor(mensagem: string) {
+    super(mensagem);
+    this.name = 'ErroComando';
+  }
+}
+
+type CampoBase = 'id' | 'lojaId' | 'comandaId' | 'sessaoId' | 'pessoaId' | 'aparelho' | 'criadoEm';
+type Corpo = Evento extends infer E ? (E extends Evento ? Omit<E, CampoBase> : never) : never;
+type ItemTransferido = Extract<Evento, { tipo: 'itens_transferidos' }>['itens'][number];
+
+const SO_CAIXA = 'Só o caixa pode fazer isso';
+const PRECISA_GERENTE = 'Precisa do PIN de um gerente';
+
+function exigirCaixa(autor: Autor): void {
+  if (autor.origem !== 'caixa') throw new ErroComando(SO_CAIXA);
+}
+
+function exigirGerente(autor: Autor): Pessoa {
+  const g = autor.gerente;
+  if (!g || g.gerente !== true || !g.ativo) throw new ErroComando(PRECISA_GERENTE);
+  return g;
+}
+
+function exigirMotivo(motivo: string): void {
+  if (!motivo || motivo.trim() === '') throw new ErroComando('Informe o motivo');
+}
+
+function comandaDe(s: Situacao, id: string): EstadoComanda {
+  const c = s.comandas.get(id);
+  if (!c) throw new ErroComando('Comanda não encontrada');
+  return c;
+}
+
+function comandaAberta(s: Situacao, id: string): EstadoComanda {
+  const c = comandaDe(s, id);
+  if (c.situacao !== 'aberta') throw new ErroComando('Comanda não está aberta');
+  return c;
+}
+
+function destinoAberto(s: Situacao, origem: EstadoComanda, id: string): EstadoComanda {
+  const d = s.comandas.get(id);
+  if (!d || d.situacao !== 'aberta' || d.id === origem.id) throw new ErroComando('Comanda de destino não está aberta');
+  return d;
+}
+
+const quantidadeValida = (q: number): boolean => Number.isInteger(q) && q > 0;
+const pagoDe = (i: ItemComanda): number => i.pagas.reduce((t, p) => t + p.quantidade, 0);
+const temPagamentoValido = (c: EstadoComanda): boolean => c.pagamentos.some((p) => !p.estornado);
+
+function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string): ItemTransferido {
+  return {
+    itemId: item.id, quantidade, novoItemId,
+    item: {
+      id: item.id, produtoId: item.produtoId, quantidade,
+      escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
+      observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm,
+    },
+  };
+}
+
+/** Valida o comando contra a situação atual e devolve os eventos a gravar. Não faz I/O. */
+export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto): Evento[] {
+  const evento = (comandaId: string | null, corpo: Corpo): Evento => ({
+    id: ctx.novoId(), lojaId: ctx.lojaId, comandaId, sessaoId: s.sessaoAberta,
+    pessoaId: autor.pessoa.id, aparelho: autor.aparelho, criadoEm: ctx.agora, ...corpo,
+  } as Evento);
+
+  switch (cmd.tipo) {
+    case 'abrir': {
+      if (cmd.balcao) exigirCaixa(autor);
+      else if (cmd.mesaId == null && cmd.cartao == null) throw new ErroComando('Informe a mesa ou o cartão');
+      if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
+      if (cmd.cartao != null && s.abertasPorCartao.has(cmd.cartao)) {
+        throw new ErroComando(`Cartão ${cmd.cartao} já está aberto`);
+      }
+      return [evento(cmd.comandaId, {
+        tipo: 'comanda_aberta', mesaId: cmd.mesaId, cartao: cmd.cartao, ...(cmd.balcao ? { balcao: true } : {}),
+      })];
+    }
+
+    case 'lancar': {
+      comandaAberta(s, cmd.comandaId);
+      if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para lançar');
+      for (const item of cmd.itens) {
+        if (!quantidadeValida(item.quantidade)) throw new ErroComando('Quantidade inválida');
+        const produto = s.produtos.get(item.produtoId);
+        if (!produto) throw new ErroComando('Produto não encontrado');
+        // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
+        calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
+      }
+      return [evento(cmd.comandaId, { tipo: 'itens_lancados', loteId: cmd.loteId, itens: cmd.itens })];
+    }
+
+    case 'cancelar_item': {
+      const c = comandaAberta(s, cmd.comandaId);
+      exigirMotivo(cmd.motivo);
+      const item = c.itens.find((i) => i.id === cmd.itemId && !i.cancelado);
+      if (!item) throw new ErroComando('Item não está nesta comanda');
+      if (pagoDe(item) > 0) throw new ErroComando('Estorne o pagamento antes de cancelar');
+      const gerenteId = s.itensImpressos.has(item.id) ? exigirGerente(autor).id : null;
+      return [evento(cmd.comandaId, { tipo: 'item_cancelado', itemId: item.id, motivo: cmd.motivo, gerenteId })];
+    }
+
+    case 'transferir': {
+      const origem = comandaAberta(s, cmd.comandaId);
+      const destino = destinoAberto(s, origem, cmd.paraComandaId);
+      if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para transferir');
+      const usado = new Map<string, number>();
+      const itens = cmd.itens.map((t) => {
+        const item = origem.itens.find((i) => i.id === t.itemId && !i.cancelado);
+        if (!item) throw new ErroComando('Item não está nesta comanda');
+        if (!quantidadeValida(t.quantidade)) throw new ErroComando('Quantidade inválida');
+        const total = (usado.get(item.id) ?? 0) + t.quantidade;
+        usado.set(item.id, total);
+        if (total > item.quantidade) throw new ErroComando('Quantidade inválida');
+        if (total > item.quantidade - pagoDe(item)) throw new ErroComando('Itens pagos não podem ser transferidos');
+        return instantaneo(item, t.quantidade, t.novoItemId);
+      });
+      return [
+        evento(origem.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+        evento(destino.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+      ];
+    }
+
+    case 'juntar': {
+      const origem = comandaAberta(s, cmd.comandaId);
+      const destino = destinoAberto(s, origem, cmd.paraComandaId);
+      if (temPagamentoValido(origem)) throw new ErroComando('Estorne os pagamentos antes de juntar');
+      const itens = origem.itens.filter((i) => !i.cancelado && i.quantidade > 0).map((item) => {
+        const novoItemId = cmd.novosIds[item.id];
+        if (!novoItemId) throw new ErroComando('Item não está nesta comanda');
+        return instantaneo(item, item.quantidade, novoItemId);
+      });
+      const eventos: Evento[] = [];
+      if (itens.length > 0) {
+        eventos.push(
+          evento(origem.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+          evento(destino.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+        );
+      }
+      eventos.push(evento(origem.id, { tipo: 'comanda_fechada' }));
+      return eventos;
+    }
+
+    case 'trocar_mesa': {
+      const c = comandaAberta(s, cmd.comandaId);
+      if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
+      if (cmd.mesaId == null && c.cartao == null && !c.balcao) throw new ErroComando('Informe a mesa ou o cartão');
+      return [evento(cmd.comandaId, { tipo: 'mesa_trocada', mesaId: cmd.mesaId })];
+    }
+
+    case 'pagar': {
+      exigirCaixa(autor);
+      if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
+      const c = comandaAberta(s, cmd.comandaId);
+      const conta = calcularConta(c, s.produtos);
+      if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
+
+      const pagas: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] = [];
+      if (cmd.itens.length > 0) {
+        const usado = new Map<string, number>();
+        let soma = 0;
+        for (const p of cmd.itens) {
+          const linha = conta.linhas.find((l) => l.itemId === p.itemId);
+          if (!linha) throw new ErroComando('Item não está nesta comanda');
+          if (!quantidadeValida(p.quantidade)) throw new ErroComando('Quantidade inválida');
+          const total = (usado.get(p.itemId) ?? 0) + p.quantidade;
+          usado.set(p.itemId, total);
+          if (total > linha.quantidadeAberta) throw new ErroComando('Quantidade maior que a aberta');
+          soma += p.quantidade * linha.precoUnitarioCentavos;
+          pagas.push({ itemId: p.itemId, quantidade: p.quantidade, precoUnitarioCentavos: linha.precoUnitarioCentavos });
+        }
+        if (cmd.valorCentavos !== soma) throw new ErroComando('Valor diferente dos itens escolhidos');
+      }
+
+      let aplicado: { valorCentavos: number };
+      try {
+        aplicado = aplicarPagamento(conta.restanteCentavos, cmd.forma, cmd.valorCentavos, cmd.recebidoCentavos);
+      } catch (e) {
+        throw new ErroComando(e instanceof Error ? e.message : String(e));
+      }
+      if (aplicado.valorCentavos <= 0) throw new ErroComando('Nada a pagar');
+      return [evento(cmd.comandaId, {
+        tipo: 'pagamento', pagamentoId: cmd.pagamentoId, forma: cmd.forma, valorCentavos: aplicado.valorCentavos,
+        recebidoCentavos: cmd.recebidoCentavos, itens: pagas,
+      })];
+    }
+
+    case 'estornar': {
+      exigirCaixa(autor);
+      if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de estornar');
+      const c = comandaAberta(s, cmd.comandaId);
+      exigirMotivo(cmd.motivo);
+      if (!c.pagamentos.some((p) => p.id === cmd.pagamentoId && !p.estornado)) {
+        throw new ErroComando('Pagamento não encontrado');
+      }
+      return [evento(cmd.comandaId, { tipo: 'pagamento_estornado', pagamentoId: cmd.pagamentoId, motivo: cmd.motivo })];
+    }
+
+    case 'fechar': {
+      exigirCaixa(autor);
+      if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de fechar');
+      const c = comandaAberta(s, cmd.comandaId);
+      const conta = calcularConta(c, s.produtos);
+      if (conta.restanteCentavos > 0) throw new ErroComando(`Ainda falta ${formatarReais(conta.restanteCentavos)}`);
+      if (conta.creditoCentavos > 0) {
+        throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);
+      }
+      return [evento(cmd.comandaId, { tipo: 'comanda_fechada' })];
+    }
+
+    case 'reabrir': {
+      exigirCaixa(autor);
+      const gerente = exigirGerente(autor);
+      exigirMotivo(cmd.motivo);
+      const c = comandaDe(s, cmd.comandaId);
+      if (c.situacao !== 'fechada') throw new ErroComando('Comanda não está fechada');
+      if (c.fechadaNaSessao !== s.sessaoAberta) throw new ErroComando('O caixa em que ela fechou já foi fechado');
+      return [evento(cmd.comandaId, { tipo: 'comanda_reaberta', motivo: cmd.motivo, gerenteId: gerente.id })];
+    }
+
+    case 'cancelar_comanda': {
+      const gerente = exigirGerente(autor);
+      exigirMotivo(cmd.motivo);
+      const c = comandaAberta(s, cmd.comandaId);
+      if (temPagamentoValido(c)) throw new ErroComando('Estorne os pagamentos antes de cancelar');
+      return [evento(cmd.comandaId, { tipo: 'comanda_cancelada', motivo: cmd.motivo, gerenteId: gerente.id })];
+    }
+  }
+}
