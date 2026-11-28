@@ -36,13 +36,13 @@ export class ErroComando extends Error {
 }
 
 type CampoBase = 'id' | 'lojaId' | 'comandaId' | 'sessaoId' | 'pessoaId' | 'aparelho' | 'criadoEm';
-type Corpo = Evento extends infer E ? (E extends Evento ? Omit<E, CampoBase> : never) : never;
+export type Corpo = Evento extends infer E ? (E extends Evento ? Omit<E, CampoBase> : never) : never;
 type ItemTransferido = Extract<Evento, { tipo: 'itens_transferidos' }>['itens'][number];
 
 const SO_CAIXA = 'Só o caixa pode fazer isso';
 const PRECISA_GERENTE = 'Precisa do PIN de um gerente';
 
-function exigirCaixa(autor: Autor): void {
+export function exigirCaixa(autor: Autor): void {
   if (autor.origem !== 'caixa') throw new ErroComando(SO_CAIXA);
 }
 
@@ -89,12 +89,16 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
   };
 }
 
+export function montarEvento(ctx: Contexto, autor: Autor, sessaoId: string | null, comandaId: string | null, corpo: Corpo): Evento {
+  return {
+    id: ctx.novoId(), lojaId: ctx.lojaId, comandaId, sessaoId,
+    pessoaId: autor.pessoa.id, aparelho: autor.aparelho, criadoEm: ctx.agora, ...corpo,
+  } as Evento;
+}
+
 /** Valida o comando contra a situação atual e devolve os eventos a gravar. Não faz I/O. */
 export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto): Evento[] {
-  const evento = (comandaId: string | null, corpo: Corpo): Evento => ({
-    id: ctx.novoId(), lojaId: ctx.lojaId, comandaId, sessaoId: s.sessaoAberta,
-    pessoaId: autor.pessoa.id, aparelho: autor.aparelho, criadoEm: ctx.agora, ...corpo,
-  } as Evento);
+  const evento = (comandaId: string | null, corpo: Corpo): Evento => montarEvento(ctx, autor, s.sessaoAberta, comandaId, corpo);
 
   switch (cmd.tipo) {
     case 'abrir': {
