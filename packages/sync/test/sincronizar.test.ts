@@ -63,6 +63,8 @@ class RemotoFalso implements Remoto {
       .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm) || a.id.localeCompare(b.id));
     return todos.slice(pagina * PAGINA_MOVIMENTOS, (pagina + 1) * PAGINA_MOVIMENTOS);
   }
+  async enviarEventos(): Promise<void> {}
+  async baixarEventos(): Promise<never[]> { return []; }
   async buscarCadastrosDesde(cursor: string) {
     if (this.falhar) throw this.falhar;
     const novos = <T,>(mapa: Map<string, T>) => [...mapa.entries()].filter(([k]) => this.recebido.get(k)! > comMargem(cursor));
@@ -230,7 +232,7 @@ describe('restaurarMovimentos (reinstalação)', () => {
 
   it('banco local vazio: puxa todos os movimentos (várias páginas), grava como sincronizados e não reenvia', async () => {
     semearRemoto(PAGINA_MOVIMENTOS + 5);
-    const r = await restaurarMovimentos(db, remoto);
+    const r = await restaurarMovimentos(db, remoto, 'L1');
     expect(r).toEqual({ restaurados: PAGINA_MOVIMENTOS + 5, pulou: false });
     expect(remoto.paginasPedidas).toEqual([0, 1]);
     expect(repo.listarMovimentos(db, { lojaId: 'L1' })).toHaveLength(PAGINA_MOVIMENTOS + 5);
@@ -246,7 +248,7 @@ describe('restaurarMovimentos (reinstalação)', () => {
   it('com movimentos locais não faz nada', async () => {
     semearRemoto(3);
     repo.inserirMovimentos(db, [mov('local')]);
-    const r = await restaurarMovimentos(db, remoto);
+    const r = await restaurarMovimentos(db, remoto, 'L1');
     expect(r).toEqual({ restaurados: 0, pulou: true });
     expect(remoto.paginasPedidas).toEqual([]);
     expect(repo.listarMovimentos(db, { lojaId: 'L1' }).map((m) => m.id)).toEqual(['local']);
@@ -257,13 +259,13 @@ describe('restaurarMovimentos (reinstalação)', () => {
     semearRemoto(PAGINA_MOVIMENTOS + 1);
     const original = remoto.buscarMovimentos.bind(remoto);
     remoto.buscarMovimentos = (d, p) => (p === 1 ? Promise.reject(new Error('caiu')) : original(d, p));
-    await expect(restaurarMovimentos(db, remoto)).rejects.toThrow('caiu');
+    await expect(restaurarMovimentos(db, remoto, 'L1')).rejects.toThrow('caiu');
     expect(repo.temMovimentos(db)).toBe(false);
     expect(estado('restaurado')).toBeUndefined();
   });
 
   it('nuvem vazia: marca restaurado e segue', async () => {
-    expect(await restaurarMovimentos(db, remoto)).toEqual({ restaurados: 0, pulou: false });
+    expect(await restaurarMovimentos(db, remoto, 'L1')).toEqual({ restaurados: 0, pulou: false });
     expect(estado('restaurado')).toBe('sim');
   });
 });

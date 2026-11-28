@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { repo, type SqlDriver } from '@origem/db';
 import { receberCadastros, remotoSupabase, restaurarMovimentos, sincronizar, type Remoto } from '@origem/sync';
 import { ESTADO_SYNC_DESLIGADO, type EstadoSync } from '../shared/api';
-import { INTERVALO_SYNC_MS } from './config';
+import { INTERVALO_SYNC_MS, LOJA_ID } from './config';
 
 export interface CredenciaisSync { url: string; chave: string; email: string; senha: string }
 
@@ -50,7 +50,7 @@ export function iniciarSync(
       remoto ??= await conectar(cred!);
       if (estado.restaurando) {
         await receberCadastros(db, remoto);
-        await restaurarMovimentos(db, remoto);
+        await restaurarMovimentos(db, remoto, LOJA_ID);
         estado.restaurando = false;
       }
       const agora = new Date().toISOString();

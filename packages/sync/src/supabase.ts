@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Embalagem, FaixaPreco, FichaTecnica, Insumo, Movimento, Produto, TipoMovimento, Unidade } from '@origem/core';
+import type { LinhaEvento } from '@origem/db';
 import { PAGINA_MOVIMENTOS, type Remoto } from './remoto';
 
 export interface LinhaInsumo {
@@ -96,6 +97,24 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
         .range(de, de + PAGINA_MOVIMENTOS - 1);
       conferir(error);
       return ((data ?? []) as LinhaMovimento[]).map(linhaParaMovimento);
+    },
+    async enviarEventos(linhas) {
+      if (linhas.length === 0) return;
+      // insert-only: sem UPDATE em eventos (RLS); duplicados são ignorados. `dados` sobe como jsonb.
+      const { error } = await cliente.from('eventos')
+        .upsert(linhas.map((l) => ({ ...l, dados: JSON.parse(l.dados) })), { onConflict: 'loja_id,id', ignoreDuplicates: true });
+      conferir(error);
+    },
+    async baixarEventos(lojaId, pagina, tamanho) {
+      const de = pagina * tamanho;
+      const { data, error } = await cliente.from('eventos').select('*').eq('loja_id', lojaId)
+        .order('criado_em', { ascending: true }).order('id', { ascending: true })
+        .range(de, de + tamanho - 1);
+      conferir(error);
+      return ((data ?? []) as (Omit<LinhaEvento, 'dados'> & { dados: unknown })[]).map((l) => ({
+        id: l.id, loja_id: l.loja_id, comanda_id: l.comanda_id, sessao_id: l.sessao_id, tipo: l.tipo,
+        dados: JSON.stringify(l.dados), pessoa_id: l.pessoa_id, aparelho: l.aparelho, criado_em: l.criado_em,
+      }));
     },
     async buscarCadastrosDesde(cursor) {
       const ins = await buscarTabela<LinhaInsumo & { recebido_em: string }>('insumos', cursor);

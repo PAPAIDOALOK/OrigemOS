@@ -1,5 +1,5 @@
 import { repo, type SqlDriver } from '@origem/db';
-import { PAGINA_MOVIMENTOS, type Remoto } from './remoto';
+import { PAGINA_EVENTOS, PAGINA_MOVIMENTOS, type Remoto } from './remoto';
 
 const EPOCA = '1970-01-01T00:00:00.000Z';
 const TAM_LOTE = 500;
@@ -47,8 +47,9 @@ export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<n
  * Reinstalação: com a tabela local de movimentos vazia, puxa todos os movimentos da nuvem e grava como já
  * sincronizados (não voltam a subir). Tudo numa transação só, depois de baixar todas as páginas: se a rede cair no
  * meio, nada fica pela metade e a próxima tentativa recomeça. Com movimentos locais, não faz nada.
+ * Os eventos das comandas da loja vêm junto, na mesma transação (`restaurados` conta só movimentos).
  */
-export async function restaurarMovimentos(db: SqlDriver, remoto: Remoto): Promise<{ restaurados: number; pulou: boolean }> {
+export async function restaurarMovimentos(db: SqlDriver, remoto: Remoto, lojaId: string): Promise<{ restaurados: number; pulou: boolean }> {
   if (repo.temMovimentos(db)) return { restaurados: 0, pulou: true };
   const todos: Awaited<ReturnType<Remoto['buscarMovimentos']>> = [];
   for (let pagina = 0; ; pagina++) {
@@ -56,8 +57,15 @@ export async function restaurarMovimentos(db: SqlDriver, remoto: Remoto): Promis
     todos.push(...lote);
     if (lote.length < PAGINA_MOVIMENTOS) break;
   }
+  const eventos: Awaited<ReturnType<Remoto['baixarEventos']>> = [];
+  for (let pagina = 0; ; pagina++) {
+    const lote = await remoto.baixarEventos(lojaId, pagina, PAGINA_EVENTOS);
+    eventos.push(...lote);
+    if (lote.length < PAGINA_EVENTOS) break;
+  }
   const restaurados = db.transaction(() => {
     if (repo.temMovimentos(db)) return 0; // alguém gravou enquanto baixava: não mistura
+    repo.inserirEventosRecebidos(db, eventos);
     const n = repo.inserirMovimentos(db, todos, { sincronizado: true });
     gravarEstado(db, CHAVE_RESTAURADO, 'sim');
     return n;
@@ -80,6 +88,14 @@ export async function sincronizar(
       await remoto.enviarMovimentos(lote);
       repo.marcarSincronizados(db, lote.map((m) => m.id));
       enviados += lote.length;
+    }
+
+    // 1b) eventos das comandas pendentes, no mesmo esquema
+    for (;;) {
+      const lote = repo.eventosPendentes(db, TAM_LOTE);
+      if (lote.length === 0) break;
+      await remoto.enviarEventos(lote);
+      repo.marcarEventosSincronizados(db, lote.map((e) => e.id));
     }
 
     // 2) cadastros remotos desde o último recebimento; última edição vence

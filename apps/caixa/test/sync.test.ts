@@ -24,6 +24,8 @@ function remotoFalso(): Remoto & { enviados: Movimento[] } {
     async enviarCadastros() {},
     async buscarCadastrosDesde(cursor) { return { insumos: [cerveja], produtos: [], cursor }; },
     async buscarMovimentos(_desde, pagina) { return pagina === 0 ? [entradaRemota] : []; },
+    async enviarEventos() {},
+    async baixarEventos() { return []; },
   };
 }
 

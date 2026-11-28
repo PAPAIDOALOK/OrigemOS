@@ -19,6 +19,12 @@ export interface FiltroMovimentos {
   limite?: number; offset?: number;
 }
 
+/** Linha da tabela `eventos` como vai e vem da nuvem; `dados` é o JSON em texto. */
+export interface LinhaEvento {
+  id: string; loja_id: string; comanda_id: string | null; sessao_id: string | null; tipo: string; dados: string;
+  pessoa_id: string; aparelho: string; criado_em: string;
+}
+
 interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Insumo['unidade']; tipo: Insumo['tipo'];
   volume_ml: number | null; embalagens: string; estoque_minimo: number; ativo: number; atualizado_em: string;
@@ -159,6 +165,39 @@ export const repo = {
       const lote = ids.slice(i, i + TAM);
       db.run(`UPDATE movimentos SET sincronizado = 1 WHERE id IN (${lote.map(() => '?').join(',')})`, lote);
     }
+  },
+
+  /** Eventos das comandas ainda não enviados, na ordem de gravação. `dados` segue como texto JSON. */
+  eventosPendentes(db: SqlDriver, limite: number): LinhaEvento[] {
+    return db.all<LinhaEvento>(
+      `SELECT id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em
+       FROM eventos WHERE sincronizado = 0 ORDER BY rowid LIMIT ?`,
+      [limite],
+    );
+  },
+
+  marcarEventosSincronizados(db: SqlDriver, ids: string[]): void {
+    const TAM = 500;
+    for (let i = 0; i < ids.length; i += TAM) {
+      const lote = ids.slice(i, i + TAM);
+      db.run(`UPDATE eventos SET sincronizado = 1 WHERE id IN (${lote.map(() => '?').join(',')})`, lote);
+    }
+  },
+
+  /** Grava eventos vindos da nuvem já como sincronizados; id repetido é ignorado. Devolve quantos entraram. */
+  inserirEventosRecebidos(db: SqlDriver, linhas: LinhaEvento[]): number {
+    return db.transaction(() => {
+      let n = 0;
+      for (const l of linhas) {
+        n += db.run(
+          `INSERT INTO eventos (id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em, sincronizado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+           ON CONFLICT(id) DO NOTHING`,
+          [l.id, l.loja_id, l.comanda_id, l.sessao_id, l.tipo, l.dados, l.pessoa_id, l.aparelho, l.criado_em],
+        );
+      }
+      return n;
+    });
   },
 
   cadastrosAlteradosDesde(db: SqlDriver, iso: string): { insumos: Insumo[]; produtos: Produto[] } {
