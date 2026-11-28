@@ -15,6 +15,7 @@
     "@origem/db": "workspace:*"
   },
   "devDependencies": {
+    "@origem/core": "workspace:*",
     "@types/node": "^24.19.4"
   }
 }

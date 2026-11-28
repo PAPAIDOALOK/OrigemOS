@@ -143,7 +143,8 @@ CREATE TABLE categorias_cozinha (
 );
 
 -- itens: ids dos itens lançados que a linha imprime (para saber o que já foi impresso);
--- visto: sem impressora, o caixa marcou o pedido como visto na lista
+-- visto: sem impressora, o caixa marcou o pedido como visto na lista;
+-- ja_impresso: o pedido já saiu na cozinha (impresso ou visto); nunca volta a 0, nem ao reimprimir
 CREATE TABLE fila_impressao (
   id TEXT PRIMARY KEY,
   loja_id TEXT NOT NULL,
@@ -153,6 +154,7 @@ CREATE TABLE fila_impressao (
   itens TEXT NOT NULL DEFAULT '[]',
   estado TEXT NOT NULL DEFAULT 'pendente' CHECK (estado IN ('pendente', 'impresso', 'erro')),
   visto INTEGER NOT NULL DEFAULT 0,
+  ja_impresso INTEGER NOT NULL DEFAULT 0,
   tentativas INTEGER NOT NULL DEFAULT 0,
   erro TEXT,
   criado_em TEXT NOT NULL

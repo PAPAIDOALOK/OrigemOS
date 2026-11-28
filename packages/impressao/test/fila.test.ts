@@ -118,3 +118,31 @@ describe('processarFila', () => {
     expect(usadas).toEqual(['cz1']);
   });
 });
+
+describe('processarFila: chamadas sobrepostas', () => {
+  it('duas chamadas ao mesmo tempo imprimem a linha uma só vez', async () => {
+    pedido('lote1');
+    impressora('cz');
+    let envios = 0;
+    const lento: Transporte = { enviar: async () => { envios++; await new Promise((r) => setTimeout(r, 50)); } };
+    const [a, b] = await Promise.all([processarFila(db, () => lento), processarFila(db, () => lento)]);
+    expect(envios).toBe(1);
+    expect(a).toEqual({ impressos: 1, erros: 0 });
+    expect(b).toEqual(a);
+    expect(linha('lote1')).toMatchObject({ estado: 'impresso', tentativas: 1 });
+    // terminada a rodada, uma nova chamada volta a funcionar
+    pedido('lote2');
+    expect(await processarFila(db, () => lento)).toEqual({ impressos: 1, erros: 0 });
+  });
+});
+
+describe('item já impresso', () => {
+  it('reimprimir não tira o item de itensImpressos: cancelar ainda exige o gerente', async () => {
+    pedido('lote1');
+    impressora('cz');
+    await processarFila(db, () => ({ enviar: async () => {} }));
+    reimprimir(db, 'lote1');
+    expect(linha('lote1')).toMatchObject({ estado: 'pendente' });
+    expect(db.get('SELECT 1 FROM fila_impressao f, json_each(f.itens) j WHERE f.ja_impresso = 1 AND j.value = ?', ['i1'])).toBeTruthy();
+  });
+});

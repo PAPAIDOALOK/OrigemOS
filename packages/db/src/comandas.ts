@@ -114,12 +114,12 @@ function chaveDe(cmd: Comando, comandoId: string | undefined): string | null {
   return comandoId === undefined ? null : `comando:${comandoId}`;
 }
 
-/** Ids dos itens lançados que já saíram na cozinha (linha impressa ou marcada como vista), entre os pedidos. */
+/** Ids dos itens lançados que já saíram na cozinha (linha que já foi impressa ou marcada como vista), entre os pedidos. */
 function impressos(db: SqlDriver, lojaId: string, ids: string[]): Set<string> {
   if (ids.length === 0) return new Set();
   const linhas = db.all<{ id: string }>(
     `SELECT DISTINCT j.value AS id FROM fila_impressao f, json_each(f.itens) j
-     WHERE f.loja_id = ? AND (f.estado = 'impresso' OR f.visto = 1) AND j.value IN (${ids.map(() => '?').join(',')})`,
+     WHERE f.loja_id = ? AND f.ja_impresso = 1 AND j.value IN (${ids.map(() => '?').join(',')})`,
     [lojaId, ...ids],
   );
   return new Set(linhas.map((l) => l.id));

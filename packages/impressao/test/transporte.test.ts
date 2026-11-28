@@ -51,6 +51,12 @@ describe('transporteRede', () => {
     await expect(transporteRede('127.0.0.1', porta).enviar(new Uint8Array([1]))).rejects.toThrow('Impressora desligada');
   });
 
+  it('impressora que aceita a conexão e fica parada vira Impressora desligada (timeout de envio)', async () => {
+    const { porta } = await ouvir(null); // não responde ao status; a espera do status é maior que o timeout de envio
+    await expect(transporteRede('127.0.0.1', porta, 3000, 5000, 200).enviar(new Uint8Array([1])))
+      .rejects.toThrow('Impressora desligada');
+  });
+
   it('tempo esgotado ao conectar vira Impressora desligada', async () => {
     // endereço que não responde; timeout curto para o teste não esperar os 3 s
     await expect(transporteRede('10.255.255.1', 9100, 150).enviar(new Uint8Array([1]))).rejects.toThrow('Impressora desligada');
@@ -64,7 +70,7 @@ function falsoSpawn(codigo: number, stderr = '') {
     chamadas.push(c);
     const handlers: Record<string, (x?: unknown) => void> = {};
     return {
-      stdin: { end: (s: string) => { c.stdin = s; setTimeout(() => handlers.close?.(codigo), 0); } },
+      stdin: { on: () => {}, end: (s: string) => { c.stdin = s; setTimeout(() => handlers.close?.(codigo), 0); } },
       stderr: { on: (_: string, fn: (b: Buffer) => void) => { if (stderr) fn(Buffer.from(stderr)); } },
       on: (ev: string, fn: (x?: unknown) => void) => { handlers[ev] = fn; },
     };
@@ -85,6 +91,18 @@ describe('transporteWindows', () => {
     expect(s).toContain(Buffer.from([0x1b, 0x40, 0x41]).toString('base64'));
     expect(s).toContain("'Cozinha ''A'''");
     expect(scriptWindows('X', new Uint8Array([1]))).toContain('FromBase64String');
+  });
+
+  it('erro no stdin do PowerShell rejeita em vez de estourar', async () => {
+    const spawn = (() => {
+      const h: Record<string, (x?: unknown) => void> = {};
+      return {
+        stdin: { on: (ev: string, fn: (x?: unknown) => void) => { h[`stdin:${ev}`] = fn; }, end: () => setTimeout(() => h['stdin:error']?.(new Error('EPIPE')), 0) },
+        stderr: { on: () => {} },
+        on: () => {},
+      };
+    }) as never;
+    await expect(transporteWindows('X', spawn).enviar(new Uint8Array([1]))).rejects.toThrow('EPIPE');
   });
 
   it('código de saída diferente de zero rejeita com o stderr', async () => {

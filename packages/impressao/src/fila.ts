@@ -46,7 +46,20 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
  * Imprime o que está pendente ou com erro. Linha sem impressora do papel (ou sem transporte para ela) continua
  * pendente, sem tentativa gasta: aparece na lista do caixa. Linha marcada como vista não imprime.
  */
-export async function processarFila(
+export function processarFila(
+  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null,
+): Promise<{ impressos: number; erros: number }> {
+  // chamadas sobrepostas (timer + botão) dividem a mesma rodada: senão a mesma linha sairia duas vezes
+  const rodando = emAndamento.get(db);
+  if (rodando) return rodando;
+  const rodada = processar(db, transportes).finally(() => emAndamento.delete(db));
+  emAndamento.set(db, rodada);
+  return rodada;
+}
+
+const emAndamento = new WeakMap<SqlDriver, Promise<{ impressos: number; erros: number }>>();
+
+async function processar(
   db: SqlDriver, transportes: (impressoraId: string) => Transporte | null,
 ): Promise<{ impressos: number; erros: number }> {
   const linhas = db.all<LinhaFila>(
@@ -64,7 +77,7 @@ export async function processarFila(
     try {
       await transporte.enviar(renderizar(l.conteudo, impressora.largura));
       db.run(
-        `UPDATE fila_impressao SET estado = 'impresso', erro = NULL, impressora_id = ?, tentativas = tentativas + 1 WHERE id = ?`,
+        `UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1, erro = NULL, impressora_id = ?, tentativas = tentativas + 1 WHERE id = ?`,
         [impressora.id, l.id],
       );
       impressos++;
@@ -81,10 +94,10 @@ export async function processarFila(
 
 /** O caixa viu o pedido na lista e deu por entregue sem imprimir: o item conta como impresso, a linha não imprime. */
 export function marcarVisto(db: SqlDriver, id: string): void {
-  db.run('UPDATE fila_impressao SET visto = 1 WHERE id = ?', [id]);
+  db.run('UPDATE fila_impressao SET visto = 1, ja_impresso = 1 WHERE id = ?', [id]);
 }
 
-/** Manda de novo para a fila (as tentativas ficam). Também desfaz o "visto". */
+/** Manda de novo para a fila (as tentativas ficam). Também desfaz o "visto"; `ja_impresso` fica, então o item segue contando como impresso. */
 export function reimprimir(db: SqlDriver, id: string): void {
   db.run(`UPDATE fila_impressao SET estado = 'pendente', visto = 0, erro = NULL WHERE id = ?`, [id]);
 }

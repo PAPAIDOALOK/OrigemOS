@@ -13,9 +13,11 @@ const semPapel = (status: number): boolean => (status & 0x60) !== 0;
 
 /**
  * Impressora de rede (porta 9100). Antes de enviar, consulta o status do papel; impressora que não responde à
- * consulta recebe o pedido mesmo assim. Recusa ou 3 s sem conectar = desligada.
+ * consulta recebe o pedido mesmo assim. Recusa, 3 s sem conectar ou 10 s parada durante o envio = desligada.
  */
-export function transporteRede(host: string, porta = 9100, timeoutMs = 3000, esperaStatusMs = 1000): Transporte {
+export function transporteRede(
+  host: string, porta = 9100, timeoutMs = 3000, esperaStatusMs = 1000, envioMs = 10_000,
+): Transporte {
   return {
     enviar: (bytes) => new Promise<void>((resolve, reject) => {
       const socket = connect({ host, port: porta });
@@ -33,7 +35,7 @@ export function transporteRede(host: string, porta = 9100, timeoutMs = 3000, esp
           ? new Error('Impressora desligada') : e);
       });
       socket.once('connect', () => {
-        socket.setTimeout(0);
+        socket.setTimeout(envioMs, desligada); // impressora que aceita e não escoa não trava a fila
         let enviou = false;
         const enviar = () => {
           if (enviou || fim) return;
@@ -107,6 +109,7 @@ export function transporteWindows(nomeImpressora: string, spawn: Spawn = spawnRe
         if (codigo === 0) resolve();
         else reject(new Error(erro.trim() || `PowerShell terminou com código ${codigo}`));
       });
+      filho.stdin?.on('error', (e: Error) => reject(e));
       filho.stdin?.end(scriptWindows(nomeImpressora, bytes));
     }),
   };

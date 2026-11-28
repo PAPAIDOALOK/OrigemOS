@@ -252,7 +252,7 @@ describe('executarComando: fila da cozinha', () => {
     exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i2', motivo: 'errado' });
     expect(fila().map((l) => l.id)).toEqual(['lote1']);
 
-    db.run("UPDATE fila_impressao SET estado = 'impresso' WHERE id = 'lote1'");
+    db.run("UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1 WHERE id = 'lote1'");
     expect(() => exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' })).toThrow('Precisa do PIN de um gerente');
     exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' }, { ...garcom, gerente });
     const f = fila();
@@ -263,7 +263,7 @@ describe('executarComando: fila da cozinha', () => {
   it('item marcado como visto (sem impressora) conta como impresso, também depois de transferido', () => {
     abrir('c1', 10); abrir('c2', 11);
     lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-batata', quantidade: 2 }]);
-    db.run("UPDATE fila_impressao SET visto = 1 WHERE id = 'lote1'");
+    db.run("UPDATE fila_impressao SET visto = 1, ja_impresso = 1 WHERE id = 'lote1'");
     exec({ tipo: 'transferir', comandaId: 'c1', paraComandaId: 'c2', itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'i1b' }] });
     expect(() => exec({ tipo: 'cancelar_item', comandaId: 'c2', itemId: 'i1b', motivo: 'errado' })).toThrow('Precisa do PIN de um gerente');
     exec({ tipo: 'cancelar_item', comandaId: 'c2', itemId: 'i1b', motivo: 'errado' }, { ...garcom, gerente });
