@@ -1,0 +1,256 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Comando, Conta, EstadoComanda, ItemComanda, Mesa, Pessoa, Produto } from '@origem/core';
+import { App } from '../src/App';
+import { criarCliente } from '../src/cliente';
+import { criarFila, type Fila } from '../src/fila';
+
+const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-11-28T00:00:00Z' };
+const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] } };
+const mesa = (id: string, numero: number): Mesa => ({ ...base, id, numero, nome: null });
+const ana: Pessoa = { ...base, id: 'p1', nome: 'Ana', gerente: false };
+const bia: Pessoa = { ...base, id: 'p2', nome: 'Bia', gerente: true };
+const AGUARDANDO = 'Aparelho aguardando aprovação no caixa';
+const GERENTE = 'Precisa do PIN de um gerente';
+
+interface CorpoComando { comando: Comando; gerentePin?: string; comandoId?: string }
+
+/** Servidor da loja de mentira, com o mesmo formato de fio de apps/caixa/src/main/servidor.ts. */
+function servidorFalso() {
+  const s = {
+    aprovado: false,
+    comandas: new Map<string, EstadoComanda>(),
+    impressos: new Set<string>(),
+    conferencias: [] as string[],
+    comandos: [] as CorpoComando[],
+  };
+  const conta = (c: EstadoComanda): Conta => {
+    const ativos = c.itens.filter((i) => !i.cancelado);
+    const total = ativos.reduce((t, i) => t + i.quantidade * 500, 0);
+    return {
+      linhas: ativos.map((i) => ({ itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: 500, totalAbertoCentavos: i.quantidade * 500, totalPagoPorItemCentavos: 0 })),
+      totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0,
+    };
+  };
+  const resp = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
+  const fetch = vi.fn(async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const caminho = new URL(url).pathname;
+    const h = new Headers(init.headers);
+    const corpo = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+    if (caminho === '/api/aparelho') return resp(200, { aparelhoId: 'ap1', token: 'tk' });
+    if (h.get('x-aparelho') !== 'ap1:tk') return resp(403, { erro: 'Aparelho não cadastrado: peça acesso de novo' });
+    if (!s.aprovado) return resp(403, { erro: AGUARDANDO });
+    if (caminho === '/api/entrar') {
+      const p = corpo['pin'] === '1234' ? ana : corpo['pin'] === '9999' ? bia : null;
+      return p ? resp(200, { sessaoToken: `s-${p.id}`, pessoa: p }) : resp(401, { erro: 'PIN inválido' });
+    }
+    if (!/^Bearer s-/.test(h.get('authorization') ?? '')) return resp(401, { erro: 'Entre com seu PIN' });
+    const quem = h.get('authorization') === 'Bearer s-p2' ? bia : ana;
+    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: [lata], categorias: ['Bar'], pessoas: [ana, bia] });
+    if (caminho === '/api/comandas') return resp(200, [...s.comandas.values()].filter((c) => c.situacao === 'aberta').map((c) => ({ estado: c, conta: conta(c) })));
+    const m = /^\/api\/comandas\/(.+)$/.exec(caminho);
+    if (m) {
+      const c = s.comandas.get(m[1]!);
+      return c ? resp(200, { estado: c, conta: conta(c) }) : resp(404, { erro: 'Comanda não encontrada' });
+    }
+    const conf = /^\/api\/conferencia\/(.+)$/.exec(caminho);
+    if (conf && init.method === 'POST') {
+      s.conferencias.push(conf[1]!);
+      return resp(200, { ok: true });
+    }
+    if (caminho === '/api/comando' && init.method === 'POST') {
+      const cmd = corpo['comando'] as Comando;
+      s.comandos.push(corpo as unknown as CorpoComando);
+      if (cmd.tipo === 'abrir') {
+        s.comandas.set(cmd.comandaId, {
+          id: cmd.comandaId, mesaId: cmd.mesaId, cartao: cmd.cartao, balcao: false, situacao: 'aberta',
+          abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, itens: [], pagamentos: [],
+        });
+      } else if (cmd.tipo === 'lancar') {
+        const c = s.comandas.get(cmd.comandaId);
+        if (!c) return resp(422, { erro: 'Comanda não encontrada' });
+        c.itens.push(...cmd.itens.map((i): ItemComanda => ({ ...i, pessoaId: quem.id, lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] })));
+      } else if (cmd.tipo === 'cancelar_item') {
+        const c = s.comandas.get(cmd.comandaId)!;
+        if (s.impressos.has(cmd.itemId)) {
+          if (corpo['gerentePin'] === undefined) return resp(422, { erro: GERENTE });
+          if (corpo['gerentePin'] !== '9999') return resp(403, { erro: GERENTE });
+        }
+        c.itens = c.itens.map((i) => (i.id === cmd.itemId ? { ...i, cancelado: true } : i));
+      } else {
+        return resp(422, { erro: 'não suportado no teste' });
+      }
+      return resp(200, { avisos: [], jaExecutado: false, comandasAlteradas: [cmd.comandaId] });
+    }
+    return resp(404, { erro: 'Não encontrado' });
+  });
+  return { s, fetch };
+}
+
+class WsMudo {
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  send() {}
+  close() {}
+}
+
+let srv: ReturnType<typeof servidorFalso>;
+let fila: Fila | undefined;
+
+function montar() {
+  fila?.parar();
+  const cliente = criarCliente('http://loja.test:5000', localStorage, {
+    fetch: srv.fetch as unknown as typeof fetch, WebSocket: WsMudo as unknown as typeof WebSocket,
+  });
+  fila = criarFila((c, id) => cliente.enviar(c, undefined, id), localStorage);
+  return render(<App cliente={cliente} fila={fila} />);
+}
+
+async function entrar(pin = '1234') {
+  srv.s.aprovado = true;
+  localStorage.setItem('origem.aparelho', JSON.stringify({ aparelhoId: 'ap1', token: 'tk' }));
+  montar();
+  await userEvent.type(await screen.findByLabelText('PIN'), pin);
+  await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+  await screen.findByRole('button', { name: /^Mesa 4/ });
+}
+
+function comandaImpressa() {
+  srv.s.comandas.set('c5', {
+    id: 'c5', mesaId: 'm5', cartao: null, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'p1',
+    fechadaNaSessao: null, pagamentos: [],
+    itens: [{ id: 'i5', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', pessoaId: 'p1', lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] }],
+  });
+  srv.s.impressos.add('i5');
+}
+
+/** Faz só o POST /api/comando cair (ou responder `resposta`); o resto continua no servidor falso. */
+function trocarComando(resposta: () => Promise<Response>) {
+  const real = srv.fetch.getMockImplementation()!;
+  srv.fetch.mockImplementation(async (url, init) => (String(url).endsWith('/api/comando') ? resposta() : real(url, init)));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  srv = servidorFalso();
+});
+afterEach(() => {
+  cleanup();
+  fila?.parar();
+  fila = undefined;
+});
+
+describe('app do garçom', () => {
+  it('sem acesso aprovado: pede acesso e mostra para pedir ao caixa', async () => {
+    montar();
+    await userEvent.type(await screen.findByLabelText('Nome deste celular'), 'Celular da Ana');
+    await userEvent.click(screen.getByRole('button', { name: 'Pedir acesso' }));
+    expect(await screen.findByText('Peça para o caixa aprovar este celular')).toBeTruthy();
+    expect(srv.fetch.mock.calls[0]![0]).toBe('http://loja.test:5000/api/aparelho');
+    expect(JSON.parse(String(srv.fetch.mock.calls[0]![1]!.body))).toEqual({ nome: 'Celular da Ana' });
+
+    cleanup();
+    montar(); // recarregou: continua aguardando
+    expect(await screen.findByText('Peça para o caixa aprovar este celular')).toBeTruthy();
+    expect(screen.queryByLabelText('PIN')).toBeNull();
+  });
+
+  it('PIN errado mostra a mensagem do servidor; PIN certo leva ao mapa', async () => {
+    srv.s.aprovado = true;
+    localStorage.setItem('origem.aparelho', JSON.stringify({ aparelhoId: 'ap1', token: 'tk' }));
+    montar();
+    await userEvent.type(await screen.findByLabelText('PIN'), '0000');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText('PIN inválido')).toBeTruthy();
+    await userEvent.clear(screen.getByLabelText('PIN'));
+    await userEvent.type(screen.getByLabelText('PIN'), '1234');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByRole('button', { name: /^Mesa 4/ })).toBeTruthy();
+    expect(screen.getByText('Ana')).toBeTruthy();
+  });
+
+  it('abrir mesa 4 → lançar → a comanda mostra o item; ids gerados no celular', async () => {
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(await screen.findByRole('heading', { name: 'Mesa 4' })).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByTestId('comanda')).getByText(/1x Lata/)).toBeTruthy());
+
+    const [abrir, lancar] = srv.s.comandos;
+    expect(abrir!.comando).toMatchObject({ tipo: 'abrir', mesaId: 'm4', cartao: null });
+    expect(abrir!.comando).not.toHaveProperty('balcao');
+    expect(lancar!.comando).toMatchObject({ tipo: 'lancar', comandaId: abrir!.comando.comandaId });
+    expect(lancar!.comando.tipo === 'lancar' && lancar!.comando.loteId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(abrir!.comandoId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('cancelar item impresso pede o PIN de gerente e reenvia com ele', async () => {
+    comandaImpressa();
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar item' }));
+    await userEvent.type(screen.getByLabelText('Motivo'), 'cliente desistiu');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
+    const pin = await screen.findByLabelText('PIN do gerente');
+    expect(screen.getByText(GERENTE)).toBeTruthy();
+    await userEvent.type(pin, '9999');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
+    await waitFor(() => expect(srv.s.comandas.get('c5')!.itens[0]!.cancelado).toBe(true));
+    const tentativas = srv.s.comandos.filter((c) => c.comando.tipo === 'cancelar_item');
+    expect(tentativas).toHaveLength(2);
+    expect(tentativas[0]!.gerentePin).toBeUndefined();
+    expect(tentativas[1]).toMatchObject({ gerentePin: '9999', comando: { itemId: 'i5', motivo: 'cliente desistiu' } });
+    expect(tentativas[1]!.comandoId).toBe(tentativas[0]!.comandoId);
+    await waitFor(() => expect(screen.queryByLabelText('PIN do gerente')).toBeNull());
+  });
+
+  it('"Pedir conferência" chama /api/conferencia/:id', async () => {
+    comandaImpressa();
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pedir conferência' }));
+    await waitFor(() => expect(srv.s.conferencias).toEqual(['c5']));
+    expect(await screen.findByText('Conferência pedida')).toBeTruthy();
+  });
+
+  it('não existe botão de receber, fechar, estornar, reabrir, juntar ou cancelar comanda', async () => {
+    comandaImpressa();
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    expect(await screen.findByRole('heading', { name: 'Mesa 5' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Transferir' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trocar mesa' })).toBeTruthy();
+    for (const b of screen.getAllByRole('button')) {
+      expect(b.textContent ?? '').not.toMatch(/receber|pagar|fechar|estornar|reabrir|juntar|cancelar comanda/i);
+    }
+  });
+
+  it('sem conexão: o lançamento fica na fila, a barra avisa e aparece na comanda', async () => {
+    comandaImpressa();
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('heading', { name: 'Mesa 5' });
+    trocarComando(() => Promise.reject(new TypeError('Failed to fetch')));
+    await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(await screen.findByText('Sem conexão — 1 pendente')).toBeTruthy();
+    const pendentes = screen.getByRole('list', { name: 'Aguardando envio' });
+    expect(within(pendentes).getByText(/1x Lata/)).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('origem.fila')!)).toHaveLength(1);
+  });
+
+  it('422 da fila aparece como erro', async () => {
+    await entrar();
+    trocarComando(async () => new Response(JSON.stringify({ erro: 'Mesa 4 já tem comanda aberta' }), { status: 422 }));
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    expect(await screen.findByText(/Mesa 4 já tem comanda aberta/)).toBeTruthy();
+  });
+});

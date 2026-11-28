@@ -13,3 +13,6 @@ App Electron do caixa (`pnpm --filter caixa dev`).
   cadastros e todos os movimentos da loja; até terminar, os botões de registrar mostram
   "Restaurando dados da nuvem…" e ficam desabilitados (sem rede, ele tenta de novo a cada 30 s).
 - O banco fica em `<userData>/origem.db` (no Windows: `%APPDATA%\caixa`).
+- App do garçom: `pnpm --filter caixa build` builda `apps/garcom` antes e copia `apps/garcom/dist` para
+  `out/garcom`, que o servidor da loja serve no Wi-Fi (porta 5000). Em `pnpm --filter caixa dev`, rode antes
+  `pnpm --filter garcom build`; sem ele o servidor mostra a página "App do garçom ainda não instalado".

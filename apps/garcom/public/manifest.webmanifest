@@ -1,0 +1,11 @@
+{
+  "name": "Origem Garçom",
+  "short_name": "Garçom",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#222222",
+  "icons": [{ "src": "./icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
