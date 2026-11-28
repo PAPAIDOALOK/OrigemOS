@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { normalize, type Mesa, type Pessoa } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { Impressora } from '@origem/db';
-import type { AparelhoPendente } from '../../../shared/api';
+import type { AparelhoAprovado, AparelhoPendente } from '../../../shared/api';
 import { ErroTela } from './comum';
 import './telas.css';
 
@@ -15,7 +15,7 @@ const hora = (iso: string): string => {
 };
 
 interface Dados {
-  pessoas: Pessoa[]; mesas: Mesa[]; pendentes: AparelhoPendente[]; impressoras: Impressora[];
+  pessoas: Pessoa[]; mesas: Mesa[]; pendentes: AparelhoPendente[]; aprovados: AparelhoAprovado[]; impressoras: Impressora[];
   categorias: string[]; salvas: string[];
 }
 
@@ -117,22 +117,62 @@ function Mesas({ mesas, executar }: { mesas: Mesa[]; executar: (f: () => Promise
   );
 }
 
-function Aparelhos({ pendentes, executar }: { pendentes: AparelhoPendente[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+/** Pergunta antes de uma ação sem volta (revogar aparelho, remover impressora). */
+function Confirmar({ texto, rotulo, aoConfirmar, aoVoltar }: { texto: string; rotulo: string; aoConfirmar: () => void; aoVoltar: () => void }) {
   return (
-    <fieldset>
-      <legend>Aparelhos pendentes</legend>
-      {pendentes.length === 0 ? <p>Nenhum aparelho esperando aprovação.</p> : (
-        <ul>
-          {pendentes.map((a) => (
-            <li key={a.id}>
-              <strong>{a.nome}</strong>{` · pediu acesso em ${hora(a.criadoEm)} `}
-              <button type="button" className="primario" onClick={() => void executar(() => window.api.aprovarAparelho(a.id, a.nome))}>Aprovar</button>
-              <button type="button" onClick={() => void executar(() => window.api.rejeitarAparelho(a.id))}>Rejeitar</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </fieldset>
+    <div className="confirmacao">
+      <p>{texto}</p>
+      <div className="acoes">
+        <button type="button" className="primario" aria-label={rotulo} onClick={aoConfirmar}>Confirmar</button>
+        <button type="button" onClick={aoVoltar}>Voltar</button>
+      </div>
+    </div>
+  );
+}
+
+function Aparelhos({ pendentes, aprovados, executar }: {
+  pendentes: AparelhoPendente[]; aprovados: AparelhoAprovado[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean>;
+}) {
+  const [revogando, setRevogando] = useState<AparelhoAprovado | null>(null);
+  return (
+    <>
+      <fieldset>
+        <legend>Aparelhos pendentes</legend>
+        {pendentes.length === 0 ? <p>Nenhum aparelho esperando aprovação.</p> : (
+          <ul>
+            {pendentes.map((a) => (
+              <li key={a.id}>
+                <strong>{a.nome}</strong>{` · pediu acesso em ${hora(a.criadoEm)} `}
+                <button type="button" className="primario" onClick={() => void executar(() => window.api.aprovarAparelho(a.id, a.nome))}>Aprovar</button>
+                <button type="button" onClick={() => void executar(() => window.api.rejeitarAparelho(a.id))}>Rejeitar</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>Aparelhos aprovados</legend>
+        {aprovados.length === 0 ? <p>Nenhum aparelho aprovado.</p> : (
+          <ul>
+            {aprovados.map((a) => (
+              <li key={a.id}>
+                <strong>{a.nome}</strong>{` · pediu acesso em ${hora(a.criadoEm)} `}
+                <button type="button" aria-label={`Revogar ${a.nome}`} onClick={() => setRevogando(a)}>Revogar</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {revogando && (
+          <Confirmar texto={`Revogar o acesso de ${revogando.nome}? O celular sai na hora e precisa pedir acesso de novo.`}
+            rotulo="Confirmar revogar" aoVoltar={() => setRevogando(null)}
+            aoConfirmar={() => {
+              const id = revogando.id;
+              setRevogando(null);
+              void executar(() => window.api.revogarAparelho(id), 'Acesso revogado');
+            }} />
+        )}
+      </fieldset>
+    </>
   );
 }
 
@@ -144,6 +184,7 @@ function Impressoras({ impressoras, executar }: { impressoras: Impressora[]; exe
   const [largura, setLargura] = useState<Impressora['largura']>(80);
   const [papel, setPapel] = useState<Impressora['papel']>('cozinha');
   const [gaveta, setGaveta] = useState(false);
+  const [removendo, setRemovendo] = useState<Impressora | null>(null);
 
   function limpar() { setId(null); setNome(''); setTipo('rede'); setEndereco(''); setLargura(80); setPapel('cozinha'); setGaveta(false); }
   function editar(i: Impressora) {
@@ -165,9 +206,20 @@ function Impressoras({ impressoras, executar }: { impressoras: Impressora[]; exe
             {`${i.nome} · ${i.papel === 'cozinha' ? 'cozinha' : 'caixa'} · ${i.tipo === 'rede' ? 'rede' : 'Windows'} ${i.endereco} · ${i.largura} mm `}
             <button type="button" aria-label={`Editar impressora ${i.nome}`} onClick={() => editar(i)}>Editar</button>
             <button type="button" aria-label={`Imprimir teste ${i.nome}`} onClick={() => void executar(() => window.api.imprimirTeste(i.id), 'Teste enviado para a fila')}>Imprimir teste</button>
+            <button type="button" aria-label={`Remover impressora ${i.nome}`} onClick={() => setRemovendo(i)}>Remover</button>
           </li>
         ))}
       </ul>
+      {removendo && (
+        <Confirmar texto={`Remover a impressora ${removendo.nome}? Ela para de imprimir; o que estiver na fila vai para outra do mesmo papel.`}
+          rotulo="Confirmar remover" aoVoltar={() => setRemovendo(null)}
+          aoConfirmar={() => {
+            const alvo = removendo.id;
+            setRemovendo(null);
+            if (id === alvo) limpar();
+            void executar(() => window.api.removerImpressora(alvo), 'Impressora removida');
+          }} />
+      )}
       <form className="form" onSubmit={(e) => void salvar(e)}>
         <label>Nome da impressora<input value={nome} onChange={(e) => setNome(e.target.value)} /></label>
         <label>Tipo
@@ -239,11 +291,11 @@ export function Cadastros() {
 
   const carregar = useCallback(async () => {
     try {
-      const [pessoas, mesas, pendentes, impressoras, produtos, salvas] = await Promise.all([
-        window.api.listarPessoas(), window.api.listarMesas(), window.api.aparelhosPendentes(),
+      const [pessoas, mesas, pendentes, aprovados, impressoras, produtos, salvas] = await Promise.all([
+        window.api.listarPessoas(), window.api.listarMesas(), window.api.aparelhosPendentes(), window.api.aparelhosAprovados(),
         window.api.listarImpressoras(), window.api.listarProdutos(), window.api.categoriasCozinha(),
       ]);
-      setDados({ pessoas, mesas, pendentes, impressoras, categorias: [...new Set(produtos.map((p) => p.categoria))], salvas });
+      setDados({ pessoas, mesas, pendentes, aprovados, impressoras, categorias: [...new Set(produtos.map((p) => p.categoria))], salvas });
     } catch (e) {
       setErro(msgErro(e));
     }
@@ -275,7 +327,7 @@ export function Cadastros() {
         <>
           <Pessoas pessoas={dados.pessoas} executar={executar} />
           <Mesas mesas={dados.mesas} executar={executar} />
-          <Aparelhos pendentes={dados.pendentes} executar={executar} />
+          <Aparelhos pendentes={dados.pendentes} aprovados={dados.aprovados} executar={executar} />
           <Impressoras impressoras={dados.impressoras} executar={executar} />
           <Categorias key={dados.salvas.join('|')} categorias={dados.categorias} salvas={dados.salvas} executar={executar} />
         </>

@@ -132,9 +132,11 @@ export function PedirDados({ titulo, motivo = false, pin = false, pinObrigatorio
   );
 }
 
-/** Abrir gaveta: só existe se a impressora do caixa tem gaveta. O comando de abrir ainda não existe no main. */
+/** Abrir gaveta: só existe se a impressora do caixa tem gaveta; o main manda o pulso (ESC p) para ela. */
 export function BotaoGaveta() {
   const [tem, setTem] = useState(false);
+  const [abrindo, setAbrindo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
     Promise.resolve().then(() => window.api.listarImpressoras()).then(
@@ -144,7 +146,23 @@ export function BotaoGaveta() {
     return () => { vivo = false; };
   }, []);
   if (!tem) return null;
-  return <button type="button" disabled title="Em breve">Abrir gaveta (em breve)</button>;
+  async function abrir() {
+    setAbrindo(true);
+    setErro(null);
+    try {
+      await window.api.abrirGaveta();
+    } catch (e) {
+      setErro(msgErro(e));
+    } finally {
+      setAbrindo(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" disabled={abrindo} onClick={() => void abrir()}>Abrir gaveta</button>
+      {erro && <span className="erro" role="alert">{erro}</span>}
+    </>
+  );
 }
 
 /** Pede o PIN e entra como operador (para quem precisa de um gerente no meio de uma tela). */

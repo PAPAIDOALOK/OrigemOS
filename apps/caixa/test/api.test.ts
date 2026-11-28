@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { criarApi, semearCardapio } from '../src/main/api';
+import { ABRIR_GAVETA, type Transporte } from '@origem/impressao';
 
 const insumo = (): Insumo => ({
   id: 'cerveja', lojaId: 'origem', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null,
@@ -116,6 +117,44 @@ describe('imprimirTeste e idempotência do caixa', () => {
     expect(avisos).toBe(1);
     expect(fila[0]!.impressoraId).toBe('i-caixa');
     await expect(api.imprimirTeste('nao-existe')).rejects.toThrow('Impressora não encontrada');
+  });
+
+  it('remover impressora: some da lista e não aceita mais página de teste', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarImpressora(imp('cozinha'));
+    await api.salvarImpressora(imp('caixa'));
+    await api.removerImpressora('i-cozinha');
+    expect((await api.listarImpressoras()).map((i) => i.id)).toEqual(['i-caixa']);
+    await expect(api.imprimirTeste('i-cozinha')).rejects.toThrow('Impressora não encontrada');
+  });
+
+  it('abrir gaveta: exige operador e manda ESC p 0 25 250 para a impressora do caixa com gaveta', async () => {
+    const enviados: { id: string; bytes: Uint8Array }[] = [];
+    const transportes = (id: string): Transporte => ({ async enviar(bytes) { enviados.push({ id, bytes }); } });
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { transportes });
+    await api.salvarImpressora(imp('cozinha'));
+    await api.salvarImpressora({ ...imp('caixa'), id: 'sem-gaveta' });
+    await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: 'x' }, '1234');
+    await expect(api.abrirGaveta()).rejects.toThrow('Entre com seu PIN');
+    await api.entrarOperador('1234');
+    await expect(api.abrirGaveta()).rejects.toThrow('Nenhuma impressora do caixa com gaveta');
+    await api.salvarImpressora({ ...imp('caixa'), gaveta: true });
+    await api.abrirGaveta();
+    expect(enviados).toEqual([{ id: 'i-caixa', bytes: Uint8Array.from([0x1b, 0x70, 0x00, 0x19, 0xfa]) }]);
+    expect([...ABRIR_GAVETA]).toEqual([0x1b, 0x70, 0x00, 0x19, 0xfa]);
+    // impressora com gaveta removida: não abre mais
+    await api.removerImpressora('i-caixa');
+    await expect(api.abrirGaveta()).rejects.toThrow('Nenhuma impressora do caixa com gaveta');
+  });
+
+  it('abrir gaveta: erro da impressora chega como rejeição', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, {
+      transportes: () => ({ async enviar() { throw new Error('Impressora desligada'); } }),
+    });
+    await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: 'x' }, '1234');
+    await api.entrarOperador('1234');
+    await api.salvarImpressora({ ...imp('caixa'), gaveta: true });
+    await expect(api.abrirGaveta()).rejects.toThrow('Impressora desligada');
   });
 
   it('entrarOperador com exigirGerente não troca o operador por quem não é gerente', async () => {

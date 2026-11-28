@@ -167,6 +167,25 @@ describe('Fechamento', () => {
     expect(await screen.findByRole('button', { name: /Abrir gaveta/ })).toBeTruthy();
   });
 
+  it('Abrir gaveta chama o main; erro da impressora aparece', async () => {
+    const user = userEvent.setup();
+    const { estado, conta: c } = picanha();
+    const abrirGaveta = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Impressora desligada'));
+    Object.assign((window as unknown as { api: object }).api, {
+      abrirGaveta,
+      listarImpressoras: vi.fn(async () => [
+        { id: 'i1', lojaId: 'origem', nome: 'Caixa', tipo: 'rede', endereco: '1.1.1.1', largura: 80, papel: 'caixa', gaveta: true },
+      ]),
+    });
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    const botao = await screen.findByRole('button', { name: 'Abrir gaveta' });
+    expect((botao as HTMLButtonElement).disabled).toBe(false);
+    await user.click(botao);
+    expect(abrirGaveta).toHaveBeenCalledTimes(1);
+    await user.click(botao);
+    expect((await screen.findByText('Impressora desligada')).textContent).toBe('Impressora desligada');
+  });
+
   it('dinheiro: recebido menor que o valor bloqueia o Receber', async () => {
     const user = userEvent.setup();
     const { estado, conta: c } = picanha();

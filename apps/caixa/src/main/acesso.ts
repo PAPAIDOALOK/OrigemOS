@@ -3,7 +3,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pessoa } from '@origem/core';
 import { conferirPin, type SqlDriver } from '@origem/db';
-import type { AparelhoPendente } from '../shared/api';
+import type { AparelhoAprovado, AparelhoPendente } from '../shared/api';
 
 export const MSG_AGUARDANDO = 'Aparelho aguardando aprovação no caixa';
 export const MSG_DESCONHECIDO = 'Aparelho não cadastrado: peça acesso de novo';
@@ -56,6 +56,23 @@ export function aparelhosPendentes(db: SqlDriver, lojaId: string): AparelhoPende
   return db.all<{ id: string; nome: string; criado_em: string }>(
     'SELECT id, nome, criado_em FROM aparelhos WHERE loja_id = ? AND aprovado = 0 ORDER BY criado_em, rowid', [lojaId],
   ).map((l) => ({ id: l.id, nome: l.nome, criadoEm: l.criado_em }));
+}
+
+/** Aparelhos já aprovados (os que podem falar com o servidor da loja), na ordem do pedido. */
+export function aparelhosAprovados(db: SqlDriver, lojaId: string): AparelhoAprovado[] {
+  return db.all<{ id: string; nome: string; criado_em: string }>(
+    'SELECT id, nome, criado_em FROM aparelhos WHERE loja_id = ? AND aprovado = 1 ORDER BY criado_em, rowid', [lojaId],
+  ).map((l) => ({ id: l.id, nome: l.nome, criadoEm: l.criado_em }));
+}
+
+/**
+ * Tira o acesso de um aparelho aprovado (celular perdido, garçom que saiu): o cadastro e o hash do token são
+ * apagados, então a próxima chamada dele dá 403 e ele precisa pedir acesso de novo. Os eventos já gravados ficam.
+ */
+export function revogarAparelho(db: SqlDriver, lojaId: string, id: string): void {
+  if (db.run('DELETE FROM aparelhos WHERE id = ? AND loja_id = ? AND aprovado = 1', [id, lojaId]) === 0) {
+    throw new Error('Aparelho não encontrado');
+  }
 }
 
 export function aprovarAparelho(db: SqlDriver, lojaId: string, id: string, nome: string): void {

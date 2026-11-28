@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, salvarMesa, salvarPessoa, type SqlDriver } from '@origem/db';
 import { marcarVisto } from '@origem/impressao';
-import { aprovarAparelho, pedirAcesso } from '../src/main/acesso';
+import { aprovarAparelho, pedirAcesso, revogarAparelho } from '../src/main/acesso';
 import { MSG_RESTAURANDO } from '../src/shared/api';
 import { criarApi } from '../src/main/api';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
@@ -287,6 +287,37 @@ describe('tempo real', () => {
     await esperar(() => msgs.some((m) => (m as { tipo: string }).tipo === 'mudou'));
     expect(msgs).toContainEqual({ tipo: 'mudou', comandaIds: ['c1'] });
     ws.close();
+  });
+
+  it('aparelho revogado no caixa: 403 na próxima chamada e o WebSocket dele é fechado', async () => {
+    const cab = await logado();
+    const outro = await logado();
+    const revogado = await conectar(cab);
+    const fica = await conectar(outro);
+    const fechou = new Promise<number>((resolve) => revogado.ws.once('close', (codigo) => resolve(codigo)));
+    const id = cab['x-aparelho']!.split(':')[0]!;
+    revogarAparelho(db, 'origem', id);
+    srv.desconectar(id);
+    expect(await fechou).toBe(4403);
+    expect(await chamar('GET', '/api/comandas', undefined, cab))
+      .toEqual({ status: 403, json: { erro: 'Aparelho não cadastrado: peça acesso de novo' } });
+    expect((await chamar('POST', '/api/comando', { comando: abrir }, cab)).status).toBe(403);
+    // os outros aparelhos seguem recebendo
+    await chamar('POST', '/api/comando', { comando: abrir }, outro);
+    await esperar(() => fica.msgs.some((m) => (m as { tipo: string }).tipo === 'mudou'));
+    expect(revogado.msgs.filter((m) => (m as { tipo: string }).tipo === 'mudou')).toEqual([]);
+    fica.ws.close();
+  });
+
+  it('revogado sem desconectar: o próximo aviso fecha o WebSocket em vez de entregar', async () => {
+    const cab = await logado();
+    const outro = await logado();
+    const revogado = await conectar(cab);
+    const fechou = new Promise<void>((resolve) => revogado.ws.once('close', () => resolve()));
+    revogarAparelho(db, 'origem', cab['x-aparelho']!.split(':')[0]!);
+    await chamar('POST', '/api/comando', { comando: abrir }, outro);
+    await fechou;
+    expect(revogado.msgs.filter((m) => (m as { tipo: string }).tipo === 'mudou')).toEqual([]);
   });
 
   it('credencial errada fecha o WebSocket', async () => {

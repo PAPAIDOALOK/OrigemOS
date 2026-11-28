@@ -22,7 +22,9 @@ function instalar(over: Record<string, unknown> = {}) {
     salvarPessoa: vi.fn(async () => {}),
     listarMesas: vi.fn(async () => []), salvarMesa: vi.fn(async () => {}),
     aparelhosPendentes: vi.fn(async () => []), aprovarAparelho: vi.fn(async () => {}), rejeitarAparelho: vi.fn(async () => {}),
+    aparelhosAprovados: vi.fn(async () => []), revogarAparelho: vi.fn(async () => {}),
     listarImpressoras: vi.fn(async () => []), salvarImpressora: vi.fn(async () => {}), imprimirTeste: vi.fn(async () => {}),
+    removerImpressora: vi.fn(async () => {}),
     listarProdutos: vi.fn(async () => []), categoriasCozinha: vi.fn(async () => []), definirCategoriasCozinha: vi.fn(async () => {}),
     entrarOperador: vi.fn(async () => pessoa('g', 'Gil', { gerente: true })),
     listarInsumos: vi.fn(async () => []), custosBase: vi.fn(async () => ({})),
@@ -207,6 +209,33 @@ describe('Cadastros', () => {
     expect(api.aprovarAparelho).toHaveBeenCalledWith('a1', 'Celular do João');
     await user.click(within(li).getByRole('button', { name: 'Rejeitar' }));
     expect(api.rejeitarAparelho).toHaveBeenCalledWith('a1');
+  });
+
+  it('lista os aparelhos aprovados e revoga só depois de confirmar', async () => {
+    const user = userEvent.setup();
+    const api = instalar({ aparelhosAprovados: vi.fn(async () => [{ id: 'a9', nome: 'Celular da Bia', criadoEm: '2026-11-28T20:15:00Z' }]) });
+    render(<Cadastros />);
+    const li = (await screen.findByText(/Celular da Bia/)).closest('li')!;
+    await user.click(within(li).getByRole('button', { name: 'Revogar Celular da Bia' }));
+    expect(api.revogarAparelho).not.toHaveBeenCalled();
+    expect(screen.getByText(/Revogar o acesso de Celular da Bia\?/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(api.revogarAparelho).not.toHaveBeenCalled();
+    await user.click(within(li).getByRole('button', { name: 'Revogar Celular da Bia' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar revogar' }));
+    expect(api.revogarAparelho).toHaveBeenCalledWith('a9');
+  });
+
+  it('remove impressora só depois de confirmar', async () => {
+    const user = userEvent.setup();
+    const existente = { id: 'i1', lojaId: 'origem', nome: 'Cozinha velha', tipo: 'rede', endereco: '192.168.0.60', largura: 80, papel: 'cozinha', gaveta: false };
+    const api = instalar({ listarImpressoras: vi.fn(async () => [existente]) });
+    render(<Cadastros />);
+    await user.click(await screen.findByRole('button', { name: 'Remover impressora Cozinha velha' }));
+    expect(api.removerImpressora).not.toHaveBeenCalled();
+    expect(screen.getByText(/Remover a impressora Cozinha velha\?/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Confirmar remover' }));
+    expect(api.removerImpressora).toHaveBeenCalledWith('i1');
   });
 
   it('cadastra impressora de rede e imprime teste', async () => {

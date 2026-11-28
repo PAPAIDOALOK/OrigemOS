@@ -148,7 +148,8 @@ CREATE TABLE impressoras (
   endereco TEXT NOT NULL,
   largura INTEGER NOT NULL DEFAULT 80 CHECK (largura IN (58, 80)),
   papel TEXT NOT NULL CHECK (papel IN ('cozinha', 'caixa')),
-  gaveta INTEGER NOT NULL DEFAULT 0
+  gaveta INTEGER NOT NULL DEFAULT 0,
+  ativo INTEGER NOT NULL DEFAULT 1 -- 0 = removida no caixa (a linha fica: a fila guarda impressora_id)
 );
 
 CREATE TABLE categorias_cozinha (
@@ -160,6 +161,7 @@ CREATE TABLE categorias_cozinha (
 -- itens: ids dos itens lançados que a linha imprime (para saber o que já foi impresso);
 -- visto: sem impressora, o caixa marcou o pedido como visto na lista;
 -- ja_impresso: o pedido já saiu na cozinha (impresso ou visto); nunca volta a 0, nem ao reimprimir
+-- tentado_em: instante da última tentativa (linha com erro espera antes de tentar de novo)
 CREATE TABLE fila_impressao (
   id TEXT PRIMARY KEY,
   loja_id TEXT NOT NULL,
@@ -171,6 +173,7 @@ CREATE TABLE fila_impressao (
   visto INTEGER NOT NULL DEFAULT 0,
   ja_impresso INTEGER NOT NULL DEFAULT 0,
   tentativas INTEGER NOT NULL DEFAULT 0,
+  tentado_em TEXT,
   erro TEXT,
   criado_em TEXT NOT NULL
 );

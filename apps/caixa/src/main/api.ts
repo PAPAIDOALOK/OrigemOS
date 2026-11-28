@@ -3,16 +3,16 @@ import QRCode from 'qrcode';
 import { custoMedio, custoPorUnidadeBase, type Autor, type Contexto, type Pessoa, type Produto } from '@origem/core';
 import {
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
-  listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo,
-  salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
+  listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
-import { marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
+import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
   ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoSync, type ItemFila,
 } from '../shared/api';
 import {
-  aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE, MSG_GERENTE,
-  pinDeGerente, rejeitarAparelho,
+  aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
+  MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
 import { comandaComConta, pedirConferencia } from './servidor';
 
@@ -25,6 +25,10 @@ export interface OpcoesApi {
   aoImprimir?: () => void;
   /** endereço do servidor da loja para o garçom, ou null se ele não subiu */
   endereco?: () => string | null;
+  /** aparelho revogado no caixa (o main derruba o WebSocket dele) */
+  aoRevogar?: (aparelhoId: string) => void;
+  /** transporte de cada impressora (padrão: `transportesDaLoja`); usado para abrir a gaveta */
+  transportes?: (impressoraId: string) => Transporte | null;
 }
 
 interface LinhaFila {
@@ -125,6 +129,12 @@ export function criarApi(
     async aparelhosPendentes() { return aparelhosPendentes(db, lojaId); },
     async aprovarAparelho(id, nome) { gerenteNoCaixa(); aprovarAparelho(db, lojaId, id, nome); },
     async rejeitarAparelho(id) { gerenteNoCaixa(); rejeitarAparelho(db, lojaId, id); },
+    async aparelhosAprovados() { return aparelhosAprovados(db, lojaId); },
+    async revogarAparelho(id) {
+      gerenteNoCaixa();
+      revogarAparelho(db, lojaId, id);
+      opcoes.aoRevogar?.(id);
+    },
     async enderecoServidor() {
       const endereco = opcoes.endereco?.() ?? null;
       if (!endereco) throw new Error('Servidor da loja não está no ar');
@@ -144,6 +154,13 @@ export function criarApi(
       opcoes.aoImprimir?.();
     },
     async marcarVisto(id) { marcarVisto(db, id); },
+    async abrirGaveta() {
+      autor(); // só com operador
+      const impressora = listarImpressoras(db, lojaId).find((i) => i.papel === 'caixa' && i.gaveta);
+      const transporte = impressora ? (opcoes.transportes ?? transportesDaLoja(db, lojaId))(impressora.id) : null;
+      if (!transporte) throw new Error('Nenhuma impressora do caixa com gaveta');
+      await transporte.enviar(Uint8Array.from(ABRIR_GAVETA));
+    },
 
     async listarPessoas() { return listarPessoas(db, lojaId); },
     async salvarPessoa(p, pin) { gerenteNoCaixa(); salvarPessoa(db, { ...p, lojaId }, pin); },
@@ -151,6 +168,7 @@ export function criarApi(
     async salvarMesa(m) { gerenteNoCaixa(); salvarMesa(db, { ...m, lojaId }); },
     async listarImpressoras() { return listarImpressoras(db, lojaId); },
     async salvarImpressora(i) { gerenteNoCaixa(); salvarImpressora(db, { ...i, lojaId }); },
+    async removerImpressora(id) { gerenteNoCaixa(); removerImpressora(db, lojaId, id); },
     async imprimirTeste(impressoraId) {
       const i = listarImpressoras(db, lojaId).find((x) => x.id === impressoraId);
       if (!i) throw new Error('Impressora não encontrada');

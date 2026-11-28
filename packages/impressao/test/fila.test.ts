@@ -63,7 +63,8 @@ describe('processarFila', () => {
     expect(linha('lote1')).toMatchObject({ estado: 'erro', erro: 'Sem papel', tentativas: 1 });
 
     falhar = false;
-    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    // a linha com erro espera (backoff) antes da próxima tentativa
+    expect(await processarFila(db, transportes, Date.now() + 60_000)).toEqual({ impressos: 1, erros: 0 });
     expect(linha('lote1')).toMatchObject({ estado: 'impresso', erro: null, tentativas: 2, impressora_id: 'cz' });
     expect(enviados).toHaveLength(1);
     // o ESC/POS é renderizado na hora de imprimir, na largura da impressora
@@ -129,6 +130,47 @@ describe('processarFila', () => {
     const usadas: string[] = [];
     await processarFila(db, (id) => ({ enviar: async () => { usadas.push(id); } }));
     expect(usadas).toEqual(['cz1']);
+  });
+});
+
+describe('processarFila: impressora removida e espera após erro', () => {
+  it('impressora removida (ativo = 0) não imprime: a linha vai para a próxima ativa do papel ou fica pendente', async () => {
+    impressora('velha');
+    pedido('lote1');
+    db.run("UPDATE impressoras SET ativo = 0 WHERE id = 'velha'");
+    const usadas: string[] = [];
+    const transportes = (id: string): Transporte => ({ async enviar() { usadas.push(id); } });
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 0, erros: 0 });
+    expect(linha('lote1').estado).toBe('pendente');
+    // linha que tinha falhado na removida (impressora_id gravado) vai para a nova
+    db.run("UPDATE fila_impressao SET impressora_id = 'velha' WHERE id = 'lote1'");
+    impressora('nova');
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    expect(usadas).toEqual(['nova']);
+  });
+
+  it('linha com erro só tenta de novo depois de min(2^tentativas x 3 s, 60 s); reimprimir tenta na hora', async () => {
+    impressora('cz');
+    pedido('lote1');
+    let envios = 0;
+    const falha: Transporte = { async enviar() { envios++; throw new Error('Impressora desligada'); } };
+    const t0 = Date.parse('2026-11-28T20:00:00Z');
+    await processarFila(db, () => falha, t0); // tentativa 1
+    expect(envios).toBe(1);
+    await processarFila(db, () => falha, t0 + 5_999); // espera 2^1 x 3 s = 6 s
+    expect(envios).toBe(1);
+    await processarFila(db, () => falha, t0 + 6_000); // tentativa 2
+    expect(envios).toBe(2);
+    await processarFila(db, () => falha, t0 + 6_000 + 11_999); // espera 12 s
+    expect(envios).toBe(2);
+    await processarFila(db, () => falha, t0 + 18_000); // tentativa 3
+    expect(envios).toBe(3);
+    db.run("UPDATE fila_impressao SET tentativas = 10 WHERE id = 'lote1'");
+    await processarFila(db, () => falha, t0 + 18_000 + 60_000); // teto de 60 s
+    expect(envios).toBe(4);
+    reimprimir(db, 'lote1');
+    await processarFila(db, () => falha, t0 + 78_001);
+    expect(envios).toBe(5);
   });
 });
 

@@ -17,6 +17,8 @@ export const CENTRO = [ESC, 0x61, 0x01];
 export const ESQUERDA = [ESC, 0x61, 0x00];
 /** Avança o papel e corta (GS V 0). Sempre o último comando. */
 export const CORTAR = [GS, 0x56, 0x00];
+/** Pulso para abrir a gaveta de dinheiro ligada à impressora: ESC p 0 25 250 (pino 2, 50 ms ligado, 500 ms desligado). */
+export const ABRIR_GAVETA: Readonly<Uint8Array> = Uint8Array.from([ESC, 0x70, 0x00, 0x19, 0xfa]);
 
 export function semAcentos(texto: string): string {
   return texto

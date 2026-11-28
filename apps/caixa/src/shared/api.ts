@@ -19,6 +19,7 @@ export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, e
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
 
 export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
+export interface AparelhoAprovado { id: string; nome: string; criadoEm: string }
 export interface EnderecoServidor { endereco: string; qrDataUrl: string }
 
 interface ItemImpresso { produto: string; quantidade: number; escolhas: string[]; observacao: string }
@@ -76,13 +77,18 @@ export interface ApiCaixa {
   aprovarAparelho(id: string, nome: string): Promise<void>;
   /** apaga um pedido de acesso ainda não aprovado */
   rejeitarAparelho(id: string): Promise<void>;
+  aparelhosAprovados(): Promise<AparelhoAprovado[]>;
+  /** tira o acesso de um aparelho aprovado: o celular leva 403 e precisa pedir acesso de novo */
+  revogarAparelho(id: string): Promise<void>;
   enderecoServidor(): Promise<EnderecoServidor>;
   filaImpressao(): Promise<ItemFila[]>;
   reimprimir(id: string): Promise<void>;
   marcarVisto(id: string): Promise<void>;
+  /** manda o pulso da gaveta (ESC p) para a impressora do caixa com gaveta; exige o operador */
+  abrirGaveta(): Promise<void>;
 
   // ---- cadastros (lojaId vem do caixa). Com algum gerente ativo, só o operador gerente altera cadastros
-  //      (também aprovar/rejeitar aparelho e salvarProduto); sem gerente ainda, liberado para criar o primeiro. ----
+  //      (também aprovar/rejeitar/revogar aparelho e salvarProduto); sem gerente ainda, liberado para criar o primeiro. ----
   listarPessoas(): Promise<Pessoa[]>;
   /** `pin`: 4 a 6 números, ou null para manter o atual */
   salvarPessoa(p: Pessoa, pin: string | null): Promise<void>;
@@ -92,6 +98,8 @@ export interface ApiCaixa {
   /** manda uma página de teste para a fila do papel (cozinha ou caixa) da impressora */
   imprimirTeste(impressoraId: string): Promise<void>;
   salvarImpressora(i: Impressora): Promise<void>;
+  /** a impressora some da lista e para de imprimir (salvar de novo a traz de volta) */
+  removerImpressora(id: string): Promise<void>;
   categoriasCozinha(): Promise<string[]>;
   definirCategoriasCozinha(categorias: string[]): Promise<void>;
 }
@@ -101,9 +109,10 @@ export const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
   'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
   'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'comandasFechadasDaSessao', 'lerComanda', 'contaDe',
-  'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'enderecoServidor', 'filaImpressao',
-  'reimprimir', 'marcarVisto', 'listarPessoas', 'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras',
-  'salvarImpressora', 'imprimirTeste', 'categoriasCozinha', 'definirCategoriasCozinha',
+  'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'aparelhosAprovados',
+  'revogarAparelho', 'enderecoServidor', 'filaImpressao', 'reimprimir', 'marcarVisto', 'abrirGaveta', 'listarPessoas',
+  'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras', 'salvarImpressora', 'removerImpressora', 'imprimirTeste',
+  'categoriasCozinha', 'definirCategoriasCozinha',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

@@ -58,6 +58,8 @@ void app.whenReady().then(() => {
     },
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
+    aoRevogar: (id) => servidor?.desconectar(id),
+    transportes,
   });
 
   const porta = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);

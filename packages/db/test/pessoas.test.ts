@@ -3,7 +3,7 @@ import type { Pessoa } from '@origem/core';
 import { driverNodeSqlite, migrar, type SqlDriver } from '../src';
 import {
   categoriasCozinha, conferirPin, definirCategoriasCozinha, listarImpressoras, listarMesas, listarPessoas,
-  salvarImpressora, salvarMesa, salvarPessoa,
+  removerImpressora, salvarImpressora, salvarMesa, salvarPessoa,
 } from '../src/pessoas';
 
 const AGORA = '2026-11-28T20:00:00Z';
@@ -117,6 +117,19 @@ describe('cadastros', () => {
     salvarImpressora(db, { ...imp, largura: 58 });
     expect(listarImpressoras(db, 'L1')).toEqual([{ ...imp, largura: 58 }]);
     expect(() => salvarImpressora(db, { ...imp, largura: 70 as 80 })).toThrow();
+  });
+
+  it('remover impressora a desativa (some da lista; a linha fica); salvar de novo a reativa', () => {
+    const imp = { id: 'i1', lojaId: 'L1', nome: 'Cozinha', tipo: 'rede' as const, endereco: '10.0.0.5', largura: 80 as const, papel: 'cozinha' as const, gaveta: false };
+    salvarImpressora(db, imp);
+    salvarImpressora(db, { ...imp, id: 'i2', nome: 'Caixa', papel: 'caixa' });
+    removerImpressora(db, 'L2', 'i1'); // outra loja: nada muda
+    expect(listarImpressoras(db, 'L1').map((i) => i.id)).toEqual(['i1', 'i2']);
+    removerImpressora(db, 'L1', 'i1');
+    expect(listarImpressoras(db, 'L1').map((i) => i.id)).toEqual(['i2']);
+    expect(db.get('SELECT ativo FROM impressoras WHERE id = ?', ['i1'])).toEqual({ ativo: 0 });
+    salvarImpressora(db, imp);
+    expect(listarImpressoras(db, 'L1').map((i) => i.id)).toEqual(['i1', 'i2']);
   });
 
   it('categorias da cozinha substituem as anteriores', () => {

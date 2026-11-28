@@ -9,7 +9,18 @@ interface LinhaFila {
   papel: 'cozinha' | 'caixa';
   conteudo: Uint8Array;
   impressora_id: string | null;
+  estado: 'pendente' | 'erro';
+  tentativas: number;
+  tentado_em: string | null;
 }
+
+/** Espera de uma linha com erro antes da próxima tentativa: 2^tentativas x 3 s, no máximo 60 s. */
+export function esperaAposErroMs(tentativas: number): number {
+  return Math.min(2 ** tentativas * 3000, 60_000);
+}
+
+const aguardando = (l: LinhaFila, agora: number): boolean =>
+  l.estado === 'erro' && l.tentado_em !== null && agora < Date.parse(l.tentado_em) + esperaAposErroMs(l.tentativas);
 
 interface ItemPayload { produto: string; quantidade: number; escolhas: string[]; observacao: string }
 type Payload =
@@ -44,16 +55,17 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
 }
 
 /**
- * Imprime o que está pendente ou com erro. Linha sem impressora do papel (ou sem transporte para ela) continua
- * pendente, sem tentativa gasta: aparece na lista do caixa. Linha marcada como vista não imprime.
+ * Imprime o que está pendente ou com erro. Linha sem impressora ativa do papel (ou sem transporte para ela) continua
+ * pendente, sem tentativa gasta: aparece na lista do caixa. Linha marcada como vista não imprime. Linha com erro
+ * espera `esperaAposErroMs` desde a última tentativa (`agora`, em ms); reimprimir a volta a pendente, sem espera.
  */
 export function processarFila(
-  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null,
+  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null, agora: number = Date.now(),
 ): Promise<{ impressos: number; erros: number }> {
   // chamadas sobrepostas (timer + botão) dividem a mesma rodada: senão a mesma linha sairia duas vezes
   const rodando = emAndamento.get(db);
   if (rodando) return rodando;
-  const rodada = processar(db, transportes).finally(() => emAndamento.delete(db));
+  const rodada = processar(db, transportes, agora).finally(() => emAndamento.delete(db));
   emAndamento.set(db, rodada);
   return rodada;
 }
@@ -61,21 +73,24 @@ export function processarFila(
 const emAndamento = new WeakMap<SqlDriver, Promise<{ impressos: number; erros: number }>>();
 
 async function processar(
-  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null,
+  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null, agora: number,
 ): Promise<{ impressos: number; erros: number }> {
   const linhas = db.all<LinhaFila>(
-    `SELECT id, loja_id, papel, conteudo, impressora_id FROM fila_impressao
+    `SELECT id, loja_id, papel, conteudo, impressora_id, estado, tentativas, tentado_em FROM fila_impressao
      WHERE estado IN ('pendente', 'erro') AND visto = 0 ORDER BY criado_em, rowid`,
   );
+  const tentadoEm = new Date(agora).toISOString();
   let impressos = 0;
   let erros = 0;
   for (const l of linhas) {
-    // linha com impressora definida (página de teste) usa essa; as demais, a primeira do papel
+    if (aguardando(l, agora)) continue;
+    // linha com impressora definida (página de teste, ou a da última tentativa) usa essa, se ainda ativa;
+    // as demais, a primeira ativa do papel
     const definida = l.impressora_id === null ? undefined : db.get<{ id: string; largura: Largura }>(
-      'SELECT id, largura FROM impressoras WHERE loja_id = ? AND id = ?', [l.loja_id, l.impressora_id],
+      'SELECT id, largura FROM impressoras WHERE loja_id = ? AND id = ? AND ativo = 1', [l.loja_id, l.impressora_id],
     );
     const impressora = definida ?? db.get<{ id: string; largura: Largura }>(
-      'SELECT id, largura FROM impressoras WHERE loja_id = ? AND papel = ? ORDER BY rowid LIMIT 1', [l.loja_id, l.papel],
+      'SELECT id, largura FROM impressoras WHERE loja_id = ? AND papel = ? AND ativo = 1 ORDER BY rowid LIMIT 1', [l.loja_id, l.papel],
     );
     const transporte = impressora ? transportes(impressora.id) : null;
     if (!impressora || !transporte) continue;
@@ -87,14 +102,15 @@ async function processar(
     try {
       await transporte.enviar(renderizar(atual.conteudo, impressora.largura));
       db.run(
-        `UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1, erro = NULL, impressora_id = ?, tentativas = tentativas + 1 WHERE id = ?`,
-        [impressora.id, l.id],
+        `UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1, erro = NULL, impressora_id = ?, tentativas = tentativas + 1,
+           tentado_em = ? WHERE id = ?`,
+        [impressora.id, tentadoEm, l.id],
       );
       impressos++;
     } catch (e) {
       db.run(
-        `UPDATE fila_impressao SET estado = 'erro', erro = ?, impressora_id = ?, tentativas = tentativas + 1 WHERE id = ?`,
-        [e instanceof Error ? e.message : String(e), impressora.id, l.id],
+        `UPDATE fila_impressao SET estado = 'erro', erro = ?, impressora_id = ?, tentativas = tentativas + 1, tentado_em = ? WHERE id = ?`,
+        [e instanceof Error ? e.message : String(e), impressora.id, tentadoEm, l.id],
       );
       erros++;
     }

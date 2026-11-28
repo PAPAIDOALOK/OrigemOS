@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, listarMesas, listarPessoas, migrar, repo, salvarMesa, type SqlDriver } from '@origem/db';
 import {
-  aparelhosPendentes, aprovarAparelho, criarLimitador, criarSessoes, entrarComPin, pedirAcesso, pinDeGerente,
-  rejeitarAparelho, situacaoAparelho,
+  aparelhosAprovados, aparelhosPendentes, aprovarAparelho, criarLimitador, criarSessoes, entrarComPin, pedirAcesso, pinDeGerente,
+  rejeitarAparelho, revogarAparelho, situacaoAparelho,
 } from '../src/main/acesso';
 import { criarApi } from '../src/main/api';
 import { MSG_RESTAURANDO, ESTADO_SYNC_DESLIGADO } from '../src/shared/api';
@@ -182,6 +182,32 @@ describe('revisão: limites, pedidos, restauração e cadastros', () => {
     expect(() => rejeitarAparelho(db, 'origem', ids[1]!)).toThrow('Pedido de acesso não encontrado');
   });
 
+  it('aprovados: lista só os aprovados; revogar apaga o aprovado e ele vira desconhecido', () => {
+    const a = pedirAcesso(db, 'origem', 'Cel A', '2026-11-28T20:00:00Z');
+    const b = pedirAcesso(db, 'origem', 'Cel B', '2026-11-28T20:01:00Z');
+    aprovarAparelho(db, 'origem', a.aparelhoId, 'Celular da Ana');
+    expect(aparelhosAprovados(db, 'origem')).toEqual([{ id: a.aparelhoId, nome: 'Celular da Ana', criadoEm: '2026-11-28T20:00:00Z' }]);
+    expect(aparelhosAprovados(db, 'outra')).toEqual([]);
+    expect(() => revogarAparelho(db, 'origem', b.aparelhoId)).toThrow('Aparelho não encontrado'); // pendente: use rejeitar
+    expect(() => revogarAparelho(db, 'outra', a.aparelhoId)).toThrow('Aparelho não encontrado');
+    revogarAparelho(db, 'origem', a.aparelhoId);
+    expect(aparelhosAprovados(db, 'origem')).toEqual([]);
+    expect(situacaoAparelho(db, 'origem', a.aparelhoId, a.token)).toBe('desconhecido');
+    expect(aparelhosPendentes(db, 'origem').map((p) => p.id)).toEqual([b.aparelhoId]);
+  });
+
+  it('IPC: revogar aparelho avisa o main (para derrubar o WebSocket dele)', async () => {
+    const revogados: string[] = [];
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoRevogar: (id) => revogados.push(id) });
+    const { aparelhoId } = pedirAcesso(db, 'origem', 'Cel', 'x');
+    await api.entrarOperador('9999');
+    await api.aprovarAparelho(aparelhoId, 'Cel');
+    expect((await api.aparelhosAprovados()).map((a) => a.id)).toEqual([aparelhoId]);
+    await api.revogarAparelho(aparelhoId);
+    expect(revogados).toEqual([aparelhoId]);
+    expect(await api.aparelhosAprovados()).toEqual([]);
+  });
+
   it('IPC: restaurando recusa comandos da comanda e do caixa', async () => {
     const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, () => ({ ...ESTADO_SYNC_DESLIGADO, restaurando: true }));
     await api.entrarOperador('9999');
@@ -193,12 +219,16 @@ describe('revisão: limites, pedidos, restauração e cadastros', () => {
     const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
     const { aparelhoId } = pedirAcesso(db, 'origem', 'Cel', 'x');
     const outro = pedirAcesso(db, 'origem', 'Cel 2', 'x').aparelhoId;
+    const aprovado = pedirAcesso(db, 'origem', 'Cel 3', 'x').aparelhoId;
+    aprovarAparelho(db, 'origem', aprovado, 'Cel 3');
     const impressora = { id: 'i1', lojaId: 'origem', nome: 'Cozinha', tipo: 'rede', endereco: '10.0.0.5', largura: 80, papel: 'cozinha', gaveta: false } as const;
     const tentativas = [
       () => api.salvarPessoa(pessoa('caio'), '5555'),
       () => api.aprovarAparelho(aparelhoId, 'Cel'),
       () => api.rejeitarAparelho(outro),
+      () => api.revogarAparelho(aprovado),
       () => api.salvarImpressora(impressora),
+      () => api.removerImpressora('i1'),
       () => api.salvarMesa(mesa),
       () => api.definirCategoriasCozinha(['Porções']),
       () => api.salvarProduto(produto()),
@@ -210,6 +240,8 @@ describe('revisão: limites, pedidos, restauração e cadastros', () => {
     for (const f of tentativas) await f();
     expect(listarMesas(db, 'origem')).toHaveLength(1);
     expect(await api.aparelhosPendentes()).toEqual([]);
+    expect((await api.aparelhosAprovados()).map((a) => a.id)).toEqual([aparelhoId]);
+    expect(await api.listarImpressoras()).toEqual([]); // salva e depois removida
     expect(await api.categoriasCozinha()).toEqual(['Porções']);
   });
 

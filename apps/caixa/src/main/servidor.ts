@@ -236,6 +236,8 @@ export interface ServidorLoja {
   endereco: string;
   parar(): Promise<void>;
   avisar(comandaIds: string[]): void;
+  /** fecha na hora os WebSockets de um aparelho (revogado no caixa) */
+  desconectar(aparelhoId: string): void;
 }
 
 interface Garcom { aparelhoId: string; pessoa: Pessoa }
@@ -307,6 +309,15 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
         ws.send(msg);
       } catch {
         ws.close(4401, MSG_ENTRE);
+      }
+    }
+  }
+
+  function desconectar(aparelhoId: string): void {
+    for (const [ws, quem] of ouvintes) {
+      if (quem.aparelhoId === aparelhoId) {
+        ouvintes.delete(ws);
+        ws.close(4403, MSG_DESCONHECIDO);
       }
     }
   }
@@ -433,6 +444,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       resolver({
         endereco: `http://${ipLocal()}:${porta}`,
         avisar,
+        desconectar,
         parar: () => new Promise<void>((pronto) => {
           for (const ws of wss.clients) ws.terminate();
           wss.close();

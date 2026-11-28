@@ -109,17 +109,24 @@ export function listarMesas(db: SqlDriver, lojaId: string): Mesa[] {
   return db.all<LinhaMesa>('SELECT * FROM mesas WHERE loja_id = ? ORDER BY numero, rowid', [lojaId]).map(paraMesa);
 }
 
+/** Grava a impressora (salvar uma removida a traz de volta). */
 export function salvarImpressora(db: SqlDriver, i: Impressora): void {
   db.run(
-    `INSERT INTO impressoras (id, loja_id, nome, tipo, endereco, largura, papel, gaveta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO impressoras (id, loja_id, nome, tipo, endereco, largura, papel, gaveta, ativo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
      ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, tipo = excluded.tipo,
-       endereco = excluded.endereco, largura = excluded.largura, papel = excluded.papel, gaveta = excluded.gaveta`,
+       endereco = excluded.endereco, largura = excluded.largura, papel = excluded.papel, gaveta = excluded.gaveta, ativo = 1`,
     [i.id, i.lojaId, i.nome, i.tipo, i.endereco, i.largura, i.papel, i.gaveta ? 1 : 0],
   );
 }
 
+/** Remove a impressora do caixa: some da lista e não imprime mais (fica no banco como inativa). */
+export function removerImpressora(db: SqlDriver, lojaId: string, id: string): void {
+  db.run('UPDATE impressoras SET ativo = 0 WHERE loja_id = ? AND id = ?', [lojaId, id]);
+}
+
+/** As impressoras ativas da loja, na ordem de cadastro. */
 export function listarImpressoras(db: SqlDriver, lojaId: string): Impressora[] {
-  return db.all<LinhaImpressora>('SELECT * FROM impressoras WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraImpressora);
+  return db.all<LinhaImpressora>('SELECT * FROM impressoras WHERE loja_id = ? AND ativo = 1 ORDER BY rowid', [lojaId]).map(paraImpressora);
 }
 
 /** Troca o conjunto de categorias de produto que imprimem na cozinha. */
