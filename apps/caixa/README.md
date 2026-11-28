@@ -16,3 +16,57 @@ App Electron do caixa (`pnpm --filter caixa dev`).
 - App do garçom: `pnpm --filter caixa build` builda `apps/garcom` antes e copia `apps/garcom/dist` para
   `out/garcom`, que o servidor da loja serve no Wi-Fi (porta 5000). Em `pnpm --filter caixa dev`, rode antes
   `pnpm --filter garcom build`; sem ele o servidor mostra a página "App do garçom ainda não instalado".
+
+## Primeiro uso
+
+1. Abra o caixa. Sem nenhuma pessoa cadastrada, a tela de **Cadastros** deixa criar a primeira pessoa; ela precisa
+   ser **gerente** (com PIN de 4 a 6 dígitos). Depois que existe um gerente ativo, tudo o que é cadastro (pessoas,
+   mesas, impressoras, categorias da cozinha, aprovar celular, produtos) exige entrar com o PIN de um gerente.
+   O último gerente ativo não pode ser rebaixado nem desativado.
+2. Cadastre as mesas, as demais pessoas (garçons, caixas) e as categorias que imprimem na cozinha.
+3. Entre com o seu PIN no topo da tela ("Entre com seu PIN"); toda ação do caixa fica registrada em nome de quem entrou.
+4. Abra o caixa (troco inicial) na tela **Caixa** antes de receber qualquer pagamento.
+
+## Como o garçom conecta
+
+O caixa serve o app do garçom no Wi-Fi da loja (o celular e o PC precisam estar na mesma rede).
+
+1. No caixa, abra a tela **Caixa**: ela mostra o **endereço** (por exemplo `http://192.168.0.10:5000`) e o **QR code**.
+2. No celular, leia o QR ou digite o endereço no navegador. Dá para "Adicionar à tela inicial".
+3. O celular aparece em **Cadastros > Aparelhos pendentes**; um gerente aprova (e dá um nome, como "Celular da Ana").
+   Sem aprovação o celular recebe 403 em tudo.
+4. No celular, a pessoa entra com o **PIN**. A sessão vale 12 horas. Cinco PINs errados bloqueiam o aparelho por 5 minutos.
+5. O celular lança pedidos, cancela itens e pede conferência. Receber, estornar, reabrir e fechar caixa é só no caixa (PC).
+   Sem rede, os comandos ficam numa fila no celular e seguem sozinhos quando o Wi-Fi volta.
+
+### Firewall do Windows
+
+Na primeira vez que o caixa sobe, o Windows pergunta se deixa o app receber conexões na rede. Marque **Redes privadas**
+e permita. Se o aviso foi fechado ou negado, o celular não conecta: libere a porta do servidor em
+*Segurança do Windows > Firewall > Permitir um aplicativo* (ou crie uma regra de entrada TCP para a porta abaixo).
+
+### Porta
+
+A porta padrão é **5000**. Para mudar, defina `PORTA_LOJA` no `.env` (veja `.env.example`). Se a porta estiver ocupada,
+o caixa continua funcionando, só sem os celulares (o motivo aparece no log do app).
+
+## Impressoras
+
+Cadastre em **Cadastros > Impressoras**; cada uma tem um papel (**cozinha** ou **caixa**), largura (58 ou 80 mm) e um destes tipos:
+
+- **Rede (recomendado):** informe o IP da impressora, e a porta se não for a padrão (`192.168.0.50` ou
+  `192.168.0.50:9100`). A maioria das térmicas ESC/POS de rede usa a porta **9100**.
+- **Windows (USB):** informe o nome exatamente como aparece em *Impressoras e scanners* do Windows.
+  Ainda não foi testado em impressora real.
+
+Use o botão de página de teste depois de cadastrar. A loja funciona sem impressora: os pedidos ficam na fila da tela
+da cozinha, onde dá para imprimir depois ou marcar como visto.
+
+## Pendências
+
+- **Empacotamento:** o `electron-builder` ainda não está configurado, então ainda não existe instalador. Rodar pelo
+  `pnpm --filter caixa dev` funciona; a cópia do app do garçom (`out/garcom`) para dentro de um app empacotado ainda
+  não foi verificada.
+- **Teste no celular de verdade:** o fluxo completo está coberto por teste automatizado (`test/ponta-a-ponta.test.ts`)
+  e o servidor serviu o app do garçom buildado numa execução sem janela, mas ainda falta o dono abrir o QR num
+  celular, aprovar o aparelho e repetir o fluxo à mão (incluindo o aviso do Firewall e a impressora real).
