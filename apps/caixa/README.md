@@ -9,9 +9,11 @@ App Electron do caixa (`pnpm --filter caixa dev`).
   O app procura o `.env` primeiro na pasta de dados do usuário (`<userData>`, no Windows `%APPDATA%\caixa`) —
   é onde ele fica no app instalado — e, se não achar, na pasta do app (`apps/caixa/.env`, em desenvolvimento).
   Vale o primeiro que existir.
-- Reinstalação: com a sincronização configurada e o banco local sem movimentos, o app primeiro puxa da nuvem os
-  cadastros e todos os movimentos da loja; até terminar, os botões de registrar mostram
-  "Restaurando dados da nuvem…" e ficam desabilitados (sem rede, ele tenta de novo a cada 30 s).
+- Reinstalação: com a sincronização configurada e o banco local vazio (sem movimentos, sem comandas/caixa e nunca
+  restaurado), o app primeiro puxa da nuvem os cadastros, os movimentos e os eventos das comandas da loja; até terminar,
+  os botões de registrar mostram "Restaurando dados da nuvem…" e ficam desabilitados (sem rede, ele tenta de novo a
+  cada 30 s). Um banco que já tem qualquer registro local nunca é restaurado por cima, então reiniciar sem internet
+  não trava o caixa.
 - O banco fica em `<userData>/origem.db` (no Windows: `%APPDATA%\caixa`).
 - App do garçom: `pnpm --filter caixa build` builda `apps/garcom` antes e copia `apps/garcom/dist` para
   `out/garcom`, que o servidor da loja serve no Wi-Fi (porta 5000). Em `pnpm --filter caixa dev`, rode antes
@@ -35,6 +37,8 @@ O caixa serve o app do garçom no Wi-Fi da loja (o celular e o PC precisam estar
 2. No celular, leia o QR ou digite o endereço no navegador. Dá para "Adicionar à tela inicial".
 3. O celular aparece em **Cadastros > Aparelhos pendentes**; um gerente aprova (e dá um nome, como "Celular da Ana").
    Sem aprovação o celular recebe 403 em tudo.
+   Os aprovados ficam em **Cadastros > Aparelhos aprovados**. **Revogar** (gerente, com confirmação) tira o acesso na
+   hora — celular perdido, garçom que saiu: o celular é desconectado e precisa pedir acesso de novo.
 4. No celular, a pessoa entra com o **PIN**. A sessão vale 12 horas. Cinco PINs errados bloqueiam o aparelho por 5 minutos.
 5. O celular lança pedidos, cancela itens e pede conferência. Receber, estornar, reabrir e fechar caixa é só no caixa (PC).
    Sem rede, os comandos ficam numa fila no celular e seguem sozinhos quando o Wi-Fi volta.
@@ -61,6 +65,19 @@ Cadastre em **Cadastros > Impressoras**; cada uma tem um papel (**cozinha** ou *
 
 Use o botão de página de teste depois de cadastrar. A loja funciona sem impressora: os pedidos ficam na fila da tela
 da cozinha, onde dá para imprimir depois ou marcar como visto.
+
+- **Remover impressora:** em Cadastros, **Remover** (com confirmação) tira a impressora da lista e ela para de imprimir;
+  o que estava na fila vai para outra impressora ativa do mesmo papel. Cadastrar de novo com os mesmos dados a traz de volta.
+- **Erro de impressão:** uma linha com erro espera antes de tentar de novo (6 s, 12 s, 24 s… até 60 s entre tentativas);
+  **Reimprimir** na tela Cozinha tenta na hora.
+- **Aviso em todas as telas:** com impressora em erro ou pedido da cozinha parado (mais de 10 s sem sair), aparece uma
+  faixa vermelha no topo de qualquer tela ("Impressora com erro: …", "N pedidos da cozinha sem imprimir"). Clicar nela
+  abre a tela Cozinha.
+- **Item cancelado antes de sair na cozinha:** sai do pedido que ainda está na fila (sem PIN de gerente e sem aviso de
+  cancelamento); se o pedido ficar vazio, ele não imprime. Item que já saiu continua pedindo gerente e imprime o aviso.
+- **Gaveta de dinheiro:** marque "Tem gaveta de dinheiro" na impressora do caixa. O botão **Abrir gaveta** (no fechamento
+  da comanda) manda o comando de abrir (`ESC p 0 25 250`) para ela; precisa de operador entrado. Se a impressora estiver
+  desligada, o erro aparece ao lado do botão.
 
 ## Pendências
 
