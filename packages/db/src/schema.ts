@@ -66,6 +66,96 @@ UPDATE movimentos SET custo_total_centavos = CAST(ROUND(custo_unitario_centavos 
   WHERE tipo = 'entrada' AND custo_unitario_centavos IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_movimentos_loja_criado ON movimentos (loja_id, criado_em);
 `,
+  // v3: livro de eventos das comandas e do caixa, cadastros (pessoas, mesas, aparelhos, impressoras) e fila de impressão.
+  // Só `eventos` vai para a nuvem.
+  `
+CREATE TABLE eventos (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  comanda_id TEXT,
+  sessao_id TEXT,
+  tipo TEXT NOT NULL,
+  dados TEXT NOT NULL,
+  pessoa_id TEXT NOT NULL,
+  aparelho TEXT NOT NULL,
+  criado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_eventos_comanda ON eventos (comanda_id);
+CREATE INDEX idx_eventos_sessao ON eventos (sessao_id);
+CREATE INDEX idx_eventos_loja_tipo ON eventos (loja_id, tipo);
+CREATE INDEX idx_eventos_sincronizado ON eventos (sincronizado);
+
+CREATE TABLE comandos_executados (
+  id TEXT PRIMARY KEY,
+  criado_em TEXT NOT NULL
+);
+
+CREATE TABLE pessoas (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  gerente INTEGER NOT NULL,
+  ativo INTEGER NOT NULL,
+  pin_hash TEXT,
+  pin_sal TEXT,
+  atualizado_em TEXT NOT NULL
+);
+CREATE INDEX idx_pessoas_loja ON pessoas (loja_id);
+
+CREATE TABLE mesas (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  numero INTEGER NOT NULL,
+  nome TEXT,
+  ativo INTEGER NOT NULL,
+  atualizado_em TEXT NOT NULL
+);
+CREATE INDEX idx_mesas_loja ON mesas (loja_id);
+
+CREATE TABLE aparelhos (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  token_hash TEXT NOT NULL,
+  aprovado INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL
+);
+
+CREATE TABLE impressoras (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('rede', 'windows')),
+  endereco TEXT NOT NULL,
+  largura INTEGER NOT NULL DEFAULT 80 CHECK (largura IN (58, 80)),
+  papel TEXT NOT NULL CHECK (papel IN ('cozinha', 'caixa')),
+  gaveta INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE categorias_cozinha (
+  loja_id TEXT NOT NULL,
+  categoria TEXT NOT NULL,
+  PRIMARY KEY (loja_id, categoria)
+);
+
+-- itens: ids dos itens lançados que a linha imprime (para saber o que já foi impresso);
+-- visto: sem impressora, o caixa marcou o pedido como visto na lista
+CREATE TABLE fila_impressao (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  impressora_id TEXT,
+  papel TEXT NOT NULL CHECK (papel IN ('cozinha', 'caixa')),
+  conteudo BLOB NOT NULL,
+  itens TEXT NOT NULL DEFAULT '[]',
+  estado TEXT NOT NULL DEFAULT 'pendente' CHECK (estado IN ('pendente', 'impresso', 'erro')),
+  visto INTEGER NOT NULL DEFAULT 0,
+  tentativas INTEGER NOT NULL DEFAULT 0,
+  erro TEXT,
+  criado_em TEXT NOT NULL
+);
+CREATE INDEX idx_fila_estado ON fila_impressao (loja_id, estado);
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;

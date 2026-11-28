@@ -1,0 +1,124 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import type { Mesa, Pessoa } from '@origem/core';
+import type { SqlDriver } from './driver';
+
+export interface Impressora {
+  id: string; lojaId: string; nome: string; tipo: 'rede' | 'windows'; endereco: string;
+  largura: 58 | 80; papel: 'cozinha' | 'caixa'; gaveta: boolean;
+}
+
+interface LinhaPessoa {
+  id: string; loja_id: string; nome: string; gerente: number; ativo: number;
+  pin_hash: string | null; pin_sal: string | null; atualizado_em: string;
+}
+interface LinhaMesa { id: string; loja_id: string; numero: number; nome: string | null; ativo: number; atualizado_em: string }
+interface LinhaImpressora {
+  id: string; loja_id: string; nome: string; tipo: Impressora['tipo']; endereco: string;
+  largura: Impressora['largura']; papel: Impressora['papel']; gaveta: number;
+}
+
+const paraPessoa = (r: LinhaPessoa): Pessoa => ({
+  id: r.id, lojaId: r.loja_id, nome: r.nome, gerente: r.gerente === 1, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+});
+const paraMesa = (r: LinhaMesa): Mesa => ({
+  id: r.id, lojaId: r.loja_id, numero: r.numero, nome: r.nome, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+});
+const paraImpressora = (r: LinhaImpressora): Impressora => ({
+  id: r.id, lojaId: r.loja_id, nome: r.nome, tipo: r.tipo, endereco: r.endereco, largura: r.largura, papel: r.papel, gaveta: r.gaveta === 1,
+});
+
+const PIN_VALIDO = /^[0-9]{4,6}$/;
+const TAMANHO_HASH = 32;
+
+function hashPin(pin: string, salHex: string): Buffer {
+  return scryptSync(pin, Buffer.from(salHex, 'hex'), TAMANHO_HASH);
+}
+
+function pinConfere(pin: string, l: LinhaPessoa): boolean {
+  if (l.pin_hash === null || l.pin_sal === null) return false;
+  return timingSafeEqual(hashPin(pin, l.pin_sal), Buffer.from(l.pin_hash, 'hex'));
+}
+
+/** Confere o PIN contra todas as pessoas ativas da loja (sem parar na primeira, para não vazar tempo). */
+function donosDoPin(db: SqlDriver, lojaId: string, pin: string): LinhaPessoa[] {
+  const ativas = db.all<LinhaPessoa>('SELECT * FROM pessoas WHERE loja_id = ? AND ativo = 1 ORDER BY rowid', [lojaId]);
+  const donos: LinhaPessoa[] = [];
+  for (const l of ativas) if (pinConfere(pin, l)) donos.push(l);
+  return donos;
+}
+
+/** `pin`: 4 a 6 dígitos; `null` mantém o PIN atual. O PIN só é guardado como hash scrypt com sal aleatório. */
+export function salvarPessoa(db: SqlDriver, p: Pessoa, pin: string | null): void {
+  if (pin !== null && !PIN_VALIDO.test(pin)) throw new Error('PIN deve ter de 4 a 6 números');
+  db.transaction(() => {
+    let hash: string | null = null;
+    let sal: string | null = null;
+    if (pin !== null) {
+      if (p.ativo && donosDoPin(db, p.lojaId, pin).some((l) => l.id !== p.id)) {
+        throw new Error('PIN já usado por outra pessoa');
+      }
+      sal = randomBytes(16).toString('hex');
+      hash = hashPin(pin, sal).toString('hex');
+    }
+    db.run(
+      `INSERT INTO pessoas (id, loja_id, nome, gerente, ativo, pin_hash, pin_sal, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, gerente = excluded.gerente,
+         ativo = excluded.ativo, atualizado_em = excluded.atualizado_em,
+         pin_hash = COALESCE(excluded.pin_hash, pessoas.pin_hash), pin_sal = COALESCE(excluded.pin_sal, pessoas.pin_sal)`,
+      [p.id, p.lojaId, p.nome, p.gerente ? 1 : 0, p.ativo ? 1 : 0, hash, sal, p.atualizadoEm],
+    );
+  });
+}
+
+/** A pessoa ativa da loja dona do PIN, ou null. */
+export function conferirPin(db: SqlDriver, lojaId: string, pin: string): Pessoa | null {
+  if (!PIN_VALIDO.test(pin)) return null;
+  const donos = donosDoPin(db, lojaId, pin);
+  return donos.length === 1 ? paraPessoa(donos[0]!) : null;
+}
+
+export function listarPessoas(db: SqlDriver, lojaId: string): Pessoa[] {
+  return db.all<LinhaPessoa>('SELECT * FROM pessoas WHERE loja_id = ? ORDER BY nome, rowid', [lojaId]).map(paraPessoa);
+}
+
+export function salvarMesa(db: SqlDriver, m: Mesa): void {
+  db.run(
+    `INSERT INTO mesas (id, loja_id, numero, nome, ativo, atualizado_em) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, numero = excluded.numero, nome = excluded.nome,
+       ativo = excluded.ativo, atualizado_em = excluded.atualizado_em`,
+    [m.id, m.lojaId, m.numero, m.nome, m.ativo ? 1 : 0, m.atualizadoEm],
+  );
+}
+
+export function listarMesas(db: SqlDriver, lojaId: string): Mesa[] {
+  return db.all<LinhaMesa>('SELECT * FROM mesas WHERE loja_id = ? ORDER BY numero, rowid', [lojaId]).map(paraMesa);
+}
+
+export function salvarImpressora(db: SqlDriver, i: Impressora): void {
+  db.run(
+    `INSERT INTO impressoras (id, loja_id, nome, tipo, endereco, largura, papel, gaveta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, tipo = excluded.tipo,
+       endereco = excluded.endereco, largura = excluded.largura, papel = excluded.papel, gaveta = excluded.gaveta`,
+    [i.id, i.lojaId, i.nome, i.tipo, i.endereco, i.largura, i.papel, i.gaveta ? 1 : 0],
+  );
+}
+
+export function listarImpressoras(db: SqlDriver, lojaId: string): Impressora[] {
+  return db.all<LinhaImpressora>('SELECT * FROM impressoras WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraImpressora);
+}
+
+/** Troca o conjunto de categorias de produto que imprimem na cozinha. */
+export function definirCategoriasCozinha(db: SqlDriver, lojaId: string, categorias: string[]): void {
+  db.transaction(() => {
+    db.run('DELETE FROM categorias_cozinha WHERE loja_id = ?', [lojaId]);
+    for (const c of new Set(categorias)) {
+      db.run('INSERT INTO categorias_cozinha (loja_id, categoria) VALUES (?, ?)', [lojaId, c]);
+    }
+  });
+}
+
+export function categoriasCozinha(db: SqlDriver, lojaId: string): string[] {
+  return db.all<{ categoria: string }>('SELECT categoria FROM categorias_cozinha WHERE loja_id = ? ORDER BY rowid', [lojaId])
+    .map((r) => r.categoria);
+}

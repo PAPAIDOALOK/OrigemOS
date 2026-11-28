@@ -1,0 +1,248 @@
+import {
+  decidir, decidirCaixa, estadoComanda, resumoSessao,
+  type Autor, type Aviso, type Comando, type ComandoCaixa, type Contexto, type EstadoComanda, type Evento,
+  type ItemComanda, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
+} from '@origem/core';
+import type { SqlDriver } from './driver';
+import { categoriasCozinha, listarMesas } from './pessoas';
+import { repo } from './repo';
+import { registrarVenda } from './servicos';
+
+export interface ResultadoComando { eventos: Evento[]; avisos: Aviso[]; jaExecutado: boolean; comandasAlteradas: string[] }
+
+interface LinhaEvento {
+  id: string; loja_id: string; comanda_id: string | null; sessao_id: string | null; tipo: Evento['tipo'];
+  dados: string; pessoa_id: string; aparelho: string; criado_em: string;
+}
+
+const paraEvento = (r: LinhaEvento): Evento => ({
+  ...JSON.parse(r.dados), id: r.id, lojaId: r.loja_id, comandaId: r.comanda_id, sessaoId: r.sessao_id,
+  pessoaId: r.pessoa_id, aparelho: r.aparelho, criadoEm: r.criado_em, tipo: r.tipo,
+}) as Evento;
+
+function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
+  for (const e of eventos) {
+    const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
+    db.run(
+      `INSERT INTO eventos (id, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, lojaId, comandaId, sessaoId, tipo, JSON.stringify(dados), pessoaId, aparelho, criadoEm],
+    );
+  }
+}
+
+/** Só os eventos gravados com comanda_id = esta comanda (cada cópia de uma transferência é lida uma vez só). */
+function eventosDaComanda(db: SqlDriver, lojaId: string, comandaId: string): Evento[] {
+  return db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND comanda_id = ? ORDER BY rowid', [lojaId, comandaId])
+    .map(paraEvento);
+}
+
+export function lerComanda(db: SqlDriver, lojaId: string, comandaId: string): EstadoComanda | undefined {
+  const eventos = eventosDaComanda(db, lojaId, comandaId);
+  return eventos.some((e) => e.tipo === 'comanda_aberta') ? estadoComanda(eventos) : undefined;
+}
+
+/** Comandas cujo último evento de situação é abertura ou reabertura, na ordem em que foram abertas. */
+export function comandasAbertas(db: SqlDriver, lojaId: string): EstadoComanda[] {
+  const ids = db.all<{ comanda_id: string }>(
+    `SELECT e.comanda_id FROM eventos e
+     WHERE e.loja_id = ? AND e.tipo IN ('comanda_aberta', 'comanda_reaberta')
+       AND e.rowid = (SELECT MAX(u.rowid) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
+                      AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))
+     ORDER BY (SELECT MIN(a.rowid) FROM eventos a WHERE a.loja_id = e.loja_id AND a.comanda_id = e.comanda_id)`,
+    [lojaId],
+  );
+  return ids.map((r) => estadoComanda(eventosDaComanda(db, lojaId, r.comanda_id)));
+}
+
+function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao {
+  const eventos = db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND sessao_id = ? ORDER BY rowid', [lojaId, sessaoId])
+    .map(paraEvento);
+  return resumoSessao(eventos);
+}
+
+/** A sessão de caixa aberta da loja (a última aberta, se ainda não foi fechada), ou null. */
+export function sessaoAberta(db: SqlDriver, lojaId: string): ResumoSessao | null {
+  const ultima = db.get<{ sessao_id: string }>(
+    "SELECT sessao_id FROM eventos WHERE loja_id = ? AND tipo = 'caixa_aberto' ORDER BY rowid DESC LIMIT 1",
+    [lojaId],
+  );
+  if (!ultima) return null;
+  const resumo = resumoDe(db, lojaId, ultima.sessao_id);
+  return resumo.fechada ? null : resumo;
+}
+
+export function executarComandoCaixa(
+  db: SqlDriver, cmd: ComandoCaixa, autor: Autor, ctx: Contexto,
+): { eventos: Evento[]; resumo: ResumoSessao } {
+  return db.transaction(() => {
+    if (cmd.tipo === 'abrir_caixa' &&
+        db.get("SELECT 1 FROM eventos WHERE loja_id = ? AND sessao_id = ? AND tipo = 'caixa_aberto'", [ctx.lojaId, cmd.sessaoId])) {
+      return { eventos: [], resumo: resumoDe(db, ctx.lojaId, cmd.sessaoId) }; // reenvio da mesma abertura
+    }
+    const atual = sessaoAberta(db, ctx.lojaId);
+    const eventos = decidirCaixa(cmd, atual, autor, ctx);
+    gravarEventos(db, eventos);
+    const sessaoId = cmd.tipo === 'abrir_caixa' ? cmd.sessaoId : atual!.sessaoId;
+    return { eventos, resumo: resumoDe(db, ctx.lojaId, sessaoId) };
+  });
+}
+
+/** Chave de idempotência: o id que o próprio comando traz, ou o `comandoId` que o chamador mandar. */
+function chaveDe(cmd: Comando, comandoId: string | undefined): string | null {
+  if (cmd.tipo === 'abrir') return `abrir:${cmd.comandaId}`;
+  if (cmd.tipo === 'lancar') return `lancar:${cmd.loteId}`;
+  if (cmd.tipo === 'pagar') return `pagar:${cmd.pagamentoId}`;
+  return comandoId === undefined ? null : `comando:${comandoId}`;
+}
+
+/** Ids dos itens lançados que já saíram na cozinha (linha impressa ou marcada como vista), entre os pedidos. */
+function impressos(db: SqlDriver, lojaId: string, ids: string[]): Set<string> {
+  if (ids.length === 0) return new Set();
+  const linhas = db.all<{ id: string }>(
+    `SELECT DISTINCT j.value AS id FROM fila_impressao f, json_each(f.itens) j
+     WHERE f.loja_id = ? AND (f.estado = 'impresso' OR f.visto = 1) AND j.value IN (${ids.map(() => '?').join(',')})`,
+    [lojaId, ...ids],
+  );
+  return new Set(linhas.map((l) => l.id));
+}
+
+function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
+  const envolvidas = [cmd.comandaId];
+  if (cmd.tipo === 'transferir' || cmd.tipo === 'juntar') envolvidas.push(cmd.paraComandaId);
+  const comandas = new Map<string, EstadoComanda>();
+  for (const id of envolvidas) {
+    const c = lerComanda(db, lojaId, id);
+    if (c) comandas.set(id, c);
+  }
+  const abertasPorCartao = new Map<number, string>();
+  if (cmd.tipo === 'abrir') {
+    for (const c of comandasAbertas(db, lojaId)) if (c.cartao !== null) abertasPorCartao.set(c.cartao, c.id);
+  }
+  const linhagem = [...comandas.values()].flatMap((c) => c.itens.flatMap((i) => [i.id, ...i.origemIds]));
+  const sessao = sessaoAberta(db, lojaId);
+  return {
+    comandas, abertasPorCartao,
+    mesas: new Map(listarMesas(db, lojaId).filter((m) => m.ativo).map((m) => [m.id, m])),
+    produtos: new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
+    sessaoAberta: sessao ? sessao.sessaoId : null,
+    itensImpressos: impressos(db, lojaId, [...new Set(linhagem)]),
+  };
+}
+
+/** Quantidade lançada originalmente de um item (pelo evento itens_lancados), para devolver na proporção. */
+function quantidadeLancada(db: SqlDriver, lojaId: string, itemId: string): number | undefined {
+  return db.get<{ q: number }>(
+    `SELECT json_extract(j.value, '$.quantidade') AS q FROM eventos e, json_each(e.dados, '$.itens') j
+     WHERE e.loja_id = ? AND e.tipo = 'itens_lancados' AND json_extract(j.value, '$.id') = ? LIMIT 1`,
+    [lojaId, itemId],
+  )?.q;
+}
+
+/**
+ * Devolve o estoque de um item: o oposto dos movimentos da baixa do item original (o primeiro da linhagem),
+ * na proporção da quantidade que está neste item.
+ */
+function devolverEstoque(db: SqlDriver, item: ItemComanda, ctx: Contexto): void {
+  const original = item.origemIds[0] ?? item.id;
+  const baixa = repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: original });
+  if (baixa.length === 0) return;
+  const lancada = quantidadeLancada(db, ctx.lojaId, original) ?? item.quantidade;
+  const opostos: Movimento[] = baixa.map((m) => ({
+    id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: m.insumoId, parte: m.parte,
+    quantidade: item.quantidade === lancada ? -m.quantidade : (-m.quantidade * item.quantidade) / lancada,
+    tipo: m.tipo, custoUnitarioCentavos: null, custoTotalCentavos: null,
+    referencia: `cancelamento:${item.id}`, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+  }));
+  repo.inserirMovimentos(db, opostos);
+}
+
+function nomeComanda(c: EstadoComanda, mesas: Map<string, Mesa>): string {
+  const partes: string[] = [];
+  const mesa = c.mesaId === null ? undefined : mesas.get(c.mesaId);
+  if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
+  if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (partes.length === 0 && c.balcao) partes.push('Balcão');
+  return partes.join(' · ');
+}
+
+function itemDoPedido(i: { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; observacao: string }, produto: Produto) {
+  const escolhas: string[] = [];
+  for (const [grupoId, opcaoIds] of Object.entries(i.escolhas)) {
+    const grupo = produto.ficha.grupos.find((g) => g.id === grupoId);
+    for (const opcaoId of opcaoIds) escolhas.push(grupo?.opcoes.find((o) => o.id === opcaoId)?.nome ?? opcaoId);
+  }
+  return { produto: produto.nome, quantidade: i.quantidade, escolhas, observacao: i.observacao };
+}
+
+/** Até a Task 7, o conteúdo da fila é o JSON do pedido (depois vira bytes ESC/POS). */
+function enfileirar(db: SqlDriver, id: string, itens: string[], conteudo: unknown, ctx: Contexto): void {
+  db.run(
+    `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'cozinha', ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING`,
+    [id, ctx.lojaId, new TextEncoder().encode(JSON.stringify(conteudo)), JSON.stringify(itens), ctx.agora],
+  );
+}
+
+function avisarCancelamento(
+  db: SqlDriver, s: Situacao, c: EstadoComanda, item: ItemComanda, motivo: string, autor: Autor, ctx: Contexto,
+): void {
+  if (![item.id, ...item.origemIds].some((id) => s.itensImpressos.has(id))) return;
+  const produto = s.produtos.get(item.produtoId);
+  if (!produto) return;
+  enfileirar(db, `cancelamento:${item.id}`, [], {
+    tipo: 'cancelamento', comanda: nomeComanda(c, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
+    itens: [itemDoPedido(item, produto)], motivo,
+  }, ctx);
+}
+
+/**
+ * Valida o comando contra o estado atual (lido dentro da transação), grava os eventos,
+ * baixa ou devolve o estoque e enfileira a impressão da cozinha — tudo ou nada.
+ * Repetir um comando já executado (mesma chave) não faz nada e devolve `jaExecutado: true`.
+ */
+export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: Contexto, comandoId?: string): ResultadoComando {
+  return db.transaction(() => {
+    const chave = chaveDe(cmd, comandoId);
+    if (chave !== null) {
+      if (db.get('SELECT 1 FROM comandos_executados WHERE id = ?', [chave])) {
+        return { eventos: [], avisos: [], jaExecutado: true, comandasAlteradas: [] };
+      }
+      db.run('INSERT INTO comandos_executados (id, criado_em) VALUES (?, ?)', [chave, ctx.agora]);
+    }
+
+    const s = montarSituacao(db, cmd, ctx.lojaId);
+    const eventos = decidir(cmd, s, autor, ctx);
+    gravarEventos(db, eventos);
+
+    const avisos: Aviso[] = [];
+    const antes = s.comandas.get(cmd.comandaId);
+    for (const e of eventos) {
+      if (e.tipo === 'itens_lancados') {
+        for (const i of e.itens) {
+          avisos.push(...registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas }, ctx).avisos);
+        }
+        const cozinha = new Set(categoriasCozinha(db, ctx.lojaId));
+        const daCozinha = e.itens.filter((i) => cozinha.has(s.produtos.get(i.produtoId)?.categoria ?? ''));
+        if (daCozinha.length > 0 && antes) {
+          enfileirar(db, e.loteId, daCozinha.map((i) => i.id), {
+            tipo: 'pedido', comanda: nomeComanda(antes, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
+            itens: daCozinha.map((i) => itemDoPedido(i, s.produtos.get(i.produtoId)!)),
+          }, ctx);
+        }
+      } else if (e.tipo === 'item_cancelado' && antes) {
+        const item = antes.itens.find((i) => i.id === e.itemId)!;
+        devolverEstoque(db, item, ctx);
+        avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
+      } else if (e.tipo === 'comanda_cancelada' && antes) {
+        for (const item of antes.itens.filter((i) => !i.cancelado)) {
+          devolverEstoque(db, item, ctx);
+          avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
+        }
+      }
+    }
+
+    const comandasAlteradas = [...new Set(eventos.map((e) => e.comandaId).filter((id): id is string => id !== null))];
+    return { eventos, avisos, jaExecutado: false, comandasAlteradas };
+  });
+}
