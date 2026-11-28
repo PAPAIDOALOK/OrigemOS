@@ -18,7 +18,7 @@ const produtos = new Map([['lata', produto()], ['copao', copao]]);
 
 const it_ = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}, produtoId = 'lata'): ItemComanda => ({
   id, produtoId, quantidade, escolhas: {}, observacao: '', pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:00Z',
-  cancelado: false, pagas: [], ...extra,
+  cancelado: false, pagas: [], origemIds: [], ...extra,
 });
 const comanda = (itens: ItemComanda[], pagamentos: EstadoComanda['pagamentos'] = []): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',

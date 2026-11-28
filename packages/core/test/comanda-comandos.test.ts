@@ -24,7 +24,7 @@ const copao: Produto = {
 
 const item = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}): ItemComanda => ({
   id, produtoId: 'lata', quantidade, escolhas: {}, observacao: '', pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:00Z',
-  cancelado: false, pagas: [], ...extra,
+  cancelado: false, pagas: [], origemIds: [], ...extra,
 });
 const comanda = (id: string, itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id, mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
@@ -204,6 +204,8 @@ describe('só o caixa', () => {
     { tipo: 'estornar', comandaId: 'C1', pagamentoId: 'P', motivo: 'x' },
     { tipo: 'fechar', comandaId: 'C1' },
     { tipo: 'reabrir', comandaId: 'C1', motivo: 'x' },
+    { tipo: 'juntar', comandaId: 'C1', paraComandaId: 'C2', novosIds: {} },
+    { tipo: 'cancelar_comanda', comandaId: 'C1', motivo: 'x' },
   ];
   for (const c of cmds) {
     it(`celular não faz ${c.tipo}`, () => {
@@ -262,6 +264,43 @@ describe('pagar', () => {
   });
 });
 
+describe('pagar: valores e recebido', () => {
+  const s = situacao([comanda('C1', [item('i1', 2)])]);
+  const p = (extra: Record<string, unknown>): Comando =>
+    ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 100, recebidoCentavos: null, itens: [], ...extra }) as Comando;
+  it('rejeita valor ou recebido não inteiro', () => {
+    expect(erro(p({ valorCentavos: 100.5 }), s)).toBe('Valor inválido');
+    expect(erro(p({ forma: 'dinheiro', recebidoCentavos: Infinity }), s)).toBe('Valor inválido');
+    expect(erro(p({ valorCentavos: Infinity }), s)).toBe('Valor inválido');
+  });
+  it('recebido só é gravado em dinheiro', () => {
+    expect(decidir(p({ recebidoCentavos: 500 }), s, caixa, ctx())[0]).toMatchObject({ recebidoCentavos: null });
+    expect(decidir(p({ forma: 'dinheiro', recebidoCentavos: 500 }), s, caixa, ctx())[0]).toMatchObject({ recebidoCentavos: 500 });
+  });
+});
+
+describe('impresso segue a transferência', () => {
+  it('item impresso transferido continua exigindo gerente', () => {
+    const s0 = situacao([comanda('C1', [item('i1', 2)]), comanda('C2', [])], { itensImpressos: new Set(['i1']) });
+    const evs = decidir({ tipo: 'transferir', comandaId: 'C1', paraComandaId: 'C2',
+      itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1' }] }, s0, caixa, ctx());
+    expect(evs[0]).toMatchObject({ itens: [{ item: { origemIds: [] } }] });
+    const abertura: Evento = { id: 'a', lojaId: 'L1', comandaId: 'C2', sessaoId: null, pessoaId: 'u1', aparelho: 'pc',
+      criadoEm: '', tipo: 'comanda_aberta', mesaId: null, cartao: 2 };
+    const c2 = estadoComanda([abertura, evs[1] as Evento]);
+    const s1 = situacao([c2], { itensImpressos: new Set(['i1']) });
+    const cmd: Comando = { tipo: 'cancelar_item', comandaId: 'C2', itemId: 'n1', motivo: 'x' };
+    expect(erro(cmd, s1)).toBe('Precisa do PIN de um gerente');
+    expect(decidir(cmd, s1, comGerente, ctx())[0]).toMatchObject({ gerenteId: 'g1' });
+  });
+  it('transferências de transferências, cópias independentes', () => {
+    const s = situacao([comanda('C1', [item('i1', 1)]), comanda('C2', [])]);
+    const [a, b] = decidir({ tipo: 'transferir', comandaId: 'C1', paraComandaId: 'C2',
+      itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'n1' }] }, s, caixa, ctx()) as [Evento, Evento];
+    expect((a as { itens: unknown }).itens).not.toBe((b as { itens: unknown }).itens);
+  });
+});
+
 describe('estornar', () => {
   const s = situacao([comanda('C1', [item('i1', 1)], { pagamentos: [pg('P1', 500), pg('P2', 100, true)] })]);
   it('estorna pagamento válido', () => {
@@ -309,6 +348,10 @@ describe('reabrir', () => {
   });
   it('fechada em outra sessão', () => {
     expect(erro(reabrir, fechada('S0'), comGerente)).toBe('O caixa em que ela fechou já foi fechado');
+  });
+  it('sem caixa aberto', () => {
+    const s = situacao([comanda('C1', [], { situacao: 'fechada', fechadaNaSessao: 'S1' })], { sessaoAberta: null });
+    expect(erro(reabrir, s, comGerente)).toBe('Abra o caixa antes de reabrir');
   });
   it('sem motivo e comanda aberta', () => {
     expect(erro({ ...reabrir, motivo: '' } as Comando, fechada('S1'), comGerente)).toBe('Informe o motivo');

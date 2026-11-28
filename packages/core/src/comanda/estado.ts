@@ -2,6 +2,7 @@ import type { Evento, FormaPagamento, ItemLancado } from './tipos';
 
 export interface ItemComanda extends ItemLancado {
   pessoaId: string; lancadoEm: string; cancelado: boolean;
+  origemIds: string[]; // ids anteriores do item, de transferências (para saber se já foi impresso)
   pagas: { quantidade: number; precoUnitarioCentavos: number; pagamentoId: string }[];
 }
 
@@ -42,7 +43,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
           observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm,
-          cancelado: false, pagas: [] });
+          cancelado: false, pagas: [], origemIds: [...item.origemIds, item.id] });
       }
       continue;
     }
@@ -51,7 +52,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     switch (e.tipo) {
       case 'itens_lancados':
         for (const i of e.itens) {
-          estado.itens.push({ ...i, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [] });
+          estado.itens.push({ ...i, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [], origemIds: [] });
         }
         break;
       case 'item_cancelado': {

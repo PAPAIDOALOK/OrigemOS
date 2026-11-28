@@ -27,7 +27,7 @@ describe('estadoComanda', () => {
 
   it('transferir 2 de 5 sai como novo item com novoItemId na comanda destino e deixa 3 na origem', () => {
     const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 5)] });
-    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: { ...item('i1', 5), pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z' } }] });
+    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: { ...item('i1', 5), pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z', origemIds: [] } }] });
     const copiaDestino = { ...transf, comandaId: 'C2' } as Evento;
     const origem = estadoComanda([abre(), lanc, transf]);
     expect(origem.itens).toMatchObject([{ id: 'i1', quantidade: 3 }]);
@@ -65,5 +65,25 @@ describe('estadoComanda', () => {
   it('ignora eventos de outra comanda e aplica troca de mesa', () => {
     const s = estadoComanda([abre(), ev('C9', { tipo: 'comanda_fechada' }), ev('C1', { tipo: 'mesa_trocada', mesaId: 'M2' })]);
     expect(s).toMatchObject({ situacao: 'aberta', mesaId: 'M2' });
+  });
+});
+
+describe('origemIds', () => {
+  it('acumula o id de origem a cada transferência', () => {
+    const base = { lojaId: 'L1', sessaoId: null, pessoaId: 'u1', aparelho: 'pc', criadoEm: '2026-01-01T00:00:00Z' };
+    const ab = (c: string): Evento => ({ ...base, id: 'a' + c, comandaId: c, tipo: 'comanda_aberta', mesaId: null, cartao: 1 });
+    const lanc: Evento = { ...base, id: 'l', comandaId: 'C1', tipo: 'itens_lancados', loteId: 'L',
+      itens: [{ id: 'i1', produtoId: 'p', quantidade: 1, escolhas: {}, observacao: '' }] };
+    const c1 = estadoComanda([ab('C1'), lanc]);
+    expect(c1.itens[0]?.origemIds).toEqual([]);
+    const t1: Evento = { ...base, id: 't1', comandaId: 'C2', tipo: 'itens_transferidos', paraComandaId: 'C2',
+      itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'n1', item: { id: 'i1', produtoId: 'p', quantidade: 1, escolhas: {},
+        observacao: '', pessoaId: 'u1', lancadoEm: '', origemIds: [] } }] };
+    const c2 = estadoComanda([ab('C2'), t1]);
+    expect(c2.itens[0]).toMatchObject({ id: 'n1', origemIds: ['i1'] });
+    const t2: Evento = { ...base, id: 't2', comandaId: 'C3', tipo: 'itens_transferidos', paraComandaId: 'C3',
+      itens: [{ itemId: 'n1', quantidade: 1, novoItemId: 'n2', item: { id: 'n1', produtoId: 'p', quantidade: 1, escolhas: {},
+        observacao: '', pessoaId: 'u1', lancadoEm: '', origemIds: ['i1'] } }] };
+    expect(estadoComanda([ab('C3'), t2]).itens[0]).toMatchObject({ id: 'n2', origemIds: ['i1', 'n1'] });
   });
 });

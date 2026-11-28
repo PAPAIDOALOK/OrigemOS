@@ -84,7 +84,7 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
     item: {
       id: item.id, produtoId: item.produtoId, quantidade,
       escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-      observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm,
+      observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, origemIds: [...item.origemIds],
     },
   };
 }
@@ -128,7 +128,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       const item = c.itens.find((i) => i.id === cmd.itemId && !i.cancelado);
       if (!item) throw new ErroComando('Item não está nesta comanda');
       if (pagoDe(item) > 0) throw new ErroComando('Estorne o pagamento antes de cancelar');
-      const gerenteId = s.itensImpressos.has(item.id) ? exigirGerente(autor).id : null;
+      const impresso = [item.id, ...item.origemIds].some((id) => s.itensImpressos.has(id));
+      const gerenteId = impresso ? exigirGerente(autor).id : null;
       return [evento(cmd.comandaId, { tipo: 'item_cancelado', itemId: item.id, motivo: cmd.motivo, gerenteId })];
     }
 
@@ -149,11 +150,12 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       });
       return [
         evento(origem.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
-        evento(destino.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+        evento(destino.id, { tipo: 'itens_transferidos', itens: structuredClone(itens), paraComandaId: destino.id }),
       ];
     }
 
     case 'juntar': {
+      exigirCaixa(autor);
       const origem = comandaAberta(s, cmd.comandaId);
       const destino = destinoAberto(s, origem, cmd.paraComandaId);
       if (temPagamentoValido(origem)) throw new ErroComando('Estorne os pagamentos antes de juntar');
@@ -166,7 +168,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (itens.length > 0) {
         eventos.push(
           evento(origem.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
-          evento(destino.id, { tipo: 'itens_transferidos', itens, paraComandaId: destino.id }),
+          evento(destino.id, { tipo: 'itens_transferidos', itens: structuredClone(itens), paraComandaId: destino.id }),
         );
       }
       eventos.push(evento(origem.id, { tipo: 'comanda_fechada' }));
@@ -186,6 +188,11 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       const c = comandaAberta(s, cmd.comandaId);
       const conta = calcularConta(c, s.produtos);
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
+
+      if (!Number.isInteger(cmd.valorCentavos) ||
+          (cmd.recebidoCentavos != null && !Number.isInteger(cmd.recebidoCentavos))) {
+        throw new ErroComando('Valor inválido');
+      }
 
       const pagas: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] = [];
       if (cmd.itens.length > 0) {
@@ -213,7 +220,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (aplicado.valorCentavos <= 0) throw new ErroComando('Nada a pagar');
       return [evento(cmd.comandaId, {
         tipo: 'pagamento', pagamentoId: cmd.pagamentoId, forma: cmd.forma, valorCentavos: aplicado.valorCentavos,
-        recebidoCentavos: cmd.recebidoCentavos, itens: pagas,
+        recebidoCentavos: cmd.forma === 'dinheiro' ? cmd.recebidoCentavos : null, itens: pagas,
       })];
     }
 
@@ -244,6 +251,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       const gerente = exigirGerente(autor);
       exigirMotivo(cmd.motivo);
+      if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de reabrir');
       const c = comandaDe(s, cmd.comandaId);
       if (c.situacao !== 'fechada') throw new ErroComando('Comanda não está fechada');
       if (c.fechadaNaSessao !== s.sessaoAberta) throw new ErroComando('O caixa em que ela fechou já foi fechado');
@@ -251,6 +259,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     }
 
     case 'cancelar_comanda': {
+      exigirCaixa(autor);
       const gerente = exigirGerente(autor);
       exigirMotivo(cmd.motivo);
       const c = comandaAberta(s, cmd.comandaId);
