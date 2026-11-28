@@ -220,7 +220,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
       if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos);
+      const conta = calcularConta(c, s.produtos, []);
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
 
       if (!Number.isInteger(cmd.valorCentavos) ||
@@ -273,7 +273,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de fechar');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos);
+      const conta = calcularConta(c, s.produtos, []);
       if (conta.restanteCentavos > 0) throw new ErroComando(`Ainda falta ${formatarReais(conta.restanteCentavos)}`);
       if (conta.creditoCentavos > 0) {
         throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);

@@ -1,6 +1,18 @@
-import { acrescimoPorUnidade } from './comanda/conta';
 import type { EscolhaComponente, RetratoPreco } from './comanda/tipos';
 import type { Produto, PromocaoProduto, RegraLeveN } from './tipos';
+
+/** Soma dos acréscimos das opções escolhidas, por unidade. */
+export function acrescimoPorUnidade(produto: Produto, escolhas: Record<string, string[]>): number {
+  let soma = 0;
+  for (const [grupoId, opcaoIds] of Object.entries(escolhas)) {
+    const grupo = produto.ficha.grupos.find((g) => g.id === grupoId);
+    if (!grupo) continue;
+    for (const opcaoId of opcaoIds) {
+      soma += grupo.opcoes.find((o) => o.id === opcaoId)?.acrescimoCentavos ?? 0;
+    }
+  }
+  return soma;
+}
 
 const inteiroPositivo = (n: number): boolean => Number.isInteger(n) && n > 0;
 const instante = (iso: string): number => Date.parse(iso);

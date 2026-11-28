@@ -30,8 +30,8 @@ function servidorFalso() {
     const ativos = c.itens.filter((i) => !i.cancelado);
     const total = ativos.reduce((t, i) => t + i.quantidade * 500, 0);
     return {
-      linhas: ativos.map((i) => ({ itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: 500, totalAbertoCentavos: i.quantidade * 500, totalPagoPorItemCentavos: 0 })),
-      totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0,
+      linhas: ativos.map((i) => ({ itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: 500, unidades: Array.from({ length: i.quantidade }, () => ({ precoCentavos: 500, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: i.quantidade * 500, totalPagoPorItemCentavos: 0 })),
+      totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0, descontoCentavos: 0,
     };
   };
   const resp = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });

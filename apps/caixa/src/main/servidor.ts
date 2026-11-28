@@ -34,7 +34,7 @@ export function comandaComConta(
 ): { estado: EstadoComanda; conta: Conta } {
   const estado = lerComanda(db, lojaId, comandaId);
   if (!estado) throw new ErroComando(MSG_NAO_ENCONTRADA);
-  return { estado, conta: calcularConta(estado, produtos) };
+  return { estado, conta: calcularConta(estado, produtos, []) };
 }
 
 function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {

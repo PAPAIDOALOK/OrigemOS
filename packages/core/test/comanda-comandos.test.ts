@@ -268,7 +268,8 @@ describe('pagar', () => {
       .toBe('Valor diferente dos itens escolhidos');
   });
   it('acréscimo das escolhas entra no preço do item', () => {
-    const c = item('i1', 1, { produtoId: 'copao', escolhas: { alc: ['vodka'] } });
+    const c = item('i1', 1, { produtoId: 'copao', escolhas: { alc: ['vodka'] },
+      retrato: { precoBaseCentavos: 2000, promocao: null, combo: null, acrescimoCentavos: 300 } });
     const [e] = decidir(pagar({ valorCentavos: 2300, itens: [{ itemId: 'i1', quantidade: 1 }] }), s([c]), caixa, ctx());
     expect(e).toMatchObject({ itens: [{ precoUnitarioCentavos: 2300 }] });
   });

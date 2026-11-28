@@ -14,7 +14,7 @@ const comanda = (id: string, o: Partial<EstadoComanda>): EstadoComanda => ({
   id, mesaId: null, cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-11-28T19:30:00Z', abertaPor: 'p1',
   fechadaNaSessao: null, itens: [], pagamentos: [], final: null, ...o,
 });
-const conta = (total: number): Conta => ({ linhas: [], totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0 });
+const conta = (total: number): Conta => ({ linhas: [], totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0, descontoCentavos: 0 });
 
 describe('MapaMesas', () => {
   const mesas = [mesa('m1', 1), mesa('m2', 2, 'Varanda')];
@@ -80,8 +80,9 @@ describe('ComandaView', () => {
   });
   const estado = comanda('c1', { mesaId: 'm1', itens: [item('i1'), item('i2', { cancelado: true })] });
   const c: Conta = {
-    linhas: [{ itemId: 'i1', quantidadeAberta: 2, precoUnitarioCentavos: 2500, totalAbertoCentavos: 5000, totalPagoPorItemCentavos: 0 }],
-    totalCentavos: 5000, pagoCentavos: 1000, restanteCentavos: 4000, creditoCentavos: 0,
+    linhas: [{ itemId: 'i1', quantidadeAberta: 2, precoUnitarioCentavos: 2500,
+      unidades: [{ precoCentavos: 2500, reducaoCentavos: 0, regra: 'Normal' }, { precoCentavos: 2500, reducaoCentavos: 0, regra: 'Normal' }], totalAbertoCentavos: 5000, totalPagoPorItemCentavos: 0 }],
+    totalCentavos: 5000, pagoCentavos: 1000, restanteCentavos: 4000, creditoCentavos: 0, descontoCentavos: 0,
   };
 
   it('lista itens com quantidade, nome, escolhas, total e garçom; cancelado riscado', () => {

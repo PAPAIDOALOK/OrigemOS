@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import { calcularConta } from '../src/comanda';
+import type { EstadoComanda, ItemComanda } from '../src/comanda';
+import { retratoDe } from '../src/promocao';
+import type { Produto, RegraLeveN } from '../src/tipos';
+
+const T = '2026-11-28T21:00:00Z';
+const produto = (extra: Partial<Produto> = {}): Produto => ({
+  id: 'p', lojaId: 'L1', nome: 'P', categoria: 'Cervejas', precoCentavos: 1000, codigo: null,
+  faixasPreco: [], ficha: { fixos: [], grupos: [] }, combo: null, promocao: null,
+  ativo: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
+});
+const mapa = (...ps: Produto[]) => new Map(ps.map((p) => [p.id, p]));
+const regra = (extra: Partial<RegraLeveN> = {}): RegraLeveN => ({
+  id: 'r1', lojaId: 'L1', nome: 'Cervejas 3 por R$ 25', categorias: ['Cervejas'], n: 3, precoGrupoCentavos: 2500,
+  acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
+});
+/** Item com retrato tirado do produto na hora do lançamento. */
+const item = (id: string, p: Produto, quantidade: number, extra: Partial<ItemComanda> = {}, produtos = mapa(p)): ItemComanda => {
+  const lancadoEm = extra.lancadoEm ?? T;
+  return {
+    id, produtoId: p.id, quantidade, escolhas: {}, observacao: '', pessoaId: 'u1', lancadoEm,
+    escolhasCombo: null, retrato: retratoDe(p, extra.escolhas ?? {}, extra.escolhasCombo ?? null, produtos, lancadoEm),
+    cancelado: false, pagas: [], origemIds: [], reducoes: Array.from({ length: quantidade }, () => []), ...extra,
+  };
+};
+const comanda = (itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
+  id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
+  fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra,
+});
+const precos = (conta: ReturnType<typeof calcularConta>, itemId: string) =>
+  conta.linhas.find((l) => l.itemId === itemId)!.unidades.map((u) => u.precoCentavos);
+const regras = (conta: ReturnType<typeof calcularConta>, itemId: string) =>
+  conta.linhas.find((l) => l.itemId === itemId)!.unidades.map((u) => u.regra);
+
+describe('motor de preço: Leve N', () => {
+  it('Review Focus 1: as 3 mais caras no grupo, repartição proporcional, a outra avulsa', () => {
+    const a = produto({ id: 'a', precoCentavos: 1000 });
+    const b = produto({ id: 'b', precoCentavos: 600 });
+    const conta = calcularConta(comanda([item('ia', a, 2), item('ib', b, 2)]), mapa(a, b), [regra()]);
+    expect(precos(conta, 'ia')).toEqual([961, 961]);
+    expect(precos(conta, 'ib')).toEqual([578, 600]);
+    expect(regras(conta, 'ia')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Leve N: Cervejas 3 por R$ 25']);
+    expect(regras(conta, 'ib')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Normal']);
+    expect(961 + 961 + 578).toBe(2500);
+    expect(conta.totalCentavos).toBe(3100);
+    expect(conta.linhas.map((l) => l.totalAbertoCentavos)).toEqual([1922, 1178]);
+  });
+
+  it('só fecha se economizar: promoção R$ 5 vence "3 por R$ 25"', () => {
+    const cerveja = produto({ id: 'c', precoCentavos: 1000, promocao: { precoCentavos: 500, inicio: '2026-11-28T00:00:00Z', fim: '2026-11-29T00:00:00Z' } });
+    const conta = calcularConta(comanda([item('i', cerveja, 3)]), mapa(cerveja), [regra()]);
+    expect(conta.totalCentavos).toBe(1500);
+    expect(regras(conta, 'i')).toEqual(['Promoção', 'Promoção', 'Promoção']);
+  });
+
+  it('grupo igual ao que pagariam não fecha', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const conta = calcularConta(comanda([item('i', p, 3)]), mapa(p), [regra({ precoGrupoCentavos: 3000 })]);
+    expect(regras(conta, 'i')).toEqual(['Normal', 'Normal', 'Normal']);
+    expect(conta.totalCentavos).toBe(3000);
+  });
+
+  it('atacado depois do grupo: a faixa conta só as que sobraram', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }] });
+    const conta = calcularConta(comanda([item('i', lata, 7)]), mapa(lata), [regra({ nome: '3 por R$ 12', precoGrupoCentavos: 1200 })]);
+    expect(precos(conta, 'i')).toEqual([400, 400, 400, 400, 400, 400, 500]);
+    expect(regras(conta, 'i').slice(5)).toEqual(['Leve N: 3 por R$ 12', 'Normal']);
+    expect(conta.totalCentavos).toBe(2900);
+  });
+
+  it('atacado nas sobras quando alcança a faixa', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 2, precoUnitarioCentavos: 450 }] });
+    // 5 latas: grupo de 3 (a 450 cada pagariam 1350 > 1200), sobram 2 que alcançam a faixa 2+
+    const conta = calcularConta(comanda([item('i', lata, 5)]), mapa(lata), [regra({ nome: '3 por R$ 12', precoGrupoCentavos: 1200 })]);
+    expect(precos(conta, 'i')).toEqual([400, 400, 400, 450, 450]);
+    expect(regras(conta, 'i').slice(3)).toEqual(['Atacado 2+', 'Atacado 2+']);
+  });
+
+  it('Leve N vale pela hora do lançamento', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const r = regra({ fim: '2026-11-28T22:00:00Z' });
+    const dentro = calcularConta(comanda([item('i', p, 3, { lancadoEm: '2026-11-28T21:50:00Z' })]), mapa(p), [r]);
+    expect(dentro.totalCentavos).toBe(2500);
+    const fora = calcularConta(comanda([item('i', p, 3, { lancadoEm: '2026-11-28T22:10:00Z' })]), mapa(p), [r]);
+    expect(fora.totalCentavos).toBe(3000);
+    const inativa = calcularConta(comanda([item('i', p, 3)]), mapa(p), [regra({ ativa: false })]);
+    expect(inativa.totalCentavos).toBe(3000);
+  });
+
+  it('categoria fora da regra não entra', () => {
+    const p = produto({ categoria: 'Drinks' });
+    const conta = calcularConta(comanda([item('i', p, 3)]), mapa(p), [regra()]);
+    expect(conta.totalCentavos).toBe(3000);
+  });
+
+  it('disputa entre duas regras: vale a de maior economia; empate, a mais antiga', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const velha = regra({ id: 'velha', nome: 'Velha', precoGrupoCentavos: 2500, atualizadoEm: '2026-01-01T00:00:00Z' });
+    const nova = regra({ id: 'nova', nome: 'Nova', precoGrupoCentavos: 2000, atualizadoEm: '2026-06-01T00:00:00Z' });
+    const conta = calcularConta(comanda([item('i', p, 3)]), mapa(p), [velha, nova]);
+    expect(regras(conta, 'i')).toEqual(['Leve N: Nova', 'Leve N: Nova', 'Leve N: Nova']);
+    expect(conta.totalCentavos).toBe(2000);
+    const empate = calcularConta(comanda([item('i', p, 3)]), mapa(p), [regra({ id: 'b', nome: 'B', atualizadoEm: '2026-06-01T00:00:00Z' }), regra({ id: 'a', nome: 'A' })]);
+    expect(regras(empate, 'i')).toEqual(['Leve N: A', 'Leve N: A', 'Leve N: A']);
+  });
+
+  it('grupo com 1 paga a R$ 10: as 2 abertas dividem o resto do grupo', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const i = item('i', p, 3, { pagas: [{ quantidade: 1, precoUnitarioCentavos: 1000, pagamentoId: 'P1' }] });
+    const conta = calcularConta(comanda([i]), mapa(p), [regra()]);
+    const linha = conta.linhas[0]!;
+    expect(linha.quantidadeAberta).toBe(2);
+    expect(linha.unidades.map((u) => u.precoCentavos)).toEqual([750, 750]);
+    expect(linha.totalAbertoCentavos).toBe(1500);
+    expect(linha.totalPagoPorItemCentavos).toBe(1000);
+    expect(conta.totalCentavos).toBe(2500);
+  });
+
+  it('pagas acima do preço do grupo deixam as abertas em zero, nunca negativas', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const i = item('i', p, 3, { pagas: [{ quantidade: 2, precoUnitarioCentavos: 1000, pagamentoId: 'P1' }] });
+    const conta = calcularConta(comanda([i]), mapa(p), [regra({ precoGrupoCentavos: 1500 })]);
+    expect(precos(conta, 'i')).toEqual([0]);
+  });
+});
+
+describe('motor de preço: promoção e combo', () => {
+  it('promoção vale pela hora do lançamento, mesmo depois do fim', () => {
+    const p = produto({ precoCentavos: 1000, promocao: { precoCentavos: 700, inicio: '2026-11-28T20:00:00Z', fim: '2026-11-28T22:00:00Z' } });
+    const lancado = item('i', p, 1, { lancadoEm: '2026-11-28T21:50:00Z' });
+    // a conta é lida às 23:00: o motor não usa a hora da leitura
+    const conta = calcularConta(comanda([lancado]), mapa(p), []);
+    expect(conta.linhas[0]!.unidades).toEqual([{ precoCentavos: 700, reducaoCentavos: 0, regra: 'Promoção' }]);
+    const depois = calcularConta(comanda([item('i', p, 1, { lancadoEm: '2026-11-28T22:00:00Z' })]), mapa(p), []);
+    expect(depois.linhas[0]!.unidades[0]).toMatchObject({ precoCentavos: 1000, regra: 'Normal' });
+  });
+
+  it('retrato vale, não o produto editado depois', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const i = item('i', p, 1);
+    const conta = calcularConta(comanda([i]), mapa(produto({ precoCentavos: 9999 })), []);
+    expect(conta.totalCentavos).toBe(1000);
+  });
+
+  it('combo R$ 45 com copão + Red Bull lata (+300) = 4800, fora da regra de categoria', () => {
+    const copao = produto({ id: 'copao', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2000,
+      ficha: { fixos: [], grupos: [{ id: 'base', nome: 'Base', min: 1, max: 1, opcoes: [
+        { id: 'redbull', nome: 'Red Bull lata', componentes: [], acrescimoCentavos: 300 }] }] } });
+    const batata = produto({ id: 'batata', categoria: 'Porções', precoCentavos: 1500 });
+    const combo = produto({ id: 'combo', nome: 'Combo', categoria: 'Cervejas', precoCentavos: 4500,
+      combo: { componentes: [{ produtoId: 'copao', quantidade: 1 }, { produtoId: 'batata', quantidade: 1 }], utensilios: [] } });
+    const produtos = mapa(copao, batata, combo);
+    const i = item('i', combo, 2, { escolhasCombo: [{ produtoId: 'copao', escolhas: { base: ['redbull'] } }] }, produtos);
+    const conta = calcularConta(comanda([i]), produtos, [regra({ n: 2, precoGrupoCentavos: 100 })]);
+    expect(conta.linhas[0]!.unidades).toEqual([
+      { precoCentavos: 4800, reducaoCentavos: 0, regra: 'Combo' }, { precoCentavos: 4800, reducaoCentavos: 0, regra: 'Combo' }]);
+    expect(conta.totalCentavos).toBe(9600);
+  });
+
+  it('combo com promoção do retrato', () => {
+    const combo = produto({ id: 'combo', precoCentavos: 4500, promocao: { precoCentavos: 4000, inicio: '2026-11-28T00:00:00Z', fim: '2026-11-29T00:00:00Z' },
+      combo: { componentes: [{ produtoId: 'x', quantidade: 2 }], utensilios: [] } });
+    const conta = calcularConta(comanda([item('i', combo, 1)]), mapa(combo), []);
+    expect(conta.linhas[0]!.unidades[0]).toMatchObject({ precoCentavos: 4000, regra: 'Combo' });
+  });
+});
+
+describe('motor de preço: descontos, final e eventos antigos', () => {
+  it('reduções saem das unidades abertas (as últimas), nunca abaixo de zero', () => {
+    const p = produto({ precoCentavos: 500 });
+    const i = item('i', p, 3, {
+      pagas: [{ quantidade: 1, precoUnitarioCentavos: 450, pagamentoId: 'P1' }],
+      reducoes: [[{ descontoId: 'd0', centavos: 50 }], [{ descontoId: 'd1', centavos: 100 }, { descontoId: 'd2', centavos: 20 }], [{ descontoId: 'd1', centavos: 9999 }]],
+    });
+    const conta = calcularConta(comanda([i]), mapa(p), []);
+    expect(conta.linhas[0]!.unidades).toEqual([
+      { precoCentavos: 500, reducaoCentavos: 120, regra: 'Normal' }, { precoCentavos: 500, reducaoCentavos: 500, regra: 'Normal' }]);
+    expect(conta.linhas[0]!.totalAbertoCentavos).toBe(380);
+    expect(conta.descontoCentavos).toBe(620);
+    expect(conta.totalCentavos).toBe(830);
+    expect(conta.linhas[0]!.precoUnitarioCentavos).toBe(380);
+  });
+
+  it('c.final presente devolve os valores gravados, sem recalcular', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const i = item('i', p, 3, { pagas: [{ quantidade: 1, precoUnitarioCentavos: 900, pagamentoId: 'P1' }] });
+    const final = { totalCentavos: 2600, linhas: [{ itemId: 'i', unidades: [
+      { precoCentavos: 900, regra: 'pago' }, { precoCentavos: 900, regra: 'Leve N: X' },
+      { precoCentavos: 1000, reducaoCentavos: 200, regra: 'Normal' }] }] };
+    const c = comanda([i], { situacao: 'fechada', final, pagamentos: [{ id: 'P1', forma: 'pix', valorCentavos: 2600, recebidoCentavos: null, estornado: false, sessaoId: 'S1' }] });
+    const conta = calcularConta(c, mapa(produto({ precoCentavos: 1 })), [regra({ precoGrupoCentavos: 3 })]);
+    expect(conta.linhas).toEqual([{ itemId: 'i', quantidadeAberta: 2, precoUnitarioCentavos: 900,
+      unidades: [{ precoCentavos: 900, reducaoCentavos: 0, regra: 'Leve N: X' }, { precoCentavos: 1000, reducaoCentavos: 200, regra: 'Normal' }],
+      totalAbertoCentavos: 1700, totalPagoPorItemCentavos: 900 }]);
+    expect(conta).toMatchObject({ totalCentavos: 2600, pagoCentavos: 2600, restanteCentavos: 0, creditoCentavos: 0, descontoCentavos: 200 });
+  });
+
+  it('comanda fechada sem valores gravados (evento antigo) é recalculada', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const conta = calcularConta(comanda([item('i', p, 3)], { situacao: 'fechada', final: null }), mapa(p), [regra()]);
+    expect(conta.totalCentavos).toBe(2500);
+  });
+
+  it('item sem retrato (evento antigo) usa o produto atual', () => {
+    const p = produto({ precoCentavos: 800, ficha: { fixos: [], grupos: [{ id: 'g', nome: 'G', min: 1, max: 1, opcoes: [
+      { id: 'o', nome: 'O', componentes: [], acrescimoCentavos: 150 }] }] } });
+    const i = item('i', p, 2, { escolhas: { g: ['o'] } });
+    delete (i as Partial<ItemComanda>).retrato;
+    const conta = calcularConta(comanda([i]), mapa(p), []);
+    expect(conta.linhas[0]!.unidades.map((u) => u.precoCentavos)).toEqual([950, 950]);
+  });
+
+  it('sem regras, igual à parte 2', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }] });
+    const conta = calcularConta(comanda([item('a', lata, 2), item('b', lata, 4)]), mapa(lata), []);
+    expect(conta.totalCentavos).toBe(2700);
+    expect(regras(conta, 'a')).toEqual(['Atacado 6+', 'Atacado 6+']);
+    expect(conta.descontoCentavos).toBe(0);
+  });
+
+  it('determinístico: mesma entrada, mesmo resultado', () => {
+    const a = produto({ id: 'a', precoCentavos: 1000 });
+    const b = produto({ id: 'b', precoCentavos: 1000 });
+    const c = comanda([item('ib', b, 2), item('ia', a, 2)]);
+    const r1 = calcularConta(c, mapa(a, b), [regra()]);
+    const r2 = calcularConta(structuredClone(c), mapa(b, a), [regra()]);
+    expect(r2).toEqual(r1);
+    // empate no preço e na hora: ordem pelo id do item
+    expect(regras(r1, 'ia')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Leve N: Cervejas 3 por R$ 25']);
+    expect(regras(r1, 'ib')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Normal']);
+  });
+});

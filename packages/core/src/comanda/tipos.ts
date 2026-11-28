@@ -24,8 +24,11 @@ export interface ItemLancado {
 /** O que o aparelho envia: o retrato é preenchido pelo servidor antes de decidir. */
 export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;
 
-/** Valor final gravado por unidade no fechamento (a comanda fechada é lida daqui, nunca recalculada). */
-export interface LinhaFinal { itemId: string; unidades: { precoCentavos: number; regra: string }[] }
+/**
+ * Valor final gravado por unidade no fechamento (a comanda fechada é lida daqui, nunca recalculada).
+ * Todas as unidades do item, pagas primeiro. `reducaoCentavos` = desconto da unidade (ausente = 0).
+ */
+export interface LinhaFinal { itemId: string; unidades: { precoCentavos: number; reducaoCentavos?: number; regra: string }[] }
 
 export type Evento = {
   id: string; lojaId: string; comandaId: string | null; sessaoId: string | null;

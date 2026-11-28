@@ -19,8 +19,10 @@ const item = (id: string, produtoId: string, quantidade: number) => ({
   id, produtoId, quantidade, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
   cancelado: false, origemIds: [], pagas: [],
 });
-const conta = (linhas: Conta['linhas'], total: number, pago: number): Conta => ({
-  linhas, totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total),
+type Linha = Omit<Conta['linhas'][number], 'unidades'>;
+const conta = (linhas: Linha[], total: number, pago: number): Conta => ({
+  linhas: linhas.map((l) => ({ ...l, unidades: Array.from({ length: l.quantidadeAberta }, () => ({ precoCentavos: l.precoUnitarioCentavos, reducaoCentavos: 0, regra: 'Normal' })) })),
+  totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total), descontoCentavos: 0,
 });
 
 let executarComando: ReturnType<typeof vi.fn>;
