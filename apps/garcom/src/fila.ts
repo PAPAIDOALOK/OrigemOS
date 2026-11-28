@@ -8,14 +8,25 @@ export const INTERVALO_FILA_MS = 2000;
 
 export type EstadoFila = 'ok' | 'enviando' | 'sem_conexao';
 
+/** Última falha do primeiro da fila. `rede`: o caixa nem respondeu; senão é a mensagem dele (5xx, 403, 429, 503…). */
+export interface FalhaFila { comandoId: string; mensagem: string; rede: boolean; seguidas: number }
+/** Depois de tantas respostas de erro seguidas do caixa para o mesmo comando, o app oferece descartá-lo. */
+export const FALHAS_PARA_DESCARTAR = 5;
+
 export interface Fila {
   adicionar(cmd: Comando): void;
   pendentes(): Comando[];
   estado(): EstadoFila;
+  falha(): FalhaFila | null;
+  /** tira só este comando da fila (o garçom confirmou que desiste dele) */
+  descartar(comandoId: string): void;
   /** chamado a cada mudança (entrou, saiu, mudou o estado) */
   assinar(fn: () => void): () => void;
-  /** o caixa recusou (regra de negócio, comanda inexistente): o comando saiu da fila */
-  aoRecusar(fn: (cmd: Comando, mensagem: string) => void): () => void;
+  /**
+   * O caixa recusou (regra de negócio, comanda inexistente): o comando saiu da fila. Se era um `abrir`, os comandos
+   * da mesma comanda que esperavam saem junto (`junto`), num aviso só.
+   */
+  aoRecusar(fn: (cmd: Comando, mensagem: string, junto: Comando[]) => void): () => void;
   /** tenta enviar já (ex.: depois de entrar com o PIN); devolve quando a rodada acaba */
   tentarAgora(): Promise<void>;
   parar(): void;
@@ -27,14 +38,14 @@ interface Pendente { comandoId: string; comando: Comando }
  * Recusa definitiva: o caixa respondeu e o comando nunca vai passar (422 regra, 400/413 formato, 404 comanda).
  * Fica na fila: sem rede, 401 (sessão expirou: entra de novo e segue), 403 (aparelho), 429, 503 (restaurando) e 5xx.
  */
-const recusado = (e: unknown): e is ErroHttp => e instanceof ErroHttp && [400, 404, 409, 413, 422].includes(e.status);
+const recusado = (e: unknown): e is ErroHttp => e instanceof ErroHttp && [400, 404, 413, 422].includes(e.status);
 
 export function criarFila(
   enviar: (cmd: Comando, comandoId: string) => Promise<void>, armazenamento: Storage, intervaloMs = INTERVALO_FILA_MS,
 ): Fila {
   const ouvintes = new Set<() => void>();
-  const recusas = new Set<(cmd: Comando, mensagem: string) => void>();
-  let falhou = false;
+  const recusas = new Set<(cmd: Comando, mensagem: string, junto: Comando[]) => void>();
+  let falha: FalhaFila | null = null;
   let rodada: Promise<void> | null = null;
   let parado = false;
 
@@ -60,23 +71,34 @@ export function criarFila(
         await enviar(primeiro.comando, primeiro.comandoId);
       } catch (e) {
         if (!recusado(e)) {
-          falhou = true;
+          const rede = !(e instanceof ErroHttp) || e.status === 0;
+          const mesmo = falha !== null && !falha.rede && falha.comandoId === primeiro.comandoId;
+          falha = {
+            comandoId: primeiro.comandoId, rede, mensagem: e instanceof Error ? e.message : String(e),
+            seguidas: rede ? 0 : (mesmo ? falha!.seguidas : 0) + 1,
+          };
           avisar();
           return;
         }
-        tirar(primeiro.comandoId);
-        for (const fn of recusas) fn(primeiro.comando, e.message);
+        const { comando } = primeiro;
+        const sai = (p: Pendente) => p.comandoId === primeiro.comandoId || (comando.tipo === 'abrir' && p.comando.comandaId === comando.comandaId);
+        const antes = ler();
+        gravar(antes.filter((p) => !sai(p)));
+        falha = null;
+        avisar();
+        const junto = antes.filter((p) => sai(p) && p.comandoId !== primeiro.comandoId).map((p) => p.comando);
+        for (const fn of recusas) fn(comando, e.message, junto);
         continue;
       }
       tirar(primeiro.comandoId);
     }
-    falhou = false;
+    falha = null;
     avisar();
   }
 
   function tirar(comandoId: string): void {
     gravar(ler().filter((p) => p.comandoId !== comandoId));
-    falhou = false;
+    if (falha?.comandoId === comandoId) falha = null;
     avisar();
   }
 
@@ -99,7 +121,12 @@ export function criarFila(
     pendentes: () => ler().map((p) => p.comando),
     estado() {
       if (ler().length === 0) return 'ok';
-      return falhou ? 'sem_conexao' : 'enviando';
+      return falha ? 'sem_conexao' : 'enviando';
+    },
+    falha: () => (ler().length === 0 ? null : falha),
+    descartar(comandoId) {
+      tirar(comandoId);
+      void tentarAgora();
     },
     assinar(fn) {
       ouvintes.add(fn);

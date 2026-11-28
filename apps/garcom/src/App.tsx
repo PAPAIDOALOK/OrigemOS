@@ -5,11 +5,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Comando, EstadoComanda, ItemLancado, Mesa, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, MapaMesas, msgErro } from '@origem/ui';
 import { ErroHttp, MSG_GERENTE, type Acesso, type Cliente, type ComandaComConta, type Dados } from './cliente';
-import type { EstadoFila, Fila } from './fila';
+import { FALHAS_PARA_DESCARTAR, type EstadoFila, type FalhaFila, type Fila } from './fila';
 
 const BOTAO = { minHeight: 44 } as const;
+/** barra + aviso da fila juntos, presos no topo enquanto a tela rola */
+const TOPO = { position: 'sticky', top: 0, zIndex: 10 } as const;
 const BARRA = {
-  position: 'sticky', top: 0, zIndex: 10, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between',
+  display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between',
   padding: '8px 12px', background: '#222', color: '#fff',
 } as const;
 const AVISO_FILA = { padding: '6px 12px', background: '#fff3cd', color: '#5c4400' } as const;
@@ -142,7 +144,7 @@ function Pin({ cliente, aoEntrar }: { cliente: Cliente; aoEntrar: (p: Pessoa) =>
 type Tela =
   | { nome: 'mapa' }
   | { nome: 'comanda'; id: string }
-  | { nome: 'lancar'; id: string }
+  | { nome: 'lancar'; id: string; inicial?: ItemLancado[] }
   | { nome: 'transferir'; id: string }
   | { nome: 'trocar'; id: string };
 
@@ -154,20 +156,32 @@ function nomeComanda(c: { mesaId: string | null; cartao: number | null }, mesas:
   return partes.join(' · ') || 'Comanda';
 }
 
-function textoFila(estado: EstadoFila, n: number): string | null {
+function textoFila(estado: EstadoFila, n: number, falha: FalhaFila | null): string | null {
   if (estado === 'ok') return null;
   if (estado === 'enviando') return 'Enviando…';
-  return `Sem conexão — ${n} ${n === 1 ? 'pendente' : 'pendentes'}`;
+  const qtd = `${n} ${n === 1 ? 'pendente' : 'pendentes'}`;
+  return falha && !falha.rede ? `O caixa recusou: ${falha.mensagem} — ${qtd}` : `Sem conexão — ${qtd}`;
 }
+
+const textoItens = (itens: ItemLancado[], produtos: Produto[]): string =>
+  itens.map((i) => `${i.quantidade}x ${produtos.find((p) => p.id === i.produtoId)?.nome ?? i.produtoId}`).join(', ');
+
+interface Recusa { texto: string; itens?: string }
 
 function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa: Pessoa }) {
   const [tela, setTela] = useState<Tela>({ nome: 'mapa' });
   const [dados, setDados] = useState<Dados | null>(null);
   const [comandas, setComandas] = useState<ComandaComConta[]>([]);
   const [erro, setErro] = useState<string | null>(null);
-  const [recusas, setRecusas] = useState<string[]>([]);
+  const [recusas, setRecusas] = useState<Recusa[]>([]);
   const [pendentes, setPendentes] = useState<Comando[]>(() => fila.pendentes());
   const [estadoFila, setEstadoFila] = useState<EstadoFila>(() => fila.estado());
+  const [falha, setFalha] = useState<FalhaFila | null>(() => fila.falha());
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  // itens de lançamentos que não chegaram (abertura recusada): voltam ao carrinho na próxima comanda aberta
+  const [recuperados, setRecuperados] = useState<ItemLancado[]>([]);
+  const produtosRef = useRef<Produto[]>([]);
+  produtosRef.current = dados?.produtos ?? [];
   // muda a cada aviso do caixa ou comando aceito: as telas recarregam o que mostram
   const [versao, setVersao] = useState(0);
   const quantos = useRef(pendentes.length);
@@ -190,18 +204,28 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
       const p = fila.pendentes();
       setPendentes(p);
       setEstadoFila(fila.estado());
+      setFalha(fila.falha());
       if (p.length < quantos.current) setVersao((v) => v + 1);
       quantos.current = p.length;
     });
-    const recusou = fila.aoRecusar((c, m) => {
-      setRecusas((r) => [...r, m]);
+    const recusou = fila.aoRecusar((c, m, junto) => {
+      const itens = junto.flatMap((x) => (x.tipo === 'lancar' ? x.itens : []));
+      if (junto.length === 0) setRecusas((r) => [...r, { texto: `Não foi possível: ${m}` }]);
+      else {
+        setRecusas((r) => [...r, {
+          texto: `${m}. Os itens não foram enviados: abra a comanda de novo.`,
+          ...(itens.length > 0 ? { itens: textoItens(itens, produtosRef.current) } : {}),
+        }]);
+        if (itens.length > 0) setRecuperados((r) => [...r, ...itens]);
+      }
       // a comanda que estava abrindo não existe: sai da tela dela
       if (c.tipo === 'abrir') setTela((t) => ('id' in t && t.id === c.comandaId ? { nome: 'mapa' } : t));
     });
     return () => { sair(); recusou(); };
   }, [fila]);
 
-  const aviso = textoFila(estadoFila, pendentes.length);
+  const aviso = textoFila(estadoFila, pendentes.length, falha);
+  const podeDescartar = falha !== null && !falha.rede && falha.seguidas >= FALHAS_PARA_DESCARTAR;
   const abertas = comandas.map((c) => c.estado).filter((c) => c.situacao === 'aberta' && !c.balcao);
 
   function abrirComanda(mesaId: string | null, cartao: number | null) {
@@ -211,7 +235,10 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     if (naFila) return setTela({ nome: 'comanda', id: naFila.comandaId });
     const comandaId = novoId();
     fila.adicionar({ tipo: 'abrir', comandaId, mesaId, cartao });
-    setTela({ nome: 'lancar', id: comandaId });
+    // ids novos: os itens recuperados vão num lançamento novo
+    const inicial = recuperados.map((i) => ({ ...i, id: novoId() }));
+    setRecuperados([]);
+    setTela({ nome: 'lancar', id: comandaId, ...(inicial.length > 0 ? { inicial } : {}) });
   }
 
   let conteudo;
@@ -236,7 +263,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
       conteudo = (
         <>
           <h2>{titulo}</h2>
-          <LancarItem produtos={dados.produtos} aoLancar={async (itens: ItemLancado[]) => {
+          <LancarItem key={tela.id} produtos={dados.produtos} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancado[]) => {
             fila.adicionar({ tipo: 'lancar', comandaId: tela.id, loteId: novoId(), itens });
             voltar();
           }} />
@@ -277,15 +304,31 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
 
   return (
     <>
-      <header style={BARRA}>
-        <button type="button" style={BOTAO} onClick={() => setTela({ nome: 'mapa' })}>Mapa</button>
-        <span>{pessoa.nome}</span>
-        <button type="button" style={BOTAO} onClick={() => cliente.sair()}>Sair</button>
-      </header>
-      {aviso && <div style={AVISO_FILA} role="status">{aviso}</div>}
+      <div style={TOPO} data-testid="topo">
+        <header style={BARRA}>
+          <button type="button" style={BOTAO} onClick={() => setTela({ nome: 'mapa' })}>Mapa</button>
+          <span>{pessoa.nome}</span>
+          <button type="button" style={BOTAO} onClick={() => cliente.sair()}>Sair</button>
+        </header>
+        {aviso && (
+          <div style={AVISO_FILA}>
+            <span role="status">{aviso}</span>
+            {podeDescartar && !confirmarDescarte && (
+              <> <button type="button" style={BOTAO} onClick={() => setConfirmarDescarte(true)}>Descartar este pedido</button></>
+            )}
+            {podeDescartar && confirmarDescarte && (
+              <p>
+                Descartar o pedido que está travando a fila? Ele não vai para o caixa.{' '}
+                <button type="button" style={BOTAO} onClick={() => { setConfirmarDescarte(false); fila.descartar(falha.comandoId); }}>Sim, descartar</button>{' '}
+                <button type="button" style={BOTAO} onClick={() => setConfirmarDescarte(false)}>Não</button>
+              </p>
+            )}
+          </div>
+        )}
+      </div>
       {recusas.length > 0 && (
         <div role="alert" className="erro">
-          {recusas.map((m, i) => <p key={i}>Não foi possível: {m}</p>)}
+          {recusas.map((r, i) => <div key={i}><p>{r.texto}</p>{r.itens && <p>Itens: {r.itens}</p>}</div>)}
           <button type="button" style={BOTAO} onClick={() => setRecusas([])}>Ok</button>
         </div>
       )}

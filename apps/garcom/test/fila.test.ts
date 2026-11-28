@@ -65,12 +65,13 @@ describe('fila de comandos do celular', () => {
       ? Promise.reject(new ErroHttp(422, 'Mesa já tem comanda aberta'))
       : Promise.resolve()));
     const f = nova(enviar, memoria());
-    const recusas: [Comando, string][] = [];
-    f.aoRecusar((c, m) => recusas.push([c, m]));
+    const recusas: [Comando, string, Comando[]][] = [];
+    f.aoRecusar((c, m, junto) => recusas.push([c, m, junto]));
+    const outra: Comando = { ...lancar, comandaId: 'c2', loteId: 'l2' };
     f.adicionar(abrir);
-    f.adicionar(lancar);
+    f.adicionar(outra);
     await f.tentarAgora();
-    expect(recusas).toEqual([[abrir, 'Mesa já tem comanda aberta']]);
+    expect(recusas).toEqual([[abrir, 'Mesa já tem comanda aberta', []]]);
     expect(enviar).toHaveBeenCalledTimes(2);
     expect(f.pendentes()).toEqual([]);
     expect(f.estado()).toBe('ok');
@@ -114,5 +115,54 @@ describe('fila de comandos do celular', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(enviar).toHaveBeenCalledTimes(3);
     expect(avisos).toHaveBeenCalled();
+  });
+
+  it('abrir recusado leva junto os comandos da mesma comanda, numa recusa só', async () => {
+    const enviar = vi.fn((c: Comando) => (c.tipo === 'abrir' ? Promise.reject(new ErroHttp(422, 'Mesa 4 já tem comanda aberta')) : Promise.resolve()));
+    const f = nova(enviar, memoria());
+    const recusas: [Comando, string, Comando[]][] = [];
+    f.aoRecusar((c, m, junto) => recusas.push([c, m, junto]));
+    const troca: Comando = { tipo: 'trocar_mesa', comandaId: 'c1', mesaId: 'm5' };
+    const outra: Comando = { ...lancar, comandaId: 'c2', loteId: 'l2' };
+    f.adicionar(abrir);
+    f.adicionar(lancar);
+    f.adicionar(outra);
+    f.adicionar(troca);
+    await f.tentarAgora();
+    expect(recusas).toEqual([[abrir, 'Mesa 4 já tem comanda aberta', [lancar, troca]]]);
+    expect(enviar.mock.calls.map((c) => c[0])).toEqual([abrir, outra]);
+    expect(f.pendentes()).toEqual([]);
+  });
+
+  it('sem rede: a falha é de rede; o caixa respondeu erro: guarda a mensagem e conta as vezes seguidas', async () => {
+    let erro = new ErroHttp(0, MSG_SEM_CONEXAO);
+    const f = nova(() => Promise.reject(erro), memoria());
+    f.adicionar(abrir);
+    await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ rede: true, mensagem: MSG_SEM_CONEXAO });
+    erro = new ErroHttp(500, 'Erro no servidor da loja');
+    for (let i = 0; i < 4; i++) await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ rede: false, mensagem: 'Erro no servidor da loja', seguidas: 4 });
+    erro = new ErroHttp(403, 'Aparelho não cadastrado: peça acesso de novo');
+    await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ rede: false, mensagem: 'Aparelho não cadastrado: peça acesso de novo', seguidas: 5 });
+    erro = new ErroHttp(0, MSG_SEM_CONEXAO);
+    await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ rede: true, seguidas: 0 });
+  });
+
+  it('descartar tira só aquele comando e a fila segue', async () => {
+    const enviar = vi.fn((c: Comando) => (c.tipo === 'abrir' ? Promise.reject(new ErroHttp(503, 'Restaurando dados da nuvem…')) : Promise.resolve()));
+    const f = nova(enviar, memoria());
+    const outra: Comando = { ...lancar, comandaId: 'c2', loteId: 'l2' };
+    f.adicionar(abrir);
+    f.adicionar(outra);
+    await f.tentarAgora();
+    const { comandoId } = f.falha()!;
+    f.descartar(comandoId);
+    await f.tentarAgora();
+    expect(f.pendentes()).toEqual([]);
+    expect(enviar.mock.calls.map((c) => c[0])).toEqual([abrir, outra]);
+    expect(f.falha()).toBeNull();
   });
 });

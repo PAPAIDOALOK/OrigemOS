@@ -8,12 +8,16 @@ import { BOTAO, OPCAO, textoEscolhas } from './estilo';
  * Busca → escolhas → quantidade/observação → "Adicionar"; carrinho; "Enviar".
  * Grupo com min=1 e max=1 é um radio: um toque escolhe. Sem `window.api`: tudo por props.
  */
-export function LancarItem({ produtos, aoLancar }: { produtos: Produto[]; aoLancar: (itens: ItemLancado[]) => Promise<void> }) {
+export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
+  produtos: Produto[]; aoLancar: (itens: ItemLancado[]) => Promise<void>;
+  /** itens que já começam no carrinho (ex.: lançamento que não chegou ao caixa e o garçom vai lançar de novo) */
+  carrinhoInicial?: ItemLancado[];
+}) {
   const [prod, setProd] = useState<Produto | null>(null);
   const [escolhas, setEscolhas] = useState<Record<string, string[]>>({});
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
-  const [carrinho, setCarrinho] = useState<ItemLancado[]>([]);
+  const [carrinho, setCarrinho] = useState<ItemLancado[]>(() => carrinhoInicial ?? []);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const travado = useRef(false); // fecha a janela entre dois cliques antes do React re-renderizar

@@ -241,16 +241,56 @@ describe('app do garçom', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    expect(await screen.findByText('Sem conexão — 1 pendente')).toBeTruthy();
+    const barra = await screen.findByText('Sem conexão — 1 pendente');
+    const topo = barra.closest<HTMLElement>('[data-testid="topo"]');
+    expect(topo).not.toBeNull();
+    expect(topo!.style.position).toBe('sticky');
+    expect(within(topo!).getByRole('button', { name: 'Sair' })).toBeTruthy();
     const pendentes = screen.getByRole('list', { name: 'Aguardando envio' });
     expect(within(pendentes).getByText(/1x Lata/)).toBeTruthy();
     expect(JSON.parse(localStorage.getItem('origem.fila')!)).toHaveLength(1);
   });
 
-  it('422 da fila aparece como erro', async () => {
+  it('abrir recusado: uma mensagem só, os itens listados e de volta no carrinho ao abrir de novo', async () => {
     await entrar();
-    trocarComando(async () => new Response(JSON.stringify({ erro: 'Mesa 4 já tem comanda aberta' }), { status: 422 }));
+    // abrir sem resposta até o garçom lançar; aí o caixa recusa a abertura
+    let liberar!: () => void;
+    const segura = new Promise<void>((r) => { liberar = r; });
+    trocarComando(async () => {
+      await segura;
+      return new Response(JSON.stringify({ erro: 'Mesa 4 já tem comanda aberta' }), { status: 422 });
+    });
     await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
-    expect(await screen.findByText(/Mesa 4 já tem comanda aberta/)).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    liberar();
+    const alerta = await screen.findByText('Mesa 4 já tem comanda aberta. Os itens não foram enviados: abra a comanda de novo.');
+    expect(alerta.closest('[role="alert"]')!.textContent).toContain('2x Lata');
+    expect(screen.queryByText(/Comanda não encontrada/)).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(srv.s.comandos).toHaveLength(0);
+    expect(localStorage.getItem('origem.fila')).toBeNull();
+
+    // abriu de novo (agora o caixa aceita): os itens voltam para o carrinho
+    srv.fetch.mockImplementation(servidorFalso().fetch.getMockImplementation()!);
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    const carrinho = await screen.findByRole('list', { name: 'Carrinho' });
+    expect(within(carrinho).getByText(/2x Lata/)).toBeTruthy();
+  });
+
+  it('o caixa responde erro sem parar: a barra mostra a mensagem e depois de 5 vezes oferece descartar', async () => {
+    await entrar();
+    trocarComando(async () => new Response(JSON.stringify({ erro: 'Erro no servidor da loja' }), { status: 500 }));
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    expect(await screen.findByText('O caixa recusou: Erro no servidor da loja — 1 pendente')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Descartar este pedido' })).toBeNull();
+    for (let i = 0; i < 4; i++) await fila!.tentarAgora();
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar este pedido' }));
+    expect(fila!.pendentes()).toHaveLength(1); // ainda pergunta
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, descartar' }));
+    await waitFor(() => expect(fila!.pendentes()).toHaveLength(0));
+    await waitFor(() => expect(screen.queryByText(/O caixa recusou/)).toBeNull());
   });
 });
