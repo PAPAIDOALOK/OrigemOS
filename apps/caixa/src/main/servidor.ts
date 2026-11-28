@@ -105,6 +105,11 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
   fechar: { textos: [] },
   reabrir: { textos: ['motivo'] },
   cancelar_comanda: { textos: ['motivo'] },
+  aplicar_desconto: {
+    textos: ['descontoId', 'alvo', 'modo', 'motivo'],
+    ok: (c) => textoOuNulo(c['itemId']) && ehNumero(c['valor']),
+  },
+  remover_desconto: { textos: ['descontoId', 'motivo'] },
 };
 
 /** Formato do comando (tipos e ids); as regras de negócio ficam no core. */

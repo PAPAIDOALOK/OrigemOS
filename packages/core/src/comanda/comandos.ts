@@ -1,10 +1,10 @@
 import { calcularBaixa } from '../baixa';
 import { formatarReais } from '../dinheiro';
-import type { Contexto, Produto } from '../tipos';
-import { aplicarPagamento, calcularConta } from './conta';
+import type { Contexto, Produto, RegraLeveN } from '../tipos';
+import { aplicarPagamento, calcularConta, type Conta, type LinhaConta } from './conta';
 import type { EstadoComanda, ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
-import type { Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
+import type { EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
 
@@ -19,7 +19,10 @@ export type Comando =
   | { tipo: 'estornar'; comandaId: string; pagamentoId: string; motivo: string }
   | { tipo: 'fechar'; comandaId: string }
   | { tipo: 'reabrir'; comandaId: string; motivo: string }
-  | { tipo: 'cancelar_comanda'; comandaId: string; motivo: string };
+  | { tipo: 'cancelar_comanda'; comandaId: string; motivo: string }
+  | { tipo: 'aplicar_desconto'; comandaId: string; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null;
+      modo: 'reais' | 'percentual'; valor: number; motivo: string }
+  | { tipo: 'remover_desconto'; comandaId: string; descontoId: string; motivo: string };
 
 export interface Situacao {
   comandas: Map<string, EstadoComanda>; // as comandas envolvidas no comando
@@ -27,6 +30,10 @@ export interface Situacao {
   sessaoAberta: string | null; itensImpressos: Set<string>;
   /** ids de item (lançados ou criados por transferência) que já existem na loja, entre os que o comando quer criar */
   itensExistentes: Set<string>;
+  /** regras Leve N da loja (lidas ao vivo) */
+  regras: RegraLeveN[];
+  /** acima deste % do valor em aberto do alvo, o desconto pede PIN de gerente (0 = sempre pede) */
+  descontoMaximoPercentual: number;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -111,6 +118,67 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
   };
 }
 
+/** Sequência esperada de componentes de um combo: uma entrada por unidade de componente, repetida por combo. */
+function componentesEsperados(produto: Produto, quantidade: number): string[] {
+  const umCombo = (produto.combo?.componentes ?? []).flatMap((c) => Array<string>(c.quantidade).fill(c.produtoId));
+  return Array.from({ length: quantidade }, () => umCombo).flat();
+}
+
+/** Valida as escolhas de cada unidade de componente do combo (lança ErroEscolha); produto comum não tem escolhas de combo. */
+function validarEscolhasCombo(s: Situacao, produto: Produto, item: ItemLancadoEntrada, loteId: string, ctx: Contexto): void {
+  const escolhas: EscolhaComponente[] = item.escolhasCombo ?? [];
+  if (!produto.combo) {
+    if (escolhas.length > 0) throw new ErroComando('Escolhas do combo não conferem');
+    return;
+  }
+  const esperados = componentesEsperados(produto, item.quantidade);
+  if (!item.escolhasCombo || escolhas.length !== esperados.length
+      || escolhas.some((e, k) => e?.produtoId !== esperados[k] || typeof e.escolhas !== 'object' || e.escolhas === null)) {
+    throw new ErroComando('Escolhas do combo não conferem');
+  }
+  for (const e of escolhas) {
+    const componente = s.produtos.get(e.produtoId);
+    if (!componente) throw new ErroComando('Produto não encontrado');
+    calcularBaixa({ produto: componente, quantidade: 1, escolhas: e.escolhas }, new Map(), new Map(), loteId, ctx);
+  }
+}
+
+const liquido = (u: { precoCentavos: number; reducaoCentavos: number }): number => u.precoCentavos - u.reducaoCentavos;
+
+/**
+ * Reparte `centavos` entre as unidades abertas das linhas, proporcional ao valor líquido de cada uma,
+ * arredondando para baixo, com o resto na última unidade da última linha. Uma unidade nunca recebe mais
+ * que o seu valor: o que não cabe volta para as anteriores (exige centavos ≤ soma dos valores).
+ */
+function repartirDesconto(linhas: LinhaConta[], centavos: number): { itemId: string; centavosPorUnidade: number[] }[] {
+  const valores = linhas.map((l) => l.unidades.map(liquido));
+  const total = valores.flat().reduce((t, v) => t + v, 0);
+  const partes = valores.map((vs) => vs.map((v) => (total > 0 ? Math.floor((centavos * v) / total) : 0)));
+  let resto = centavos - partes.flat().reduce((t, v) => t + v, 0);
+  for (let i = partes.length - 1; i >= 0 && resto > 0; i--) {
+    const parte = partes[i]!;
+    const valor = valores[i]!;
+    for (let k = parte.length - 1; k >= 0 && resto > 0; k--) {
+      const cabe = Math.min(resto, valor[k]! - parte[k]!);
+      parte[k]! += cabe;
+      resto -= cabe;
+    }
+  }
+  return linhas.map((l, i) => ({ itemId: l.itemId, centavosPorUnidade: partes[i]! }));
+}
+
+/** Linhas finais do fechamento: todas as unidades de cada item não cancelado, pagas primeiro (preço congelado). */
+function linhasFinaisDe(c: EstadoComanda, conta: Conta): LinhaFinal[] {
+  return conta.linhas.map((l) => {
+    const item = c.itens.find((i) => i.id === l.itemId)!;
+    return { itemId: l.itemId, unidades: [
+      ...item.pagas.flatMap((p) => Array.from({ length: p.quantidade },
+        () => ({ precoCentavos: p.precoUnitarioCentavos, reducaoCentavos: 0, regra: 'Pago' }))),
+      ...l.unidades.map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos, regra: u.regra })),
+    ] };
+  });
+}
+
 export function montarEvento(ctx: Contexto, autor: Autor, sessaoId: string | null, comandaId: string | null, corpo: Corpo): Evento {
   return {
     id: ctx.novoId(), lojaId: ctx.lojaId, comandaId, sessaoId,
@@ -145,6 +213,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         if (!produto) throw new ErroComando('Produto não encontrado');
         // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
         calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
+        validarEscolhasCombo(s, produto, item, cmd.loteId, ctx);
       }
       return [evento(cmd.comandaId, {
         tipo: 'itens_lancados', loteId: cmd.loteId,
@@ -220,7 +289,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
       if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, []);
+      const conta = calcularConta(c, s.produtos, s.regras);
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
 
       if (!Number.isInteger(cmd.valorCentavos) ||
@@ -239,8 +308,11 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
           const total = (usado.get(p.itemId) ?? 0) + p.quantidade;
           usado.set(p.itemId, total);
           if (total > linha.quantidadeAberta) throw new ErroComando('Quantidade maior que a aberta');
-          soma += p.quantidade * linha.precoUnitarioCentavos;
-          pagas.push({ itemId: p.itemId, quantidade: p.quantidade, precoUnitarioCentavos: linha.precoUnitarioCentavos });
+          // as próximas unidades abertas, na ordem do motor; cada uma paga o seu preço (já com o desconto)
+          for (const u of linha.unidades.slice(total - p.quantidade, total)) {
+            soma += liquido(u);
+            pagas.push({ itemId: p.itemId, quantidade: 1, precoUnitarioCentavos: liquido(u) });
+          }
         }
         if (cmd.valorCentavos !== soma) throw new ErroComando('Valor diferente dos itens escolhidos');
       }
@@ -273,19 +345,12 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de fechar');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, []);
+      const conta = calcularConta(c, s.produtos, s.regras);
       if (conta.restanteCentavos > 0) throw new ErroComando(`Ainda falta ${formatarReais(conta.restanteCentavos)}`);
       if (conta.creditoCentavos > 0) {
         throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);
       }
-      const linhasFinais: LinhaFinal[] = conta.linhas.map((l) => {
-        const item = c.itens.find((i) => i.id === l.itemId)!;
-        return { itemId: l.itemId, unidades: [
-          ...item.pagas.flatMap((p) => Array.from({ length: p.quantidade }, () => ({ precoCentavos: p.precoUnitarioCentavos, regra: 'pago' }))),
-          ...Array.from({ length: l.quantidadeAberta }, () => ({ precoCentavos: l.precoUnitarioCentavos, regra: 'normal' })),
-        ] };
-      });
-      return [evento(cmd.comandaId, { tipo: 'comanda_fechada', linhasFinais, totalCentavos: conta.totalCentavos })];
+      return [evento(cmd.comandaId, { tipo: 'comanda_fechada', linhasFinais: linhasFinaisDe(c, conta), totalCentavos: conta.totalCentavos })];
     }
 
     case 'reabrir': {
@@ -308,6 +373,41 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       const c = comandaAberta(s, cmd.comandaId);
       if (temPagamentoValido(c)) throw new ErroComando('Estorne os pagamentos antes de cancelar');
       return [evento(cmd.comandaId, { tipo: 'comanda_cancelada', motivo: cmd.motivo, gerenteId: gerente.id })];
+    }
+
+    case 'aplicar_desconto': {
+      exigirCaixa(autor);
+      const c = comandaAberta(s, cmd.comandaId);
+      exigirMotivo(cmd.motivo);
+      const conta = calcularConta(c, s.produtos, s.regras);
+      const alvo = cmd.alvo === 'conta' ? conta.linhas
+        : cmd.alvo === 'item' ? conta.linhas.filter((l) => l.itemId === cmd.itemId) : [];
+      if (alvo.length === 0) throw new ErroComando('Item não está nesta comanda');
+      const linhas = alvo.filter((l) => l.unidades.length > 0);
+      const aberto = linhas.reduce((t, l) => t + l.unidades.reduce((u, x) => u + liquido(x), 0), 0);
+
+      const v = cmd.valor;
+      let centavos: number;
+      if (cmd.modo === 'reais' && Number.isInteger(v) && v > 0) centavos = v;
+      else if (cmd.modo === 'percentual' && Number.isFinite(v) && v > 0) centavos = Math.floor((aberto * v) / 100);
+      else throw new ErroComando('Valor inválido');
+      if (centavos > aberto) throw new ErroComando('Desconto maior que o valor em aberto');
+      if (centavos <= 0) throw new ErroComando('Valor inválido');
+      // limite por desconto, em % do valor em aberto do alvo
+      const gerenteId = centavos * 100 > s.descontoMaximoPercentual * aberto ? exigirGerente(autor).id : null;
+      return [evento(cmd.comandaId, {
+        tipo: 'desconto_aplicado', descontoId: cmd.descontoId, alvo: cmd.alvo, itemId: cmd.alvo === 'item' ? cmd.itemId : null,
+        motivo: cmd.motivo, gerenteId, reducoes: repartirDesconto(linhas, centavos),
+      })];
+    }
+
+    case 'remover_desconto': {
+      exigirCaixa(autor);
+      const c = comandaAberta(s, cmd.comandaId);
+      exigirMotivo(cmd.motivo);
+      const existe = c.itens.some((i) => !i.cancelado && i.reducoes.some((u) => u.some((r) => r.descontoId === cmd.descontoId)));
+      if (!existe) throw new ErroComando('Desconto não encontrado');
+      return [evento(cmd.comandaId, { tipo: 'desconto_removido', descontoId: cmd.descontoId, motivo: cmd.motivo })];
     }
   }
 }

@@ -137,6 +137,7 @@ function chaveDe(cmd: Comando, comandoId: string | undefined): string | null {
   if (cmd.tipo === 'abrir') return `abrir:${cmd.comandaId}`;
   if (cmd.tipo === 'lancar') return `lancar:${cmd.loteId}`;
   if (cmd.tipo === 'pagar') return `pagar:${cmd.pagamentoId}`;
+  if (cmd.tipo === 'aplicar_desconto') return `desconto:${cmd.descontoId}`;
   return comandoId === undefined ? null : `comando:${comandoId}`;
 }
 
@@ -189,6 +190,8 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     sessaoAberta: sessao ? sessao.sessaoId : null,
     itensImpressos: impressos(db, lojaId, [...new Set(linhagem)]),
     itensExistentes: itensExistentes(db, lojaId, [...new Set(idsNovos(cmd))]),
+    // Task 5 carrega as regras Leve N e o limite de desconto da loja
+    regras: [], descontoMaximoPercentual: 0,
   };
 }
 
