@@ -72,7 +72,15 @@ export function comandasFechadasDaSessao(db: SqlDriver, lojaId: string, sessaoId
 function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao {
   const eventos = db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND sessao_id = ? ORDER BY seq, rowid', [lojaId, sessaoId])
     .map(paraEvento);
-  return resumoSessao(eventos);
+  // estorno aqui de pagamento recebido em outra sessão: o pagamento original desconta da forma nesta sessão
+  const recebidos = new Set(eventos.flatMap((e) => (e.tipo === 'pagamento' ? [e.pagamentoId] : [])));
+  const deFora = eventos.flatMap((e) => (e.tipo === 'pagamento_estornado' && !recebidos.has(e.pagamentoId) ? [e.pagamentoId] : []));
+  const originais = deFora.length === 0 ? [] : db.all<LinhaEvento>(
+    `SELECT * FROM eventos WHERE loja_id = ? AND tipo = 'pagamento' AND sessao_id IS NOT ?
+       AND json_extract(dados, '$.pagamentoId') IN (${deFora.map(() => '?').join(',')}) ORDER BY seq, rowid`,
+    [lojaId, sessaoId, ...deFora],
+  ).map(paraEvento);
+  return resumoSessao(eventos, originais);
 }
 
 /** A sessão de caixa aberta da loja (a última aberta, se ainda não foi fechada), ou null. */

@@ -45,6 +45,23 @@ describe('resumoSessao', () => {
     expect(r.esperadoDinheiroCentavos).toBe(8500);
   });
 
+  it('estorno de pagamento de outra sessão sai da forma original na sessão que estornou', () => {
+    const s2 = [
+      ev({ tipo: 'caixa_aberto', trocoCentavos: 10000 }, { sessaoId: 'S2' }),
+      ev({ tipo: 'pagamento_estornado', pagamentoId: 'antigo', motivo: 'erro' }, { comandaId: 'C1', sessaoId: 'S2' }),
+      ev({ tipo: 'pagamento_estornado', pagamentoId: 'cartao', motivo: 'erro' }, { comandaId: 'C1', sessaoId: 'S2' }),
+    ];
+    const deS1 = [
+      { ...pagamento('antigo', 'dinheiro', 5000), sessaoId: 'S1' } as Evento,
+      { ...pagamento('cartao', 'credito', 1200), sessaoId: 'S1' } as Evento,
+    ];
+    const r = resumoSessao(s2, deS1);
+    expect(r.porForma).toEqual({ dinheiro: -5000, pix: 0, debito: 0, credito: -1200, fiado: 0 });
+    expect(r.esperadoDinheiroCentavos).toBe(10000 - 5000);
+    // sem o pagamento original à mão, nada muda (e mesma sessão continua igual)
+    expect(resumoSessao(s2).porForma.dinheiro).toBe(0);
+  });
+
   it('fechada com contado 12900 dá diferença -100', () => {
     const r = resumoSessao([...sessao(), ev({ tipo: 'caixa_fechado', contadoDinheiroCentavos: 12900 })]);
     expect(r.fechada).toBe(true);

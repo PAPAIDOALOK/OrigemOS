@@ -20,12 +20,18 @@ function exigirValor(v: number, minimo: number): void {
   if (!inteiro(v, minimo)) throw new ErroComando('Valor inválido');
 }
 
-/** Resume uma sessão a partir de todos os eventos com aquele sessaoId. */
-export function resumoSessao(eventos: Evento[]): ResumoSessao {
+/**
+ * Resume uma sessão a partir de todos os eventos com aquele sessaoId. `pagamentosDeOutrasSessoes`: os eventos
+ * `pagamento` originais de estornos feitos nesta sessão sobre pagamentos recebidos em outra; o valor sai da forma
+ * original aqui (a sessão em que foi recebido já fechou contando com ele).
+ */
+export function resumoSessao(eventos: Evento[], pagamentosDeOutrasSessoes: Evento[] = []): ResumoSessao {
   const abertura = eventos.find((e) => e.tipo === 'caixa_aberto');
   if (!abertura || abertura.tipo !== 'caixa_aberto') throw new Error('Sessão sem abertura de caixa');
   const estornados = new Set<string>();
   for (const e of eventos) if (e.tipo === 'pagamento_estornado') estornados.add(e.pagamentoId);
+  const daSessao = new Set<string>();
+  for (const e of eventos) if (e.tipo === 'pagamento') daSessao.add(e.pagamentoId);
 
   const porForma: Record<FormaPagamento, number> = { dinheiro: 0, pix: 0, debito: 0, credito: 0, fiado: 0 };
   let sangrias = 0;
@@ -36,6 +42,12 @@ export function resumoSessao(eventos: Evento[]): ResumoSessao {
     else if (e.tipo === 'sangria') sangrias += e.valorCentavos;
     else if (e.tipo === 'suprimento') suprimentos += e.valorCentavos;
     else if (e.tipo === 'caixa_fechado') contado = e.contadoDinheiroCentavos;
+  }
+  for (const p of pagamentosDeOutrasSessoes) {
+    if (p.tipo === 'pagamento' && estornados.has(p.pagamentoId) && !daSessao.has(p.pagamentoId)) {
+      porForma[p.forma] -= p.valorCentavos;
+      daSessao.add(p.pagamentoId); // cada estorno desconta uma vez só
+    }
   }
   const esperado = abertura.trocoCentavos + porForma.dinheiro + suprimentos - sangrias;
   return {

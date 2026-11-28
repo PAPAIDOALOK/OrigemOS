@@ -363,6 +363,23 @@ describe('caixa e leitura', () => {
     expect(comandasAbertas(db, 'L1').map((c) => c.id)).toEqual(['c1']);
   });
 
+  it('estorno numa sessão posterior sai do dinheiro da sessão que estornou; a anterior fica como fechou', () => {
+    const TROCO = 10000;
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: TROCO }, caixa, ctx());
+    abrir('c1', 10);
+    lancar('c1', 'lote1', [{ id: 'i1', produtoId: 'p-batata', quantidade: 2 }]); // 6000
+    exec({ tipo: 'pagar', comandaId: 'c1', pagamentoId: 'pg1', forma: 'dinheiro', valorCentavos: 5000, recebidoCentavos: 5000, itens: [] }, caixa);
+    executarComandoCaixa(db, { tipo: 'fechar_caixa', contadoDinheiroCentavos: TROCO + 5000 }, caixa, ctx());
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's2', trocoCentavos: TROCO }, caixa, ctx());
+    exec({ tipo: 'estornar', comandaId: 'c1', pagamentoId: 'pg1', motivo: 'devolveu' }, caixa, 'e1');
+    const s2 = sessaoAberta(db, 'L1')!;
+    expect(s2.sessaoId).toBe('s2');
+    expect(s2.porForma.dinheiro).toBe(-5000);
+    expect(s2.esperadoDinheiroCentavos).toBe(TROCO - 5000);
+    const fechada = executarComandoCaixa(db, { tipo: 'fechar_caixa', contadoDinheiroCentavos: TROCO - 5000 }, caixa, ctx());
+    expect(fechada.resumo.diferencaCentavos).toBe(0);
+  });
+
   it('comandasFechadasDaSessao lista só as fechadas na sessão e some quando reabre', () => {
     executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, caixa, ctx());
     abrir('c1', 10);
