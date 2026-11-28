@@ -157,8 +157,7 @@ function EntrarComoGerente() {
     if (pin.trim() === '') return;
     setErro(null);
     try {
-      const p = await window.api.entrarOperador(pin.trim());
-      if (!p.gerente) { setErro('Este PIN não é de gerente'); setPin(''); return; }
+      const p = await window.api.entrarOperador(pin.trim(), { exigirGerente: true });
       setEntrou(p);
       setPin('');
       window.dispatchEvent(new CustomEvent(EVENTO_OPERADOR, { detail: p }));

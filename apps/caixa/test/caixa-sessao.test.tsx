@@ -112,6 +112,17 @@ describe('Caixa (sessão)', () => {
     expect(screen.getAllByText(/Caixa fechado/)).toHaveLength(1);
   });
 
+  it('cancelar a sangria limpa a mensagem de erro', async () => {
+    const user = userEvent.setup();
+    instalar({ sessaoAberta: vi.fn(async () => resumo()) });
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Sangria' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Informe um valor maior que zero');
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('sangria pede valor e motivo', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });

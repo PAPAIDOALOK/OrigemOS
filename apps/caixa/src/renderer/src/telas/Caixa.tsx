@@ -135,7 +135,7 @@ export function Caixa() {
               <label>Motivo<input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
               <div className="acoes">
                 <button type="submit" className="primario" disabled={ex.ocupado}>Confirmar</button>
-                <button type="button" onClick={() => setMov(null)}>Voltar</button>
+                <button type="button" onClick={() => { setMov(null); setAviso(null); }}>Voltar</button>
               </div>
             </form>
           ) : (

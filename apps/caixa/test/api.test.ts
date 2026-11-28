@@ -118,6 +118,22 @@ describe('imprimirTeste e idempotência do caixa', () => {
     await expect(api.imprimirTeste('nao-existe')).rejects.toThrow('Impressora não encontrada');
   });
 
+  it('entrarOperador com exigirGerente não troca o operador por quem não é gerente', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    const p = (id: string, nome: string, gerente: boolean) => ({ id, lojaId: 'origem', nome, gerente, ativo: true, atualizadoEm: 'x' });
+    await api.salvarPessoa(p('a', 'Ana', false), '1111');
+    await api.salvarPessoa(p('b', 'Bia', false), '2222');
+    await api.salvarPessoa(p('g', 'Gil', true), '3333');
+    await api.entrarOperador('1111');
+    await expect(api.entrarOperador('2222', { exigirGerente: true })).rejects.toThrow('Este PIN não é de gerente');
+    expect((await api.operadorAtual())?.id).toBe('a');
+    expect((await api.entrarOperador('3333', { exigirGerente: true })).id).toBe('g');
+    expect((await api.operadorAtual())?.id).toBe('g');
+    // sem a opção, qualquer pessoa entra
+    await api.entrarOperador('2222');
+    expect((await api.operadorAtual())?.id).toBe('b');
+  });
+
   it('sangria repetida com o mesmo comandoId vale uma vez só', async () => {
     const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
     await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: 'x' }, '1234');

@@ -100,7 +100,7 @@ describe('Atacado', () => {
     await user.click(screen.getByRole('button', { name: 'Entrar como gerente' }));
     await user.type(screen.getByLabelText('PIN do gerente'), '9999');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(api.entrarOperador).toHaveBeenCalledWith('9999');
+    expect(api.entrarOperador).toHaveBeenCalledWith('9999', { exigirGerente: true });
   });
 });
 
@@ -111,7 +111,7 @@ describe('Entrar como gerente', () => {
     window.addEventListener('operador:mudou', vendo);
     const api = instalar({
       salvarProduto: vi.fn(async () => { throw new Error('Precisa do PIN de um gerente'); }),
-      entrarOperador: vi.fn(async () => pessoa('b', 'Bia')),
+      entrarOperador: vi.fn(async () => { throw new Error('Este PIN não é de gerente'); }),
     });
     render(<Atacado produto={lata} aoFechar={() => {}} />);
     await user.type(screen.getByLabelText('A partir de'), '6');

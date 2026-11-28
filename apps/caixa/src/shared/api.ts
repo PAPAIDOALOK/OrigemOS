@@ -57,7 +57,8 @@ export interface ApiCaixa {
 
   // ---- comandas e caixa (origem 'caixa'; exigem o operador que entrou com PIN) ----
   /** Operador do caixa: fica na memória do main até outro PIN. 5 PINs errados em 5 min bloqueiam por 5 min. */
-  entrarOperador(pin: string): Promise<Pessoa>;
+  /** `exigirGerente`: se o PIN não for de gerente, recusa e mantém o operador atual */
+  entrarOperador(pin: string, opcoes?: { exigirGerente?: boolean }): Promise<Pessoa>;
   operadorAtual(): Promise<Pessoa | null>;
   executarComando(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<ResultadoComando>;
   /** `comandoId`: chave de idempotência de sangria, suprimento e fechamento (repetir o mesmo não duplica) */

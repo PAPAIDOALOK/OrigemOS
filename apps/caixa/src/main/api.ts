@@ -92,8 +92,10 @@ export function criarApi(
     },
     async estadoSync() { return lerEstadoSync(); },
 
-    async entrarOperador(pin) {
-      operador = entrarComPin(db, lojaId, limitador, chaveEntrar('caixa'), pin);
+    async entrarOperador(pin, opcoes) {
+      const pessoa = entrarComPin(db, lojaId, limitador, chaveEntrar('caixa'), pin);
+      if (opcoes?.exigirGerente && !pessoa.gerente) throw new Error('Este PIN não é de gerente');
+      operador = pessoa;
       return operador;
     },
     async operadorAtual() { return operador; },
