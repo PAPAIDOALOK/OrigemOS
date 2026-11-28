@@ -90,13 +90,19 @@ function servidorFalso() {
 }
 
 class WsMudo {
+  static ultimo: WsMudo | null = null;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  constructor() { WsMudo.ultimo = this; }
   send() {}
   close() {}
+  /** o caixa manda um recado pelo WebSocket */
+  receber(m: unknown) { this.onmessage?.({ data: JSON.stringify(m) }); }
 }
+
+const chamadas = (caminho: string) => srv.fetch.mock.calls.filter((c) => new URL(String(c[0])).pathname === caminho).length;
 
 let srv: ReturnType<typeof servidorFalso>;
 let fila: Fila | undefined;
@@ -137,6 +143,7 @@ function trocarComando(resposta: () => Promise<Response>) {
 beforeEach(() => {
   localStorage.clear();
   srv = servidorFalso();
+  WsMudo.ultimo = null;
 });
 afterEach(() => {
   cleanup();
@@ -345,6 +352,55 @@ describe('app do garçom', () => {
     await screen.findByRole('button', { name: 'Descartar este pedido' });
     expect(screen.queryByRole('button', { name: 'Sim, descartar' })).toBeNull();
     expect(fila!.pendentes()).toHaveLength(1);
+  });
+
+  it('lançamento recusado pelo caixa: o aviso lista os itens e eles voltam ao carrinho dessa comanda', async () => {
+    comandaImpressa();
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('heading', { name: 'Mesa 5' });
+    const real = srv.fetch.getMockImplementation()!;
+    trocarComando(async () => new Response(JSON.stringify({ erro: 'Item repetido' }), { status: 422 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const alerta = await screen.findByText(/Item repetido/);
+    expect(alerta.closest('[role="alert"]')!.textContent).toContain('Itens: 2x Lata');
+    srv.fetch.mockImplementation(real);
+    // abrir o carrinho de outra comanda não traz os itens
+    await userEvent.click(screen.getByRole('button', { name: 'Mapa' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Mesa 4/ }));
+    await screen.findByRole('button', { name: 'Lata' });
+    expect(screen.queryByRole('list', { name: 'Carrinho' })).toBeNull();
+    // lançar de novo na mesma comanda: os itens voltam ao carrinho, uma vez só
+    await userEvent.click(screen.getByRole('button', { name: 'Mapa' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Mesa 5/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lançar' }));
+    const carrinho = await screen.findByRole('list', { name: 'Carrinho' });
+    expect(within(carrinho).getByText(/2x Lata/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar para a comanda' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lançar' }));
+    await screen.findByRole('button', { name: 'Lata' });
+    expect(screen.queryByRole('list', { name: 'Carrinho' })).toBeNull();
+  });
+
+  it('avisos do caixa recarregam só as comandas; o cardápio volta a ser lido ao reconectar', async () => {
+    await entrar();
+    await waitFor(() => expect(WsMudo.ultimo).not.toBeNull());
+    const dados = chamadas('/api/dados');
+    const comandas = chamadas('/api/comandas');
+    WsMudo.ultimo!.receber({ tipo: 'mudou', comandaIds: ['c9'] });
+    await waitFor(() => expect(chamadas('/api/comandas')).toBe(comandas + 1));
+    // comando aceito também não relê o cardápio
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    await screen.findByRole('button', { name: 'Lata' });
+    await waitFor(() => expect(chamadas('/api/comandas')).toBeGreaterThan(comandas + 1));
+    expect(chamadas('/api/dados')).toBe(dados);
+    // reconectou (o caixa manda "pronto"): lê tudo de novo
+    WsMudo.ultimo!.receber({ tipo: 'pronto' });
+    await waitFor(() => expect(chamadas('/api/dados')).toBe(dados + 1));
   });
 
   it('o caixa responde erro sem parar: a barra mostra a mensagem e depois de 5 vezes oferece descartar', async () => {

@@ -168,6 +168,8 @@ const textoItens = (itens: ItemLancado[], produtos: Produto[]): string =>
   itens.map((i) => `${i.quantidade}x ${produtos.find((p) => p.id === i.produtoId)?.nome ?? i.produtoId}`).join(', ');
 
 interface Recusa { texto: string; itens?: string }
+/** itens que não chegaram ao caixa; `comandaId` quando o lançamento recusado era de uma comanda que existe */
+interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; itens: ItemLancado[] }
 
 function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa: Pessoa }) {
   const [tela, setTela] = useState<Tela>({ nome: 'mapa' });
@@ -180,19 +182,24 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   const [falha, setFalha] = useState<FalhaFila | null>(() => fila.falha());
   // comandoId do pedido que o garçom está confirmando descartar
   const [descartando, setDescartando] = useState<string | null>(null);
-  // itens de lançamentos que não chegaram (abertura recusada): voltam ao carrinho quando abrir de novo a mesma mesa/cartão
-  const [recuperados, setRecuperados] = useState<{ mesaId: string | null; cartao: number | null; itens: ItemLancado[] }[]>([]);
+  // itens de lançamentos que não chegaram: com a abertura recusada, voltam ao carrinho quando abrir de novo a mesma
+  // mesa/cartão; com o próprio lançamento recusado, quando lançar de novo na mesma comanda
+  const [recuperados, setRecuperados] = useState<Recuperado[]>([]);
   const produtosRef = useRef<Produto[]>([]);
   produtosRef.current = dados?.produtos ?? [];
   // muda a cada aviso do caixa ou comando aceito: as telas recarregam o que mostram
   const [versao, setVersao] = useState(0);
   const quantos = useRef(pendentes.length);
+  // o cardápio (/api/dados, centenas de KB) só é lido ao entrar e ao reconectar; os avisos releem só as comandas
+  const lerCardapio = useRef(true);
 
   const carregar = useCallback(async () => {
+    const tudo = lerCardapio.current;
     try {
-      const [d, c] = await Promise.all([cliente.dados(), cliente.comandas()]);
-      setDados(d);
+      const [d, c] = await Promise.all([tudo ? cliente.dados() : Promise.resolve(null), cliente.comandas()]);
+      if (d) setDados(d);
       setComandas(c);
+      if (tudo) lerCardapio.current = false;
       setErro(null);
     } catch (e) {
       setErro(msgErro(e));
@@ -200,7 +207,11 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   }, [cliente]);
 
   useEffect(() => { void carregar(); }, [carregar, versao]);
-  useEffect(() => cliente.aoMudar(() => setVersao((v) => v + 1)), [cliente]);
+  useEffect(() => cliente.aoMudar((ids) => {
+    // lista vazia = (re)conectou e pode ter perdido avisos: lê o cardápio também
+    if (ids.length === 0) lerCardapio.current = true;
+    setVersao((v) => v + 1);
+  }), [cliente]);
   useEffect(() => {
     // acabou de entrar: as falhas de antes (sessão expirada, por exemplo) não contam mais
     fila.esquecerFalha();
@@ -214,7 +225,11 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     });
     const recusou = fila.aoRecusar((c, m, junto) => {
       const itens = junto.flatMap((x) => (x.tipo === 'lancar' ? x.itens : []));
-      if (junto.length === 0) setRecusas((r) => [...r, { texto: `Não foi possível: ${m}` }]);
+      if (c.tipo === 'lancar') {
+        // o próprio lançamento foi recusado: lista os itens e guarda para o próximo Lançar nesta comanda
+        setRecusas((r) => [...r, { texto: `Não foi possível lançar: ${m}`, itens: textoItens(c.itens, produtosRef.current) }]);
+        setRecuperados((r) => [...r, { comandaId: c.comandaId, mesaId: null, cartao: null, itens: c.itens }]);
+      } else if (junto.length === 0) setRecusas((r) => [...r, { texto: `Não foi possível: ${m}` }]);
       else {
         setRecusas((r) => [...r, {
           texto: `${m}. Os itens não foram enviados: abra a comanda de novo.`,
@@ -242,10 +257,19 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     const comandaId = novoId();
     fila.adicionar({ tipo: 'abrir', comandaId, mesaId, cartao });
     // mesma mesa/cartão da abertura recusada: os itens dela voltam ao carrinho, com ids novos (lançamento novo)
-    const mesmo = (r: { mesaId: string | null; cartao: number | null }) => r.mesaId === mesaId && r.cartao === cartao;
+    const mesmo = (r: Recuperado) => r.comandaId === undefined && r.mesaId === mesaId && r.cartao === cartao;
     const inicial = recuperados.filter(mesmo).flatMap((r) => r.itens).map((i) => ({ ...i, id: novoId() }));
     if (inicial.length > 0) setRecuperados(recuperados.filter((r) => !mesmo(r)));
     setTela({ nome: 'lancar', id: comandaId, ...(inicial.length > 0 ? { inicial } : {}) });
+  }
+
+  /** Navega; ao lançar numa comanda que teve lançamento recusado, os itens dele voltam ao carrinho (uma vez, ids novos). */
+  function ir(t: Tela) {
+    if (t.nome !== 'lancar' || t.inicial) return setTela(t);
+    const daComanda = (r: Recuperado) => r.comandaId === t.id;
+    const inicial = recuperados.filter(daComanda).flatMap((r) => r.itens).map((i) => ({ ...i, id: novoId() }));
+    if (inicial.length > 0) setRecuperados(recuperados.filter((r) => !daComanda(r)));
+    setTela(inicial.length > 0 ? { ...t, inicial } : t);
   }
 
   let conteudo;
@@ -280,7 +304,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     } else if (tela.nome === 'comanda') {
       conteudo = (
         <ComandaTela key={tela.id} id={tela.id} titulo={titulo} cliente={cliente} dados={dados} versao={versao}
-          pendentes={pendentes} ir={setTela} aoMudar={() => setVersao((v) => v + 1)} />
+          pendentes={pendentes} ir={ir} aoMudar={() => setVersao((v) => v + 1)} />
       );
     } else if (tela.nome === 'transferir') {
       const origem = comandas.find((c) => c.estado.id === tela.id);
