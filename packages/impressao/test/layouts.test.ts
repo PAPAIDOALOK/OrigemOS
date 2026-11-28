@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { montarCancelamento, montarConferencia, montarPedidoCozinha } from '../src';
+
+const latin1 = (b: Uint8Array) => Buffer.from(b).toString('latin1');
+// só o que sai impresso (sem os comandos ESC/POS), uma linha por posição
+const linhas = (b: Uint8Array) =>
+  latin1(b).replace(/\x1b@|\x1b[!Ea][\s\S]|\x1dV[\s\S]/g, '').split('\n');
+
+const pedido = {
+  comanda: 'Mesa 4 · Cartão 57', garcom: 'Ana', hora: '20:15',
+  itens: [
+    { quantidade: 2, nome: 'Copão de Açaí', escolhas: ['Granola', 'Leite condensado'], observacao: 'sem canudo' },
+    { quantidade: 1, nome: 'Pão de queijo muito mais comprido que a linha da impressora estreita', escolhas: [], observacao: '' },
+  ],
+};
+
+describe('montarPedidoCozinha', () => {
+  it('mostra o copão com escolhas indentadas e a observação, sem acentos', () => {
+    const t = linhas(montarPedidoCozinha(pedido, 80));
+    expect(t).toContain('2x Copao de Acai');
+    expect(t).toContain('   - Granola');
+    expect(t).toContain('   - Leite condensado');
+    expect(t).toContain('   OBS: sem canudo');
+    expect(t.join('\n')).toContain('Garcom: Ana');
+    expect(latin1(montarPedidoCozinha(pedido, 80))).not.toMatch(/[^\x00-\x7f]/);
+  });
+
+  it('imprime a comanda em letra dupla como MESA 4 / CARTAO 57', () => {
+    expect(latin1(montarPedidoCozinha(pedido, 80))).toContain('\x1b!\x30MESA 4 / CARTAO 57');
+  });
+
+  it('58 mm nunca passa de 32 colunas (80 mm, de 48)', () => {
+    for (const [l, max] of [[58, 32], [80, 48]] as const) {
+      for (const t of linhas(montarPedidoCozinha(pedido, l))) expect(t.length).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it('termina com GS V (corte de papel)', () => {
+    const b = montarPedidoCozinha(pedido, 58);
+    expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
+  });
+});
+
+describe('montarCancelamento', () => {
+  it('avisa o cancelamento com item e motivo e corta', () => {
+    const b = montarCancelamento({ comanda: 'Mesa 4', garcom: 'Ana', hora: '20:20', item: '1x Pastel', motivo: 'cliente desistiu' }, 58);
+    const t = linhas(b).join('\n');
+    expect(t).toContain('*** CANCELADO ***');
+    expect(t).toContain('1x Pastel');
+    expect(t).toContain('Motivo: cliente desistiu');
+    expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
+  });
+});
+
+describe('montarConferencia', () => {
+  it('lista linhas com valores alinhados à direita e totais', () => {
+    const b = montarConferencia({
+      comanda: 'Mesa 4', linhas: [{ quantidade: 2, nome: 'Cerveja', totalCentavos: 1600 }],
+      totalCentavos: 1600, pagoCentavos: 1000, restanteCentavos: 600,
+    }, 58);
+    const t = linhas(b);
+    expect(t.find((l) => l.startsWith('2x Cerveja'))).toMatch(/R\$ 16,00$/);
+    expect(t.some((l) => /^Restante\s+R\$ 6,00$/.test(l))).toBe(true);
+    for (const l of t) expect(l.length).toBeLessThanOrEqual(32);
+    expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
+  });
+});

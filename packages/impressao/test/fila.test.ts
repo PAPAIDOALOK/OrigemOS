@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
+import { marcarVisto, processarFila, reimprimir, type Transporte } from '../src';
+
+let db: SqlDriver;
+const AGORA = '2026-11-28T20:15:00Z';
+
+function linha(id: string) {
+  return db.get<{ estado: string; erro: string | null; tentativas: number; visto: number; impressora_id: string | null }>(
+    'SELECT estado, erro, tentativas, visto, impressora_id FROM fila_impressao WHERE id = ?', [id],
+  )!;
+}
+function pedido(id: string, papel = 'cozinha') {
+  const conteudo = JSON.stringify({
+    tipo: 'pedido', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA,
+    itens: [{ produto: 'Pastel', quantidade: 1, escolhas: [], observacao: '' }],
+  });
+  db.run(
+    `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, 'L1', ?, ?, '["i1"]', ?)`,
+    [id, papel, new TextEncoder().encode(conteudo), AGORA],
+  );
+}
+function impressora(id: string, papel = 'cozinha', largura = 58) {
+  db.run(
+    `INSERT INTO impressoras (id, loja_id, nome, tipo, endereco, largura, papel) VALUES (?, 'L1', ?, 'rede', '10.0.0.1', ?, ?)`,
+    [id, id, largura, papel],
+  );
+}
+
+beforeEach(() => {
+  db = driverNodeSqlite(':memory:');
+  migrar(db);
+});
+
+describe('processarFila', () => {
+  it('Sem papel deixa a linha em erro; a próxima tentativa imprime; a terceira não repete', async () => {
+    pedido('lote1');
+    impressora('cz');
+    const enviados: Uint8Array[] = [];
+    let falhar = true;
+    const t: Transporte = {
+      async enviar(b) {
+        if (falhar) throw new Error('Sem papel');
+        enviados.push(b);
+      },
+    };
+    const transportes = (id: string) => (id === 'cz' ? t : null);
+
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 0, erros: 1 });
+    expect(linha('lote1')).toMatchObject({ estado: 'erro', erro: 'Sem papel', tentativas: 1 });
+
+    falhar = false;
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    expect(linha('lote1')).toMatchObject({ estado: 'impresso', erro: null, tentativas: 2, impressora_id: 'cz' });
+    expect(enviados).toHaveLength(1);
+    // o ESC/POS é renderizado na hora de imprimir, na largura da impressora
+    expect(Buffer.from(enviados[0]!).toString('latin1')).toContain('Pastel');
+
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 0, erros: 0 });
+    expect(enviados).toHaveLength(1);
+  });
+
+  it('papel sem impressora cadastrada fica pendente, sem erro e sem tentativa', async () => {
+    pedido('lote1');
+    impressora('cx', 'caixa'); // só existe a do caixa
+    expect(await processarFila(db, () => ({ enviar: async () => { throw new Error('não devia chamar'); } })))
+      .toEqual({ impressos: 0, erros: 0 });
+    expect(linha('lote1')).toMatchObject({ estado: 'pendente', tentativas: 0, erro: null });
+  });
+
+  it('sem transporte para a impressora também deixa pendente', async () => {
+    pedido('lote1');
+    impressora('cz');
+    expect(await processarFila(db, () => null)).toEqual({ impressos: 0, erros: 0 });
+    expect(linha('lote1').estado).toBe('pendente');
+  });
+
+  it('renderiza cancelamento', async () => {
+    db.run(
+      `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, criado_em) VALUES ('cancelamento:i1', 'L1', 'cozinha', ?, ?)`,
+      [new TextEncoder().encode(JSON.stringify({
+        tipo: 'cancelamento', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA, motivo: 'errou',
+        itens: [{ produto: 'Pastel', quantidade: 2, escolhas: [], observacao: '' }],
+      })), AGORA],
+    );
+    impressora('cz');
+    const enviados: Uint8Array[] = [];
+    await processarFila(db, () => ({ enviar: async (b) => { enviados.push(b); } }));
+    const texto = Buffer.from(enviados[0]!).toString('latin1');
+    expect(texto).toContain('CANCELADO');
+    expect(texto).toContain('2x Pastel');
+    expect(texto).toContain('Motivo: errou');
+  });
+
+  it('marcarVisto tira a linha da fila sem imprimir; reimprimir a devolve a pendente mantendo tentativas', async () => {
+    pedido('lote1');
+    marcarVisto(db, 'lote1');
+    expect(linha('lote1')).toMatchObject({ estado: 'pendente', visto: 1 });
+    impressora('cz');
+    const enviados: Uint8Array[] = [];
+    const transportes = () => ({ enviar: async (b: Uint8Array) => { enviados.push(b); } });
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 0, erros: 0 });
+
+    reimprimir(db, 'lote1');
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    reimprimir(db, 'lote1');
+    expect(linha('lote1')).toMatchObject({ estado: 'pendente', tentativas: 1 });
+    expect(await processarFila(db, transportes)).toEqual({ impressos: 1, erros: 0 });
+    expect(enviados).toHaveLength(2);
+  });
+
+  it('usa a primeira impressora do papel', async () => {
+    pedido('lote1');
+    impressora('cz1');
+    impressora('cz2');
+    const usadas: string[] = [];
+    await processarFila(db, (id) => ({ enviar: async () => { usadas.push(id); } }));
+    expect(usadas).toEqual(['cz1']);
+  });
+});

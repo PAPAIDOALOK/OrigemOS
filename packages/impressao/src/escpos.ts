@@ -1,0 +1,74 @@
+/** Comandos ESC/POS e utilidades de texto. Texto sai em ASCII puro (codepage segura em qualquer impressora). */
+
+export type Largura = 58 | 80;
+
+const ESC = 0x1b;
+const GS = 0x1d;
+
+export const colunas = (largura: Largura): number => (largura === 58 ? 32 : 48);
+
+export const INICIAR = [ESC, 0x40];
+export const NORMAL = [ESC, 0x21, 0x00];
+/** Letra dupla em largura e altura (metade das colunas). */
+export const DUPLA = [ESC, 0x21, 0x30];
+export const NEGRITO_LIGA = [ESC, 0x45, 0x01];
+export const NEGRITO_DESLIGA = [ESC, 0x45, 0x00];
+export const CENTRO = [ESC, 0x61, 0x01];
+export const ESQUERDA = [ESC, 0x61, 0x00];
+/** Avança o papel e corta (GS V 0). Sempre o último comando. */
+export const CORTAR = [GS, 0x56, 0x00];
+
+export function semAcentos(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7e]/g, '?');
+}
+
+/** Quebra o texto em linhas de no máximo `max` colunas (por palavra; palavra maior que a linha é cortada). */
+export function quebrar(texto: string, max: number, recuo = ''): string[] {
+  const saida: string[] = [];
+  let atual = recuo;
+  const largura = max - recuo.length;
+  for (let palavra of semAcentos(texto).split(/\s+/).filter(Boolean)) {
+    while (palavra.length > largura) {
+      if (atual.length > recuo.length) { saida.push(atual); atual = recuo; }
+      saida.push(recuo + palavra.slice(0, largura));
+      palavra = palavra.slice(largura);
+    }
+    const junta = atual.length > recuo.length ? `${atual} ${palavra}` : recuo + palavra;
+    if (junta.length > max) { saida.push(atual); atual = recuo + palavra; } else atual = junta;
+  }
+  if (atual.length > recuo.length || saida.length === 0) saida.push(atual);
+  return saida;
+}
+
+/** Texto à esquerda e valor à direita na mesma linha; o texto cede espaço ao valor. */
+export function colunaDupla(esquerda: string, direita: string, max: number): string {
+  const e = semAcentos(esquerda).slice(0, Math.max(0, max - direita.length - 1));
+  return e + ' '.repeat(max - e.length - direita.length) + direita;
+}
+
+export class Montador {
+  private partes: number[] = [...INICIAR];
+
+  comando(c: number[]): this {
+    this.partes.push(...c);
+    return this;
+  }
+
+  /** Uma ou mais linhas já quebradas (cada uma termina em LF). */
+  linhas(ls: string[]): this {
+    for (const l of ls) this.partes.push(...Buffer.from(semAcentos(l), 'latin1'), 0x0a);
+    return this;
+  }
+
+  separador(max: number): this {
+    return this.linhas(['-'.repeat(max)]);
+  }
+
+  finalizar(): Uint8Array {
+    this.partes.push(0x0a, 0x0a, 0x0a, ...CORTAR);
+    return Uint8Array.from(this.partes);
+  }
+}

@@ -94,6 +94,16 @@ importers:
         specifier: ^24.19.4
         version: 24.19.4
 
+  packages/impressao:
+    dependencies:
+      '@origem/db':
+        specifier: workspace:*
+        version: link:../db
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.4
+        version: 24.19.4
+
   packages/sync:
     dependencies:
       '@origem/core':
