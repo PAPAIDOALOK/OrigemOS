@@ -273,11 +273,78 @@ describe('app do garçom', () => {
     expect(srv.s.comandos).toHaveLength(0);
     expect(localStorage.getItem('origem.fila')).toBeNull();
 
-    // abriu de novo (agora o caixa aceita): os itens voltam para o carrinho
+    // outra mesa: os itens não entram no carrinho dela
     srv.fetch.mockImplementation(servidorFalso().fetch.getMockImplementation()!);
     await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('button', { name: 'Lata' });
+    expect(screen.queryByRole('list', { name: 'Carrinho' })).toBeNull();
+    expect(screen.getByText('Itens: 2x Lata')).toBeTruthy();
+
+    // abriu de novo a mesa 4: os itens voltam para o carrinho, e só uma vez
+    await userEvent.click(screen.getByRole('button', { name: 'Mapa' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Mesa 4/ }));
     const carrinho = await screen.findByRole('list', { name: 'Carrinho' });
     expect(within(carrinho).getByText(/2x Lata/)).toBeTruthy();
+  });
+
+  it('dispensar o alerta esquece os itens recuperados', async () => {
+    await entrar();
+    let liberar!: () => void;
+    const segura = new Promise<void>((r) => { liberar = r; });
+    trocarComando(async () => {
+      await segura;
+      return new Response(JSON.stringify({ erro: 'Mesa 4 já tem comanda aberta' }), { status: 422 });
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    liberar();
+    await screen.findByText('Itens: 1x Lata');
+    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    srv.fetch.mockImplementation(servidorFalso().fetch.getMockImplementation()!);
+    await userEvent.click(await screen.findByRole('button', { name: /^Mesa 4/ }));
+    await screen.findByRole('button', { name: 'Lata' });
+    expect(screen.queryByRole('list', { name: 'Carrinho' })).toBeNull();
+  });
+
+  it('sessão expirada: 401 seguidos seguram a fila sem oferecer descartar', async () => {
+    await entrar();
+    trocarComando(() => Promise.reject(new TypeError('Failed to fetch')));
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    await screen.findByText('Sem conexão — 1 pendente');
+    localStorage.removeItem('origem.sessao'); // caixa reiniciou: daqui em diante todo envio é 401 local
+    for (let i = 0; i < 7; i++) await fila!.tentarAgora();
+    expect(fila!.falha()).toMatchObject({ sessao: true, seguidas: 0 });
+    expect(await screen.findByText('Entre com seu PIN — 1 pendente')).toBeTruthy();
+    expect(screen.queryByText(/O caixa recusou/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Descartar este pedido' })).toBeNull();
+  });
+
+  it('confirmação de descarte não descarta outro pedido se o primeiro da fila mudou', async () => {
+    await entrar();
+    const real = srv.fetch.getMockImplementation()!;
+    let abrirPassa = false;
+    srv.fetch.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith('/api/comando')) return real(url, init);
+      const tipo = (JSON.parse(String(init!.body)) as { comando: Comando }).comando.tipo;
+      if (tipo === 'abrir' && abrirPassa) return real(url, init);
+      return new Response(JSON.stringify({ erro: 'Erro no servidor da loja' }), { status: 500 });
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    for (let i = 0; i < 5; i++) await fila!.tentarAgora();
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar este pedido' }));
+    expect(screen.getByRole('button', { name: 'Sim, descartar' })).toBeTruthy();
+
+    abrirPassa = true; // o abrir passa; agora quem trava é o lançamento
+    for (let i = 0; i < 6; i++) await fila!.tentarAgora();
+    await waitFor(() => expect(fila!.pendentes().map((c) => c.tipo)).toEqual(['lancar']));
+    await screen.findByRole('button', { name: 'Descartar este pedido' });
+    expect(screen.queryByRole('button', { name: 'Sim, descartar' })).toBeNull();
+    expect(fila!.pendentes()).toHaveLength(1);
   });
 
   it('o caixa responde erro sem parar: a barra mostra a mensagem e depois de 5 vezes oferece descartar', async () => {

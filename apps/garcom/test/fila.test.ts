@@ -88,11 +88,22 @@ describe('fila de comandos do celular', () => {
     expect(f.estado()).toBe('sem_conexao');
   });
 
-  it('401 (sessão expirou) mantém o comando', async () => {
-    const f = nova(() => Promise.reject(new ErroHttp(401, 'Entre com seu PIN')), memoria());
+  it('401 (sessão expirou) mantém o comando e nunca conta para descartar', async () => {
+    let erro = new ErroHttp(500, 'Erro no servidor da loja');
+    const f = nova(() => Promise.reject(erro), memoria());
     f.adicionar(abrir);
-    await f.tentarAgora();
+    for (let i = 0; i < 3; i++) await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ seguidas: 3 });
+    erro = new ErroHttp(401, 'Entre com seu PIN');
+    for (let i = 0; i < 8; i++) await f.tentarAgora();
     expect(f.pendentes()).toEqual([abrir]);
+    expect(f.falha()).toMatchObject({ rede: false, sessao: true, seguidas: 0 });
+    erro = new ErroHttp(500, 'Erro no servidor da loja');
+    await f.tentarAgora();
+    expect(f.falha()).toMatchObject({ sessao: false, seguidas: 1 });
+    f.esquecerFalha();
+    expect(f.falha()).toBeNull();
+    expect(f.estado()).toBe('enviando');
   });
 
   it('reenvia a cada 2 s até dar certo', async () => {

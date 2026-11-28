@@ -8,8 +8,11 @@ export const INTERVALO_FILA_MS = 2000;
 
 export type EstadoFila = 'ok' | 'enviando' | 'sem_conexao';
 
-/** Última falha do primeiro da fila. `rede`: o caixa nem respondeu; senão é a mensagem dele (5xx, 403, 429, 503…). */
-export interface FalhaFila { comandoId: string; mensagem: string; rede: boolean; seguidas: number }
+/**
+ * Última falha do primeiro da fila. `rede`: o caixa nem respondeu. `sessao`: 401, falta entrar com o PIN (espera, nunca
+ * conta para descartar). Senão é a resposta de erro do caixa (5xx, 403, 429, 503…) e `seguidas` conta quantas vezes seguidas.
+ */
+export interface FalhaFila { comandoId: string; mensagem: string; rede: boolean; sessao: boolean; seguidas: number }
 /** Depois de tantas respostas de erro seguidas do caixa para o mesmo comando, o app oferece descartá-lo. */
 export const FALHAS_PARA_DESCARTAR = 5;
 
@@ -18,6 +21,8 @@ export interface Fila {
   pendentes(): Comando[];
   estado(): EstadoFila;
   falha(): FalhaFila | null;
+  /** começa a contar do zero (ex.: o garçom acabou de entrar com o PIN) */
+  esquecerFalha(): void;
   /** tira só este comando da fila (o garçom confirmou que desiste dele) */
   descartar(comandoId: string): void;
   /** chamado a cada mudança (entrou, saiu, mudou o estado) */
@@ -72,10 +77,11 @@ export function criarFila(
       } catch (e) {
         if (!recusado(e)) {
           const rede = !(e instanceof ErroHttp) || e.status === 0;
-          const mesmo = falha !== null && !falha.rede && falha.comandoId === primeiro.comandoId;
+          const sessao = !rede && e.status === 401;
+          const antes = falha !== null && falha.comandoId === primeiro.comandoId ? falha.seguidas : 0;
           falha = {
-            comandoId: primeiro.comandoId, rede, mensagem: e instanceof Error ? e.message : String(e),
-            seguidas: rede ? 0 : (mesmo ? falha!.seguidas : 0) + 1,
+            comandoId: primeiro.comandoId, rede, sessao, mensagem: e instanceof Error ? e.message : String(e),
+            seguidas: rede || sessao ? 0 : antes + 1,
           };
           avisar();
           return;
@@ -124,6 +130,10 @@ export function criarFila(
       return falha ? 'sem_conexao' : 'enviando';
     },
     falha: () => (ler().length === 0 ? null : falha),
+    esquecerFalha() {
+      falha = null;
+      avisar();
+    },
     descartar(comandoId) {
       tirar(comandoId);
       void tentarAgora();

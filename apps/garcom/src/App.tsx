@@ -160,6 +160,7 @@ function textoFila(estado: EstadoFila, n: number, falha: FalhaFila | null): stri
   if (estado === 'ok') return null;
   if (estado === 'enviando') return 'Enviando…';
   const qtd = `${n} ${n === 1 ? 'pendente' : 'pendentes'}`;
+  if (falha?.sessao) return `Entre com seu PIN — ${qtd}`;
   return falha && !falha.rede ? `O caixa recusou: ${falha.mensagem} — ${qtd}` : `Sem conexão — ${qtd}`;
 }
 
@@ -177,9 +178,10 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   const [pendentes, setPendentes] = useState<Comando[]>(() => fila.pendentes());
   const [estadoFila, setEstadoFila] = useState<EstadoFila>(() => fila.estado());
   const [falha, setFalha] = useState<FalhaFila | null>(() => fila.falha());
-  const [confirmarDescarte, setConfirmarDescarte] = useState(false);
-  // itens de lançamentos que não chegaram (abertura recusada): voltam ao carrinho na próxima comanda aberta
-  const [recuperados, setRecuperados] = useState<ItemLancado[]>([]);
+  // comandoId do pedido que o garçom está confirmando descartar
+  const [descartando, setDescartando] = useState<string | null>(null);
+  // itens de lançamentos que não chegaram (abertura recusada): voltam ao carrinho quando abrir de novo a mesma mesa/cartão
+  const [recuperados, setRecuperados] = useState<{ mesaId: string | null; cartao: number | null; itens: ItemLancado[] }[]>([]);
   const produtosRef = useRef<Produto[]>([]);
   produtosRef.current = dados?.produtos ?? [];
   // muda a cada aviso do caixa ou comando aceito: as telas recarregam o que mostram
@@ -200,6 +202,8 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   useEffect(() => { void carregar(); }, [carregar, versao]);
   useEffect(() => cliente.aoMudar(() => setVersao((v) => v + 1)), [cliente]);
   useEffect(() => {
+    // acabou de entrar: as falhas de antes (sessão expirada, por exemplo) não contam mais
+    fila.esquecerFalha();
     const sair = fila.assinar(() => {
       const p = fila.pendentes();
       setPendentes(p);
@@ -216,7 +220,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
           texto: `${m}. Os itens não foram enviados: abra a comanda de novo.`,
           ...(itens.length > 0 ? { itens: textoItens(itens, produtosRef.current) } : {}),
         }]);
-        if (itens.length > 0) setRecuperados((r) => [...r, ...itens]);
+        if (itens.length > 0 && c.tipo === 'abrir') setRecuperados((r) => [...r, { mesaId: c.mesaId, cartao: c.cartao, itens }]);
       }
       // a comanda que estava abrindo não existe: sai da tela dela
       if (c.tipo === 'abrir') setTela((t) => ('id' in t && t.id === c.comandaId ? { nome: 'mapa' } : t));
@@ -225,7 +229,9 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   }, [fila]);
 
   const aviso = textoFila(estadoFila, pendentes.length, falha);
-  const podeDescartar = falha !== null && !falha.rede && falha.seguidas >= FALHAS_PARA_DESCARTAR;
+  const podeDescartar = falha !== null && !falha.rede && !falha.sessao && falha.seguidas >= FALHAS_PARA_DESCARTAR;
+  // a confirmação vale só para o pedido que estava travando quando ela abriu
+  const confirmando = podeDescartar && descartando === falha.comandoId;
   const abertas = comandas.map((c) => c.estado).filter((c) => c.situacao === 'aberta' && !c.balcao);
 
   function abrirComanda(mesaId: string | null, cartao: number | null) {
@@ -235,9 +241,10 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     if (naFila) return setTela({ nome: 'comanda', id: naFila.comandaId });
     const comandaId = novoId();
     fila.adicionar({ tipo: 'abrir', comandaId, mesaId, cartao });
-    // ids novos: os itens recuperados vão num lançamento novo
-    const inicial = recuperados.map((i) => ({ ...i, id: novoId() }));
-    setRecuperados([]);
+    // mesma mesa/cartão da abertura recusada: os itens dela voltam ao carrinho, com ids novos (lançamento novo)
+    const mesmo = (r: { mesaId: string | null; cartao: number | null }) => r.mesaId === mesaId && r.cartao === cartao;
+    const inicial = recuperados.filter(mesmo).flatMap((r) => r.itens).map((i) => ({ ...i, id: novoId() }));
+    if (inicial.length > 0) setRecuperados(recuperados.filter((r) => !mesmo(r)));
     setTela({ nome: 'lancar', id: comandaId, ...(inicial.length > 0 ? { inicial } : {}) });
   }
 
@@ -313,14 +320,19 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
         {aviso && (
           <div style={AVISO_FILA}>
             <span role="status">{aviso}</span>
-            {podeDescartar && !confirmarDescarte && (
-              <> <button type="button" style={BOTAO} onClick={() => setConfirmarDescarte(true)}>Descartar este pedido</button></>
+            {podeDescartar && !confirmando && (
+              <> <button type="button" style={BOTAO} onClick={() => setDescartando(falha.comandoId)}>Descartar este pedido</button></>
             )}
-            {podeDescartar && confirmarDescarte && (
+            {confirmando && (
               <p>
                 Descartar o pedido que está travando a fila? Ele não vai para o caixa.{' '}
-                <button type="button" style={BOTAO} onClick={() => { setConfirmarDescarte(false); fila.descartar(falha.comandoId); }}>Sim, descartar</button>{' '}
-                <button type="button" style={BOTAO} onClick={() => setConfirmarDescarte(false)}>Não</button>
+                <button type="button" style={BOTAO} onClick={() => {
+                  const alvo = descartando;
+                  setDescartando(null);
+                  // só se ainda é ele que trava a fila (a falha é sempre do primeiro)
+                  if (alvo !== null && fila.falha()?.comandoId === alvo) fila.descartar(alvo);
+                }}>Sim, descartar</button>{' '}
+                <button type="button" style={BOTAO} onClick={() => setDescartando(null)}>Não</button>
               </p>
             )}
           </div>
@@ -329,7 +341,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
       {recusas.length > 0 && (
         <div role="alert" className="erro">
           {recusas.map((r, i) => <div key={i}><p>{r.texto}</p>{r.itens && <p>Itens: {r.itens}</p>}</div>)}
-          <button type="button" style={BOTAO} onClick={() => setRecusas([])}>Ok</button>
+          <button type="button" style={BOTAO} onClick={() => { setRecusas([]); setRecuperados([]); }}>Ok</button>
         </div>
       )}
       {dados && erro && <p role="alert">{erro}</p>}
