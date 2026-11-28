@@ -1,7 +1,10 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
-import type { Contado, Insumo, Produto, Saldo } from '@origem/core';
 import type {
-  FiltroMovimentos, registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda,
+  Comando, ComandoCaixa, Contado, Conta, EstadoComanda, Insumo, Mesa, Pessoa, Produto, ResumoSessao, Saldo,
+} from '@origem/core';
+import type {
+  executarComandoCaixa, FiltroMovimentos, Impressora, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  repo, ResultadoComando, simularVenda,
 } from '@origem/db';
 
 export interface EstadoSync {
@@ -14,6 +17,24 @@ export interface EstadoSync {
 
 export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, erro: null, restaurando: false };
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
+
+export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
+export interface EnderecoServidor { endereco: string; qrDataUrl: string }
+
+interface ItemImpresso { produto: string; quantidade: number; escolhas: string[]; observacao: string }
+/** O que a linha da fila imprime (JSON guardado no banco; os bytes ESC/POS são montados na hora de imprimir). */
+export type ConteudoFila =
+  | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[] }
+  | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[]; motivo: string }
+  | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number }[];
+      totalCentavos: number; pagoCentavos: number; restanteCentavos: number };
+export interface ItemFila {
+  id: string; papel: 'cozinha' | 'caixa'; estado: 'pendente' | 'impresso' | 'erro'; visto: boolean; jaImpresso: boolean;
+  tentativas: number; erro: string | null; impressoraId: string | null; criadoEm: string; conteudo: ConteudoFila | null;
+}
+
+/** Evento que o main manda para a janela quando comandas mudam (do celular ou do próprio caixa). */
+export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
 type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]> };
 
@@ -33,12 +54,47 @@ export interface ApiCaixa {
   /** custo por unidade base (garrafa: por ml) de cada insumo, em centavos */
   custosBase(): Promise<Record<string, number>>;
   estadoSync(): Promise<EstadoSync>;
+
+  // ---- comandas e caixa (origem 'caixa'; exigem o operador que entrou com PIN) ----
+  /** Operador do caixa: fica na memória do main até outro PIN. 5 PINs errados em 5 min bloqueiam por 5 min. */
+  entrarOperador(pin: string): Promise<Pessoa>;
+  operadorAtual(): Promise<Pessoa | null>;
+  executarComando(cmd: Comando, gerentePin?: string): Promise<ResultadoComando>;
+  executarComandoCaixa(cmd: ComandoCaixa): Promise<ReturnType<typeof executarComandoCaixa>>;
+  comandasAbertas(): Promise<EstadoComanda[]>;
+  lerComanda(id: string): Promise<EstadoComanda | undefined>;
+  contaDe(id: string): Promise<Conta>;
+  sessaoAberta(): Promise<ResumoSessao | null>;
+  pedirConferencia(id: string): Promise<void>;
+
+  // ---- servidor da loja e impressão ----
+  aparelhosPendentes(): Promise<AparelhoPendente[]>;
+  aprovarAparelho(id: string, nome: string): Promise<void>;
+  enderecoServidor(): Promise<EnderecoServidor>;
+  filaImpressao(): Promise<ItemFila[]>;
+  reimprimir(id: string): Promise<void>;
+  marcarVisto(id: string): Promise<void>;
+
+  // ---- cadastros (lojaId vem do caixa) ----
+  listarPessoas(): Promise<Pessoa[]>;
+  /** `pin`: 4 a 6 números, ou null para manter o atual */
+  salvarPessoa(p: Pessoa, pin: string | null): Promise<void>;
+  listarMesas(): Promise<Mesa[]>;
+  salvarMesa(m: Mesa): Promise<void>;
+  listarImpressoras(): Promise<Impressora[]>;
+  salvarImpressora(i: Impressora): Promise<void>;
+  categoriasCozinha(): Promise<string[]>;
+  definirCategoriasCozinha(categorias: string[]): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
 export const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
   'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
+  'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'lerComanda', 'contaDe',
+  'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'enderecoServidor', 'filaImpressao',
+  'reimprimir', 'marcarVisto', 'listarPessoas', 'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras',
+  'salvarImpressora', 'categoriasCozinha', 'definirCategoriasCozinha',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

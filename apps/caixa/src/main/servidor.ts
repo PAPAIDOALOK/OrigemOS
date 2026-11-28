@@ -1,0 +1,426 @@
+// Servidor da loja: o caixa serve a tela do garçom e a API das comandas no Wi-Fi (HTTP + WebSocket em /ws).
+// Toda regra vem do core e toda gravação do db, as mesmas da tela do caixa. O celular é sempre `origem: 'celular'`.
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { networkInterfaces } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+import { WebSocketServer, type WebSocket } from 'ws';
+import {
+  calcularConta, ErroComando, ErroEscolha,
+  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Mesa, type Pessoa,
+} from '@origem/core';
+import {
+  comandasAbertas, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
+} from '@origem/db';
+import type { Conferencia } from '@origem/impressao';
+import {
+  criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO, MSG_ENTRE, pedirAcesso,
+  pinDeGerente, situacaoAparelho,
+} from './acesso';
+
+export const PORTA_PADRAO = 5000;
+export const LIMITE_CORPO = 256 * 1024;
+const MSG_GRANDE = 'Pedido grande demais';
+const MSG_COMANDO_INVALIDO = 'Comando inválido';
+const MSG_NAO_ENCONTRADA = 'Comanda não encontrada';
+
+// ---------- serviços usados pelo servidor e pelo IPC ----------
+
+/** Conta da comanda (com todos os produtos, inclusive os desativados depois do lançamento). */
+export function comandaComConta(db: SqlDriver, lojaId: string, comandaId: string): { estado: EstadoComanda; conta: Conta } {
+  const estado = lerComanda(db, lojaId, comandaId);
+  if (!estado) throw new ErroComando(MSG_NAO_ENCONTRADA);
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+  return { estado, conta: calcularConta(estado, produtos) };
+}
+
+function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
+  const partes: string[] = [];
+  const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
+  if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
+  if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (partes.length === 0) partes.push('Balcão');
+  return partes.join(' · ');
+}
+
+/** Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). */
+export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string): void {
+  const { estado, conta } = comandaComConta(db, lojaId, comandaId);
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+  const ativos = new Map(estado.itens.filter((i) => !i.cancelado).map((i) => [i.id, i]));
+  const conferencia: Conferencia = {
+    comanda: nomeComanda(estado, listarMesas(db, lojaId)),
+    linhas: conta.linhas.map((l) => {
+      const item = ativos.get(l.itemId)!;
+      return {
+        quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
+        totalCentavos: l.totalAbertoCentavos + l.totalPagoPorItemCentavos,
+      };
+    }),
+    totalCentavos: conta.totalCentavos, pagoCentavos: conta.pagoCentavos, restanteCentavos: conta.restanteCentavos,
+  };
+  db.run(
+    "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
+    [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify({ tipo: 'conferencia', ...conferencia })), agoraIso],
+  );
+}
+
+// ---------- validação mínima do comando que vem da rede ----------
+
+const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const ehTexto = (x: unknown): x is string => typeof x === 'string';
+const ehNumero = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const textoOuNulo = (x: unknown): boolean => x === null || ehTexto(x);
+const listaDe = (x: unknown, ok: (i: Record<string, unknown>) => boolean): boolean => Array.isArray(x) && x.every((i) => ehObjeto(i) && ok(i));
+
+const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string, unknown>) => boolean }> = {
+  abrir: { textos: [], ok: (c) => textoOuNulo(c['mesaId']) && (c['cartao'] === null || ehNumero(c['cartao'])) },
+  lancar: {
+    textos: ['loteId'],
+    ok: (c) => listaDe(c['itens'], (i) => ehTexto(i['id']) && ehTexto(i['produtoId']) && ehNumero(i['quantidade'])
+      && ehTexto(i['observacao']) && ehObjeto(i['escolhas'])
+      && Object.values(i['escolhas']).every((v) => Array.isArray(v) && v.every(ehTexto))),
+  },
+  cancelar_item: { textos: ['itemId', 'motivo'] },
+  transferir: {
+    textos: ['paraComandaId'],
+    ok: (c) => listaDe(c['itens'], (i) => ehTexto(i['itemId']) && ehTexto(i['novoItemId']) && ehNumero(i['quantidade'])),
+  },
+  juntar: { textos: ['paraComandaId'], ok: (c) => ehObjeto(c['novosIds']) && Object.values(c['novosIds']).every(ehTexto) },
+  trocar_mesa: { textos: [], ok: (c) => textoOuNulo(c['mesaId']) },
+  pagar: {
+    textos: ['pagamentoId', 'forma'],
+    ok: (c) => ehNumero(c['valorCentavos']) && (c['recebidoCentavos'] === null || ehNumero(c['recebidoCentavos']))
+      && listaDe(c['itens'], (i) => ehTexto(i['itemId']) && ehNumero(i['quantidade'])),
+  },
+  estornar: { textos: ['pagamentoId', 'motivo'] },
+  fechar: { textos: [] },
+  reabrir: { textos: ['motivo'] },
+  cancelar_comanda: { textos: ['motivo'] },
+};
+
+/** Formato do comando (tipos e ids); as regras de negócio ficam no core. */
+export function comandoValido(x: unknown): x is Comando {
+  if (!ehObjeto(x) || !ehTexto(x['tipo']) || !Object.hasOwn(REGRAS, x['tipo']) || !ehTexto(x['comandaId'])) return false;
+  const regra = REGRAS[x['tipo'] as Comando['tipo']];
+  return regra.textos.every((k) => ehTexto(x[k])) && (regra.ok?.(x) ?? true);
+}
+
+// ---------- rede ----------
+
+const PRIVADO = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/** Primeiro IPv4 privado da máquina (o que os celulares no Wi-Fi alcançam); sem rede, 127.0.0.1. */
+export function ipLocal(): string {
+  for (const lista of Object.values(networkInterfaces())) {
+    for (const i of lista ?? []) if (i.family === 'IPv4' && !i.internal && PRIVADO.test(i.address)) return i.address;
+  }
+  return '127.0.0.1';
+}
+
+const TIPOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const PAGINA_SEM_APP = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
+<body style="font-family:sans-serif;padding:24px"><p>App do garçom ainda não instalado.</p></body></html>`;
+
+function responder(res: ServerResponse, status: number, corpo: unknown, extras: Record<string, string> = {}): void {
+  if (res.headersSent) return;
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extras });
+  res.end(JSON.stringify(corpo));
+}
+
+/** Joga fora o resto de um corpo recusado (para o cliente receber a resposta); passou de 4 MB, derruba a conexão. */
+function descartar(req: IncomingMessage): void {
+  let total = 0;
+  req.on('data', (c: Buffer) => {
+    total += c.length;
+    if (total > 4 * 1024 * 1024) req.destroy();
+  });
+  req.resume();
+}
+
+function lerCorpo(req: IncomingMessage): Promise<unknown> {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return Promise.reject(new ErroAcesso(415, 'Envie JSON'));
+  if (Number(req.headers['content-length']) > LIMITE_CORPO) return Promise.reject(new ErroAcesso(413, MSG_GRANDE));
+  return new Promise((resolver, rejeitar) => {
+    const partes: Buffer[] = [];
+    let total = 0;
+    const aoDado = (c: Buffer) => {
+      total += c.length;
+      if (total <= LIMITE_CORPO) return void partes.push(c);
+      req.off('data', aoDado);
+      rejeitar(new ErroAcesso(413, MSG_GRANDE));
+    };
+    req.on('data', aoDado);
+    req.on('end', () => {
+      if (total > LIMITE_CORPO) return;
+      try {
+        resolver(JSON.parse(Buffer.concat(partes).toString('utf8')));
+      } catch {
+        rejeitar(new ErroAcesso(400, 'JSON inválido'));
+      }
+    });
+    req.on('error', rejeitar);
+  });
+}
+
+function decodificar(trecho: string): string {
+  try {
+    return decodeURIComponent(trecho);
+  } catch {
+    throw new ErroAcesso(404, 'Não encontrado');
+  }
+}
+
+function arquivoDaPasta(pasta: string, caminho: string): string | null {
+  let rel: string;
+  try {
+    rel = decodeURIComponent(caminho);
+  } catch {
+    return null;
+  }
+  const raiz = resolve(pasta);
+  const alvo = resolve(raiz, `.${rel === '/' ? '/index.html' : rel}`);
+  if (alvo !== raiz && !alvo.startsWith(raiz + sep)) return null;
+  try {
+    return statSync(alvo).isFile() ? alvo : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- servidor ----------
+
+export interface OpcoesServidor {
+  db: SqlDriver;
+  lojaId: string;
+  porta: number;
+  pastaGarcom: string;
+  /** comandas alteradas por um comando vindo do celular (o caixa avisa a janela e roda a fila de impressão) */
+  aoMudar: (comandaIds: string[]) => void;
+  /** algo entrou na fila de impressão sem mudar comanda (conferência) */
+  aoImprimir?: () => void;
+  /** padrão 0.0.0.0 (toda a rede local); os testes usam 127.0.0.1 */
+  host?: string;
+  /** relógio em ms (testes) */
+  agora?: () => number;
+}
+
+export interface ServidorLoja {
+  endereco: string;
+  parar(): Promise<void>;
+  avisar(comandaIds: string[]): void;
+}
+
+interface Garcom { aparelhoId: string; pessoa: Pessoa }
+
+export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
+  const { db, lojaId } = o;
+  const agora = o.agora ?? Date.now;
+  const limitador = criarLimitador(agora);
+  const sessoes = criarSessoes(agora);
+  const agoraIso = () => new Date(agora()).toISOString();
+
+  /** X-Aparelho: `<aparelhoId>:<token>` de um aparelho aprovado no caixa. */
+  function aparelhoAprovado(valor: unknown): string {
+    const [id, token] = typeof valor === 'string' ? valor.split(':') : [];
+    const situacao = id && token ? situacaoAparelho(db, lojaId, id, token) : 'desconhecido';
+    if (situacao === 'pendente') throw new ErroAcesso(403, MSG_AGUARDANDO);
+    if (situacao !== 'aprovado') throw new ErroAcesso(403, MSG_DESCONHECIDO);
+    return id!;
+  }
+
+  function pessoaDaSessao(token: string | undefined, aparelhoId: string): Pessoa {
+    const pessoaId = token ? sessoes.ler(token, aparelhoId) : null;
+    const pessoa = pessoaId ? listarPessoas(db, lojaId).find((p) => p.id === pessoaId && p.ativo) : undefined;
+    if (!pessoa) throw new ErroAcesso(401, MSG_ENTRE);
+    return pessoa;
+  }
+
+  function garcom(req: IncomingMessage): Garcom {
+    const aparelhoId = aparelhoAprovado(req.headers['x-aparelho']);
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
+    return { aparelhoId, pessoa: pessoaDaSessao(m?.[1], aparelhoId) };
+  }
+
+  // ---- WebSocket: o primeiro recado tem que ser {tipo:'entrar', aparelho, sessao}; só então recebe os avisos ----
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const ouvintes = new Map<WebSocket, { aparelhoId: string; sessao: string }>();
+
+  wss.on('connection', (ws) => {
+    const prazo = setTimeout(() => ws.close(4401, MSG_ENTRE), 5000);
+    ws.once('message', (dados) => {
+      clearTimeout(prazo);
+      try {
+        const m = JSON.parse(String(dados)) as { tipo?: unknown; aparelho?: unknown; sessao?: unknown };
+        if (m.tipo !== 'entrar' || typeof m.sessao !== 'string') throw new ErroAcesso(401, MSG_ENTRE);
+        const aparelhoId = aparelhoAprovado(m.aparelho);
+        pessoaDaSessao(m.sessao, aparelhoId);
+        ouvintes.set(ws, { aparelhoId, sessao: m.sessao });
+        ws.send(JSON.stringify({ tipo: 'pronto' }));
+      } catch {
+        ws.close(4401, MSG_ENTRE);
+      }
+    });
+    ws.on('close', () => {
+      clearTimeout(prazo);
+      ouvintes.delete(ws);
+    });
+    ws.on('error', () => ws.terminate());
+  });
+
+  function avisar(comandaIds: string[]): void {
+    if (comandaIds.length === 0) return;
+    const msg = JSON.stringify({ tipo: 'mudou', comandaIds });
+    for (const [ws, quem] of ouvintes) {
+      try {
+        pessoaDaSessao(quem.sessao, quem.aparelhoId);
+        aparelhoAprovadoPorId(quem.aparelhoId);
+        ws.send(msg);
+      } catch {
+        ws.close(4401, MSG_ENTRE);
+      }
+    }
+  }
+
+  /** O aparelho continua cadastrado e aprovado (sem conferir token: já foi conferido ao entrar). */
+  function aparelhoAprovadoPorId(id: string): void {
+    if (!db.get('SELECT 1 FROM aparelhos WHERE id = ? AND loja_id = ? AND aprovado = 1', [id, lojaId])) {
+      throw new ErroAcesso(403, MSG_DESCONHECIDO);
+    }
+  }
+
+  // ---- rotas ----
+  async function api(req: IncomingMessage, metodo: string, caminho: string): Promise<unknown> {
+    if (metodo === 'POST' && caminho === '/api/aparelho') {
+      const corpo = await lerCorpo(req);
+      const nome = ehObjeto(corpo) && ehTexto(corpo['nome']) ? corpo['nome'].trim().slice(0, 60) : '';
+      if (!nome) throw new ErroAcesso(400, 'Informe o nome do aparelho');
+      return pedirAcesso(db, lojaId, nome, agoraIso());
+    }
+    if (metodo === 'POST' && caminho === '/api/entrar') {
+      const aparelhoId = aparelhoAprovado(req.headers['x-aparelho']);
+      const corpo = await lerCorpo(req);
+      const pessoa = entrarComPin(db, lojaId, limitador, `aparelho:${aparelhoId}`, ehObjeto(corpo) ? corpo['pin'] : undefined);
+      return { sessaoToken: sessoes.criar(pessoa.id, aparelhoId), pessoa };
+    }
+
+    const conferencia = /^\/api\/conferencia\/([^/]+)$/.exec(caminho);
+    const comanda = /^\/api\/comandas\/([^/]+)$/.exec(caminho);
+    const rota = metodo === 'GET' && caminho === '/api/dados' ? 'dados'
+      : metodo === 'GET' && caminho === '/api/comandas' ? 'comandas'
+        : metodo === 'GET' && comanda ? 'comanda'
+          : metodo === 'POST' && caminho === '/api/comando' ? 'comando'
+            : metodo === 'POST' && conferencia ? 'conferencia' : null;
+    if (!rota) throw new ErroAcesso(404, 'Não encontrado');
+    const g = garcom(req);
+
+    if (rota === 'dados') {
+      const produtos = repo.listarProdutos(db, lojaId).filter((p) => p.ativo);
+      return {
+        mesas: listarMesas(db, lojaId).filter((m) => m.ativo),
+        produtos,
+        categorias: [...new Set(produtos.map((p) => p.categoria))],
+        pessoas: listarPessoas(db, lojaId).filter((p) => p.ativo),
+      };
+    }
+    if (rota === 'comandas') {
+      return comandasAbertas(db, lojaId).map((c) => comandaComConta(db, lojaId, c.id));
+    }
+    if (rota === 'comanda') {
+      try {
+        return comandaComConta(db, lojaId, decodificar(comanda![1]!));
+      } catch (e) {
+        if (e instanceof ErroComando && e.message === MSG_NAO_ENCONTRADA) throw new ErroAcesso(404, MSG_NAO_ENCONTRADA);
+        throw e;
+      }
+    }
+    if (rota === 'conferencia') {
+      pedirConferencia(db, lojaId, decodificar(conferencia![1]!), agoraIso());
+      o.aoImprimir?.();
+      return { ok: true };
+    }
+
+    // comando: { comando, gerentePin?, comandoId? }. Origem e autor vêm da sessão, nunca do corpo.
+    const corpo = await lerCorpo(req);
+    if (!ehObjeto(corpo) || !comandoValido(corpo['comando'])) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
+    const comandoId = corpo['comandoId'];
+    if (comandoId !== undefined && !ehTexto(comandoId)) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
+    const gerente = corpo['gerentePin'] === undefined || corpo['gerentePin'] === null ? null
+      : pinDeGerente(db, lojaId, limitador, `aparelho:${g.aparelhoId}`, corpo['gerentePin']);
+    const autor: Autor = { pessoa: g.pessoa, gerente, origem: 'celular', aparelho: g.aparelhoId };
+    const ctx: Contexto = { lojaId, aparelho: g.aparelhoId, agora: agoraIso(), novoId: () => randomUUID() };
+    const r = executarComando(db, corpo['comando'], autor, ctx, comandoId);
+    if (r.comandasAlteradas.length > 0) {
+      avisar(r.comandasAlteradas);
+      o.aoMudar(r.comandasAlteradas);
+    }
+    return { avisos: r.avisos, jaExecutado: r.jaExecutado, comandasAlteradas: r.comandasAlteradas };
+  }
+
+  function servirArquivo(res: ServerResponse, metodo: string, caminho: string): void {
+    const temApp = existsSync(join(o.pastaGarcom, 'index.html'));
+    if (!temApp && caminho === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(metodo === 'HEAD' ? undefined : PAGINA_SEM_APP);
+      return;
+    }
+    const arquivo = temApp ? arquivoDaPasta(o.pastaGarcom, caminho) : null;
+    if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' });
+    res.writeHead(200, {
+      'content-type': TIPOS[extname(arquivo).toLowerCase()] ?? 'application/octet-stream',
+      'cache-control': extname(arquivo) === '.html' ? 'no-cache' : 'public, max-age=3600',
+    });
+    res.end(metodo === 'HEAD' ? undefined : readFileSync(arquivo));
+  }
+
+  async function tratar(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const metodo = req.method ?? 'GET';
+    const caminho = new URL(req.url ?? '/', 'http://loja').pathname;
+    try {
+      if (caminho.startsWith('/api/')) return responder(res, 200, await api(req, metodo, caminho));
+      if (metodo === 'GET' || metodo === 'HEAD') return servirArquivo(res, metodo, caminho);
+      responder(res, 404, { erro: 'Não encontrado' });
+    } catch (e) {
+      if (!req.complete) descartar(req);
+      const fechar: Record<string, string> = req.complete ? {} : { connection: 'close' };
+      if (e instanceof ErroAcesso) return responder(res, e.status, { erro: e.message }, fechar);
+      if (e instanceof ErroComando || e instanceof ErroEscolha) return responder(res, 422, { erro: e.message }, fechar);
+      // nunca loga corpo nem cabeçalhos (PIN e tokens)
+      console.error(`servidor da loja: ${metodo} ${caminho}:`, e instanceof Error ? e.message : String(e));
+      responder(res, 500, { erro: 'Erro no servidor da loja' }, fechar);
+    }
+  }
+
+  const servidor = createServer((req, res) => void tratar(req, res));
+  servidor.on('upgrade', (req, socket, cabeca) => {
+    if (new URL(req.url ?? '/', 'http://loja').pathname !== '/ws') return void socket.destroy();
+    wss.handleUpgrade(req, socket, cabeca, (ws) => wss.emit('connection', ws, req));
+  });
+
+  return new Promise((resolver, rejeitar) => {
+    servidor.once('error', rejeitar);
+    servidor.listen(o.porta, o.host ?? '0.0.0.0', () => {
+      servidor.off('error', rejeitar);
+      const endereco = servidor.address();
+      const porta = typeof endereco === 'object' && endereco ? endereco.port : o.porta;
+      resolver({
+        endereco: `http://${ipLocal()}:${porta}`,
+        avisar,
+        parar: () => new Promise<void>((pronto) => {
+          for (const ws of wss.clients) ws.terminate();
+          wss.close();
+          servidor.closeAllConnections();
+          servidor.close(() => pronto());
+        }),
+      });
+    });
+  });
+}

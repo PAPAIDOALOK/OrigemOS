@@ -101,7 +101,7 @@ describe('FichaEditor', () => {
         },
       }),
     );
-  });
+  }, 15_000); // muitos cliques do userEvent: passa de 5 s com a suíte inteira rodando em paralelo
 
   it('mostra custo teórico R$ 9,50 (primeira opção de cada grupo) e a margem', async () => {
     fakeApi();

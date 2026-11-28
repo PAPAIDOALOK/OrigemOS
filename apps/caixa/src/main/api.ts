@@ -1,16 +1,49 @@
 import { randomUUID } from 'node:crypto';
-import { custoMedio, custoPorUnidadeBase, type Contexto, type Produto } from '@origem/core';
+import QRCode from 'qrcode';
+import { custoMedio, custoPorUnidadeBase, type Autor, type Contexto, type Pessoa, type Produto } from '@origem/core';
 import {
-  registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo, simularVenda, type SqlDriver,
+  categoriasCozinha, comandasAbertas, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
+  listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda, repo,
+  salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
-import { ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type EstadoSync } from '../shared/api';
+import { marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
+import {
+  ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoSync, type ItemFila,
+} from '../shared/api';
+import {
+  aparelhosPendentes, aprovarAparelho, criarLimitador, entrarComPin, MSG_ENTRE, pinDeGerente,
+} from './acesso';
+import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
+
+export interface OpcoesApi {
+  /** comandas alteradas por um comando do caixa (o main avisa os celulares, a janela e roda a fila de impressão) */
+  aoMudar?: (comandaIds: string[]) => void;
+  /** algo entrou (ou voltou) na fila de impressão */
+  aoImprimir?: () => void;
+  /** endereço do servidor da loja para o garçom, ou null se ele não subiu */
+  endereco?: () => string | null;
+}
+
+interface LinhaFila {
+  id: string; papel: ItemFila['papel']; estado: ItemFila['estado']; visto: number; ja_impresso: number;
+  tentativas: number; erro: string | null; impressora_id: string | null; criado_em: string; conteudo: Uint8Array;
+}
+
+function lerConteudo(bytes: Uint8Array): ConteudoFila | null {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as ConteudoFila;
+  } catch {
+    return null;
+  }
+}
 
 export function criarApi(
   db: SqlDriver,
   ctxBase: { lojaId: string; aparelho: string },
   lerEstadoSync: () => EstadoSync = () => ({ ...ESTADO_SYNC_DESLIGADO }),
+  opcoes: OpcoesApi = {},
 ): ApiCaixa {
   // enquanto a reinstalação puxa os dados da nuvem, nada de gravar movimentos (a tela também desabilita)
   const liberado = (): void => {
@@ -19,6 +52,16 @@ export function criarApi(
   const ctx = (): Contexto => ({ ...ctxBase, agora: new Date().toISOString(), novoId: () => randomUUID() });
   // async: qualquer erro síncrono dos serviços vira Promise rejeitada com a mesma mensagem
   const { lojaId } = ctxBase;
+  // operador do caixa: só na memória do main; trocar de operador = digitar outro PIN
+  let operador: Pessoa | null = null;
+  const limitador = criarLimitador();
+  const CHAVE_PIN = 'caixa';
+  const autor = (gerentePin?: string): Autor => {
+    const atual = operador && listarPessoas(db, lojaId).find((p) => p.id === operador!.id && p.ativo);
+    if (!atual) throw new Error(MSG_ENTRE);
+    const gerente = gerentePin === undefined ? null : pinDeGerente(db, lojaId, limitador, CHAVE_PIN, gerentePin);
+    return { pessoa: atual, gerente, origem: 'caixa', aparelho: ctxBase.aparelho };
+  };
   return {
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
     async salvarInsumo(i) { repo.salvarInsumo(db, { ...i, lojaId }); },
@@ -41,6 +84,68 @@ export function criarApi(
       return out;
     },
     async estadoSync() { return lerEstadoSync(); },
+
+    async entrarOperador(pin) {
+      operador = entrarComPin(db, lojaId, limitador, CHAVE_PIN, pin);
+      return operador;
+    },
+    async operadorAtual() { return operador; },
+    async executarComando(cmd, gerentePin) {
+      const r = executarComando(db, cmd, autor(gerentePin), ctx());
+      if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
+      return r;
+    },
+    async executarComandoCaixa(cmd) { return executarComandoCaixa(db, cmd, autor(), ctx()); },
+    async comandasAbertas() { return comandasAbertas(db, lojaId); },
+    async lerComanda(id) { return lerComanda(db, lojaId, id); },
+    async contaDe(id) { return comandaComConta(db, lojaId, id).conta; },
+    async sessaoAberta() { return sessaoAberta(db, lojaId); },
+    async pedirConferencia(id) {
+      pedirConferencia(db, lojaId, id, new Date().toISOString());
+      opcoes.aoImprimir?.();
+    },
+
+    async aparelhosPendentes() { return aparelhosPendentes(db, lojaId); },
+    async aprovarAparelho(id, nome) { aprovarAparelho(db, lojaId, id, nome); },
+    async enderecoServidor() {
+      const endereco = opcoes.endereco?.() ?? null;
+      if (!endereco) throw new Error('Servidor da loja não está no ar');
+      return { endereco, qrDataUrl: await QRCode.toDataURL(endereco, { margin: 1, width: 256 }) };
+    },
+    async filaImpressao() {
+      return db.all<LinhaFila>(
+        `SELECT id, papel, estado, visto, ja_impresso, tentativas, erro, impressora_id, criado_em, conteudo
+         FROM fila_impressao WHERE loja_id = ? ORDER BY criado_em DESC, rowid DESC LIMIT 200`, [lojaId],
+      ).map((l) => ({
+        id: l.id, papel: l.papel, estado: l.estado, visto: l.visto === 1, jaImpresso: l.ja_impresso === 1,
+        tentativas: l.tentativas, erro: l.erro, impressoraId: l.impressora_id, criadoEm: l.criado_em, conteudo: lerConteudo(l.conteudo),
+      }));
+    },
+    async reimprimir(id) {
+      reimprimir(db, id);
+      opcoes.aoImprimir?.();
+    },
+    async marcarVisto(id) { marcarVisto(db, id); },
+
+    async listarPessoas() { return listarPessoas(db, lojaId); },
+    async salvarPessoa(p, pin) { salvarPessoa(db, { ...p, lojaId }, pin); },
+    async listarMesas() { return listarMesas(db, lojaId); },
+    async salvarMesa(m) { salvarMesa(db, { ...m, lojaId }); },
+    async listarImpressoras() { return listarImpressoras(db, lojaId); },
+    async salvarImpressora(i) { salvarImpressora(db, { ...i, lojaId }); },
+    async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
+    async definirCategoriasCozinha(categorias) { definirCategoriasCozinha(db, lojaId, categorias); },
+  };
+}
+
+/** Transporte de cada impressora cadastrada: rede → `host[:porta]` (padrão 9100); windows → nome da impressora. */
+export function transportesDaLoja(db: SqlDriver, lojaId: string): (impressoraId: string) => Transporte | null {
+  return (id) => {
+    const i = listarImpressoras(db, lojaId).find((x) => x.id === id);
+    if (!i) return null;
+    if (i.tipo === 'windows') return transporteWindows(i.endereco);
+    const m = /^(.+):(\d+)$/.exec(i.endereco.trim());
+    return m ? transporteRede(m[1]!, Number(m[2])) : transporteRede(i.endereco.trim());
   };
 }
 

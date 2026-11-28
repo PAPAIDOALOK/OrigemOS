@@ -1,0 +1,318 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import type { Produto } from '@origem/core';
+import { driverNodeSqlite, migrar, repo, salvarMesa, salvarPessoa, type SqlDriver } from '@origem/db';
+import { marcarVisto } from '@origem/impressao';
+import { aprovarAparelho } from '../src/main/acesso';
+import { criarApi } from '../src/main/api';
+import { pessoa, semearPessoas } from './fixtures/pessoas';
+import { iniciarServidor } from '../src/main/servidor';
+
+const produto = (): Produto => ({
+  id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+});
+const item = (id: string) => ({ id, produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '' });
+
+let db: SqlDriver;
+let srv: Awaited<ReturnType<typeof iniciarServidor>>;
+let base: string;
+let agora: number;
+let mudou: string[][];
+let impressoes: number;
+
+async function subir(pastaGarcom = join(tmpdir(), 'origem-garcom-inexistente')): Promise<void> {
+  srv = await iniciarServidor({
+    db, lojaId: 'origem', porta: 0, pastaGarcom, host: '127.0.0.1', agora: () => agora,
+    aoMudar: (ids) => mudou.push(ids), aoImprimir: () => { impressoes++; },
+  });
+  base = `http://127.0.0.1:${new URL(srv.endereco).port}`;
+}
+
+beforeEach(async () => {
+  db = driverNodeSqlite(':memory:');
+  migrar(db);
+  repo.salvarProduto(db, produto());
+  repo.salvarProduto(db, { ...produto(), id: 'velha', nome: 'Velha', categoria: 'Antigos', ativo: false });
+  salvarMesa(db, { id: 'm1', lojaId: 'origem', numero: 1, nome: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
+  semearPessoas(db);
+  agora = 1_000_000;
+  mudou = [];
+  impressoes = 0;
+  await subir();
+});
+afterEach(async () => {
+  await srv.parar();
+});
+
+type Resp = { status: number; json: any };
+async function chamar(metodo: string, caminho: string, corpo?: unknown, cab: Record<string, string> = {}): Promise<Resp> {
+  const r = await fetch(base + caminho, {
+    method: metodo,
+    headers: { 'content-type': 'application/json', ...cab },
+    body: corpo === undefined ? undefined : typeof corpo === 'string' ? corpo : JSON.stringify(corpo),
+  });
+  const texto = await r.text();
+  let json: unknown = null;
+  try { json = JSON.parse(texto); } catch { json = texto; }
+  return { status: r.status, json };
+}
+
+/** Pede acesso e aprova no caixa; devolve o cabeçalho X-Aparelho. */
+async function celular(aprovar = true): Promise<Record<string, string>> {
+  const r = await chamar('POST', '/api/aparelho', { nome: 'Celular' });
+  expect(r.status).toBe(200);
+  if (aprovar) aprovarAparelho(db, 'origem', r.json.aparelhoId, 'Celular');
+  return { 'x-aparelho': `${r.json.aparelhoId}:${r.json.token}` };
+}
+
+async function logado(pin = '1234'): Promise<Record<string, string>> {
+  const ap = await celular();
+  const r = await chamar('POST', '/api/entrar', { pin }, ap);
+  expect(r.status).toBe(200);
+  return { ...ap, authorization: `Bearer ${r.json.sessaoToken}` };
+}
+
+const abrir = { tipo: 'abrir', comandaId: 'c1', mesaId: 'm1', cartao: null };
+
+describe('acesso', () => {
+  it('aparelho novo fica 403 até ser aprovado no caixa', async () => {
+    const ap = await celular(false);
+    const r = await chamar('POST', '/api/entrar', { pin: '1234' }, ap);
+    expect(r).toEqual({ status: 403, json: { erro: 'Aparelho aguardando aprovação no caixa' } });
+    aprovarAparelho(db, 'origem', ap['x-aparelho']!.split(':')[0]!, 'Celular da Ana');
+    const ok = await chamar('POST', '/api/entrar', { pin: '1234' }, ap);
+    expect(ok.status).toBe(200);
+    expect(ok.json.pessoa).toMatchObject({ id: 'ana', nome: 'ana' });
+    expect(ok.json.sessaoToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('sem X-Aparelho ou com token errado: 403', async () => {
+    expect((await chamar('POST', '/api/entrar', { pin: '1234' })).status).toBe(403);
+    const ap = await celular();
+    const id = ap['x-aparelho']!.split(':')[0]!;
+    expect((await chamar('POST', '/api/entrar', { pin: '1234' }, { 'x-aparelho': `${id}:errado` })).status).toBe(403);
+  });
+
+  it('PIN errado: 401; sem sessão: 401', async () => {
+    const ap = await celular();
+    expect(await chamar('POST', '/api/entrar', { pin: '0000' }, ap)).toEqual({ status: 401, json: { erro: 'PIN inválido' } });
+    expect(await chamar('GET', '/api/comandas', undefined, ap)).toEqual({ status: 401, json: { erro: 'Entre com seu PIN' } });
+    expect((await chamar('GET', '/api/comandas', undefined, { ...ap, authorization: 'Bearer inventado' })).status).toBe(401);
+  });
+
+  it('5 PINs errados do mesmo aparelho: 429 por 5 minutos', async () => {
+    const ap = await celular();
+    for (let i = 0; i < 5; i++) expect((await chamar('POST', '/api/entrar', { pin: '0000' }, ap)).status).toBe(401);
+    expect(await chamar('POST', '/api/entrar', { pin: '1234' }, ap))
+      .toEqual({ status: 429, json: { erro: 'Muitas tentativas. Aguarde 5 minutos.' } });
+    agora += 5 * 60_000;
+    expect((await chamar('POST', '/api/entrar', { pin: '1234' }, ap)).status).toBe(200);
+  });
+
+  it('sessão expira em 12 h', async () => {
+    const cab = await logado();
+    expect((await chamar('GET', '/api/comandas', undefined, cab)).status).toBe(200);
+    agora += 12 * 3600_000;
+    expect((await chamar('GET', '/api/comandas', undefined, cab)).status).toBe(401);
+  });
+
+  it('sessão de uma pessoa desativada deixa de valer', async () => {
+    const cab = await logado();
+    salvarPessoa(db, { ...pessoa('ana'), ativo: false }, null);
+    expect((await chamar('GET', '/api/comandas', undefined, cab)).status).toBe(401);
+  });
+});
+
+describe('comandas pelo celular', () => {
+  it('dados: mesas, produtos ativos e categorias', async () => {
+    const r = await chamar('GET', '/api/dados', undefined, await logado());
+    expect(r.status).toBe(200);
+    expect(r.json.mesas.map((m: { id: string }) => m.id)).toEqual(['m1']);
+    expect(r.json.produtos.map((p: { id: string }) => p.id)).toEqual(['lata']);
+    expect(r.json.categorias).toEqual(['Bar']);
+    expect(r.json.pessoas.map((p: { id: string }) => p.id).sort()).toEqual(['ana', 'bia']);
+    expect(JSON.stringify(r.json)).not.toMatch(/pin/i);
+  });
+
+  it('lançar com o mesmo loteId duas vezes dá um item só', async () => {
+    const cab = await logado();
+    expect((await chamar('POST', '/api/comando', { comando: abrir }, cab)).status).toBe(200);
+    const lancar = { tipo: 'lancar', comandaId: 'c1', loteId: 'lote-1', itens: [item('i1')] };
+    const r1 = await chamar('POST', '/api/comando', { comando: lancar }, cab);
+    const r2 = await chamar('POST', '/api/comando', { comando: lancar }, cab);
+    expect(r1.status).toBe(200);
+    expect(r1.json.jaExecutado).toBe(false);
+    expect(r2).toMatchObject({ status: 200, json: { jaExecutado: true } });
+    const c = await chamar('GET', '/api/comandas/c1', undefined, cab);
+    expect(c.status).toBe(200);
+    expect(c.json.estado.itens).toHaveLength(1);
+    expect(c.json.estado.itens[0].pessoaId).toBe('ana');
+    expect(c.json.conta.totalCentavos).toBe(800);
+    const lista = await chamar('GET', '/api/comandas', undefined, cab);
+    expect(lista.json).toHaveLength(1);
+    expect(lista.json[0]).toMatchObject({ estado: { id: 'c1' }, conta: { totalCentavos: 800 } });
+    // avisou a janela do caixa só quando mudou algo
+    expect(mudou).toEqual([['c1'], ['c1']]);
+  });
+
+  it('o celular nunca é caixa: pagar dá 422', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    const pagar = { tipo: 'pagar', comandaId: 'c1', pagamentoId: 'p1', forma: 'pix', valorCentavos: 800, recebidoCentavos: null, itens: [] };
+    expect(await chamar('POST', '/api/comando', { comando: pagar, origem: 'caixa' }, cab))
+      .toEqual({ status: 422, json: { erro: 'Só o caixa pode fazer isso' } });
+  });
+
+  it('cancelar item impresso exige PIN de gerente', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1')] } }, cab);
+    db.run(
+      "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES ('f1', 'origem', 'cozinha', x'7b7d', '[\"i1\"]', 'x')",
+    );
+    marcarVisto(db, 'f1');
+    const cancelar = { tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' };
+    expect(await chamar('POST', '/api/comando', { comando: cancelar }, cab))
+      .toEqual({ status: 422, json: { erro: 'Precisa do PIN de um gerente' } });
+    expect(await chamar('POST', '/api/comando', { comando: cancelar, gerentePin: '1234' }, cab))
+      .toEqual({ status: 403, json: { erro: 'Precisa do PIN de um gerente' } });
+    const ok = await chamar('POST', '/api/comando', { comando: cancelar, gerentePin: '9999' }, cab);
+    expect(ok.status).toBe(200);
+    const c = await chamar('GET', '/api/comandas/c1', undefined, cab);
+    expect(c.json.estado.itens[0].cancelado).toBe(true);
+  });
+
+  it('comandoId deixa reenviar sem repetir', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    const trocar = { tipo: 'trocar_mesa', comandaId: 'c1', mesaId: 'm1' };
+    expect((await chamar('POST', '/api/comando', { comando: trocar, comandoId: 'k1' }, cab)).json.jaExecutado).toBe(false);
+    expect((await chamar('POST', '/api/comando', { comando: trocar, comandoId: 'k1' }, cab)).json.jaExecutado).toBe(true);
+  });
+
+  it('comanda inexistente: 404', async () => {
+    const r = await chamar('GET', '/api/comandas/nada', undefined, await logado());
+    expect(r).toEqual({ status: 404, json: { erro: 'Comanda não encontrada' } });
+  });
+
+  it('conferência vai para a fila do caixa', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1'), item('i2')] } }, cab);
+    const r = await chamar('POST', '/api/conferencia/c1', {}, cab);
+    expect(r.status).toBe(200);
+    const linha = db.get<{ papel: string; conteudo: Uint8Array }>("SELECT papel, conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    expect(linha?.papel).toBe('caixa');
+    expect(JSON.parse(new TextDecoder().decode(linha!.conteudo))).toEqual({
+      tipo: 'conferencia', comanda: 'Mesa 1',
+      linhas: [{ quantidade: 1, nome: 'Lata', totalCentavos: 800 }, { quantidade: 1, nome: 'Lata', totalCentavos: 800 }],
+      totalCentavos: 1600, pagoCentavos: 0, restanteCentavos: 1600,
+    });
+    expect(impressoes).toBeGreaterThan(0);
+  });
+});
+
+describe('validação', () => {
+  it('rota desconhecida: 404', async () => {
+    const cab = await logado();
+    expect((await chamar('GET', '/api/nada', undefined, cab)).status).toBe(404);
+    expect((await chamar('DELETE', '/api/comandas', undefined, cab)).status).toBe(404);
+  });
+
+  it('comando malformado: 400', async () => {
+    const cab = await logado();
+    for (const comando of [null, { tipo: 'apagar_tudo', comandaId: 'c1' }, { tipo: 'abrir', comandaId: 5 },
+      { tipo: 'lancar', comandaId: 'c1', loteId: 'l', itens: [{ id: 1 }] }, { tipo: 'cancelar_item', comandaId: 'c1' }]) {
+      expect(await chamar('POST', '/api/comando', { comando }, cab)).toEqual({ status: 400, json: { erro: 'Comando inválido' } });
+    }
+  });
+
+  it('JSON inválido: 400; sem JSON: 415', async () => {
+    const ap = await celular();
+    expect((await chamar('POST', '/api/entrar', '{nao', ap)).status).toBe(400);
+    const r = await fetch(`${base}/api/entrar`, { method: 'POST', headers: { ...ap, 'content-type': 'text/plain' }, body: 'pin=1234' });
+    expect(r.status).toBe(415);
+  });
+
+  it('corpo acima de 256 KB: 413', async () => {
+    const cab = await logado();
+    const r = await chamar('POST', '/api/comando', { comando: abrir, lixo: 'x'.repeat(256 * 1024) }, cab);
+    expect(r).toEqual({ status: 413, json: { erro: 'Pedido grande demais' } });
+  });
+});
+
+describe('tempo real', () => {
+  async function conectar(cab?: Record<string, string>): Promise<{ ws: WebSocket; msgs: unknown[] }> {
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+    const msgs: unknown[] = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(String(d))));
+    await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+    if (cab) {
+      ws.send(JSON.stringify({ tipo: 'entrar', aparelho: cab['x-aparelho'], sessao: cab['authorization']!.slice(7) }));
+      await esperar(() => msgs.some((m) => (m as { tipo: string }).tipo === 'pronto'));
+    }
+    return { ws, msgs };
+  }
+
+  async function esperar(cond: () => boolean): Promise<void> {
+    for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(cond()).toBe(true);
+  }
+
+  it('comando vindo do IPC avisa o celular conectado', async () => {
+    const cab = await logado();
+    const { ws, msgs } = await conectar(cab);
+    const anonimo = await conectar();
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoMudar: (ids) => srv.avisar(ids) });
+    await api.entrarOperador('9999');
+    await api.executarComando(abrir as never);
+    await esperar(() => msgs.some((m) => (m as { tipo: string }).tipo === 'mudou'));
+    expect(msgs).toContainEqual({ tipo: 'mudou', comandaIds: ['c1'] });
+    expect(anonimo.msgs).toEqual([]);
+    ws.close();
+    anonimo.ws.close();
+  });
+
+  it('comando vindo do celular também avisa os outros', async () => {
+    const cab = await logado();
+    const { ws, msgs } = await conectar(cab);
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    await esperar(() => msgs.some((m) => (m as { tipo: string }).tipo === 'mudou'));
+    expect(msgs).toContainEqual({ tipo: 'mudou', comandaIds: ['c1'] });
+    ws.close();
+  });
+
+  it('credencial errada fecha o WebSocket', async () => {
+    const { ws } = await conectar();
+    const fechou = new Promise<void>((resolve) => ws.once('close', () => resolve()));
+    ws.send(JSON.stringify({ tipo: 'entrar', aparelho: 'x:y', sessao: 'z' }));
+    await fechou;
+  });
+});
+
+describe('arquivos do garçom', () => {
+  it('sem o app instalado mostra um aviso', async () => {
+    const r = await fetch(`${base}/`);
+    expect(r.status).toBe(200);
+    expect(await r.text()).toContain('App do garçom ainda não instalado');
+  });
+
+  it('serve a pasta do garçom e não sai dela', async () => {
+    await srv.parar();
+    const pasta = mkdtempSync(join(tmpdir(), 'garcom-'));
+    writeFileSync(join(pasta, 'index.html'), '<h1>Garçom</h1>');
+    writeFileSync(join(pasta, 'app.js'), 'console.log(1)');
+    await subir(pasta);
+    const r = await fetch(`${base}/`);
+    expect(r.headers.get('content-type')).toContain('text/html');
+    expect(await r.text()).toBe('<h1>Garçom</h1>');
+    const js = await fetch(`${base}/app.js`);
+    expect(js.headers.get('content-type')).toContain('javascript');
+    expect((await fetch(`${base}/nada.png`)).status).toBe(404);
+    expect((await fetch(`${base}/..%2f..%2fetc%2fpasswd`)).status).toBe(404);
+  });
+});

@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   main: {
     // pacotes do workspace são TypeScript puro: entram no bundle em vez de ficarem como require
-    plugins: [externalizeDepsPlugin({ exclude: ['@origem/core', '@origem/db', '@origem/sync'] })],
+    plugins: [externalizeDepsPlugin({ exclude: ['@origem/core', '@origem/db', '@origem/impressao', '@origem/sync'] })],
   },
   preload: {
     plugins: [externalizeDepsPlugin()],

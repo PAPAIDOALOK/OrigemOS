@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { NOMES_API } from '../shared/api';
+import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
 
 type Resposta = { ok: true; valor: unknown } | { ok: false; erro: string };
 
@@ -15,4 +15,12 @@ const api = Object.fromEntries(
 );
 
 contextBridge.exposeInMainWorld('api', api);
+contextBridge.exposeInMainWorld('eventos', {
+  /** chama `f` com os ids das comandas que mudaram (no caixa ou num celular); devolve a função que para de ouvir */
+  aoMudarComandas(f: (comandaIds: string[]) => void): () => void {
+    const ouvinte = (_e: unknown, ids: string[]) => f(ids);
+    ipcRenderer.on(EVENTO_COMANDAS_MUDOU, ouvinte);
+    return () => ipcRenderer.off(EVENTO_COMANDAS_MUDOU, ouvinte);
+  },
+});
 window.addEventListener('online', () => ipcRenderer.send('rede:online'));

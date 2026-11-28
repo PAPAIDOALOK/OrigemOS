@@ -3,12 +3,14 @@ import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
+import { processarFila } from '@origem/impressao';
 import cardapio from '../../../../dados/cardapio-origem.json';
-import { criarApi, semearCardapio } from './api';
-import { LOJA_ID } from './config';
+import { criarApi, semearCardapio, transportesDaLoja } from './api';
+import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
 import { protegerNavegacao } from './janela';
-import { NOMES_API } from '../shared/api';
+import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
+import { iniciarServidor, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
 
 function aparelhoId(db: ReturnType<typeof driverNodeSqlite>): string {
@@ -34,8 +36,43 @@ void app.whenReady().then(() => {
   const db = driverNodeSqlite(join(app.getPath('userData'), 'origem.db'));
   migrar(db);
   semearCardapio(db, cardapio as Produto[], LOJA_ID);
-  const sync = iniciarSync(db, lerCredenciais(lerEnv([app.getPath('userData'), app.getAppPath()])));
-  const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado);
+  const env = lerEnv([app.getPath('userData'), app.getAppPath()]);
+  const sync = iniciarSync(db, lerCredenciais(env));
+
+  // impressão: a cada 3 s e logo depois de cada lançamento/cancelamento/conferência (a fila não sobrepõe rodadas)
+  const transportes = transportesDaLoja(db, LOJA_ID);
+  const imprimir = (): void => {
+    processarFila(db, transportes).catch((e: unknown) => console.error('fila de impressão:', e instanceof Error ? e.message : e));
+  };
+  const timerImpressao = setInterval(imprimir, INTERVALO_IMPRESSAO_MS);
+
+  let servidor: ServidorLoja | null = null;
+  const avisarJanelas = (ids: string[]): void => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_COMANDAS_MUDOU, ids);
+  };
+  const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado, {
+    aoMudar: (ids) => {
+      servidor?.avisar(ids);
+      avisarJanelas(ids);
+      imprimir();
+    },
+    aoImprimir: imprimir,
+    endereco: () => servidor?.endereco ?? null,
+  });
+
+  const porta = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);
+  iniciarServidor({
+    db, lojaId: LOJA_ID, porta: Number.isInteger(porta) && porta > 0 ? porta : PORTA_PADRAO,
+    pastaGarcom: join(import.meta.dirname, '../garcom'),
+    aoMudar: (ids) => {
+      avisarJanelas(ids);
+      imprimir();
+    },
+    aoImprimir: imprimir,
+  }).then((s) => { servidor = s; }, (e: unknown) => {
+    // porta ocupada, por exemplo: o caixa segue funcionando, só sem os celulares
+    console.error('servidor da loja não subiu:', e instanceof Error ? e.message : e);
+  });
 
   // resposta {ok, valor|erro}: o preload relança com a mensagem original em pt-BR
   for (const nome of NOMES_API) {
@@ -52,6 +89,8 @@ void app.whenReady().then(() => {
   criarJanela();
   app.on('before-quit', () => {
     sync.parar();
+    clearInterval(timerImpressao);
+    void servidor?.parar();
     db.close();
   });
   app.on('activate', () => {
