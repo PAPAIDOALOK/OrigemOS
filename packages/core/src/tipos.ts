@@ -10,9 +10,20 @@ export interface OpcaoEscolha { id: string; nome: string; componentes: Component
 export interface GrupoEscolha { id: string; nome: string; min: number; max: number; opcoes: OpcaoEscolha[] }
 export interface FichaTecnica { fixos: ComponenteFicha[]; grupos: GrupoEscolha[] }
 export interface FaixaPreco { aPartirDe: number; precoUnitarioCentavos: number }
+export interface Combo {
+  componentes: { produtoId: string; quantidade: number }[];
+  utensilios: { insumoId: string; quantidade: number }[];
+}
+export interface PromocaoProduto { precoCentavos: number; inicio: string; fim: string } // ISO com hora; início inclusivo, fim exclusivo
 export interface Produto {
   id: string; lojaId: string; nome: string; categoria: string; precoCentavos: number;
-  codigo: string | null; faixasPreco: FaixaPreco[]; ficha: FichaTecnica; ativo: boolean; atualizadoEm: string;
+  codigo: string | null; faixasPreco: FaixaPreco[]; ficha: FichaTecnica;
+  combo: Combo | null; promocao: PromocaoProduto | null; ativo: boolean; atualizadoEm: string;
+}
+export interface RegraLeveN {
+  id: string; lojaId: string; nome: string; categorias: string[]; n: number; precoGrupoCentavos: number;
+  acompanha: { insumoId: string; quantidade: number } | null; inicio: string | null; fim: string | null;
+  ativa: boolean; atualizadoEm: string;
 }
 export type TipoMovimento = 'entrada' | 'venda' | 'perda' | 'ajuste_contagem' | 'abertura_garrafa';
 export interface Movimento {

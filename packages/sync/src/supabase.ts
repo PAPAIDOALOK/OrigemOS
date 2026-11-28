@@ -31,7 +31,7 @@ export const produtoParaLinha = (p: Produto): LinhaProduto => ({
 });
 export const linhaParaProduto = (l: LinhaProduto): Produto => ({
   id: l.id, lojaId: l.loja_id, nome: l.nome, categoria: l.categoria, precoCentavos: l.preco_centavos, codigo: l.codigo,
-  faixasPreco: l.faixas_preco, ficha: l.ficha, ativo: l.ativo, atualizadoEm: l.atualizado_em,
+  faixasPreco: l.faixas_preco, ficha: l.ficha, combo: null, promocao: null, ativo: l.ativo, atualizadoEm: l.atualizado_em,
 });
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,

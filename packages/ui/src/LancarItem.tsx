@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { GrupoEscolha, ItemLancado, Produto } from '@origem/core';
+import type { GrupoEscolha, ItemLancadoEntrada, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
 import { msgErro } from './formato';
 import { BOTAO, OPCAO, textoEscolhas } from './estilo';
@@ -9,15 +9,15 @@ import { BOTAO, OPCAO, textoEscolhas } from './estilo';
  * Grupo com min=1 e max=1 é um radio: um toque escolhe. Sem `window.api`: tudo por props.
  */
 export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
-  produtos: Produto[]; aoLancar: (itens: ItemLancado[]) => Promise<void>;
+  produtos: Produto[]; aoLancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   /** itens que já começam no carrinho (ex.: lançamento que não chegou ao caixa e o garçom vai lançar de novo) */
-  carrinhoInicial?: ItemLancado[];
+  carrinhoInicial?: ItemLancadoEntrada[];
 }) {
   const [prod, setProd] = useState<Produto | null>(null);
   const [escolhas, setEscolhas] = useState<Record<string, string[]>>({});
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
-  const [carrinho, setCarrinho] = useState<ItemLancado[]>(() => carrinhoInicial ?? []);
+  const [carrinho, setCarrinho] = useState<ItemLancadoEntrada[]>(() => carrinhoInicial ?? []);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const travado = useRef(false); // fecha a janela entre dois cliques antes do React re-renderizar
@@ -38,7 +38,7 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
 
   function adicionar() {
     if (!prod || faltando) return;
-    setCarrinho([...carrinho, { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim() }]);
+    setCarrinho([...carrinho, { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(), escolhasCombo: null }]);
     setProd(null);
   }
 

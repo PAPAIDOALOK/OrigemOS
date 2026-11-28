@@ -71,7 +71,7 @@ export function importarCardapio(
       precoCentavos: preco,
       codigo: codigo || null,
       faixasPreco: [],
-      ficha: { fixos: [], grupos: [] },
+      ficha: { fixos: [], grupos: [] }, combo: null, promocao: null,
       ativo: true,
       atualizadoEm: ctx.agora,
     });
@@ -179,7 +179,7 @@ export function importarExportSaipos(
     const produto: Produto = {
       id: ctx.novoId(), lojaId: ctx.lojaId, nome: principal.nome, categoria: principal.categoria,
       precoCentavos: principal.preco, codigo: principal.codigo || null, faixasPreco: [],
-      ficha: { fixos: [], grupos: grupoTamanho }, ativo: principal.ativo, atualizadoEm: ctx.agora,
+      ficha: { fixos: [], grupos: grupoTamanho }, combo: null, promocao: null, ativo: principal.ativo, atualizadoEm: ctx.agora,
     };
     novos.push(produto);
     novosSet.add(produto);

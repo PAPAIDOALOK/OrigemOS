@@ -13,7 +13,7 @@ const insumo = (over: Partial<Insumo>): Insumo => ({
 });
 const produto = (over: Partial<Produto>): Produto => ({
   id: 'p-cerveja', lojaId: 'L1', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
-  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, ativo: true, atualizadoEm: AGORA, ...over,
+  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: AGORA, ...over,
 });
 const pessoa = (over: Partial<Pessoa> = {}): Pessoa => ({
   id: 'ana', lojaId: 'L1', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: AGORA, ...over,
@@ -38,7 +38,7 @@ const abrir = (comandaId: string, cartao: number | null = null, mesaId: string |
 const lancar = (comandaId: string, loteId: string, itens: { id: string; produtoId?: string; quantidade?: number; escolhas?: Record<string, string[]>; observacao?: string }[], autor: Autor = garcom) =>
   exec({
     tipo: 'lancar', comandaId, loteId,
-    itens: itens.map((i) => ({ produtoId: 'p-cerveja', quantidade: 1, escolhas: {}, observacao: '', ...i })),
+    itens: itens.map((i) => ({ produtoId: 'p-cerveja', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null, ...i })),
   }, autor);
 
 beforeEach(() => {

@@ -17,7 +17,7 @@ const cerveja: Insumo = {
   embalagens: [], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 };
 const produto: Produto = {
-  id: 'p1', lojaId: 'origem', nome: 'Long neck', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  id: 'p1', lojaId: 'origem', nome: 'Long neck', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 };
 

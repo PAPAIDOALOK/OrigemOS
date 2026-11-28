@@ -11,7 +11,7 @@ afterEach(() => cleanup());
 
 const base = { lojaId: 'origem', atualizadoEm: '2026-01-01T00:00:00Z' };
 const lata: Produto = {
-  ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] }, ativo: true,
+  ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], combo: null, promocao: null, ficha: { fixos: [], grupos: [] }, ativo: true,
 };
 const pessoa = (id: string, nome: string, extra: Partial<Pessoa> = {}): Pessoa => ({ ...base, id, nome, gerente: false, ativo: true, ...extra });
 

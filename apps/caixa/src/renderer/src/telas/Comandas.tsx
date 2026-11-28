@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Conta, EstadoComanda, ItemLancado, Mesa, Pessoa, Produto } from '@origem/core';
+import type { Conta, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, MapaMesas, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
 import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor } from './comum';
@@ -42,7 +42,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
 
   const fechar = () => { setPainel(null); setQtds({}); };
 
-  async function lancar(itens: ItemLancado[]) {
+  async function lancar(itens: ItemLancadoEntrada[]) {
     await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
   }
 

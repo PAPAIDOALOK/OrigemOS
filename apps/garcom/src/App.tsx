@@ -2,7 +2,7 @@
 // O celular abre comanda (mesa ou cartão), lança, vê, pede conferência, cancela item, transfere e troca de mesa.
 // Receber, estornar, fechar, juntar, reabrir e cancelar comanda ficam só no caixa.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Comando, EstadoComanda, ItemLancado, Mesa, Pessoa, Produto } from '@origem/core';
+import type { Comando, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, MapaMesas, msgErro } from '@origem/ui';
 import { ErroHttp, MSG_GERENTE, type Acesso, type Cliente, type ComandaComConta, type Dados } from './cliente';
 import { FALHAS_PARA_DESCARTAR, type EstadoFila, type FalhaFila, type Fila } from './fila';
@@ -144,7 +144,7 @@ function Pin({ cliente, aoEntrar }: { cliente: Cliente; aoEntrar: (p: Pessoa) =>
 type Tela =
   | { nome: 'mapa' }
   | { nome: 'comanda'; id: string }
-  | { nome: 'lancar'; id: string; inicial?: ItemLancado[] }
+  | { nome: 'lancar'; id: string; inicial?: ItemLancadoEntrada[] }
   | { nome: 'transferir'; id: string }
   | { nome: 'trocar'; id: string };
 
@@ -164,12 +164,12 @@ function textoFila(estado: EstadoFila, n: number, falha: FalhaFila | null): stri
   return falha && !falha.rede ? `O caixa recusou: ${falha.mensagem} — ${qtd}` : `Sem conexão — ${qtd}`;
 }
 
-const textoItens = (itens: ItemLancado[], produtos: Produto[]): string =>
+const textoItens = (itens: ItemLancadoEntrada[], produtos: Produto[]): string =>
   itens.map((i) => `${i.quantidade}x ${produtos.find((p) => p.id === i.produtoId)?.nome ?? i.produtoId}`).join(', ');
 
 interface Recusa { texto: string; itens?: string }
 /** itens que não chegaram ao caixa; `comandaId` quando o lançamento recusado era de uma comanda que existe */
-interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; itens: ItemLancado[] }
+interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; itens: ItemLancadoEntrada[] }
 
 function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa: Pessoa }) {
   const [tela, setTela] = useState<Tela>({ nome: 'mapa' });
@@ -294,7 +294,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
       conteudo = (
         <>
           <h2>{titulo}</h2>
-          <LancarItem key={tela.id} produtos={dados.produtos} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancado[]) => {
+          <LancarItem key={tela.id} produtos={dados.produtos} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancadoEntrada[]) => {
             fila.adicionar({ tipo: 'lancar', comandaId: tela.id, loteId: novoId(), itens });
             voltar();
           }} />

@@ -19,7 +19,7 @@ export function precoFaixa(produto: Produto, quantidadeTotal: number): number {
   return melhor ? melhor.precoUnitarioCentavos : produto.precoCentavos;
 }
 
-function acrescimoPorUnidade(produto: Produto, escolhas: Record<string, string[]>): number {
+export function acrescimoPorUnidade(produto: Produto, escolhas: Record<string, string[]>): number {
   let soma = 0;
   for (const [grupoId, opcaoIds] of Object.entries(escolhas)) {
     const grupo = produto.ficha.grupos.find((g) => g.id === grupoId);

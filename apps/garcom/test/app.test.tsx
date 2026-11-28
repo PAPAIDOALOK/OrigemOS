@@ -8,7 +8,7 @@ import { criarCliente } from '../src/cliente';
 import { criarFila, type Fila } from '../src/fila';
 
 const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-11-28T00:00:00Z' };
-const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] } };
+const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] }, combo: null, promocao: null };
 const mesa = (id: string, numero: number): Mesa => ({ ...base, id, numero, nome: null });
 const ana: Pessoa = { ...base, id: 'p1', nome: 'Ana', gerente: false };
 const bia: Pessoa = { ...base, id: 'p2', nome: 'Bia', gerente: true };
@@ -66,12 +66,12 @@ function servidorFalso() {
       if (cmd.tipo === 'abrir') {
         s.comandas.set(cmd.comandaId, {
           id: cmd.comandaId, mesaId: cmd.mesaId, cartao: cmd.cartao, balcao: false, situacao: 'aberta',
-          abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, itens: [], pagamentos: [],
+          abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, itens: [], pagamentos: [], final: null,
         });
       } else if (cmd.tipo === 'lancar') {
         const c = s.comandas.get(cmd.comandaId);
         if (!c) return resp(422, { erro: 'Comanda não encontrada' });
-        c.itens.push(...cmd.itens.map((i): ItemComanda => ({ ...i, pessoaId: quem.id, lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] })));
+        c.itens.push(...cmd.itens.map((i): ItemComanda => ({ ...i, pessoaId: quem.id, lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [], reducoes: Array.from({ length: i.quantidade }, () => []), retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 } })));
       } else if (cmd.tipo === 'cancelar_item') {
         const c = s.comandas.get(cmd.comandaId)!;
         if (s.impressos.has(cmd.itemId)) {
@@ -128,8 +128,8 @@ async function entrar(pin = '1234') {
 function comandaImpressa() {
   srv.s.comandas.set('c5', {
     id: 'c5', mesaId: 'm5', cartao: null, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'p1',
-    fechadaNaSessao: null, pagamentos: [],
-    itens: [{ id: 'i5', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', pessoaId: 'p1', lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] }],
+    fechadaNaSessao: null, pagamentos: [], final: null,
+    itens: [{ id: 'i5', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: [[], []], pessoaId: 'p1', lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] }],
   });
   srv.s.impressos.add('i5');
 }

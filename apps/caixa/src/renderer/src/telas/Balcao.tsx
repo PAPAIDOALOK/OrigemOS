@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ItemLancado, Pessoa, Produto } from '@origem/core';
+import type { ItemLancadoEntrada, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
 import { PedirDados, useAtualizar, useComanda, useExecutor } from './comum';
@@ -36,7 +36,7 @@ export function Balcao() {
     }
   }, null);
 
-  async function lancar(itens: ItemLancado[]) {
+  async function lancar(itens: ItemLancadoEntrada[]) {
     if (!dados) await ex.executarOuLancar('abrir', () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }));
     await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
   }

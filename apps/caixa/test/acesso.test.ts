@@ -10,7 +10,7 @@ import { MSG_RESTAURANDO, ESTADO_SYNC_DESLIGADO } from '../src/shared/api';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
 
 const produto = (): Produto => ({
-  id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 
@@ -115,7 +115,7 @@ describe('operador do caixa (IPC)', () => {
     // o caixa pode receber
     await api.executarComandoCaixa({ tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 });
     await api.executarComando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [
-      { id: 'i1', produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '' },
+      { id: 'i1', produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null },
     ] });
     expect((await api.contaDe('c1')).restanteCentavos).toBe(800);
     await api.executarComando({ tipo: 'pagar', comandaId: 'c1', pagamentoId: 'p1', forma: 'pix', valorCentavos: 800, recebidoCentavos: null, itens: [] });

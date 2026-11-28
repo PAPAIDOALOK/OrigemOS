@@ -18,7 +18,7 @@ const insumos: Insumo[] = [
 const custos = { copo: 50, vodka: 3, redbull: 600, gelo: 150 };
 
 const prodBase: Produto = {
-  id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [],
+  id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 };
 const grupo = (id: string, nome: string, opcoes: Produto['ficha']['grupos'][number]['opcoes'], min = 1, max = 1) => ({ id, nome, min, max, opcoes });

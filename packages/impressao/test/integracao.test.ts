@@ -26,7 +26,7 @@ beforeEach(() => {
   migrar(db);
   repo.salvarInsumo(db, insumo({}));
   repo.salvarProduto(db, {
-    id: 'p-copao', lojaId: 'L1', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2000, codigo: null, faixasPreco: [],
+    id: 'p-copao', lojaId: 'L1', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2000, codigo: null, faixasPreco: [], combo: null, promocao: null,
     ficha: { fixos: [], grupos: [{ id: 'g-dest', nome: 'Destilado', min: 1, max: 1, opcoes: [
       { id: 'o-vodka', nome: 'Vodka Smirnoff', componentes: [{ insumoId: 'vodka', quantidade: 100 }], acrescimoCentavos: 0 },
     ] }] }, ativo: true, atualizadoEm: AGORA,
@@ -43,7 +43,7 @@ describe('payload real do @origem/db renderizado pela fila', () => {
     executarComando(db, { tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: 57, balcao: false }, garcom, ctx());
     executarComando(db, {
       tipo: 'lancar', comandaId: 'c1', loteId: 'lote1',
-      itens: [{ id: 'i1', produtoId: 'p-copao', quantidade: 2, escolhas: { 'g-dest': ['o-vodka'] }, observacao: 'bem gelado' }],
+      itens: [{ id: 'i1', produtoId: 'p-copao', quantidade: 2, escolhas: { 'g-dest': ['o-vodka'] }, observacao: 'bem gelado', escolhasCombo: null }],
     }, garcom, ctx());
 
     const enviados: string[] = [];

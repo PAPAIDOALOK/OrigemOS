@@ -2,14 +2,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ItemLancado, Produto } from '@origem/core';
+import type { ItemLancadoEntrada, Produto } from '@origem/core';
 import { LancarItem } from '../src/LancarItem';
 
 afterEach(cleanup);
 
 const opcao = (id: string, nome: string) => ({ id, nome, componentes: [], acrescimoCentavos: 0 });
 const copao: Produto = {
-  id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [],
+  id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: {
     fixos: [],
     grupos: [
@@ -36,7 +36,7 @@ describe('LancarItem', () => {
 
   it('copão em no máximo 4 toques a partir do resultado da busca', async () => {
     const u = userEvent.setup();
-    const aoLancar = vi.fn(async (_: ItemLancado[]) => {});
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
     render(<LancarItem produtos={[copao]} aoLancar={aoLancar} />);
     await u.click(screen.getByRole('button', { name: 'Copão' })); // 1
     await u.click(screen.getByRole('radio', { name: 'Vodka' })); // 2
@@ -53,7 +53,7 @@ describe('LancarItem', () => {
 
   it('produto sem escolhas, quantidade e observação', async () => {
     const u = userEvent.setup();
-    const aoLancar = vi.fn(async (_: ItemLancado[]) => {});
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
     render(<LancarItem produtos={[agua]} aoLancar={aoLancar} />);
     await u.click(screen.getByRole('button', { name: 'Água' }));
     await u.click(screen.getByRole('button', { name: 'Mais' }));

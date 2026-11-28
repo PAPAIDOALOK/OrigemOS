@@ -9,7 +9,7 @@ const insumo = (): Insumo => ({
   embalagens: [{ nome: 'fardo', fator: 12 }], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 const produto = (id = 'p1'): Produto => ({
-  id, lojaId: 'origem', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  id, lojaId: 'origem', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 

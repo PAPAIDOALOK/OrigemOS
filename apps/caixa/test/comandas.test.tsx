@@ -7,15 +7,15 @@ import { Comandas } from '../src/renderer/src/telas/Comandas';
 import { Balcao } from '../src/renderer/src/telas/Balcao';
 
 const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
-const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] } };
+const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], combo: null, promocao: null, ficha: { fixos: [], grupos: [] } };
 const mesa = (id: string, numero: number): Mesa => ({ ...base, id, numero, nome: null });
 const pessoa: Pessoa = { ...base, id: 'g1', nome: 'Ana', gerente: false };
 const item = (id: string, quantidade: number) => ({
-  id, produtoId: 'lata', quantidade, escolhas: {}, observacao: '', pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
+  id, produtoId: 'lata', quantidade, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
   cancelado: false, origemIds: [], pagas: [] as EstadoComanda['itens'][number]['pagas'],
 });
 const aberta = (id: string, mesaId: string | null, cartao: number | null, itens = [item(`${id}-i`, 2)]): EstadoComanda => ({
-  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [],
+  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [], final: null,
 });
 const contaDe = (c: EstadoComanda): Conta => {
   const total = c.itens.reduce((t, i) => t + i.quantidade * 500, 0);

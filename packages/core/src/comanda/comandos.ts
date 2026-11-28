@@ -3,13 +3,14 @@ import { formatarReais } from '../dinheiro';
 import type { Contexto, Produto } from '../tipos';
 import { aplicarPagamento, calcularConta } from './conta';
 import type { EstadoComanda, ItemComanda } from './estado';
-import type { Evento, FormaPagamento, ItemLancado, Mesa, Pessoa } from './tipos';
+import { retratoDe } from '../promocao';
+import type { Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
 
 export type Comando =
   | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean }
-  | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancado[] }
+  | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancadoEntrada[] }
   | { tipo: 'cancelar_item'; comandaId: string; itemId: string; motivo: string }
   | { tipo: 'transferir'; comandaId: string; paraComandaId: string; itens: { itemId: string; quantidade: number; novoItemId: string }[] }
   | { tipo: 'juntar'; comandaId: string; paraComandaId: string; novosIds: Record<string, string> }
@@ -102,7 +103,9 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
     item: {
       id: item.id, produtoId: item.produtoId, quantidade,
       escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-      observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, origemIds: [...item.origemIds],
+      observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo), retrato: structuredClone(item.retrato),
+      pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, origemIds: [...item.origemIds],
+      reducoes: structuredClone(item.reducoes.slice(0, quantidade)),
     },
   };
 }
@@ -142,7 +145,11 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
         calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
       }
-      return [evento(cmd.comandaId, { tipo: 'itens_lancados', loteId: cmd.loteId, itens: cmd.itens })];
+      return [evento(cmd.comandaId, {
+        tipo: 'itens_lancados', loteId: cmd.loteId,
+        // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia)
+        itens: cmd.itens.map((i) => ({ ...i, retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora) })),
+      })];
     }
 
     case 'cancelar_item': {
@@ -196,7 +203,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
           evento(destino.id, { tipo: 'itens_transferidos', itens: structuredClone(itens), paraComandaId: destino.id }),
         );
       }
-      eventos.push(evento(origem.id, { tipo: 'comanda_fechada' }));
+      eventos.push(evento(origem.id, { tipo: 'comanda_fechada', linhasFinais: [], totalCentavos: 0 }));
       return eventos;
     }
 
@@ -270,7 +277,14 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (conta.creditoCentavos > 0) {
         throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);
       }
-      return [evento(cmd.comandaId, { tipo: 'comanda_fechada' })];
+      const linhasFinais: LinhaFinal[] = conta.linhas.map((l) => {
+        const item = c.itens.find((i) => i.id === l.itemId)!;
+        return { itemId: l.itemId, unidades: [
+          ...item.pagas.flatMap((p) => Array.from({ length: p.quantidade }, () => ({ precoCentavos: p.precoUnitarioCentavos, regra: 'pago' }))),
+          ...Array.from({ length: l.quantidadeAberta }, () => ({ precoCentavos: l.precoUnitarioCentavos, regra: 'normal' })),
+        ] };
+      });
+      return [evento(cmd.comandaId, { tipo: 'comanda_fechada', linhasFinais, totalCentavos: conta.totalCentavos })];
     }
 
     case 'reabrir': {

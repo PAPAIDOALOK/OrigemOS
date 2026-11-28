@@ -12,7 +12,7 @@ const agora = Date.parse('2026-11-28T20:00:00Z');
 const mesa = (id: string, numero: number, nome: string | null = null): Mesa => ({ id, lojaId: 'origem', numero, nome, ativo: true, atualizadoEm: '' });
 const comanda = (id: string, o: Partial<EstadoComanda>): EstadoComanda => ({
   id, mesaId: null, cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-11-28T19:30:00Z', abertaPor: 'p1',
-  fechadaNaSessao: null, itens: [], pagamentos: [], ...o,
+  fechadaNaSessao: null, itens: [], pagamentos: [], final: null, ...o,
 });
 const conta = (total: number): Conta => ({ linhas: [], totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0 });
 
@@ -71,12 +71,12 @@ describe('MapaMesas', () => {
 describe('ComandaView', () => {
   const pessoas = new Map<string, Pessoa>([['p1', { id: 'p1', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: '' }]]);
   const prod: Produto = {
-    id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [],
+    id: 'copao', lojaId: 'origem', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2500, codigo: null, faixasPreco: [], combo: null, promocao: null,
     ficha: { fixos: [], grupos: [{ id: 'g1', nome: 'Álcool', min: 1, max: 1, opcoes: [{ id: 'o1', nome: 'Vodka', componentes: [], acrescimoCentavos: 0 }] }] },
     ativo: true, atualizadoEm: '',
   };
   const item = (id: string, o: Partial<ItemComanda> = {}): ItemComanda => ({
-    id, produtoId: 'copao', quantidade: 2, escolhas: { g1: ['o1'] }, observacao: '', pessoaId: 'p1', lancadoEm: '', cancelado: false, origemIds: [], pagas: [], ...o,
+    id, produtoId: 'copao', quantidade: 2, escolhas: { g1: ['o1'] }, observacao: '', pessoaId: 'p1', lancadoEm: '', cancelado: false, origemIds: [], pagas: [], escolhasCombo: null, retrato: { precoBaseCentavos: 2500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: [], ...o,
   });
   const estado = comanda('c1', { mesaId: 'm1', itens: [item('i1'), item('i2', { cancelado: true })] });
   const c: Conta = {

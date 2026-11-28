@@ -6,7 +6,7 @@ import { PAGINA_EVENTOS, restaurarMovimentos, sincronizar, type Remoto } from '.
 const AGORA = '2026-11-28T20:00:00.000Z';
 const produto: Produto = {
   id: 'p1', lojaId: 'L1', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
-  ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: AGORA,
+  ficha: { fixos: [], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: AGORA,
 };
 const ana: Pessoa = { id: 'ana', lojaId: 'L1', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: AGORA };
 const autor: Autor = { pessoa: ana, gerente: null, origem: 'caixa', aparelho: 'caixa-1' };
@@ -50,7 +50,7 @@ function abrirComandaComItem(comandaId: string, cartao: number): void {
   exec({ tipo: 'abrir', comandaId, mesaId: null, cartao });
   exec({
     tipo: 'lancar', comandaId, loteId: `lote-${comandaId}`,
-    itens: [{ id: `item-${comandaId}`, produtoId: 'p1', quantidade: 2, escolhas: {}, observacao: '' }],
+    itens: [{ id: `item-${comandaId}`, produtoId: 'p1', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null }],
   });
 }
 

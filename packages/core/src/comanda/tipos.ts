@@ -1,3 +1,5 @@
+import type { Combo, PromocaoProduto } from '../tipos';
+
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
 
 export interface Pessoa {
@@ -8,9 +10,22 @@ export interface Mesa {
   id: string; lojaId: string; numero: number; nome: string | null; ativo: boolean; atualizadoEm: string;
 }
 
+/** Preço do item como era na hora do lançamento; editar produto/combo/promoção depois não muda o item. */
+export interface RetratoPreco {
+  precoBaseCentavos: number; promocao: PromocaoProduto | null; combo: Combo | null; acrescimoCentavos: number;
+}
+/** Escolhas de uma unidade de componente de combo (uma entrada por unidade de componente). */
+export interface EscolhaComponente { produtoId: string; escolhas: Record<string, string[]> }
+
 export interface ItemLancado {
   id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; observacao: string;
+  escolhasCombo: EscolhaComponente[] | null; retrato: RetratoPreco;
 }
+/** O que o aparelho envia: o retrato é preenchido pelo servidor antes de decidir. */
+export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;
+
+/** Valor final gravado por unidade no fechamento (a comanda fechada é lida daqui, nunca recalculada). */
+export interface LinhaFinal { itemId: string; unidades: { precoCentavos: number; regra: string }[] }
 
 export type Evento = {
   id: string; lojaId: string; comandaId: string | null; sessaoId: string | null;
@@ -19,12 +34,15 @@ export type Evento = {
   | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean }
   | { tipo: 'itens_lancados'; loteId: string; itens: ItemLancado[] }
   | { tipo: 'item_cancelado'; itemId: string; motivo: string; gerenteId: string | null }
-  | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[] } }[]; paraComandaId: string }
+  | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[]; reducoes: { descontoId: string; centavos: number }[][] } }[]; paraComandaId: string }
   | { tipo: 'mesa_trocada'; mesaId: string | null }
   | { tipo: 'pagamento'; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null;
       itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] }
   | { tipo: 'pagamento_estornado'; pagamentoId: string; motivo: string }
-  | { tipo: 'comanda_fechada' }
+  | { tipo: 'desconto_aplicado'; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string;
+      gerenteId: string | null; reducoes: { itemId: string; centavosPorUnidade: number[] }[] }
+  | { tipo: 'desconto_removido'; descontoId: string; motivo: string }
+  | { tipo: 'comanda_fechada'; linhasFinais: LinhaFinal[]; totalCentavos: number }
   | { tipo: 'comanda_reaberta'; motivo: string; gerenteId: string }
   | { tipo: 'comanda_cancelada'; motivo: string; gerenteId: string }
   | { tipo: 'caixa_aberto'; trocoCentavos: number }

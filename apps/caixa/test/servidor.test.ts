@@ -13,7 +13,7 @@ import { pessoa, semearPessoas } from './fixtures/pessoas';
 import { iniciarServidor } from '../src/main/servidor';
 
 const produto = (): Produto => ({
-  id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
+  id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [], combo: null, promocao: null,
   ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 const item = (id: string) => ({ id, produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '' });

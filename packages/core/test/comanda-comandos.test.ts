@@ -14,7 +14,7 @@ const ctx = (): Contexto => ({ lojaId: 'L1', aparelho: 'pc', agora: '2026-01-02T
 
 const lata: Produto = {
   id: 'lata', lojaId: 'L1', nome: 'Lata', categoria: 'Bebidas', precoCentavos: 500, codigo: null,
-  faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }], ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '',
+  faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }], ficha: { fixos: [], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: '',
 };
 const copao: Produto = {
   ...lata, id: 'copao', nome: 'Copão', precoCentavos: 2000, faixasPreco: [],
@@ -24,11 +24,12 @@ const copao: Produto = {
 
 const item = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}): ItemComanda => ({
   id, produtoId: 'lata', quantidade, escolhas: {}, observacao: '', pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:00Z',
-  cancelado: false, pagas: [], origemIds: [], ...extra,
+  escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 },
+  cancelado: false, pagas: [], origemIds: [], reducoes: Array.from({ length: quantidade }, () => []), ...extra,
 });
 const comanda = (id: string, itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id, mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, itens, pagamentos: [], ...extra,
+  fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra,
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });
@@ -75,10 +76,14 @@ describe('abrir', () => {
 describe('lancar', () => {
   const lanc = (itens: Comando & { tipo: 'lancar' } extends infer C ? (C extends { itens: infer I } ? I : never) : never) =>
     ({ tipo: 'lancar', comandaId: 'C1', loteId: 'L', itens }) as Comando;
-  const base = { id: 'i1', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '' };
+  const base = { id: 'i1', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null };
   it('lança em comanda aberta', () => {
     const [e] = decidir(lanc([base]), situacao([comanda('C1', [])]), celular, ctx());
     expect(e).toMatchObject({ tipo: 'itens_lancados', comandaId: 'C1', loteId: 'L', pessoaId: 'u1' });
+  });
+  it('tira o retrato do preço na hora do lançamento', () => {
+    const [e] = decidir(lanc([{ ...base, produtoId: 'copao', escolhas: { alc: ['vodka'] } }]), situacao([comanda('C1', [])]), caixa, ctx());
+    expect(e).toMatchObject({ itens: [{ retrato: { precoBaseCentavos: 2000, promocao: null, combo: null, acrescimoCentavos: 300 } }] });
   });
   it('comanda fechada', () => {
     expect(erro(lanc([base]), situacao([comanda('C1', [], { situacao: 'fechada' })]))).toBe('Comanda não está aberta');

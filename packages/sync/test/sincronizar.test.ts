@@ -12,7 +12,7 @@ const insumo = (over: Partial<Insumo> = {}): Insumo => ({
 });
 const produto = (over: Partial<Produto> = {}): Produto => ({
   id: 'drink', lojaId: 'L1', nome: 'Drink', categoria: 'Bar', precoCentavos: 2500, codigo: null, faixasPreco: [],
-  ficha: { fixos: [{ insumoId: 'vodka', quantidade: 50 }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00.000Z', ...over,
+  ficha: { fixos: [{ insumoId: 'vodka', quantidade: 50 }], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00.000Z', ...over,
 });
 const mov = (id: string, over: Partial<Movimento> = {}): Movimento => ({
   id, lojaId: 'L1', insumoId: 'vodka', parte: 'principal', quantidade: 1, tipo: 'entrada',

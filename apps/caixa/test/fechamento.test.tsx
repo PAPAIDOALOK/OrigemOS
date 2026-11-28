@@ -7,16 +7,16 @@ import { Fechamento } from '../src/renderer/src/telas/Fechamento';
 
 const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const prod = (id: string, nome: string, preco: number): Produto => ({
-  ...base, id, nome, categoria: 'Bar', precoCentavos: preco, codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] },
+  ...base, id, nome, categoria: 'Bar', precoCentavos: preco, codigo: null, faixasPreco: [], combo: null, promocao: null, ficha: { fixos: [], grupos: [] },
 });
 const produtos = new Map([['lata', prod('lata', 'Lata', 500)], ['pic', prod('pic', 'Picanha', 10000)]]);
 
 function comanda(itens: EstadoComanda['itens'], extra: Partial<EstadoComanda> = {}): EstadoComanda {
   return { id: 'c1', mesaId: 'm1', cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-01-01T10:00:00Z',
-    abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [], ...extra };
+    abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra };
 }
 const item = (id: string, produtoId: string, quantidade: number) => ({
-  id, produtoId, quantidade, escolhas: {}, observacao: '', pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
+  id, produtoId, quantidade, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',
   cancelado: false, origemIds: [], pagas: [],
 });
 const conta = (linhas: Conta['linhas'], total: number, pago: number): Conta => ({

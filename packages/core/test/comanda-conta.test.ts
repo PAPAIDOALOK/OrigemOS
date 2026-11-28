@@ -6,7 +6,7 @@ import type { Produto } from '../src/tipos';
 const produto = (extra: Partial<Produto> = {}): Produto => ({
   id: 'lata', lojaId: 'L1', nome: 'Lata', categoria: 'Bebidas', precoCentavos: 500, codigo: null,
   faixasPreco: [{ aPartirDe: 6, precoUnitarioCentavos: 450 }],
-  ficha: { fixos: [], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
+  ficha: { fixos: [], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
 });
 const copao = produto({
   id: 'copao', nome: 'Copão', precoCentavos: 2000, faixasPreco: [],
@@ -18,11 +18,12 @@ const produtos = new Map([['lata', produto()], ['copao', copao]]);
 
 const it_ = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}, produtoId = 'lata'): ItemComanda => ({
   id, produtoId, quantidade, escolhas: {}, observacao: '', pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:00Z',
-  cancelado: false, pagas: [], origemIds: [], ...extra,
+  escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 },
+  cancelado: false, pagas: [], origemIds: [], reducoes: Array.from({ length: quantidade }, () => []), ...extra,
 });
 const comanda = (itens: ItemComanda[], pagamentos: EstadoComanda['pagamentos'] = []): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, itens, pagamentos,
+  fechadaNaSessao: null, itens, pagamentos, final: null,
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });

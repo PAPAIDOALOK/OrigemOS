@@ -10,7 +10,7 @@ const insumo = (over: Partial<Insumo> = {}): Insumo => ({
 const vodka = (): Insumo => insumo({ id: 'vodka', nome: 'Vodka', tipo: 'garrafa', volumeMl: 1000, embalagens: [] });
 const produto = (qtd = 1): Produto => ({
   id: 'p1', lojaId: 'L1', nome: 'Cerveja', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [],
-  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: qtd }], grupos: [] }, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+  ficha: { fixos: [{ insumoId: 'cerveja', quantidade: qtd }], grupos: [] }, combo: null, promocao: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 
 let db: SqlDriver;

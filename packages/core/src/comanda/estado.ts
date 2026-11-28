@@ -1,8 +1,10 @@
-import type { Evento, FormaPagamento, ItemLancado } from './tipos';
+import type { Evento, FormaPagamento, ItemLancado, LinhaFinal } from './tipos';
 
 export interface ItemComanda extends ItemLancado {
   pessoaId: string; lancadoEm: string; cancelado: boolean;
   origemIds: string[]; // ids anteriores do item, de transferências (para saber se já foi impresso)
+  /** descontos por unidade, na ordem das unidades (um array por unidade; pagas são as primeiras) */
+  reducoes: { descontoId: string; centavos: number }[][];
   pagas: { quantidade: number; precoUnitarioCentavos: number; pagamentoId: string }[];
 }
 
@@ -16,6 +18,8 @@ export interface EstadoComanda {
   situacao: 'aberta' | 'fechada' | 'cancelada';
   abertaEm: string; abertaPor: string; fechadaNaSessao: string | null;
   itens: ItemComanda[]; pagamentos: PagamentoComanda[];
+  /** valores gravados no fechamento; null enquanto aberta */
+  final: { linhas: LinhaFinal[]; totalCentavos: number } | null;
 }
 
 /**
@@ -33,7 +37,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
   const estado: EstadoComanda = {
     id, mesaId: abertura.mesaId, cartao: abertura.cartao, balcao: abertura.balcao ?? false,
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
-    fechadaNaSessao: null, itens: [], pagamentos: [],
+    fechadaNaSessao: null, itens: [], pagamentos: [], final: null,
   };
   for (const e of eventos) {
     // destino: cada cópia do evento é autossuficiente (snapshot do item de origem)
@@ -42,8 +46,9 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         const { item } = t;
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-          observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm,
-          cancelado: false, pagas: [], origemIds: [...item.origemIds, item.id] });
+          observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo), retrato: structuredClone(item.retrato),
+          pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, cancelado: false, pagas: [],
+          origemIds: [...item.origemIds, item.id], reducoes: structuredClone(item.reducoes) });
       }
       continue;
     }
@@ -52,7 +57,8 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     switch (e.tipo) {
       case 'itens_lancados':
         for (const i of e.itens) {
-          estado.itens.push({ ...i, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [], origemIds: [] });
+          estado.itens.push({ ...i, pessoaId: e.pessoaId, lancadoEm: e.criadoEm, cancelado: false, pagas: [], origemIds: [],
+            reducoes: Array.from({ length: i.quantidade }, () => []) });
         }
         break;
       case 'item_cancelado': {
@@ -65,6 +71,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
           const item = estado.itens.find((i) => i.id === t.itemId);
           if (!item) continue;
           item.quantidade -= t.quantidade;
+          item.reducoes.splice(0, t.quantidade);
           if (item.quantidade <= 0) estado.itens.splice(estado.itens.indexOf(item), 1);
         }
         break;
@@ -86,13 +93,29 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         for (const i of estado.itens) i.pagas = i.pagas.filter((p) => p.pagamentoId !== e.pagamentoId);
         break;
       }
+      case 'desconto_aplicado':
+        for (const r of e.reducoes) {
+          const item = estado.itens.find((i) => i.id === r.itemId);
+          if (!item) continue;
+          // as unidades abertas são as últimas (as pagas vêm primeiro)
+          const inicio = item.quantidade - r.centavosPorUnidade.length;
+          r.centavosPorUnidade.forEach((centavos, k) => {
+            if (centavos > 0) item.reducoes[inicio + k]?.push({ descontoId: e.descontoId, centavos });
+          });
+        }
+        break;
+      case 'desconto_removido':
+        for (const i of estado.itens) i.reducoes = i.reducoes.map((u) => u.filter((r) => r.descontoId !== e.descontoId));
+        break;
       case 'comanda_fechada':
         estado.situacao = 'fechada';
         estado.fechadaNaSessao = e.sessaoId;
+        estado.final = { linhas: structuredClone(e.linhasFinais), totalCentavos: e.totalCentavos };
         break;
       case 'comanda_reaberta':
         estado.situacao = 'aberta';
         estado.fechadaNaSessao = null;
+        estado.final = null;
         break;
       case 'comanda_cancelada':
         estado.situacao = 'cancelada';

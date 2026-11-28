@@ -35,7 +35,7 @@ function criarJanela(): void {
 void app.whenReady().then(() => {
   const db = driverNodeSqlite(join(app.getPath('userData'), 'origem.db'));
   migrar(db);
-  semearCardapio(db, cardapio as Produto[], LOJA_ID);
+  semearCardapio(db, (cardapio as unknown as Omit<Produto, 'combo' | 'promocao'>[]).map((p) => ({ ...p, combo: null, promocao: null })), LOJA_ID);
   const env = lerEnv([app.getPath('userData'), app.getAppPath()]);
   const sync = iniciarSync(db, lerCredenciais(env));
 

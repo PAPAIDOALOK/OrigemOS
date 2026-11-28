@@ -47,7 +47,7 @@ const paraInsumo = (r: LinhaInsumo): Insumo => ({
 });
 const paraProduto = (r: LinhaProduto): Produto => ({
   id: r.id, lojaId: r.loja_id, nome: r.nome, categoria: r.categoria, precoCentavos: r.preco_centavos, codigo: r.codigo,
-  faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha), ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+  faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha), combo: null, promocao: null, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
 });
 const paraMovimento = (r: LinhaMovimento): Movimento => ({
   id: r.id, lojaId: r.loja_id, insumoId: r.insumo_id, parte: r.parte, quantidade: r.quantidade, tipo: r.tipo,

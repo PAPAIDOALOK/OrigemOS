@@ -54,7 +54,7 @@ describe('custoPorUnidadeBase', () => {
 
 const copao: Produto = {
   id: 'p1', lojaId: 'L1', nome: 'Copão', categoria: 'Copões', precoCentavos: 3000, codigo: null,
-  faixasPreco: [], ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
+  faixasPreco: [], combo: null, promocao: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
   ficha: {
     fixos: [{ insumoId: 'copo', quantidade: 1 }],
     grupos: [

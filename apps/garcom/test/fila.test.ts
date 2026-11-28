@@ -19,7 +19,7 @@ function memoria(): Storage {
 const abrir: Comando = { tipo: 'abrir', comandaId: 'c1', mesaId: 'm4', cartao: null };
 const lancar: Comando = {
   tipo: 'lancar', comandaId: 'c1', loteId: 'l1',
-  itens: [{ id: 'i1', produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '' }],
+  itens: [{ id: 'i1', produtoId: 'lata', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }],
 };
 
 const filas: Fila[] = [];
