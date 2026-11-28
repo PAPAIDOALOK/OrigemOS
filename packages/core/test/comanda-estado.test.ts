@@ -27,11 +27,13 @@ describe('estadoComanda', () => {
 
   it('transferir 2 de 5 sai como novo item com novoItemId na comanda destino e deixa 3 na origem', () => {
     const lanc = ev('C1', { tipo: 'itens_lancados', loteId: 'L', itens: [item('i1', 5)] });
-    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1' }] });
+    const transf = ev('C1', { tipo: 'itens_transferidos', paraComandaId: 'C2', itens: [{ itemId: 'i1', quantidade: 2, novoItemId: 'n1', item: { ...item('i1', 5), pessoaId: 'u1', lancadoEm: '2026-01-01T00:00:01Z' } }] });
+    const copiaDestino = { ...transf, comandaId: 'C2' } as Evento;
     const origem = estadoComanda([abre(), lanc, transf]);
     expect(origem.itens).toMatchObject([{ id: 'i1', quantidade: 3 }]);
-    const destino = estadoComanda([abre('C2'), lanc, transf]);
-    expect(destino.itens).toMatchObject([{ id: 'n1', quantidade: 2, produtoId: 'p1', escolhas: { A: ['x'] }, observacao: 'obs', pessoaId: 'u1', cancelado: false }]);
+    const destino = estadoComanda([abre('C2'), copiaDestino]);
+    expect(destino.itens).toMatchObject([{ id: 'n1', quantidade: 2, produtoId: 'p1', escolhas: { A: ['x'] }, observacao: 'obs', pessoaId: 'u1', cancelado: false, lancadoEm: '2026-01-01T00:00:01Z' }]);
+    expect(destino.itens).toHaveLength(1);
   });
 
   it('pagamento por itens marca pagas com o preço congelado; estorno marca estornado=true e libera as pagas', () => {

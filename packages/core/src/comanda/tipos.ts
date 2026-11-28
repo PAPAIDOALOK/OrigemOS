@@ -19,7 +19,7 @@ export type Evento = {
   | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean }
   | { tipo: 'itens_lancados'; loteId: string; itens: ItemLancado[] }
   | { tipo: 'item_cancelado'; itemId: string; motivo: string; gerenteId: string | null }
-  | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string }[]; paraComandaId: string }
+  | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string } }[]; paraComandaId: string }
   | { tipo: 'mesa_trocada'; mesaId: string | null }
   | { tipo: 'pagamento'; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null;
       itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] }

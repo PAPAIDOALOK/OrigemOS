@@ -19,9 +19,9 @@ export interface EstadoComanda {
 
 /**
  * Reduz os eventos (em ordem de gravação) ao estado de UMA comanda.
- * Eventos de outra comanda são ignorados, exceto `itens_transferidos` cujo
- * `paraComandaId` é esta comanda: cria itens copiando o item de origem, se o
- * lançamento dele estiver entre os eventos recebidos.
+ * Eventos de outra comanda são ignorados. `itens_transferidos` com
+ * `paraComandaId` igual a esta comanda cria itens a partir do snapshot do evento;
+ * com `comandaId` igual a esta (origem) tira a quantidade.
  */
 export function estadoComanda(eventos: Evento[]): EstadoComanda {
   const abertura = eventos.find((e) => e.tipo === 'comanda_aberta');
@@ -34,21 +34,15 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
     fechadaNaSessao: null, itens: [], pagamentos: [],
   };
-  // itens de qualquer comanda, só para copiar dados numa transferência recebida
-  const conhecidos = new Map<string, { item: ItemLancado; pessoaId: string }>();
-
   for (const e of eventos) {
-    if (e.tipo === 'itens_lancados') {
-      for (const i of e.itens) conhecidos.set(i.id, { item: i, pessoaId: e.pessoaId });
-    }
-    if (e.tipo === 'itens_transferidos' && e.paraComandaId === id && e.comandaId !== id) {
+    // destino: cada cópia do evento é autossuficiente (snapshot do item de origem)
+    if (e.tipo === 'itens_transferidos' && e.paraComandaId === id) {
       for (const t of e.itens) {
-        const origem = conhecidos.get(t.itemId);
-        if (!origem) continue;
-        const novo = { ...origem.item, id: t.novoItemId, quantidade: t.quantidade };
-        conhecidos.set(novo.id, { item: novo, pessoaId: origem.pessoaId });
-        estado.itens.push({ ...novo, escolhas: { ...novo.escolhas }, pessoaId: origem.pessoaId,
-          lancadoEm: e.criadoEm, cancelado: false, pagas: [] });
+        const { item } = t;
+        estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
+          escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
+          observacao: item.observacao, pessoaId: item.pessoaId, lancadoEm: item.lancadoEm,
+          cancelado: false, pagas: [] });
       }
       continue;
     }
