@@ -1,4 +1,7 @@
-import { configsLojaAlteradasDesde, lerConfigLoja, receberConfigLoja, repo, type SqlDriver } from '@origem/db';
+import {
+  clienteAtualizadoEm, clientesAlteradosDesde, configsLojaAlteradasDesde, lerConfigLoja, marcarClientesSincronizados,
+  receberCliente, receberConfigLoja, repo, type SqlDriver,
+} from '@origem/db';
 import { PAGINA_EVENTOS, PAGINA_MOVIMENTOS, type Remoto } from './remoto';
 
 const EPOCA = '1970-01-01T00:00:00.000Z';
@@ -20,7 +23,7 @@ function gravarEstado(db: SqlDriver, chave: string, valor: string): void {
 const mensagem = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**
- * Aplica os cadastros remotos (insumos, produtos, regras Leve N e config da loja) desde o último recebimento
+ * Aplica os cadastros remotos (insumos, produtos, regras Leve N, config da loja e clientes) desde o último recebimento
  * (última edição vence). Devolve quantos gravou. Regra ou config inválida da nuvem é gravada sem lançar erro.
  */
 export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<number> {
@@ -53,6 +56,12 @@ export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<n
     if (local === null || c.atualizadoEm > local) {
       receberConfigLoja(db, c);
       recebidos++;
+    }
+  }
+  for (const c of remotos.clientes) {
+    const local = clienteAtualizadoEm(db, c.lojaId, c.id);
+    if (local === undefined || c.atualizadoEm > local) {
+      if (receberCliente(db, c)) recebidos++;
     }
   }
   if (remotos.cursor !== desde) gravarEstado(db, CHAVE_RECEBIMENTO, remotos.cursor);
@@ -123,10 +132,14 @@ export async function sincronizar(
       ...repo.cadastrosAlteradosDesde(db, desde),
       regrasLeveN: repo.regrasLeveNAlteradasDesde(db, desde),
       configsLoja: configsLojaAlteradasDesde(db, desde),
+      clientes: clientesAlteradosDesde(db, desde),
     };
-    if (alterados.insumos.length + alterados.produtos.length + alterados.regrasLeveN.length + alterados.configsLoja.length > 0) {
+    const total = alterados.insumos.length + alterados.produtos.length + alterados.regrasLeveN.length
+      + alterados.configsLoja.length + alterados.clientes.length;
+    if (total > 0) {
       await remoto.enviarCadastros(alterados);
       repo.marcarRegrasLeveNSincronizadas(db, alterados.regrasLeveN);
+      marcarClientesSincronizados(db, alterados.clientes);
     }
     gravarEstado(db, CHAVE_ENVIO, agora);
 

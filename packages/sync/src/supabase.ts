@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  ATACADO_PADRAO, type Combo, type ConfigAtacado, type Embalagem, type FaixaPreco, type FichaTecnica, type Insumo, type Movimento,
+  ATACADO_PADRAO, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Insumo, type Movimento,
   type Produto, type PromocaoProduto, type RegraLeveN, type TipoMovimento, type Unidade,
 } from '@origem/core';
 import type { LinhaEvento } from '@origem/db';
@@ -17,7 +17,15 @@ export interface LinhaProduto {
 }
 /** `dados` é a regra inteira em jsonb; id, loja e data valem pelas colunas. */
 export interface LinhaRegra { id: string; loja_id: string; dados: RegraLeveN; atualizado_em: string }
-export interface LinhaConfig { loja_id: string; desconto_maximo_percentual: number; atacado: ConfigAtacado; atualizado_em: string }
+export interface LinhaConfig {
+  loja_id: string; desconto_maximo_percentual: number; atacado: ConfigAtacado; atacado_para_todos?: boolean; atualizado_em: string;
+}
+export interface LinhaCliente {
+  id: string; loja_id: string; nome: string; telefone: string; email: string | null; aniversario_dia: number | null;
+  aniversario_mes: number | null; tipo_documento: Cliente['tipoDocumento']; documento: string | null; razao_social: string | null;
+  inscricao_estadual: string | null; endereco: Endereco | null; observacoes: string; atacado_liberado: boolean; arquivado: boolean;
+  anonimizado: boolean; atualizado_em: string;
+}
 export interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: 'principal' | 'aberta'; quantidade: number; tipo: TipoMovimento;
   custo_unitario_centavos: number | null; custo_total_centavos: number | null; referencia: string | null; aparelho: string;
@@ -47,12 +55,27 @@ export const regraParaLinha = (r: RegraLeveN): LinhaRegra => ({ id: r.id, loja_i
 export const linhaParaRegra = (l: LinhaRegra): RegraLeveN => ({
   ...(typeof l.dados === 'object' && l.dados !== null ? l.dados : ({} as RegraLeveN)), id: l.id, lojaId: l.loja_id, atualizadoEm: l.atualizado_em,
 });
+// `atacado_para_todos` ausente (config sem a flag, ou nuvem sem a coluna) não é enviado nem lido: o valor guardado fica
 export const configParaLinha = (c: ConfigLojaSalva): LinhaConfig => ({
-  loja_id: c.lojaId, desconto_maximo_percentual: c.descontoMaximoPercentual, atacado: c.atacado, atualizado_em: c.atualizadoEm,
+  loja_id: c.lojaId, desconto_maximo_percentual: c.descontoMaximoPercentual, atacado: c.atacado,
+  ...(typeof c.atacadoParaTodos === 'boolean' ? { atacado_para_todos: c.atacadoParaTodos } : {}), atualizado_em: c.atualizadoEm,
 });
 export const linhaParaConfig = (l: LinhaConfig): ConfigLojaSalva => ({
   lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual, atacado: { ...ATACADO_PADRAO, ...l.atacado },
-  atualizadoEm: l.atualizado_em,
+  ...(typeof l.atacado_para_todos === 'boolean' ? { atacadoParaTodos: l.atacado_para_todos } : {}), atualizadoEm: l.atualizado_em,
+});
+export const clienteParaLinha = (c: Cliente): LinhaCliente => ({
+  id: c.id, loja_id: c.lojaId, nome: c.nome, telefone: c.telefone, email: c.email, aniversario_dia: c.aniversarioDia,
+  aniversario_mes: c.aniversarioMes, tipo_documento: c.tipoDocumento, documento: c.documento, razao_social: c.razaoSocial,
+  inscricao_estadual: c.inscricaoEstadual, endereco: c.endereco, observacoes: c.observacoes, atacado_liberado: c.atacadoLiberado,
+  arquivado: c.arquivado, anonimizado: c.anonimizado, atualizado_em: c.atualizadoEm,
+});
+// sem validar aqui: isso é do `receberCliente`, que grava o que a nuvem mandar
+export const linhaParaCliente = (l: LinhaCliente): Cliente => ({
+  id: l.id, lojaId: l.loja_id, nome: l.nome, telefone: l.telefone, email: l.email, aniversarioDia: l.aniversario_dia,
+  aniversarioMes: l.aniversario_mes, tipoDocumento: l.tipo_documento, documento: l.documento, razaoSocial: l.razao_social,
+  inscricaoEstadual: l.inscricao_estadual, endereco: l.endereco, observacoes: l.observacoes, atacadoLiberado: l.atacado_liberado,
+  arquivado: l.arquivado, anonimizado: l.anonimizado, atualizadoEm: l.atualizado_em,
 });
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,
@@ -80,7 +103,7 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
   };
   // pagina por recebido_em (cursor do servidor) até uma página curta; PostgREST limita 1000 linhas por resposta
   async function buscarTabela<L extends { recebido_em: string }>(
-    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja', cursor: string,
+    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja' | 'clientes', cursor: string,
   ): Promise<L[]> {
     const todas: L[] = [];
     for (let de = 0; ; de += PAGINA) {
@@ -119,6 +142,10 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
         const { error } = await cliente.from('config_loja').upsert(c.configsLoja.map(configParaLinha), { onConflict: 'loja_id' });
         conferir(error);
       }
+      if (c.clientes.length > 0) {
+        const { error } = await cliente.from('clientes').upsert(c.clientes.map(clienteParaLinha), { onConflict: 'loja_id,id' });
+        conferir(error);
+      }
     },
     async buscarMovimentos(desde, pagina) {
       let q = cliente.from('movimentos').select('*');
@@ -153,11 +180,13 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
       const pro = await buscarTabela<LinhaProduto & { recebido_em: string }>('produtos', cursor);
       const reg = await buscarTabela<LinhaRegra & { recebido_em: string }>('regras_leve_n', cursor);
       const cfg = await buscarTabela<LinhaConfig & { recebido_em: string }>('config_loja', cursor);
+      const cli = await buscarTabela<LinhaCliente & { recebido_em: string }>('clientes', cursor);
       let maior = cursor; // nunca anda para trás
-      for (const l of [...ins, ...pro, ...reg, ...cfg]) if (l.recebido_em > maior) maior = l.recebido_em;
+      for (const l of [...ins, ...pro, ...reg, ...cfg, ...cli]) if (l.recebido_em > maior) maior = l.recebido_em;
       return {
         insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto),
-        regrasLeveN: reg.map(linhaParaRegra), configsLoja: cfg.map(linhaParaConfig), cursor: maior,
+        regrasLeveN: reg.map(linhaParaRegra), configsLoja: cfg.map(linhaParaConfig),
+        clientes: cli.map(linhaParaCliente), cursor: maior,
       };
     },
   };

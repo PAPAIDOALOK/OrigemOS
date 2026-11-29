@@ -22,7 +22,7 @@ function remotoFalso(): Remoto & { enviados: Movimento[] } {
     enviados,
     async enviarMovimentos(ms) { enviados.push(...ms); },
     async enviarCadastros() {},
-    async buscarCadastrosDesde(cursor) { return { insumos: [cerveja], produtos: [], regrasLeveN: [], configsLoja: [], cursor }; },
+    async buscarCadastrosDesde(cursor) { return { insumos: [cerveja], produtos: [], regrasLeveN: [], configsLoja: [], clientes: [], cursor }; },
     async buscarMovimentos(_desde, pagina) { return pagina === 0 ? [entradaRemota] : []; },
     async enviarEventos() {},
     async baixarEventos() { return []; },
