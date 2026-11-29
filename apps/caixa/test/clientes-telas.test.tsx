@@ -31,7 +31,13 @@ const perfilMaria: PerfilCliente = {
     { comandaId: 'k1', em: '2026-11-13T20:00:00Z', totalCentavos: 5000, aPrazo: false, onde: 'Mesa 3 · Cartão 12', formas: ['pix', 'dinheiro'], itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 4 }] },
     { comandaId: 'k2', em: '2026-11-20T20:00:00Z', totalCentavos: 3000, aPrazo: true, onde: 'Balcão', formas: ['fiado'], itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 2 }] },
   ],
-  fiado: { devidoCentavos: 3000, recebidoCentavos: 1500, comprasAPrazo: [] },
+  fiado: {
+    devidoCentavos: 3000, recebidoCentavos: 1500, comprasAPrazo: [],
+    recebimentos: [
+      { recebimentoId: 'r0', em: '2026-11-15T20:00:00Z', valorCentavos: 500, forma: 'dinheiro', observacao: '', estornado: true },
+      { recebimentoId: 'r1', em: '2026-11-21T20:00:00Z', valorCentavos: 1500, forma: 'debito', observacao: 'parte', estornado: false },
+    ],
+  },
 };
 
 function instalar(over: Record<string, unknown> = {}) {
@@ -325,7 +331,7 @@ describe('Clientes: perfil e fiado', () => {
   it('sem fiado mostra Em dia; sem compras mostra o vazio', async () => {
     await abrirPerfil({
       perfilCliente: vi.fn(async () => ({
-        ...perfilMaria, compras: [], fiado: { devidoCentavos: 0, recebidoCentavos: 0, comprasAPrazo: [] },
+        ...perfilMaria, compras: [], fiado: { devidoCentavos: 0, recebidoCentavos: 0, comprasAPrazo: [], recebimentos: [] },
         numeros: { ...perfilMaria.numeros, frequenciaDias: null, ultimaCompra: null, topProdutos: [], itemFavorito: null },
       })),
     });
@@ -351,6 +357,46 @@ describe('Clientes: perfil e fiado', () => {
     const [cmd, comandoId] = api.executarComandoCaixa.mock.calls[0] as unknown as [{ recebimentoId: string }, string];
     expect(cmd.recebimentoId).toBe(comandoId);
     expect(api.perfilCliente).toHaveBeenCalledTimes(2);
+  });
+
+  it('lista os recebimentos, o mais novo primeiro; o estornado aparece como Estornado, sem ação', async () => {
+    await abrirPerfil();
+    const itens = within(screen.getByRole('list', { name: 'Recebimentos' })).getAllByRole('listitem');
+    expect(itens).toHaveLength(2);
+    expect(itens[0]!.textContent).toContain(new Date('2026-11-21T20:00:00Z').toLocaleDateString('pt-BR'));
+    expect(itens[0]!.textContent).toContain('Débito');
+    expect(itens[0]!.textContent).toContain('R$ 15,00');
+    expect(itens[0]!.textContent).toContain('parte');
+    expect(within(itens[0]!).getByRole('button', { name: 'Estornar' })).toBeTruthy();
+    expect(itens[1]!.textContent).toContain('Dinheiro');
+    expect(itens[1]!.textContent).toContain('Estornado');
+    expect(within(itens[1]!).queryByRole('button', { name: 'Estornar' })).toBeNull();
+  });
+
+  it('Estornar pede motivo e PIN do gerente e manda o comando com o PIN', async () => {
+    const { user, api } = await abrirPerfil();
+    await user.click(screen.getByRole('button', { name: 'Estornar' }));
+    const confirmar = screen.getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement;
+    expect(confirmar.disabled).toBe(true);
+    await user.type(screen.getByLabelText('Motivo'), 'lançado errado');
+    expect(confirmar.disabled).toBe(true);
+    await user.type(screen.getByLabelText('PIN do gerente'), '9999');
+    await user.click(confirmar);
+    expect(api.executarComandoCaixa).toHaveBeenCalledWith(
+      { tipo: 'estornar_recebimento_fiado', recebimentoId: 'r1', motivo: 'lançado errado' }, expect.any(String), '9999',
+    );
+    expect(api.perfilCliente).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText('PIN do gerente')).toBeNull();
+  });
+
+  it('erro do caixa no Estornar aparece e o pedido continua aberto', async () => {
+    const { user } = await abrirPerfil({ executarComandoCaixa: vi.fn(async () => { throw new Error('Precisa do PIN de um gerente'); }) });
+    await user.click(screen.getByRole('button', { name: 'Estornar' }));
+    await user.type(screen.getByLabelText('Motivo'), 'errado');
+    await user.type(screen.getByLabelText('PIN do gerente'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Precisa do PIN de um gerente');
+    expect(screen.getByLabelText('Motivo')).toBeTruthy();
   });
 
   it('erro do caixa no Receber aparece', async () => {

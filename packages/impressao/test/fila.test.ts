@@ -238,6 +238,9 @@ describe('processarFila com comprovante de fiado', () => {
     const texto = Buffer.from(enviados[0]!).toString('latin1');
     expect(texto).toContain('COMPROVANTE DE FIADO');
     expect(texto).toContain('R$ 20,00');
+    // datas com o ano (dd/mm/aa), no fuso do aparelho
+    expect(texto).toContain('29/11/26');
+    expect(texto).toContain('30/11/26 Pix');
     expect(linha('f1').estado).toBe('impresso');
   });
 });

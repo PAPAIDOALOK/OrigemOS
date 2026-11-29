@@ -76,7 +76,7 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
 
 export interface ComprovanteFiado {
   cliente: string;
-  /** `data` já formatada ("29/11"), no fuso do aparelho */
+  /** `data` já formatada ("29/11/26"), no fuso do aparelho */
   compras: { data: string; valorCentavos: number; quitadoCentavos: number }[];
   recebimentos: { data: string; valorCentavos: number; forma: string }[];
   devidoCentavos: number;

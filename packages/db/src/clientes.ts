@@ -99,11 +99,16 @@ export function buscarClientePorId(db: SqlDriver, lojaId: string, id: string): C
   return l ? paraCliente(l) : undefined;
 }
 
-/** Clientes da loja por nome. Padrão: só os ativos; `arquivados: true`: só os arquivados. */
+const porNome = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+
+/**
+ * Clientes da loja por nome, na ordem do português ("álvaro" antes de "Bruno", "Édson" junto dos "E"); o SQLite só
+ * compara bytes. Empate: quem foi cadastrado antes. Padrão: só os ativos; `arquivados: true`: só os arquivados.
+ */
 export function listarClientes(db: SqlDriver, lojaId: string, opcoes: { arquivados?: boolean } = {}): Cliente[] {
   return db.all<LinhaCliente>(
-    'SELECT * FROM clientes WHERE loja_id = ? AND arquivado = ? ORDER BY nome, rowid', [lojaId, opcoes.arquivados ? 1 : 0],
-  ).map(paraCliente);
+    'SELECT * FROM clientes WHERE loja_id = ? AND arquivado = ? ORDER BY rowid', [lojaId, opcoes.arquivados ? 1 : 0],
+  ).map(paraCliente).sort((a, b) => porNome.compare(a.nome, b.nome));
 }
 
 /** Arquiva (some da lista e da busca; compras e fiado ficam). Quem deve não é arquivado. */
@@ -213,13 +218,27 @@ export interface ExportacaoCliente {
   fiado: SaldoFiado & { comprasAPrazo: CompraAPrazo[]; recebimentos: RecebimentoFiado[] };
 }
 
-/** Recebimentos de fiado do cliente que valem (não estornados), do mais antigo para o mais novo. */
-function recebimentosDe(eventos: Evento[], clienteId: string): RecebimentoFiado[] {
+export interface RecebimentoNoHistorico extends RecebimentoFiado { estornado: boolean }
+
+/** Todos os recebimentos de fiado do cliente, estornados inclusive, do mais antigo para o mais novo. */
+function historicoDe(eventos: Evento[], clienteId: string): RecebimentoNoHistorico[] {
   const estornados = new Set(eventos.flatMap((e) => (e.tipo === 'fiado_recebimento_estornado' ? [e.recebimentoId] : [])));
   return eventos.flatMap((e) => (e.tipo === 'fiado_recebido' && e.devedor.tipo === 'cliente' && e.devedor.id === clienteId
-    && !estornados.has(e.recebimentoId)
-    ? [{ recebimentoId: e.recebimentoId, em: e.criadoEm, valorCentavos: e.valorCentavos, forma: e.forma, observacao: e.observacao }]
+    ? [{
+        recebimentoId: e.recebimentoId, em: e.criadoEm, valorCentavos: e.valorCentavos, forma: e.forma, observacao: e.observacao,
+        estornado: estornados.has(e.recebimentoId),
+      }]
     : []));
+}
+
+/** Recebimentos de fiado do cliente que valem (não estornados), do mais antigo para o mais novo. */
+function recebimentosDe(eventos: Evento[], clienteId: string): RecebimentoFiado[] {
+  return historicoDe(eventos, clienteId).flatMap(({ estornado, ...r }) => (estornado ? [] : [r]));
+}
+
+/** Para o perfil: todos os recebimentos de fiado do cliente, com os estornados marcados (o estorno pede o recebimentoId). */
+export function recebimentosDoCliente(db: SqlDriver, lojaId: string, clienteId: string): RecebimentoNoHistorico[] {
+  return historicoDe(eventosFiado(db, lojaId), clienteId);
 }
 
 /** LGPD: tudo o que a loja tem do cliente (cadastro, compras e fiado), pronto para virar JSON. */

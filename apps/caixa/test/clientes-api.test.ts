@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cliente, Comando, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { criarApi, type ApiCaixa, type OpcoesApi } from '../src/main/api';
@@ -148,6 +148,29 @@ describe('perfil, devedores e fiado', () => {
     expect(JSON.parse(JSON.stringify(p))).toEqual(p);
   });
 
+  it('estornar recebimento com o PIN do gerente: o saldo volta a subir e o perfil mostra Estornado', async () => {
+    await api.salvarCliente(cliente());
+    await venderFiado(api, 'c1', 3);
+    await receber(api, 1000);
+    expect((await api.perfilCliente('k1')).fiado.recebimentos).toMatchObject([
+      { recebimentoId: 'r1', valorCentavos: 1000, forma: 'pix', observacao: '', estornado: false },
+    ]);
+    await api.executarComandoCaixa({ tipo: 'estornar_recebimento_fiado', recebimentoId: 'r1', motivo: 'lançado errado' }, undefined, '9999');
+    const p = await api.perfilCliente('k1');
+    expect(p.fiado).toMatchObject({ devidoCentavos: 3000, recebidoCentavos: 0 });
+    expect(p.fiado.recebimentos).toMatchObject([{ recebimentoId: 'r1', valorCentavos: 1000, estornado: true }]);
+  });
+
+  it('estornar recebimento sem PIN, ou com PIN de garçom, pede o gerente e não estorna', async () => {
+    await api.salvarCliente(cliente());
+    await venderFiado(api, 'c1', 3);
+    await receber(api, 1000);
+    const estornar = { tipo: 'estornar_recebimento_fiado', recebimentoId: 'r1', motivo: 'errado' } as const;
+    await expect(api.executarComandoCaixa(estornar)).rejects.toThrow('Precisa do PIN de um gerente');
+    await expect(api.executarComandoCaixa(estornar, undefined, '1234')).rejects.toThrow('Precisa do PIN de um gerente');
+    expect((await api.perfilCliente('k1')).fiado.devidoCentavos).toBe(2000);
+  });
+
   it('perfil de cliente inexistente', async () => {
     await expect(api.perfilCliente('x')).rejects.toThrow('Cliente não encontrado');
   });
@@ -196,6 +219,34 @@ describe('comprovante de fiado', () => {
       tipo: 'comprovante_fiado', cliente: 'João da Silva', devidoCentavos: 2000,
       compras: [{ comandaId: 'c1', em: expect.any(String), valorCentavos: 3000, quitadoCentavos: 1000 }],
       recebimentos: [{ em: expect.any(String), valorCentavos: 1000, forma: 'pix' }],
+    });
+  });
+
+  it('só as compras a prazo em aberto e os recebimentos desde a mais antiga delas', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await api.salvarCliente(cliente());
+      vi.setSystemTime(new Date('2026-11-01T15:00:00Z'));
+      await venderFiado(api, 'c1', 3);
+      vi.setSystemTime(new Date('2026-11-05T15:00:00Z'));
+      await api.executarComandoCaixa({
+        tipo: 'receber_fiado', recebimentoId: 'r1', devedor: { tipo: 'cliente', id: 'k1' }, valorCentavos: 3000, forma: 'dinheiro', observacao: '',
+      });
+      vi.setSystemTime(new Date('2026-11-10T15:00:00Z'));
+      await venderFiado(api, 'c2', 2);
+      vi.setSystemTime(new Date('2026-11-12T15:00:00Z'));
+      await api.executarComandoCaixa({
+        tipo: 'receber_fiado', recebimentoId: 'r2', devedor: { tipo: 'cliente', id: 'k1' }, valorCentavos: 500, forma: 'pix', observacao: '',
+      });
+      await api.imprimirComprovanteFiado('k1');
+    } finally {
+      vi.useRealTimers();
+    }
+    const fila = (await api.filaImpressao()).filter((i) => i.conteudo?.tipo === 'comprovante_fiado');
+    expect(fila[0]?.conteudo).toEqual({
+      tipo: 'comprovante_fiado', cliente: 'João da Silva', devidoCentavos: 1500,
+      compras: [{ comandaId: 'c2', em: '2026-11-10T15:00:00.000Z', valorCentavos: 2000, quitadoCentavos: 500 }],
+      recebimentos: [{ em: '2026-11-12T15:00:00.000Z', valorCentavos: 500, forma: 'pix' }],
     });
   });
 

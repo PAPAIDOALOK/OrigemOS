@@ -76,7 +76,11 @@ export function useExecutor(aoConcluir: () => void | Promise<void>) {
     ids.current.set(chave, id);
     try {
       const cmd = montar(id);
-      if ((TIPOS_CAIXA as readonly string[]).includes(cmd.tipo)) await window.api.executarComandoCaixa(cmd as ComandoCaixa, id);
+      if ((TIPOS_CAIXA as readonly string[]).includes(cmd.tipo)) {
+        // sem PIN, a chamada fica como sempre foi (cmd, comandoId)
+        if (gerentePin === undefined) await window.api.executarComandoCaixa(cmd as ComandoCaixa, id);
+        else await window.api.executarComandoCaixa(cmd as ComandoCaixa, id, gerentePin);
+      }
       else await window.api.executarComando(cmd as Comando, gerentePin, id);
       ids.current.delete(chave);
       await depois.current();

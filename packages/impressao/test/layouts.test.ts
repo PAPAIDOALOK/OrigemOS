@@ -69,8 +69,8 @@ describe('montarConferencia', () => {
 describe('montarComprovanteFiado', () => {
   const comprovante = {
     cliente: 'João da Silva',
-    compras: [{ data: '29/11', valorCentavos: 5000, quitadoCentavos: 2000 }, { data: '30/11', valorCentavos: 3000, quitadoCentavos: 0 }],
-    recebimentos: [{ data: '01/12', valorCentavos: 2000, forma: 'pix' }],
+    compras: [{ data: '29/11/26', valorCentavos: 5000, quitadoCentavos: 2000 }, { data: '30/11/26', valorCentavos: 3000, quitadoCentavos: 0 }],
+    recebimentos: [{ data: '01/12/26', valorCentavos: 2000, forma: 'pix' }],
     devidoCentavos: 6000,
   };
 
@@ -79,8 +79,8 @@ describe('montarComprovanteFiado', () => {
     const t = linhas(b);
     expect(t).toContain('COMPROVANTE DE FIADO');
     expect(t).toContain('JOAO DA SILVA');
-    expect(t.find((l) => l.startsWith('29/11'))).toMatch(/R\$ 50,00$/);
-    expect(t.find((l) => l.startsWith('01/12'))).toMatch(/Pix\s+R\$ 20,00$/);
+    expect(t.find((l) => l.startsWith('29/11/26'))).toMatch(/R\$ 50,00$/);
+    expect(t.find((l) => l.startsWith('01/12/26'))).toMatch(/Pix\s+R\$ 20,00$/);
     expect(t.some((l) => /^Deve\s+R\$ 60,00$/.test(l))).toBe(true);
     for (const l of t) expect(l.length).toBeLessThanOrEqual(32);
     expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);

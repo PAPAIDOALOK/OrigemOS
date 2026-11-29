@@ -4,8 +4,8 @@ import type {
   Pessoa, Produto, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
-  ConfigLoja, ConfigLojaSalva, executarComandoCaixa, FiltroMovimentos, Impressora, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
-  repo, ResultadoComando, simularVenda,
+  ConfigLoja, ConfigLojaSalva, executarComandoCaixa, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
+  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda,
 } from '@origem/db';
 
 export interface EstadoSync {
@@ -23,7 +23,8 @@ export interface PerfilCliente {
   cliente: Cliente;
   numeros: NumerosCliente;
   compras: CompraCliente[];
-  fiado: { devidoCentavos: number; recebidoCentavos: number; comprasAPrazo: CompraAPrazo[] };
+  /** `recebimentos`: todos, os estornados marcados, do mais antigo para o mais novo */
+  fiado: { devidoCentavos: number; recebidoCentavos: number; comprasAPrazo: CompraAPrazo[]; recebimentos: RecebimentoNoHistorico[] };
 }
 
 export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
@@ -73,8 +74,11 @@ export interface ApiCaixa {
   entrarOperador(pin: string, opcoes?: { exigirGerente?: boolean }): Promise<Pessoa>;
   operadorAtual(): Promise<Pessoa | null>;
   executarComando(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<ResultadoComando>;
-  /** `comandoId`: chave de idempotência de sangria, suprimento e fechamento (repetir o mesmo não duplica) */
-  executarComandoCaixa(cmd: ComandoCaixa, comandoId?: string): Promise<ReturnType<typeof executarComandoCaixa>>;
+  /**
+   * `comandoId`: chave de idempotência de sangria, suprimento e fechamento (repetir o mesmo não duplica).
+   * `gerentePin`: o gerente que autoriza (estornar recebimento de fiado), conferido como no executarComando.
+   */
+  executarComandoCaixa(cmd: ComandoCaixa, comandoId?: string, gerentePin?: string): Promise<ReturnType<typeof executarComandoCaixa>>;
   comandasAbertas(): Promise<EstadoComanda[]>;
   /** comandas fechadas na sessão de caixa aberta (para reabrir); vazio sem caixa aberto */
   comandasFechadasDaSessao(): Promise<EstadoComanda[]>;

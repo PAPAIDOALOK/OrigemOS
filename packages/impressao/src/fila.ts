@@ -39,10 +39,10 @@ function horaLocal(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
-/** "29/11" a partir do instante ISO, no fuso do aparelho. */
+/** "29/11/26" (dd/mm/aa) a partir do instante ISO, no fuso do aparelho: o comprovante pode cobrir mais de um ano. */
 function dataLocal(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
 
 /** O banco guarda o pedido como JSON; os bytes ESC/POS são montados só na hora de imprimir, na largura da impressora. */

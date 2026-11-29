@@ -140,6 +140,12 @@ describe('cadastro de clientes', () => {
     expect(() => arquivarCliente(db, 'L1', 'nao-existe', AGORA)).toThrow('Cliente não encontrado');
   });
 
+  it('lista por nome em português: acento e maiúscula não mudam a ordem', () => {
+    const nomes = ['Édson', 'bruno', 'álvaro', 'Zeca', 'Ana', 'Caio'];
+    nomes.forEach((nome, i) => salvarCliente(db, cliente({ id: `k${i}`, nome, telefone: `1197777000${i}` })));
+    expect(listarClientes(db, 'L1').map((c) => c.nome)).toEqual(['álvaro', 'Ana', 'bruno', 'Caio', 'Édson', 'Zeca']);
+  });
+
   it('não arquiva nem anonimiza quem deve', () => {
     salvarCliente(db, cliente());
     venda('c1', 3, { fiado: true });

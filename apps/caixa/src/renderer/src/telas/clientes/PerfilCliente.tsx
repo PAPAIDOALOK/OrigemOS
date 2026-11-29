@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Cliente, FormaPagamento } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { PerfilCliente as DadosPerfil } from '../../../../shared/api';
-import { ErroTela, EVENTO_OPERADOR } from '../comum';
+import { ErroTela, EVENTO_OPERADOR, PedirDados, useExecutor } from '../comum';
 import { fmtTelefone } from './FormCliente';
 import { ReceberFiado } from './ReceberFiado';
 import './clientes.css';
@@ -46,6 +46,7 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
   const [receber, setReceber] = useState(false);
   const [aberta, setAberta] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [estornar, setEstornar] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -56,6 +57,13 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
     }
   }, [id]);
   useEffect(() => { void carregar(); }, [carregar]);
+  const ex = useExecutor(carregar);
+
+  /** Estorno de recebimento: comando do caixa com motivo e o PIN do gerente (o core confere). */
+  async function confirmarEstorno(recebimentoId: string, motivo: string, pinGerente: string | undefined) {
+    const ok = await ex.executar(`estornar:${recebimentoId}`, () => ({ tipo: 'estornar_recebimento_fiado', recebimentoId, motivo }), pinGerente);
+    if (ok !== null) setEstornar(null);
+  }
 
   /** Roda uma ação do perfil mostrando o erro na tela; devolve se deu certo. */
   async function acao(fazer: () => Promise<void>): Promise<boolean> {
@@ -79,6 +87,7 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
   const devendo = fiado.devidoCentavos > 0;
   const aniversario = c.aniversarioDia && c.aniversarioMes ? `${doisDigitos(c.aniversarioDia)}/${doisDigitos(c.aniversarioMes)}` : null;
   const porData = [...compras].sort((a, b) => b.em.localeCompare(a.em));
+  const recebimentos = [...fiado.recebimentos].reverse();
 
   async function arquivar() {
     if (await acao(() => window.api.arquivarCliente(id))) aoVoltar();
@@ -185,6 +194,34 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
             Comprovante da dívida
           </button>
         </div>
+        {recebimentos.length > 0 && (
+          <>
+            <h5 className="cli-subtitulo">Recebimentos</h5>
+            <ul className="cli-recebimentos" aria-label="Recebimentos">
+              {recebimentos.map((r) => (
+                <li key={r.recebimentoId} className={r.estornado ? 'estornado' : undefined}>
+                  <div className="cli-recebimento">
+                    <span className="cli-compra-data">{data(r.em)}</span>
+                    <span>{NOME_FORMA[r.forma]}</span>
+                    {r.observacao && <span className="cli-apagado">{r.observacao}</span>}
+                    <strong>{reais(r.valorCentavos)}</strong>
+                    {r.estornado
+                      ? <span className="cli-selo">Estornado</span>
+                      : <button type="button" disabled={ex.ocupado} onClick={() => { ex.limparErro(); setEstornar(r.recebimentoId); }}>Estornar</button>}
+                  </div>
+                  {estornar === r.recebimentoId && (
+                    <>
+                      <PedirDados titulo={`Estornar o recebimento de ${reais(r.valorCentavos)}`} motivo pin pinObrigatorio ocupado={ex.ocupado}
+                        aoConfirmar={({ motivo, pin: p }) => void confirmarEstorno(r.recebimentoId, motivo, p)}
+                        aoVoltar={() => { setEstornar(null); ex.limparErro(); }} />
+                      <ErroTela erro={ex.erro} />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       <div className="cli-perfil-grade">

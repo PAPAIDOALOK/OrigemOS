@@ -4,7 +4,7 @@ import {
   custoMedio, custoPorUnidadeBase, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, salvarCliente,
+  anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
@@ -123,9 +123,9 @@ export function criarApi(
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;
     },
-    async executarComandoCaixa(cmd, comandoId) {
+    async executarComandoCaixa(cmd, comandoId, gerentePin) {
       liberado();
-      return executarComandoCaixa(db, cmd, autor(), ctx(), comandoId);
+      return executarComandoCaixa(db, cmd, autor(gerentePin), ctx(), comandoId);
     },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
     async comandasFechadasDaSessao() {
@@ -221,7 +221,10 @@ export function criarApi(
       const { cliente, compras, fiado } = exportarCliente(db, lojaId, id);
       return {
         cliente, compras, numeros: numerosDoCliente(compras),
-        fiado: { devidoCentavos: fiado.devidoCentavos, recebidoCentavos: fiado.recebidoCentavos, comprasAPrazo: fiado.comprasAPrazo },
+        fiado: {
+          devidoCentavos: fiado.devidoCentavos, recebidoCentavos: fiado.recebidoCentavos, comprasAPrazo: fiado.comprasAPrazo,
+          recebimentos: recebimentosDoCliente(db, lojaId, id),
+        },
       };
     },
     async devedores() { exigirOperador(); return devedores(db, lojaId); },
@@ -237,10 +240,14 @@ export function criarApi(
     async imprimirComprovanteFiado(clienteId) {
       exigirOperador();
       const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);
+      // só o que ainda está em aberto e os recebimentos desde a compra em aberto mais antiga (o passado quitado fica de fora)
+      const abertas = fiado.comprasAPrazo.filter((c) => c.quitadoCentavos < c.valorCentavos);
+      const desde = abertas[0]?.em;
       const comprovante: ConteudoFila = {
         tipo: 'comprovante_fiado', cliente: cliente.nome, devidoCentavos: fiado.devidoCentavos,
-        compras: fiado.comprasAPrazo.map((c) => ({ comandaId: c.comandaId, em: c.em, valorCentavos: c.valorCentavos, quitadoCentavos: c.quitadoCentavos })),
-        recebimentos: fiado.recebimentos.map((r) => ({ em: r.em, valorCentavos: r.valorCentavos, forma: r.forma })),
+        compras: abertas.map((c) => ({ comandaId: c.comandaId, em: c.em, valorCentavos: c.valorCentavos, quitadoCentavos: c.quitadoCentavos })),
+        recebimentos: desde === undefined ? [] : fiado.recebimentos
+          .filter((r) => r.em >= desde).map((r) => ({ em: r.em, valorCentavos: r.valorCentavos, forma: r.forma })),
       };
       db.run(
         "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
