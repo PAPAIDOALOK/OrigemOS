@@ -65,6 +65,24 @@ beforeEach(async () => {
   await api.executarComandoCaixa({ tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 });
 });
 
+describe('sem operador', () => {
+  it('toda a ponte de clientes pede o PIN (buscarCep fica aberto)', async () => {
+    await api.salvarCliente(cliente());
+    const sem = montar();
+    const chamadas: Promise<unknown>[] = [
+      sem.listarClientes(), sem.salvarCliente(cliente({ id: 'k2', telefone: '11977776666' })), sem.arquivarCliente('k1'),
+      sem.reativarCliente('k1'), sem.exportarCliente('k1'), sem.perfilCliente('k1'), sem.devedores(), sem.abrirWhatsApp('k1'),
+      sem.imprimirComprovanteFiado('k1'),
+    ];
+    for (const c of chamadas) await expect(c).rejects.toThrow('Entre com seu PIN');
+    await expect(sem.anonimizarCliente('k1')).rejects.toThrow();
+    await expect(sem.buscarCep('01310100')).resolves.toMatchObject({ rua: 'Rua A' });
+    expect(abertos).toEqual([]);
+    expect(avisosImpressao).toBe(0);
+    expect((await api.listarClientes()).map((c) => c.id)).toEqual(['k1']);
+  });
+});
+
 describe('cadastro de clientes pela ponte', () => {
   it('salva, lista, arquiva e reativa (a loja vem do caixa)', async () => {
     await api.salvarCliente(cliente({ lojaId: 'outra' }));

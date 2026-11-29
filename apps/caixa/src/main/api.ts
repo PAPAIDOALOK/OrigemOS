@@ -79,6 +79,9 @@ export function criarApi(
     const gerente = gerentePin === undefined ? null : pinDeGerente(db, lojaId, limitador, chaveGerente('caixa'), gerentePin);
     return { pessoa: atual, gerente, origem: 'caixa', aparelho: ctxBase.aparelho };
   };
+  const exigirOperador = (): void => {
+    if (!operadorAtivo()) throw new Error(MSG_ENTRE);
+  };
   // cadastros: só o operador gerente; enquanto a loja não tem gerente ativo, liberado (para criar o primeiro)
   const gerenteNoCaixa = (): void => {
     if (!listarPessoas(db, lojaId).some((p) => p.ativo && p.gerente)) return;
@@ -197,26 +200,28 @@ export function criarApi(
     async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
     async definirCategoriasCozinha(categorias) { gerenteNoCaixa(); definirCategoriasCozinha(db, lojaId, categorias); },
 
-    async listarClientes(o) { return listarClientes(db, lojaId, o); },
-    async salvarCliente(c) { salvarCliente(db, { ...c, lojaId }); },
-    async arquivarCliente(id) { arquivarCliente(db, lojaId, id, new Date().toISOString()); },
-    async reativarCliente(id) { reativarCliente(db, lojaId, id, new Date().toISOString()); },
+    async listarClientes(o) { exigirOperador(); return listarClientes(db, lojaId, o); },
+    async salvarCliente(c) { exigirOperador(); salvarCliente(db, { ...c, lojaId }); },
+    async arquivarCliente(id) { exigirOperador(); arquivarCliente(db, lojaId, id, new Date().toISOString()); },
+    async reativarCliente(id) { exigirOperador(); reativarCliente(db, lojaId, id, new Date().toISOString()); },
     async anonimizarCliente(id) {
       // irreversível: sempre o operador gerente (não vale o "sem gerente ainda, liberado" dos cadastros)
       if (!operadorAtivo()?.gerente) throw new Error(MSG_GERENTE);
       anonimizarCliente(db, lojaId, id, new Date().toISOString());
     },
-    async exportarCliente(id) { return JSON.stringify(exportarCliente(db, lojaId, id), null, 2); },
+    async exportarCliente(id) { exigirOperador(); return JSON.stringify(exportarCliente(db, lojaId, id), null, 2); },
     async perfilCliente(id) {
+      exigirOperador();
       const { cliente, compras, fiado } = exportarCliente(db, lojaId, id);
       return {
         cliente, compras, numeros: numerosDoCliente(compras),
         fiado: { devidoCentavos: fiado.devidoCentavos, recebidoCentavos: fiado.recebidoCentavos, comprasAPrazo: fiado.comprasAPrazo },
       };
     },
-    async devedores() { return devedores(db, lojaId); },
+    async devedores() { exigirOperador(); return devedores(db, lojaId); },
     async buscarCep(cep) { return buscarCep(cep, opcoes.fetch); },
     async abrirWhatsApp(clienteId) {
+      exigirOperador();
       const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);
       if (!cliente.telefone) throw new Error('Este cliente não tem telefone');
       if (fiado.devidoCentavos <= 0) throw new Error('Este cliente não tem nada em aberto');
@@ -224,6 +229,7 @@ export function criarApi(
       await opcoes.abrirExterno(linkWhatsApp(cliente.telefone, mensagemCobranca(cliente, fiado.devidoCentavos, NOME_LOJA)));
     },
     async imprimirComprovanteFiado(clienteId) {
+      exigirOperador();
       const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);
       const comprovante: ConteudoFila = {
         tipo: 'comprovante_fiado', cliente: cliente.nome, devidoCentavos: fiado.devidoCentavos,
