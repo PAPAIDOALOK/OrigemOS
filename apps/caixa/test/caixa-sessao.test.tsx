@@ -65,6 +65,31 @@ describe('Caixa (sessão)', () => {
     expect(screen.getByText('http://192.168.0.10:3777')).toBeTruthy();
   });
 
+  it('mostra o fiado a prazo entre as vendas e o recebimento de fiado por forma, só as que têm valor', async () => {
+    instalar({ sessaoAberta: vi.fn(async () => resumo({
+      porForma: { dinheiro: 2000, pix: 3000, debito: 1500, credito: 0, fiado: 4000 },
+      recebimentosFiadoPorForma: { dinheiro: 1000, pix: 500, debito: 0, credito: 0 },
+      suprimentosCentavos: 300, sangriasCentavos: 200, esperadoDinheiroCentavos: 8100,
+    })) });
+    render(<App />);
+    await screen.findByText('Dinheiro esperado');
+    const linhas = [...document.querySelectorAll('.resumo-caixa li')].map((li) => li.textContent!.replace(/\s+/g, ' '));
+    expect(linhas).toEqual([
+      'Troco inicial R$ 50,00', 'Pix R$ 30,00', 'Débito R$ 15,00', 'Crédito R$ 0,00', 'Dinheiro recebido R$ 20,00',
+      'Fiado (a prazo) R$ 40,00',
+      'Recebimento de fiado', 'Dinheiro R$ 10,00', 'Pix R$ 5,00',
+      'Suprimentos R$ 3,00', 'Sangrias R$ 2,00', 'Dinheiro esperado R$ 81,00',
+    ]);
+  });
+
+  it('sem recebimento de fiado na sessão não mostra o bloco', async () => {
+    instalar({ sessaoAberta: vi.fn(async () => resumo()) });
+    render(<App />);
+    await screen.findByText('Dinheiro esperado');
+    expect(screen.getByText('Fiado (a prazo)').parentElement?.textContent).toContain('R$ 0,00');
+    expect(screen.queryByText('Recebimento de fiado')).toBeNull();
+  });
+
   it('fechar pede o dinheiro contado e mostra a diferença em vermelho', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });

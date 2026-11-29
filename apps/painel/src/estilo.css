@@ -155,6 +155,7 @@ h1, h2 { font-family: var(--fonte-titulo); }
 .bloco th + th, .bloco td + td { padding-left: 12px; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .separa td { border-top: 2px solid var(--borda); }
+.grupo td { color: var(--apagado); font-weight: 600; }
 .forte td { font-weight: 700; }
 .bloco.largo { grid-column: 1 / -1; }
 .barras { display: flex; align-items: flex-end; gap: 6px; height: 180px; }

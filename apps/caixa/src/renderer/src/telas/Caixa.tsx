@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { parseReais, type ResumoSessao } from '@origem/core';
+import { parseReais, type FormaRecebimento, type ResumoSessao } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { EnderecoServidor } from '../../../shared/api';
 import { ErroTela, useAtualizar, useExecutor } from './comum';
 import './telas.css';
 
 const dinheiro = (c: number): string => (c < 0 ? `−${reais(-c)}` : reais(c));
+/** recebimento de fiado no resumo: só as formas com valor (negativo quando se estornou aqui o de outra sessão) */
+const FORMAS_RECEBIMENTO: [FormaRecebimento, string][] = [['dinheiro', 'Dinheiro'], ['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']];
 
 function QrGarcom() {
   const [dados, setDados] = useState<EnderecoServidor | null>(null);
@@ -92,6 +94,7 @@ export function Caixa() {
 
   const contadoCentavos = contado.trim() === '' ? null : parseReais(contado);
   const dif = sessao && contadoCentavos !== null ? contadoCentavos - sessao.esperadoDinheiroCentavos : null;
+  const recebimentosFiado = sessao ? FORMAS_RECEBIMENTO.filter(([f]) => sessao.recebimentosFiadoPorForma[f] !== 0) : [];
   const classeDif = (d: number) => `total ${d < 0 ? 'falta' : d > 0 ? 'sobra' : ''}`.trim();
 
   return (
@@ -124,6 +127,15 @@ export function Caixa() {
             <li><span>Débito</span> <span>{reais(sessao.porForma.debito)}</span></li>
             <li><span>Crédito</span> <span>{reais(sessao.porForma.credito)}</span></li>
             <li><span>Dinheiro recebido</span> <span>{reais(sessao.porForma.dinheiro)}</span></li>
+            <li><span>Fiado (a prazo)</span> <span>{reais(sessao.porForma.fiado)}</span></li>
+            {recebimentosFiado.length > 0 && (
+              <>
+                <li className="grupo"><strong>Recebimento de fiado</strong></li>
+                {recebimentosFiado.map(([f, nome]) => (
+                  <li key={f}><span>{nome}</span> <span>{dinheiro(sessao.recebimentosFiadoPorForma[f])}</span></li>
+                ))}
+              </>
+            )}
             <li><span>Suprimentos</span> <span>{reais(sessao.suprimentosCentavos)}</span></li>
             <li><span>Sangrias</span> <span>{reais(sessao.sangriasCentavos)}</span></li>
             <li className="total"><span>Dinheiro esperado</span> <span>{reais(sessao.esperadoDinheiroCentavos)}</span></li>

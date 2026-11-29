@@ -9,8 +9,9 @@ const resumo: ResumoPainel = {
   geradoEm: '2026-11-29T15:00:00.000Z',
   caixa: {
     aberto: true, abertaEm: '2026-11-29T11:00:00.000Z', operador: 'Bia', trocoCentavos: 10000,
-    porForma: { dinheiro: 5000, pix: 12000, debito: 0, credito: 3000, fiado: 0 }, recebidoCentavos: 20000,
-    sangriasCentavos: 0, suprimentosCentavos: 0, esperadoDinheiroCentavos: 15000,
+    porForma: { dinheiro: 5000, pix: 12000, debito: 0, credito: 3000, fiado: 2500 }, recebidoCentavos: 22500,
+    recebimentosFiadoPorForma: { dinheiro: 1000, pix: 700, debito: 0, credito: 0 },
+    sangriasCentavos: 0, suprimentosCentavos: 0, esperadoDinheiroCentavos: 16000,
   },
   comandas: [{ id: 'c1', nome: 'Mesa 2', abertaEm: '2026-11-29T14:00:00.000Z', itens: 3, totalCentavos: 2400, restanteCentavos: 2400 }],
   abertoCentavos: 2400,
@@ -69,6 +70,12 @@ describe('painel do dono', () => {
     expect(screen.getByText('Ticket médio')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Vendas por hora' })).toBeTruthy();
     expect(screen.getByText('Cartão 9')).toBeTruthy();
+    const caixa = screen.getByRole('heading', { name: 'Caixa' }).closest('section')!;
+    expect([...caixa.querySelectorAll('tr')].map((tr) => [...tr.cells].map((td) => td.textContent!.replace(/\s+/g, ' ')).join(' '))).toEqual([
+      'Dinheiro R$ 50,00', 'Pix R$ 120,00', 'Débito R$ 0,00', 'Crédito R$ 30,00', 'Fiado (a prazo) R$ 25,00',
+      'Recebimento de fiado', 'Dinheiro R$ 10,00', 'Pix R$ 7,00',
+      'Troco inicial R$ 100,00', 'Suprimentos R$ 0,00', 'Sangrias R$ 0,00', 'Dinheiro esperado na gaveta R$ 160,00',
+    ]);
   });
 
   it('PIN de garçom não entra no painel', async () => {

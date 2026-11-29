@@ -21,6 +21,7 @@ export class ErroHttp extends Error {
 }
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
+export type FormaRecebimento = Exclude<FormaPagamento, 'fiado'>;
 /** espelho de ResumoPainel (apps/caixa/src/main/painel.ts) */
 export interface ResumoPainel {
   geradoEm: string;
@@ -29,6 +30,7 @@ export interface ResumoPainel {
     | {
       aberto: true; abertaEm: string; operador: string; trocoCentavos: number;
       porForma: Record<FormaPagamento, number>; recebidoCentavos: number;
+      recebimentosFiadoPorForma: Record<FormaRecebimento, number>;
       sangriasCentavos: number; suprimentosCentavos: number; esperadoDinheiroCentavos: number;
     };
   comandas: { id: string; nome: string; abertaEm: string; itens: number; totalCentavos: number; restanteCentavos: number }[];

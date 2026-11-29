@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Autor, Contexto, Insumo, Produto } from '@origem/core';
+import type { Autor, Cliente, Contexto, Insumo, Produto } from '@origem/core';
 import {
-  driverNodeSqlite, executarComando, executarComandoCaixa, migrar, registrarEntrada, repo, salvarMesa, type SqlDriver,
+  driverNodeSqlite, executarComando, executarComandoCaixa, migrar, registrarEntrada, repo, salvarCliente, salvarMesa, type SqlDriver,
 } from '@origem/db';
 import { aprovarAparelho } from '../src/main/acesso';
 import { resumoPainel } from '../src/main/painel';
@@ -20,6 +20,11 @@ const insumo = (id: string, minimo: number): Insumo => ({
   ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 const AGORA = '2026-11-29T12:30:00.000Z';
+const cliente: Cliente = {
+  id: 'k1', lojaId: 'origem', nome: 'João', telefone: '11988881111', email: null, aniversarioDia: null, aniversarioMes: null,
+  tipoDocumento: null, documento: null, razaoSocial: null, inscricaoEstadual: null, endereco: null, observacoes: '',
+  atacadoLiberado: false, arquivado: false, anonimizado: false, atualizadoEm: '2026-01-01T00:00:00Z',
+};
 let n = 0;
 const ctx = (): Contexto => {
   return { lojaId: 'origem', aparelho: 'caixa-1', agora: '2026-11-29T12:00:00.000Z', novoId: () => `id-${++n}` };
@@ -34,6 +39,7 @@ beforeEach(() => {
   salvarMesa(db, { id: 'm1', lojaId: 'origem', numero: 1, nome: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
   salvarMesa(db, { id: 'm2', lojaId: 'origem', numero: 2, nome: 'Varanda', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
   semearPessoas(db);
+  salvarCliente(db, cliente);
 });
 
 describe('resumoPainel', () => {
@@ -108,6 +114,43 @@ describe('vendas do dia', () => {
     expect(v.ultimos.map((p) => [p.id, p.comanda, p.forma, p.valorCentavos])).toEqual([
       ['p3', 'Cartão 7', 'pix', 1600], ['p2', 'Mesa 1', 'dinheiro', 1400], ['p1', 'Mesa 1', 'pix', 1000],
     ]);
+  });
+
+  it('consumo da loja (fiado da casa) não é venda nem recebido no caixa; fiado de cliente é', () => {
+    const comGerente: Autor = { ...autor, gerente: pessoa('bia', true) };
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, autor, ctx());
+    lancar('c1', 'm1', 3);
+    lancar('c2', null, 3);
+    pagar('c1', 'p1', 'pix', 2400);
+    executarComando(db, {
+      tipo: 'pagar', comandaId: 'c2', pagamentoId: 'p2', forma: 'fiado', valorCentavos: 1600, recebidoCentavos: null, itens: [],
+      devedor: { tipo: 'loja', id: null },
+    }, comGerente, ctx());
+    executarComando(db, {
+      tipo: 'pagar', comandaId: 'c2', pagamentoId: 'p3', forma: 'fiado', valorCentavos: 800, recebidoCentavos: null, itens: [],
+      devedor: { tipo: 'cliente', id: 'k1' },
+    }, autor, ctx());
+    const r = resumoPainel(db, 'origem', AGORA);
+    expect(r.vendas.totalCentavos).toBe(3200);
+    expect(r.vendas.ultimos.map((p) => p.id)).toEqual(['p3', 'p1']);
+    expect(r.vendas.porHora.reduce((a, b) => a + b, 0)).toBe(3200);
+    expect(r.caixa).toMatchObject({ aberto: true, recebidoCentavos: 3200, porForma: { pix: 2400, fiado: 2400 } });
+  });
+
+  it('o caixa traz o recebimento de fiado por forma (entra no dinheiro esperado, não no recebido)', () => {
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 1000 }, autor, ctx());
+    lancar('c1', 'm1', 1);
+    executarComando(db, {
+      tipo: 'pagar', comandaId: 'c1', pagamentoId: 'p1', forma: 'fiado', valorCentavos: 800, recebidoCentavos: null, itens: [],
+      devedor: { tipo: 'cliente', id: 'k1' },
+    }, autor, ctx());
+    executarComandoCaixa(db, {
+      tipo: 'receber_fiado', recebimentoId: 'r1', devedor: { tipo: 'cliente', id: 'k1' }, valorCentavos: 500, forma: 'dinheiro', observacao: '',
+    }, autor, ctx());
+    expect(resumoPainel(db, 'origem', AGORA).caixa).toMatchObject({
+      aberto: true, recebidoCentavos: 800, esperadoDinheiroCentavos: 1500,
+      recebimentosFiadoPorForma: { dinheiro: 500, pix: 0, debito: 0, credito: 0 },
+    });
   });
 
   it('pagamentos de outro dia não entram', () => {

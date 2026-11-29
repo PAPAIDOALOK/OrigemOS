@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { formatarReais, type Pessoa } from '@origem/core';
-import { ErroHttp, type Acesso, type Cliente, type FormaPagamento, type ResumoPainel } from './cliente';
+import { ErroHttp, type Acesso, type Cliente, type FormaPagamento, type FormaRecebimento, type ResumoPainel } from './cliente';
 
 export const INTERVALO_MS = 10_000;
 
@@ -163,6 +163,10 @@ function VendasPorHora({ porHora, agoraIso }: { porHora: number[]; agoraIso: str
 
 function Painel({ resumo }: { resumo: ResumoPainel }) {
   const { caixa, comandas, estoqueBaixo, mesas, vendas } = resumo;
+  // só as formas com valor; o recebimento em dinheiro entra no esperado na gaveta (não é venda)
+  const recebimentosFiado = caixa.aberto
+    ? FORMAS.flatMap(([f, nome]) => (f !== 'fiado' && (caixa.recebimentosFiadoPorForma?.[f] ?? 0) !== 0 ? [[f, nome] as [FormaRecebimento, string]] : []))
+    : [];
   return (
     <>
       <div className="cartoes">
@@ -225,8 +229,16 @@ function Painel({ resumo }: { resumo: ResumoPainel }) {
             <table>
               <tbody>
                 {FORMAS.map(([f, nome]) => (
-                  <tr key={f}><td>{nome}</td><td className="num">{reais(caixa.porForma[f] ?? 0)}</td></tr>
+                  <tr key={f}><td>{f === 'fiado' ? 'Fiado (a prazo)' : nome}</td><td className="num">{reais(caixa.porForma[f] ?? 0)}</td></tr>
                 ))}
+                {recebimentosFiado.length > 0 && (
+                  <>
+                    <tr className="separa grupo"><td colSpan={2}>Recebimento de fiado</td></tr>
+                    {recebimentosFiado.map(([f, nome]) => (
+                      <tr key={`fiado-${f}`}><td>{nome}</td><td className="num">{reais(caixa.recebimentosFiadoPorForma[f])}</td></tr>
+                    ))}
+                  </>
+                )}
                 <tr className="separa"><td>Troco inicial</td><td className="num">{reais(caixa.trocoCentavos)}</td></tr>
                 <tr><td>Suprimentos</td><td className="num">{reais(caixa.suprimentosCentavos)}</td></tr>
                 <tr><td>Sangrias</td><td className="num">{reais(caixa.sangriasCentavos)}</td></tr>
