@@ -179,6 +179,29 @@ CREATE TABLE fila_impressao (
 );
 CREATE INDEX idx_fila_estado ON fila_impressao (loja_id, estado);
 `,
+  // v4: preços e promoções — combo e promoção do produto (JSON; NULL = não tem), regras Leve N (JSON) e config da loja
+  // (limite de desconto e horário do atacado). Só acrescenta: os dados da v3 ficam como estão.
+  `
+ALTER TABLE produtos ADD COLUMN combo TEXT;
+ALTER TABLE produtos ADD COLUMN promocao TEXT;
+
+CREATE TABLE regras_leve_n (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  dados TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_regras_leve_n_loja ON regras_leve_n (loja_id);
+CREATE INDEX idx_regras_leve_n_atualizado ON regras_leve_n (atualizado_em);
+
+CREATE TABLE config_loja (
+  loja_id TEXT PRIMARY KEY,
+  desconto_maximo_percentual INTEGER NOT NULL DEFAULT 0,
+  atacado TEXT NOT NULL DEFAULT '{"modo":"sempre","inicio":"08:00","fim":"17:00","fuso":"America/Sao_Paulo"}',
+  atualizado_em TEXT NOT NULL
+);
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;

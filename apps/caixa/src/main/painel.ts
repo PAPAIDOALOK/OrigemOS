@@ -1,7 +1,7 @@
 // Painel do dono (web, /painel/ no Wi-Fi da loja): um retrato da loja agora, só leitura.
 // Os números vêm das mesmas funções do caixa; nada aqui grava no banco.
-import { calcularConta, type EstadoComanda, type FormaPagamento, type Mesa, type Unidade } from '@origem/core';
-import { comandasAbertas, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta, type SqlDriver } from '@origem/db';
+import { type EstadoComanda, type FormaPagamento, type Mesa, type Unidade } from '@origem/core';
+import { comandasAbertas, contaComanda, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta, type SqlDriver } from '@origem/db';
 
 /** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão". */
 export function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
@@ -53,7 +53,7 @@ export interface ResumoPainel {
 export function resumoPainel(db: SqlDriver, lojaId: string, agoraIso: string): ResumoPainel {
   const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
   const mesas = listarMesas(db, lojaId);
-  const abertas = comandasAbertas(db, lojaId).map((estado) => ({ estado, conta: calcularConta(estado, produtos, []) }));
+  const abertas = comandasAbertas(db, lojaId).map((estado) => ({ estado, conta: contaComanda(db, lojaId, estado, produtos) }));
   const comandas: ComandaPainel[] = abertas
     .map(({ estado, conta }) => ({
       id: estado.id, nome: nomeComanda(estado, mesas), abertaEm: estado.abertaEm,

@@ -1,6 +1,6 @@
 import { calcularBaixa } from '../baixa';
 import { formatarReais } from '../dinheiro';
-import type { Contexto, Produto, RegraLeveN } from '../tipos';
+import type { ConfigAtacado, Contexto, Produto, RegraLeveN } from '../tipos';
 import { aplicarPagamento, calcularConta, type Conta, type LinhaConta } from './conta';
 import type { EstadoComanda, ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
@@ -34,6 +34,8 @@ export interface Situacao {
   regras: RegraLeveN[];
   /** acima deste % do valor em aberto do alvo, o desconto pede PIN de gerente (0 = sempre pede) */
   descontoMaximoPercentual: number;
+  /** quando a faixa de atacado vale (config da loja); ausente = sempre */
+  atacado?: ConfigAtacado;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -301,7 +303,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
       if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, s.regras);
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
 
       if (!Number.isInteger(cmd.valorCentavos) ||
@@ -358,7 +360,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de fechar');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, s.regras);
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
       if (conta.restanteCentavos > 0) throw new ErroComando(`Ainda falta ${formatarReais(conta.restanteCentavos)}`);
       if (conta.creditoCentavos > 0) {
         throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);
@@ -392,7 +394,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       const c = comandaAberta(s, cmd.comandaId);
       exigirMotivo(cmd.motivo);
-      const conta = calcularConta(c, s.produtos, s.regras);
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
       const alvo = cmd.alvo === 'conta' ? conta.linhas
         : cmd.alvo === 'item' ? conta.linhas.filter((l) => l.itemId === cmd.itemId) : [];
       if (alvo.length === 0) throw new ErroComando('Item não está nesta comanda');

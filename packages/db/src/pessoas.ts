@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import type { Mesa, Pessoa } from '@origem/core';
+import { ATACADO_PADRAO, type ConfigAtacado, type Mesa, type Pessoa } from '@origem/core';
 import type { SqlDriver } from './driver';
 
 export interface Impressora {
@@ -142,4 +142,40 @@ export function definirCategoriasCozinha(db: SqlDriver, lojaId: string, categori
 export function categoriasCozinha(db: SqlDriver, lojaId: string): string[] {
   return db.all<{ categoria: string }>('SELECT categoria FROM categorias_cozinha WHERE loja_id = ? ORDER BY rowid', [lojaId])
     .map((r) => r.categoria);
+}
+
+/** Configuração de preço da loja. `atualizadoEm` null = nunca salva (valem os padrões). */
+export interface ConfigLoja {
+  lojaId: string;
+  /** acima deste % do valor em aberto do alvo, o desconto pede PIN de gerente (0 = sempre pede) */
+  descontoMaximoPercentual: number;
+  atacado: ConfigAtacado;
+  atualizadoEm: string | null;
+}
+
+export function lerConfigLoja(db: SqlDriver, lojaId: string): ConfigLoja {
+  const l = db.get<{ desconto_maximo_percentual: number; atacado: string; atualizado_em: string }>(
+    'SELECT desconto_maximo_percentual, atacado, atualizado_em FROM config_loja WHERE loja_id = ?', [lojaId],
+  );
+  if (!l) return { lojaId, descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO }, atualizadoEm: null };
+  return {
+    lojaId, descontoMaximoPercentual: l.desconto_maximo_percentual,
+    atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) }, atualizadoEm: l.atualizado_em,
+  };
+}
+
+export function salvarConfigLoja(db: SqlDriver, c: ConfigLoja & { atualizadoEm: string }): void {
+  const p = c.descontoMaximoPercentual;
+  if (!Number.isInteger(p) || p < 0 || p > 100) throw new Error('Limite de desconto inválido');
+  const a = c.atacado;
+  if ((a.modo !== 'sempre' && a.modo !== 'horario') || typeof a.inicio !== 'string' || typeof a.fim !== 'string' || typeof a.fuso !== 'string') {
+    throw new Error('Horário de atacado inválido');
+  }
+  const atacado: ConfigAtacado = { modo: a.modo, inicio: a.inicio, fim: a.fim, fuso: a.fuso };
+  db.run(
+    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atualizado_em) VALUES (?, ?, ?, ?)
+     ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
+       atacado = excluded.atacado, atualizado_em = excluded.atualizado_em`,
+    [c.lojaId, p, JSON.stringify(atacado), c.atualizadoEm],
+  );
 }

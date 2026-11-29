@@ -7,11 +7,11 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-  calcularConta, ErroComando, ErroEscolha,
+  ErroComando, ErroEscolha,
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  comandasAbertas, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
+  comandasAbertas, contaComanda, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
 import { MSG_RESTAURANDO } from '../shared/api';
@@ -35,7 +35,7 @@ export function comandaComConta(
 ): { estado: EstadoComanda; conta: Conta } {
   const estado = lerComanda(db, lojaId, comandaId);
   if (!estado) throw new ErroComando(MSG_NAO_ENCONTRADA);
-  return { estado, conta: calcularConta(estado, produtos, []) };
+  return { estado, conta: contaComanda(db, lojaId, estado, produtos) };
 }
 
 function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {

@@ -1,10 +1,10 @@
 import {
-  decidir, decidirCaixa, estadoComanda, resumoSessao,
-  type Autor, type Aviso, type Comando, type ComandoCaixa, type Contexto, type EstadoComanda, type Evento,
-  type ItemComanda, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
+  calcularBaixa, calcularBaixaCombo, calcularConta, decidir, decidirCaixa, estadoComanda, gruposLeveN, resumoSessao,
+  type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento,
+  type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
-import { categoriasCozinha, listarMesas } from './pessoas';
+import { categoriasCozinha, lerConfigLoja, listarMesas } from './pessoas';
 import { repo } from './repo';
 import { registrarVenda } from './servicos';
 
@@ -41,6 +41,17 @@ function eventosDaComanda(db: SqlDriver, lojaId: string, comandaId: string): Eve
 export function lerComanda(db: SqlDriver, lojaId: string, comandaId: string): EstadoComanda | undefined {
   const eventos = eventosDaComanda(db, lojaId, comandaId);
   return eventos.some((e) => e.tipo === 'comanda_aberta') ? estadoComanda(eventos) : undefined;
+}
+
+/**
+ * Conta da comanda como os comandos a calculam: regras Leve N (ao vivo) e atacado da loja. `produtos`: todos os da
+ * loja, inclusive os desativados depois do lançamento (passe o mapa quando já o tiver, para não reler).
+ */
+export function contaComanda(
+  db: SqlDriver, lojaId: string, c: EstadoComanda,
+  produtos: Map<string, Produto> = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
+): Conta {
+  return calcularConta(c, produtos, repo.listarRegrasLeveN(db, lojaId), { atacado: lerConfigLoja(db, lojaId).atacado });
 }
 
 /** Comandas cujo último evento de situação é abertura ou reabertura, na ordem em que foram abertas. */
@@ -184,6 +195,7 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   }
   const linhagem = [...comandas.values()].flatMap((c) => c.itens.flatMap((i) => [i.id, ...i.origemIds]));
   const sessao = sessaoAberta(db, lojaId);
+  const config = lerConfigLoja(db, lojaId);
   return {
     comandas, abertasPorCartao,
     mesas: new Map(listarMesas(db, lojaId).filter((m) => m.ativo).map((m) => [m.id, m])),
@@ -191,8 +203,9 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     sessaoAberta: sessao ? sessao.sessaoId : null,
     itensImpressos: impressos(db, lojaId, [...new Set(linhagem)]),
     itensExistentes: itensExistentes(db, lojaId, [...new Set(idsNovos(cmd))]),
-    // Task 5 carrega as regras Leve N e o limite de desconto da loja
-    regras: [], descontoMaximoPercentual: 0,
+    regras: repo.listarRegrasLeveN(db, lojaId),
+    descontoMaximoPercentual: config.descontoMaximoPercentual,
+    atacado: config.atacado,
   };
 }
 
@@ -244,13 +257,39 @@ function nomeComanda(c: EstadoComanda, mesas: Map<string, Mesa>): string {
   return partes.join(' · ');
 }
 
-function itemDoPedido(i: { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; observacao: string }, produto: Produto) {
-  const escolhas: string[] = [];
-  for (const [grupoId, opcaoIds] of Object.entries(i.escolhas)) {
+function nomesDasEscolhas(produto: Produto, escolhas: Record<string, string[]>): string[] {
+  const nomes: string[] = [];
+  for (const [grupoId, opcaoIds] of Object.entries(escolhas)) {
     const grupo = produto.ficha.grupos.find((g) => g.id === grupoId);
-    for (const opcaoId of opcaoIds) escolhas.push(grupo?.opcoes.find((o) => o.id === opcaoId)?.nome ?? opcaoId);
+    for (const opcaoId of opcaoIds) nomes.push(grupo?.opcoes.find((o) => o.id === opcaoId)?.nome ?? opcaoId);
   }
-  return { produto: produto.nome, quantidade: i.quantidade, escolhas, observacao: i.observacao };
+  return nomes;
+}
+
+/** O que a cozinha precisa de um item (lançado ou da comanda; eventos antigos não têm retrato nem escolhas de combo). */
+type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao'> &
+  { escolhasCombo?: EscolhaComponente[] | null; retrato?: ItemLancado['retrato'] };
+
+/** Unidades de componente de um combo cujo produto é de categoria da cozinha (na ordem das escolhas). */
+function componentesDaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinha: Set<string>): EscolhaComponente[] {
+  if (!i.retrato?.combo) return [];
+  return (i.escolhasCombo ?? []).filter((e) => cozinha.has(produtos.get(e.produtoId)?.categoria ?? ''));
+}
+
+/** O item vai para a cozinha: o produto é de categoria da cozinha ou é um combo com algum componente dela. */
+function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinha: Set<string>): boolean {
+  return cozinha.has(produtos.get(i.produtoId)?.categoria ?? '') || componentesDaCozinha(i, produtos, cozinha).length > 0;
+}
+
+/** Linha do pedido; combo leva `componentes` (os da cozinha, um por unidade de componente, com as escolhas de cada um). */
+function itemDoPedido(i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>) {
+  const linha = { produto: produto.nome, quantidade: i.quantidade, escolhas: nomesDasEscolhas(produto, i.escolhas), observacao: i.observacao };
+  if (!i.retrato?.combo) return linha;
+  const componentes = componentesDaCozinha(i, produtos, cozinha).map((e) => {
+    const componente = produtos.get(e.produtoId)!;
+    return { produto: componente.nome, escolhas: nomesDasEscolhas(componente, e.escolhas) };
+  });
+  return { ...linha, componentes };
 }
 
 /** Até a Task 7, o conteúdo da fila é o JSON do pedido (depois vira bytes ESC/POS). */
@@ -277,14 +316,18 @@ function tirarDoPedidoPendente(db: SqlDriver, lojaId: string, item: ItemComanda)
   );
   for (const l of linhas) {
     const ids = JSON.parse(l.itens) as string[];
-    const pedido = JSON.parse(new TextDecoder().decode(l.conteudo)) as { itens: { quantidade: number }[] };
+    const pedido = JSON.parse(new TextDecoder().decode(l.conteudo)) as { itens: { quantidade: number; componentes?: unknown[] }[] };
     const k = ids.findIndex((id) => linhagem.includes(id));
     const linha = pedido.itens[k];
     if (k < 0 || !linha) continue;
+    const antes = linha.quantidade;
     linha.quantidade -= item.quantidade;
     if (linha.quantidade <= 0) {
       ids.splice(k, 1);
       pedido.itens.splice(k, 1);
+    } else if (linha.componentes) {
+      // combo: os componentes andam por unidade de combo, na mesma proporção
+      linha.componentes = linha.componentes.slice(0, (linha.componentes.length / antes) * linha.quantidade);
     }
     db.run(
       'UPDATE fila_impressao SET itens = ?, conteudo = ?, visto = ? WHERE id = ?',
@@ -301,8 +344,79 @@ function avisarCancelamento(
   if (!produto) return;
   enfileirar(db, `cancelamento:${item.id}`, [], {
     tipo: 'cancelamento', comanda: nomeComanda(c, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
-    itens: [itemDoPedido(item, produto)], motivo,
+    itens: [itemDoPedido(item, produto, s.produtos, new Set(categoriasCozinha(db, ctx.lojaId)))], motivo,
   }, ctx);
+}
+
+/**
+ * Baixa de um item lançado (referencia = id do item): combo pela composição do retrato, cada unidade de componente
+ * com a sua escolha, mais os utensílios; produto comum pela ficha. Estoque negativo só avisa.
+ */
+function baixarItem(db: SqlDriver, i: ItemLancado, s: Situacao, ctx: Contexto): Aviso[] {
+  if (!i.retrato.combo) {
+    return registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas }, ctx).avisos;
+  }
+  if (repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: i.id }).length > 0) return [];
+  const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
+  const { movimentos, avisos } = calcularBaixaCombo(
+    { produto: s.produtos.get(i.produtoId)!, quantidade: i.quantidade, escolhasCombo: i.escolhasCombo ?? [], retrato: i.retrato },
+    s.produtos, insumos, repo.saldos(db, ctx.lojaId), i.id, ctx,
+  );
+  repo.inserirMovimentos(db, movimentos);
+  return avisos;
+}
+
+/** Grupos Leve N fechados da comanda, por regra (com as regras e o atacado da loja); comanda inexistente: nenhum. */
+function gruposDa(c: EstadoComanda | undefined, s: Situacao): Map<string, number> {
+  return c ? gruposLeveN(calcularConta(c, s.produtos, s.regras, { atacado: s.atacado })) : new Map();
+}
+
+/**
+ * Acompanha do Leve N (referencia = acompanha:<comandaId>:<regraId>, tipo venda): grupo a mais baixa a ficha do
+ * produto acompanhante × quantidade × grupos novos (só os insumos fixos: o acompanha não tem escolha); grupo a menos
+ * devolve a parte proporcional do que esta referência baixou, assim volta exatamente o que saiu, mesmo que a regra
+ * ou a ficha tenham mudado depois.
+ */
+function ajustarAcompanha(
+  db: SqlDriver, comandaId: string, antes: Map<string, number>, depois: Map<string, number>, s: Situacao, ctx: Contexto,
+): Aviso[] {
+  const avisos: Aviso[] = [];
+  for (const regraId of new Set([...antes.keys(), ...depois.keys()])) {
+    const de = antes.get(regraId) ?? 0;
+    const para = depois.get(regraId) ?? 0;
+    if (de === para) continue;
+    const referencia = `acompanha:${comandaId}:${regraId}`;
+    if (para > de) {
+      const acompanha = s.regras.find((r) => r.id === regraId)?.acompanha;
+      const produto = acompanha ? s.produtos.get(acompanha.produtoId) : undefined;
+      if (!acompanha || !produto) continue;
+      const fator = acompanha.quantidade * (para - de);
+      const fixos = produto.ficha.fixos.map((c) => ({ insumoId: c.insumoId, quantidade: c.quantidade * fator }));
+      if (fixos.length === 0) continue;
+      const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
+      const r = calcularBaixa(
+        { produto: { ...produto, ficha: { fixos, grupos: [] } }, quantidade: 1, escolhas: {} },
+        insumos, repo.saldos(db, ctx.lojaId, fixos.map((c) => c.insumoId)), referencia, ctx,
+      );
+      repo.inserirMovimentos(db, r.movimentos);
+      avisos.push(...r.avisos);
+    } else {
+      const soma = new Map<string, Movimento>();
+      for (const m of repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia, tipo: 'venda' })) {
+        const k = `${m.insumoId}:${m.parte}`;
+        const atual = soma.get(k);
+        if (atual) atual.quantidade += m.quantidade;
+        else soma.set(k, { ...m });
+      }
+      const opostos: Movimento[] = [...soma.values()].filter((m) => m.quantidade !== 0).map((m) => ({
+        id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: m.insumoId, parte: m.parte,
+        quantidade: (-m.quantidade * (de - para)) / de, tipo: 'venda', custoUnitarioCentavos: null, custoTotalCentavos: null,
+        referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
+      }));
+      repo.inserirMovimentos(db, opostos);
+    }
+  }
+  return avisos;
 }
 
 /**
@@ -324,15 +438,13 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
     const antes = s.comandas.get(cmd.comandaId);
     for (const e of eventos) {
       if (e.tipo === 'itens_lancados') {
-        for (const i of e.itens) {
-          avisos.push(...registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas }, ctx).avisos);
-        }
+        for (const i of e.itens) avisos.push(...baixarItem(db, i, s, ctx));
         const cozinha = new Set(categoriasCozinha(db, ctx.lojaId));
-        const daCozinha = e.itens.filter((i) => cozinha.has(s.produtos.get(i.produtoId)?.categoria ?? ''));
+        const daCozinha = e.itens.filter((i) => vaiParaCozinha(i, s.produtos, cozinha));
         if (daCozinha.length > 0 && antes) {
           enfileirar(db, e.loteId, daCozinha.map((i) => i.id), {
             tipo: 'pedido', comanda: nomeComanda(antes, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
-            itens: daCozinha.map((i) => itemDoPedido(i, s.produtos.get(i.produtoId)!)),
+            itens: daCozinha.map((i) => itemDoPedido(i, s.produtos.get(i.produtoId)!, s.produtos, cozinha)),
           }, ctx);
         }
       } else if (e.tipo === 'item_cancelado' && antes) {
@@ -346,6 +458,13 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
           tirarDoPedidoPendente(db, ctx.lojaId, item);
           avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
         }
+      }
+    }
+
+    // itens, pagamentos ou fechamento mudaram: o acompanha segue a diferença de grupos Leve N de cada comanda envolvida
+    if (eventos.length > 0 && cmd.tipo !== 'abrir' && cmd.tipo !== 'trocar_mesa') {
+      for (const [id, c] of s.comandas) {
+        avisos.push(...ajustarAcompanha(db, id, gruposDa(c, s), gruposDa(lerComanda(db, ctx.lojaId, id), s), s, ctx));
       }
     }
 

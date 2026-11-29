@@ -1,4 +1,4 @@
-import type { Insumo, Movimento, Produto, Saldo, TipoMovimento } from '@origem/core';
+import { normalizarRegraLeveN, validarRegraLeveN, type Insumo, type Movimento, type Produto, type RegraLeveN, type Saldo, type TipoMovimento } from '@origem/core';
 import type { SqlDriver } from './driver';
 import { MIGRACOES } from './schema';
 
@@ -34,7 +34,7 @@ interface LinhaInsumo {
 }
 interface LinhaProduto {
   id: string; loja_id: string; nome: string; categoria: string; preco_centavos: number; codigo: string | null;
-  faixas_preco: string; ficha: string; ativo: number; atualizado_em: string;
+  faixas_preco: string; ficha: string; combo: string | null; promocao: string | null; ativo: number; atualizado_em: string;
 }
 interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: Movimento['parte']; quantidade: number; tipo: TipoMovimento;
@@ -47,7 +47,8 @@ const paraInsumo = (r: LinhaInsumo): Insumo => ({
 });
 const paraProduto = (r: LinhaProduto): Produto => ({
   id: r.id, lojaId: r.loja_id, nome: r.nome, categoria: r.categoria, precoCentavos: r.preco_centavos, codigo: r.codigo,
-  faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha), combo: null, promocao: null, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+  faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha),
+  combo: r.combo === null ? null : JSON.parse(r.combo), promocao: r.promocao === null ? null : JSON.parse(r.promocao), ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
 });
 const paraMovimento = (r: LinhaMovimento): Movimento => ({
   id: r.id, lojaId: r.loja_id, insumoId: r.insumo_id, parte: r.parte, quantidade: r.quantidade, tipo: r.tipo,
@@ -72,17 +73,37 @@ export const repo = {
 
   salvarProduto(db: SqlDriver, p: Produto): void {
     db.run(
-      `INSERT INTO produtos (id, loja_id, nome, categoria, preco_centavos, codigo, faixas_preco, ficha, ativo, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO produtos (id, loja_id, nome, categoria, preco_centavos, codigo, faixas_preco, ficha, combo, promocao, ativo, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, categoria = excluded.categoria,
          preco_centavos = excluded.preco_centavos, codigo = excluded.codigo, faixas_preco = excluded.faixas_preco,
-         ficha = excluded.ficha, ativo = excluded.ativo, atualizado_em = excluded.atualizado_em`,
-      [p.id, p.lojaId, p.nome, p.categoria, p.precoCentavos, p.codigo, JSON.stringify(p.faixasPreco), JSON.stringify(p.ficha), p.ativo ? 1 : 0, p.atualizadoEm],
+         ficha = excluded.ficha, combo = excluded.combo, promocao = excluded.promocao, ativo = excluded.ativo,
+         atualizado_em = excluded.atualizado_em`,
+      [p.id, p.lojaId, p.nome, p.categoria, p.precoCentavos, p.codigo, JSON.stringify(p.faixasPreco), JSON.stringify(p.ficha),
+        p.combo == null ? null : JSON.stringify(p.combo), p.promocao == null ? null : JSON.stringify(p.promocao), p.ativo ? 1 : 0, p.atualizadoEm],
     );
   },
 
   listarProdutos(db: SqlDriver, lojaId: string): Produto[] {
     return db.all<LinhaProduto>('SELECT * FROM produtos WHERE loja_id = ? ORDER BY rowid', [lojaId]).map(paraProduto);
+  },
+
+  /** Grava a regra Leve N já normalizada (formato antigo vira o atual); regra inválida é recusada. */
+  salvarRegraLeveN(db: SqlDriver, regra: RegraLeveN): void {
+    validarRegraLeveN(regra);
+    const r = normalizarRegraLeveN(regra);
+    db.run(
+      `INSERT INTO regras_leve_n (id, loja_id, dados, atualizado_em, sincronizado) VALUES (?, ?, ?, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, dados = excluded.dados,
+         atualizado_em = excluded.atualizado_em, sincronizado = 0`,
+      [r.id, r.lojaId, JSON.stringify(r), r.atualizadoEm],
+    );
+  },
+
+  /** Todas as regras Leve N da loja (ativas ou não), na ordem de cadastro, no formato atual. */
+  listarRegrasLeveN(db: SqlDriver, lojaId: string): RegraLeveN[] {
+    return db.all<{ dados: string }>('SELECT dados FROM regras_leve_n WHERE loja_id = ? ORDER BY rowid', [lojaId])
+      .map((l) => normalizarRegraLeveN(JSON.parse(l.dados) as RegraLeveN));
   },
 
   /** `sincronizado`: true só para movimentos que vieram da nuvem (restauração), para não reenviá-los. */
