@@ -20,11 +20,15 @@ export interface Produto {
   codigo: string | null; faixasPreco: FaixaPreco[]; ficha: FichaTecnica;
   combo: Combo | null; promocao: PromocaoProduto | null; ativo: boolean; atualizadoEm: string;
 }
+/** Vale para a unidade se o produto está em `produtos` ou a categoria em `categorias`. */
 export interface RegraLeveN {
-  id: string; lojaId: string; nome: string; categorias: string[]; n: number; precoGrupoCentavos: number;
-  acompanha: { insumoId: string; quantidade: number } | null; inicio: string | null; fim: string | null;
+  id: string; lojaId: string; nome: string; categorias: string[]; produtos: string[]; n: number; precoGrupoCentavos: number;
+  /** produto que vai junto, sem preço (a baixa usa a ficha dele) */
+  acompanha: { produtoId: string; quantidade: number } | null; inicio: string | null; fim: string | null;
   ativa: boolean; atualizadoEm: string;
 }
+/** Quando a faixa de atacado vale: sempre, ou só na janela HH:MM (no fuso da loja; pode virar a noite). */
+export interface ConfigAtacado { modo: 'sempre' | 'horario'; inicio: string; fim: string; fuso: string }
 export type TipoMovimento = 'entrada' | 'venda' | 'perda' | 'ajuste_contagem' | 'abertura_garrafa';
 export interface Movimento {
   id: string; lojaId: string; insumoId: string;

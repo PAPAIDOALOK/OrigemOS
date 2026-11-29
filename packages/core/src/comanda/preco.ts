@@ -1,5 +1,5 @@
-import { promocaoVigente, regraVigente, retratoDe } from '../promocao';
-import type { FaixaPreco, Produto, RegraLeveN } from '../tipos';
+import { atacadoValeEm, normalizarRegraLeveN, promocaoVigente, regraVigente, retratoDe } from '../promocao';
+import type { ConfigAtacado, FaixaPreco, Produto, RegraLeveN } from '../tipos';
 import type { EstadoComanda, ItemComanda } from './estado';
 import type { RetratoPreco } from './tipos';
 
@@ -42,6 +42,8 @@ interface Unidade {
   referencia: number;
   /** soma das reduções de desconto da posição (na paga, a parte do desconto que ela já levou) */
   reducao: number;
+  /** lançada dentro da janela do atacado (conta para a faixa e pode receber o preço dela) */
+  atacado: boolean;
   emGrupo: boolean; precoCentavos: number; regra: string;
 }
 
@@ -61,10 +63,13 @@ function ordemDoGrupo(a: Unidade, b: Unidade): number {
     || a.indice - b.indice;
 }
 
-/** Quantas unidades (pagas ou abertas) de cada produto ainda estão fora de grupo; combos não contam. */
+/**
+ * Quantas unidades (pagas ou abertas) de cada produto ainda estão fora de grupo e foram lançadas na janela do
+ * atacado; combos não contam.
+ */
 function contagemSemGrupo(unidades: Unidade[]): Map<string, number> {
   const m = new Map<string, number>();
-  for (const u of unidades) if (!u.emGrupo && !u.combo) m.set(u.produto.id, (m.get(u.produto.id) ?? 0) + 1);
+  for (const u of unidades) if (!u.emGrupo && !u.combo && u.atacado) m.set(u.produto.id, (m.get(u.produto.id) ?? 0) + 1);
   return m;
 }
 
@@ -76,7 +81,7 @@ function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentav
   const acrescimo = u.retrato.acrescimoCentavos;
   const promocao = u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm) ? u.retrato.promocao : null;
   const semFaixa = promocao ? promocao.precoCentavos : u.retrato.precoBaseCentavos;
-  const faixa = faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0);
+  const faixa = u.atacado ? faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0) : null;
   if (faixa && faixa.precoUnitarioCentavos < semFaixa) {
     return { precoCentavos: faixa.precoUnitarioCentavos + acrescimo, regra: `Atacado ${faixa.aPartirDe}+` };
   }
@@ -87,19 +92,6 @@ function precoCombo(u: Unidade): number {
   const r = u.retrato;
   const base = r.promocao && promocaoVigente(r.promocao, u.item.lancadoEm) ? r.promocao.precoCentavos : r.precoBaseCentavos;
   return base + r.acrescimoCentavos;
-}
-
-/** Próximo grupo da regra (as N mais caras ainda sem grupo) e quanto ele economiza; null se não fecha. */
-function proximoGrupo(r: RegraLeveN, unidades: Unidade[], contagem: Map<string, number>): { grupo: Unidade[]; economia: number } | null {
-  if (!Number.isInteger(r.n) || r.n < 2 || !Number.isInteger(r.precoGrupoCentavos) || r.precoGrupoCentavos < 0) return null;
-  const candidatas = unidades
-    .filter((u) => !u.emGrupo && !u.combo && r.categorias.includes(u.produto.categoria) && regraVigente(r, u.item.lancadoEm))
-    .sort(ordemDoGrupo);
-  if (candidatas.length < r.n) return null;
-  const grupo = candidatas.slice(0, r.n);
-  const pagariam = grupo.reduce((s, u) => s + (u.paga !== null ? cheiaDaPaga(u) : precoSemGrupo(u, contagem).precoCentavos), 0);
-  const economia = pagariam - r.precoGrupoCentavos;
-  return economia > 0 ? { grupo, economia } : null;
 }
 
 /** Reparte o preço do grupo entre as abertas (descontadas as pagas), proporcional à referência; centavos na última. */
@@ -131,21 +123,98 @@ function fecharGrupo(r: RegraLeveN, grupo: Unidade[]): void {
 const maisAntiga = (a: RegraLeveN, b: RegraLeveN): number =>
   instante(a.atualizadoEm) - instante(b.atualizadoEm) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** Regra cujo próximo grupo economiza mais; empate: a atualizada há mais tempo, depois o id. */
-function melhorGrupo(regras: RegraLeveN[], unidades: Unidade[]): { regra: RegraLeveN; grupo: Unidade[] } | null {
-  const contagem = contagemSemGrupo(unidades);
-  let melhor: { regra: RegraLeveN; grupo: Unidade[]; economia: number } | null = null;
+const regraUtil = (r: RegraLeveN): boolean =>
+  Number.isInteger(r.n) && r.n >= 2 && Number.isInteger(r.precoGrupoCentavos) && r.precoGrupoCentavos >= 0;
+
+/** Candidata da regra: fora de combo, lançada na vigência, com o produto na lista ou a categoria atual na lista. */
+const candidata = (r: RegraLeveN, u: Unidade): boolean =>
+  !u.combo && regraVigente(r, u.item.lancadoEm) && (r.produtos.includes(u.produto.id) || r.categorias.includes(u.produto.categoria));
+
+/** Regras com o mesmo conjunto de unidades candidatas (o inicial; as que já estão em grupo saem na hora). */
+interface Familia { regras: RegraLeveN[]; unidades: Unidade[]; maisAntiga: RegraLeveN }
+
+function familias(regras: RegraLeveN[], unidades: Unidade[]): Familia[] {
+  const porChave = new Map<string, Familia>();
   for (const r of regras) {
-    const g = proximoGrupo(r, unidades, contagem);
-    if (!g) continue;
-    if (!melhor || g.economia > melhor.economia || (g.economia === melhor.economia && maisAntiga(r, melhor.regra) < 0)) {
-      melhor = { regra: r, ...g };
+    const lista = unidades.filter((u) => candidata(r, u));
+    if (lista.length === 0) continue;
+    const chave = lista.map((u) => `${u.item.id}#${u.indice}`).sort().join('|');
+    const f = porChave.get(chave);
+    if (!f) porChave.set(chave, { regras: [r], unidades: lista, maisAntiga: r });
+    else {
+      f.regras.push(r);
+      if (maisAntiga(r, f.maisAntiga) < 0) f.maisAntiga = r;
     }
+  }
+  return [...porChave.values()];
+}
+
+type Grupo = { regra: RegraLeveN; grupo: Unidade[] };
+/** Uma combinação de grupos sobre as unidades livres ordenadas; `inicio` = posição da 1ª unidade do grupo. */
+interface Plano { economia: number; grupos: { regra: RegraLeveN; inicio: number }[] }
+
+/** Maior economia; empate: menos grupos, depois o grupo maior, depois as regras mais antigas. */
+function comparaPlanos(a: Plano, b: Plano): number {
+  if (a.economia !== b.economia) return b.economia - a.economia;
+  if (a.grupos.length !== b.grupos.length) return a.grupos.length - b.grupos.length;
+  const tamanhos = (p: Plano) => p.grupos.map((g) => g.regra.n).sort((x, y) => y - x);
+  const ta = tamanhos(a);
+  const tb = tamanhos(b);
+  for (let k = 0; k < ta.length; k++) if (ta[k] !== tb[k]) return tb[k]! - ta[k]!;
+  for (let k = 0; k < a.grupos.length; k++) {
+    const d = maisAntiga(a.grupos[k]!.regra, b.grupos[k]!.regra);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+/**
+ * Programação dinâmica sobre as unidades livres da família, da mais cara para a mais barata: os grupos cobrem as
+ * `i` primeiras em blocos seguidos, de qualquer regra da família, e cada grupo só entra se economizar contra o
+ * que aquelas unidades pagariam nos passos 3–4. Devolve a combinação de maior economia; null se nenhuma economiza.
+ */
+function melhorPlano(f: Familia, livres: Unidade[], contagem: Map<string, number>): Plano | null {
+  const acumulado = [0];
+  for (const u of livres) {
+    const pagaria = u.paga !== null ? cheiaDaPaga(u) : precoSemGrupo(u, contagem).precoCentavos;
+    acumulado.push(acumulado[acumulado.length - 1]! + pagaria);
+  }
+  const porTamanho: (Plano | null)[] = [{ economia: 0, grupos: [] }];
+  let melhor: Plano | null = null;
+  for (let i = 1; i <= livres.length; i++) {
+    let atual: Plano | null = null;
+    for (const r of f.regras) {
+      const antes = i >= r.n ? porTamanho[i - r.n] : null;
+      if (!antes) continue;
+      const economiaGrupo = acumulado[i]! - acumulado[i - r.n]! - r.precoGrupoCentavos;
+      if (economiaGrupo <= 0) continue;
+      const plano = { economia: antes.economia + economiaGrupo, grupos: [...antes.grupos, { regra: r, inicio: i - r.n }] };
+      if (!atual || comparaPlanos(plano, atual) < 0) atual = plano;
+    }
+    porTamanho.push(atual);
+    if (atual && (!melhor || comparaPlanos(atual, melhor) < 0)) melhor = atual;
   }
   return melhor;
 }
 
-type Grupo = { regra: RegraLeveN; grupo: Unidade[] };
+/**
+ * Próximo grupo a fechar: a família cuja melhor combinação economiza mais (empate: a da regra mais antiga) fecha o
+ * 1º grupo dela (as unidades mais caras); no passo seguinte tudo é refeito sem as unidades já usadas.
+ */
+function proximoGrupo(fs: Familia[], unidades: Unidade[]): Grupo | null {
+  const contagem = contagemSemGrupo(unidades);
+  let melhor: { familia: Familia; livres: Unidade[]; plano: Plano } | null = null;
+  for (const f of fs) {
+    const livres = f.unidades.filter((u) => !u.emGrupo).sort(ordemDoGrupo);
+    const plano = melhorPlano(f, livres, contagem);
+    if (!plano) continue;
+    const d = melhor ? comparaPlanos(plano, melhor.plano) : -1;
+    if (d < 0 || (d === 0 && maisAntiga(f.maisAntiga, melhor!.familia.maisAntiga) < 0)) melhor = { familia: f, livres, plano };
+  }
+  if (!melhor) return null;
+  const { regra, inicio } = melhor.plano.grupos[0]!;
+  return { regra, grupo: melhor.livres.slice(inicio, inicio + regra.n) };
+}
 
 /** Preço de todas as unidades abertas com só estes grupos fechados (passos 2–5); devolve o total aberto líquido. */
 function precificar(unidades: Unidade[], grupos: Grupo[]): number {
@@ -199,10 +268,13 @@ function fecharConta(c: EstadoComanda, linhas: LinhaConta[], totalCentavos: numb
  * combo tem preço próprio e fica fora de Leve N e atacado. Unidades pagas ficam congeladas, mas contam
  * para formar grupos e faixas. Promoção e Leve N valem pela hora de lançamento do item. Uma promoção
  * nunca encarece a conta: dos grupos Leve N, ficam os primeiros k que dão o menor total. Descontos
- * (reduções por unidade) saem do preço de cada unidade aberta, sem deixá-la negativa.
+ * (reduções por unidade) saem do preço de cada unidade aberta, sem deixá-la negativa. Com `opcoes.atacado`, a
+ * faixa de atacado só vale (e só conta) para unidades lançadas dentro da janela; sem ela, vale sempre.
  * Comanda fechada com valores gravados (`c.final`) é lida deles, nunca recalculada.
  */
-export function calcularConta(c: EstadoComanda, produtos: Map<string, Produto>, regras: RegraLeveN[]): Conta {
+export function calcularConta(
+  c: EstadoComanda, produtos: Map<string, Produto>, regras: RegraLeveN[], opcoes: { atacado?: ConfigAtacado } = {},
+): Conta {
   if (c.final) return contaGravada(c, c.final);
 
   const ativos = c.itens.filter((i) => !i.cancelado);
@@ -213,13 +285,14 @@ export function calcularConta(c: EstadoComanda, produtos: Map<string, Produto>, 
     if (!produto) throw new Error(`Produto não encontrado: ${item.produtoId}`);
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
     const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm);
+    const atacado = !opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm);
     const precosPagos = item.pagas.flatMap((p) => Array<number>(p.quantidade).fill(p.precoUnitarioCentavos));
     const lista: Unidade[] = [];
     for (let indice = 0; indice < item.quantidade; indice++) {
       lista.push({
         item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice] ?? null,
         referencia: retrato.precoBaseCentavos + retrato.acrescimoCentavos,
-        reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)),
+        reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)), atacado,
         emGrupo: false, precoCentavos: 0, regra: '',
       });
     }
@@ -227,9 +300,11 @@ export function calcularConta(c: EstadoComanda, produtos: Map<string, Produto>, 
     unidades.push(...lista);
   }
 
-  // passo 2: sequência de grupos Leve N, um por vez, sempre o que mais economiza naquele momento
+  // passo 2: regras com as mesmas candidatas formam uma família; a cada passo, a família de maior economia
+  // fecha o 1º grupo da sua melhor combinação
+  const fs = familias(regras.map(normalizarRegraLeveN).filter(regraUtil), unidades);
   const sequencia: Grupo[] = [];
-  for (let g = melhorGrupo(regras, unidades); g; g = melhorGrupo(regras, unidades)) {
+  for (let g = proximoGrupo(fs, unidades); g; g = proximoGrupo(fs, unidades)) {
     fecharGrupo(g.regra, g.grupo);
     sequencia.push(g);
   }

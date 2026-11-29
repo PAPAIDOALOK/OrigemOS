@@ -12,7 +12,7 @@ const produto = (extra: Partial<Produto> = {}): Produto => ({
 });
 const mapa = (...ps: Produto[]) => new Map(ps.map((p) => [p.id, p]));
 const regra = (extra: Partial<RegraLeveN> = {}): RegraLeveN => ({
-  id: 'r1', lojaId: 'L1', nome: 'Cervejas 3 por R$ 25', categorias: ['Cervejas'], n: 3, precoGrupoCentavos: 2500,
+  id: 'r1', lojaId: 'L1', nome: 'Cervejas 3 por R$ 25', categorias: ['Cervejas'], produtos: [], n: 3, precoGrupoCentavos: 2500,
   acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
 });
 /** Item com retrato tirado do produto na hora do lançamento. */
@@ -293,5 +293,84 @@ describe('motor de preço: descontos, final e eventos antigos', () => {
     // empate no preço e na hora: ordem pelo id do item
     expect(regras(r1, 'ia')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Leve N: Cervejas 3 por R$ 25']);
     expect(regras(r1, 'ib')).toEqual(['Leve N: Cervejas 3 por R$ 25', 'Normal']);
+  });
+});
+
+describe('motor de preço: Leve N v2 (família, produto, atacado no horário)', () => {
+  it('família "3 por R$ 25" + "6 por R$ 45" com 7 latas de R$ 10: 1 grupo de 6 (4500) + 1 avulsa (1000)', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 1000 });
+    const tres = regra({ id: 'tres', nome: '3 por R$ 25', precoGrupoCentavos: 2500 });
+    const seis = regra({ id: 'seis', nome: '6 por R$ 45', n: 6, precoGrupoCentavos: 4500 });
+    const conta = calcularConta(comanda([item('i', lata, 7)]), mapa(lata), [tres, seis]);
+    expect(conta.totalCentavos).toBe(5500);
+    expect(precos(conta, 'i')).toEqual([750, 750, 750, 750, 750, 750, 1000]);
+    expect(regras(conta, 'i')).toEqual([...Array(6).fill('Leve N: 6 por R$ 45'), 'Normal']);
+  });
+
+  it('família: a combinação de maior economia vence o maior grupo sozinho (6 latas, "3 por R$ 25" e "4 por R$ 32")', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 1000 });
+    const tres = regra({ id: 'tres', nome: '3 por R$ 25', precoGrupoCentavos: 2500 });
+    const quatro = regra({ id: 'quatro', nome: '4 por R$ 32', n: 4, precoGrupoCentavos: 3200 });
+    // um grupo por vez: 4 por 32 (economia 800) e sobram 2 avulsas = 5200; família: 3 + 3 = 5000
+    const conta = calcularConta(comanda([item('i', lata, 6)]), mapa(lata), [quatro, tres]);
+    expect(conta.totalCentavos).toBe(5000);
+    expect(regras(conta, 'i')).toEqual(Array(6).fill('Leve N: 3 por R$ 25'));
+  });
+
+  it('família: empate na economia fica com menos grupos', () => {
+    const p = produto({ precoCentavos: 1500 });
+    const dois = regra({ id: 'dois', nome: '2 por R$ 20', n: 2, precoGrupoCentavos: 2000 });
+    const quatro = regra({ id: 'quatro', nome: '4 por R$ 40', n: 4, precoGrupoCentavos: 4000 });
+    const conta = calcularConta(comanda([item('i', p, 4)]), mapa(p), [dois, quatro]);
+    expect(conta.totalCentavos).toBe(4000);
+    expect(regras(conta, 'i')).toEqual(Array(4).fill('Leve N: 4 por R$ 40'));
+  });
+
+  it('família: 9 latas com "3 por R$ 25" e "6 por R$ 45" = 6 + 3 (7000)', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 1000 });
+    const tres = regra({ id: 'tres', nome: '3 por R$ 25', precoGrupoCentavos: 2500 });
+    const seis = regra({ id: 'seis', nome: '6 por R$ 45', n: 6, precoGrupoCentavos: 4500 });
+    const conta = calcularConta(comanda([item('i', lata, 9)]), mapa(lata), [tres, seis]);
+    expect(conta.totalCentavos).toBe(7000);
+  });
+
+  it('regra por produto pega o produto fora da categoria', () => {
+    const gin = produto({ id: 'gin', categoria: 'Drinks', precoCentavos: 1000 });
+    const r = regra({ nome: '2 gin por R$ 15', categorias: ['Cervejas'], produtos: ['gin'], n: 2, precoGrupoCentavos: 1500 });
+    const conta = calcularConta(comanda([item('i', gin, 2)]), mapa(gin), [r]);
+    expect(conta.totalCentavos).toBe(1500);
+    expect(regras(conta, 'i')).toEqual(['Leve N: 2 gin por R$ 15', 'Leve N: 2 gin por R$ 15']);
+    const outro = produto({ id: 'vodka', categoria: 'Drinks', precoCentavos: 1000 });
+    expect(calcularConta(comanda([item('i', outro, 2)]), mapa(outro), [r]).totalCentavos).toBe(2000);
+  });
+
+  it('regra antiga (sem produtos, acompanha com insumoId) vale pela categoria', () => {
+    const p = produto({ precoCentavos: 1000 });
+    const antiga = { ...regra(), acompanha: { insumoId: 'gelo', quantidade: 1 } } as unknown as RegraLeveN;
+    delete (antiga as Partial<RegraLeveN>).produtos;
+    const conta = calcularConta(comanda([item('i', p, 3)]), mapa(p), [antiga]);
+    expect(conta.totalCentavos).toBe(2500);
+  });
+
+  it('atacado na janela 08:00–17:00: lançado às 18:00 sem faixa, às 09:00 com faixa', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 2, precoUnitarioCentavos: 450 }] });
+    const atacado = { modo: 'horario' as const, inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' };
+    const noite = calcularConta(comanda([item('i', lata, 2, { lancadoEm: '2026-11-28T21:00:00Z' })]), mapa(lata), [], { atacado });
+    expect(noite.totalCentavos).toBe(1000);
+    expect(regras(noite, 'i')).toEqual(['Normal', 'Normal']);
+    const manha = calcularConta(comanda([item('i', lata, 2, { lancadoEm: '2026-11-28T12:00:00Z' })]), mapa(lata), [], { atacado });
+    expect(manha.totalCentavos).toBe(900);
+    expect(regras(manha, 'i')).toEqual(['Atacado 2+', 'Atacado 2+']);
+    // sem opções o atacado vale sempre
+    expect(calcularConta(comanda([item('i', lata, 2, { lancadoEm: '2026-11-28T21:00:00Z' })]), mapa(lata), []).totalCentavos).toBe(900);
+  });
+
+  it('atacado fora da janela: unidades lançadas fora não contam para a faixa', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 3, precoUnitarioCentavos: 450 }] });
+    const atacado = { modo: 'horario' as const, inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' };
+    const c = comanda([item('dia', lata, 2, { lancadoEm: '2026-11-28T12:00:00Z' }), item('noite', lata, 2, { lancadoEm: '2026-11-28T21:00:00Z' })]);
+    const conta = calcularConta(c, mapa(lata), [], { atacado });
+    expect(regras(conta, 'dia')).toEqual(['Normal', 'Normal']);
+    expect(conta.totalCentavos).toBe(2000);
   });
 });

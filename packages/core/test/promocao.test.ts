@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { promocaoVigente, regraVigente, retratoDe, validarCombo, validarRegraLeveN } from '../src/promocao';
+import { atacadoValeEm, normalizarRegraLeveN, promocaoVigente, regraVigente, retratoDe, validarCombo, validarRegraLeveN } from '../src/promocao';
 import type { Produto, RegraLeveN } from '../src/tipos';
 
 const produto = (extra: Partial<Produto> = {}): Produto => ({
@@ -44,13 +44,20 @@ describe('validarCombo', () => {
 });
 
 const regra = (extra: Partial<RegraLeveN> = {}): RegraLeveN => ({
-  id: 'r', lojaId: 'L1', nome: 'Leve 3', categorias: ['Cervejas'], n: 3, precoGrupoCentavos: 2000,
+  id: 'r', lojaId: 'L1', nome: 'Leve 3', categorias: ['Cervejas'], produtos: [], n: 3, precoGrupoCentavos: 2000,
   acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z', ...extra,
 });
 
 describe('validarRegraLeveN', () => {
   it('aceita regra válida', () => expect(() => validarRegraLeveN(regra())).not.toThrow());
-  it('exige categoria', () => expect(() => validarRegraLeveN(regra({ categorias: [] }))).toThrow('Informe pelo menos uma categoria'));
+  it('exige categoria ou produto', () => {
+    expect(() => validarRegraLeveN(regra({ categorias: [] }))).toThrow('Escolha pelo menos uma categoria ou produto');
+    expect(() => validarRegraLeveN(regra({ categorias: [], produtos: ['gin'] }))).not.toThrow();
+  });
+  it('acompanha: produto e quantidade > 0', () => {
+    expect(() => validarRegraLeveN(regra({ acompanha: { produtoId: 'gelo', quantidade: 1 } }))).not.toThrow();
+    expect(() => validarRegraLeveN(regra({ acompanha: { produtoId: 'gelo', quantidade: 0 } }))).toThrow('Quantidade inválida');
+  });
   it('n inteiro >= 2', () => {
     expect(() => validarRegraLeveN(regra({ n: 1 }))).toThrow('N deve ser 2 ou mais');
     expect(() => validarRegraLeveN(regra({ n: 2.5 }))).toThrow('N deve ser 2 ou mais');
@@ -96,5 +103,45 @@ describe('retratoDe', () => {
     const r = retratoDe(c, {}, [{ produtoId: 'copao', escolhas: { base: ['redbull'] } }], mapa(copao, batata, c), '2026-01-01T11:00:00Z');
     expect(r).toEqual({ precoBaseCentavos: 3200, promocao: null, combo: c.combo, acrescimoCentavos: 300 });
     expect(r.combo).not.toBe(c.combo);
+  });
+});
+
+describe('normalizarRegraLeveN', () => {
+  it('regra antiga: sem produtos vira [], acompanha com insumoId vira null', () => {
+    const antiga = { ...regra(), acompanha: { insumoId: 'gelo', quantidade: 1 } } as unknown as RegraLeveN;
+    delete (antiga as Partial<RegraLeveN>).produtos;
+    expect(normalizarRegraLeveN(antiga)).toEqual({ ...regra(), produtos: [], acompanha: null });
+  });
+  it('regra nova fica igual', () => {
+    const nova = regra({ produtos: ['gin'], acompanha: { produtoId: 'gelo', quantidade: 2 } });
+    expect(normalizarRegraLeveN(nova)).toEqual(nova);
+  });
+});
+
+describe('atacadoValeEm', () => {
+  const horario = (inicio: string, fim: string) => ({ modo: 'horario' as const, inicio, fim, fuso: 'America/Sao_Paulo' });
+  it('sempre vale no modo sempre', () => {
+    expect(atacadoValeEm({ modo: 'sempre', inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' }, '2026-11-28T23:00:00Z')).toBe(true);
+  });
+  it('janela 08:00–17:00 no horário de Brasília (início inclusivo, fim exclusivo)', () => {
+    const cfg = horario('08:00', '17:00');
+    expect(atacadoValeEm(cfg, '2026-11-28T12:00:00Z')).toBe(true); // 09:00
+    expect(atacadoValeEm(cfg, '2026-11-28T21:00:00Z')).toBe(false); // 18:00
+    expect(atacadoValeEm(cfg, '2026-11-28T11:00:00Z')).toBe(true); // 08:00
+    expect(atacadoValeEm(cfg, '2026-11-28T20:00:00Z')).toBe(false); // 17:00
+  });
+  it('janela que vira a noite: 22:00–02:00', () => {
+    const cfg = horario('22:00', '02:00');
+    expect(atacadoValeEm(cfg, '2026-11-29T04:00:00Z')).toBe(true); // 01:00
+    expect(atacadoValeEm(cfg, '2026-11-29T02:00:00Z')).toBe(true); // 23:00
+    expect(atacadoValeEm(cfg, '2026-11-29T06:00:00Z')).toBe(false); // 03:00
+    expect(atacadoValeEm(cfg, '2026-11-28T20:00:00Z')).toBe(false); // 17:00
+  });
+  it('início igual ao fim vale sempre', () => {
+    expect(atacadoValeEm(horario('10:00', '10:00'), '2026-11-28T03:00:00Z')).toBe(true);
+  });
+  it('fuso inválido usa America/Sao_Paulo', () => {
+    expect(atacadoValeEm({ ...horario('08:00', '17:00'), fuso: 'Nada/Nenhum' }, '2026-11-28T12:00:00Z')).toBe(true);
+    expect(atacadoValeEm({ ...horario('08:00', '17:00'), fuso: 'Nada/Nenhum' }, '2026-11-28T21:00:00Z')).toBe(false);
   });
 });

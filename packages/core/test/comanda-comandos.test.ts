@@ -442,7 +442,7 @@ describe('ErroComando', () => {
 
 const retrato = (precoBaseCentavos: number) => ({ precoBaseCentavos, promocao: null, combo: null, acrescimoCentavos: 0 });
 const leve3 = (precoGrupoCentavos: number): RegraLeveN => ({
-  id: 'r1', lojaId: 'L1', nome: '3 latas', categorias: ['Bebidas'], n: 3, precoGrupoCentavos,
+  id: 'r1', lojaId: 'L1', nome: '3 latas', categorias: ['Bebidas'], produtos: [], n: 3, precoGrupoCentavos,
   acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
 type Desconto = Extract<Comando, { tipo: 'aplicar_desconto' }>;

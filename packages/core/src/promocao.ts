@@ -1,5 +1,5 @@
 import type { EscolhaComponente, RetratoPreco } from './comanda/tipos';
-import type { Produto, PromocaoProduto, RegraLeveN } from './tipos';
+import type { ConfigAtacado, Produto, PromocaoProduto, RegraLeveN } from './tipos';
 
 /** Soma dos acréscimos das opções escolhidas, por unidade. */
 export function acrescimoPorUnidade(produto: Produto, escolhas: Record<string, string[]>): number {
@@ -33,8 +33,20 @@ export function validarCombo(p: Produto, produtos: Map<string, Produto>): void {
   if (unidades < 2) throw new Error('Um combo precisa de pelo menos 2 produtos');
 }
 
-export function validarRegraLeveN(r: RegraLeveN): void {
-  if (r.categorias.length === 0) throw new Error('Informe pelo menos uma categoria');
+/**
+ * Lê uma regra gravada no formato antigo: sem `produtos` vira `[]`; `acompanha` com `insumoId` (ou sem
+ * `produtoId`) vira sem acompanha.
+ */
+export function normalizarRegraLeveN(r: RegraLeveN): RegraLeveN {
+  const a = r.acompanha as { produtoId?: unknown; quantidade?: unknown } | null | undefined;
+  const acompanha = a && typeof a.produtoId === 'string' && typeof a.quantidade === 'number'
+    ? { produtoId: a.produtoId, quantidade: a.quantidade } : null;
+  return { ...r, produtos: Array.isArray(r.produtos) ? r.produtos : [], acompanha };
+}
+
+export function validarRegraLeveN(regra: RegraLeveN): void {
+  const r = normalizarRegraLeveN(regra);
+  if (r.categorias.length === 0 && r.produtos.length === 0) throw new Error('Escolha pelo menos uma categoria ou produto');
   if (!Number.isInteger(r.n) || r.n < 2) throw new Error('N deve ser 2 ou mais');
   if (!inteiroPositivo(r.precoGrupoCentavos)) throw new Error('Preço do grupo inválido');
   if (r.acompanha && !(r.acompanha.quantidade > 0)) throw new Error('Quantidade inválida');
@@ -57,6 +69,42 @@ export function regraVigente(r: RegraLeveN, em: string): boolean {
   if (r.inicio != null && t < instante(r.inicio)) return false;
   if (r.fim != null && t >= instante(r.fim)) return false;
   return true;
+}
+
+export const ATACADO_PADRAO: ConfigAtacado = { modo: 'sempre', inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' };
+
+const minutosDe = (hhmm: string): number | null => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+};
+
+function minutosLocais(iso: string, fuso: string): number {
+  let formato: Intl.DateTimeFormat;
+  try {
+    formato = new Intl.DateTimeFormat('en-US', { timeZone: fuso, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  } catch {
+    formato = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  }
+  const partes = formato.formatToParts(new Date(instante(iso)));
+  const valor = (tipo: string) => Number(partes.find((p) => p.type === tipo)?.value ?? 0);
+  return (valor('hour') % 24) * 60 + valor('minute');
+}
+
+/**
+ * A faixa de atacado vale nesta hora? Modo `sempre`: sim. Modo `horario`: hora local (no fuso da config) dentro
+ * da janela, início inclusivo e fim exclusivo; janela que vira a noite (22:00–02:00) funciona; início = fim vale
+ * sempre. Horário mal escrito ou data inválida: vale (não esconde o atacado por erro de cadastro).
+ */
+export function atacadoValeEm(cfg: ConfigAtacado, iso: string): boolean {
+  if (cfg.modo !== 'horario') return true;
+  const inicio = minutosDe(cfg.inicio);
+  const fim = minutosDe(cfg.fim);
+  if (inicio === null || fim === null || inicio === fim || Number.isNaN(instante(iso))) return true;
+  const agora = minutosLocais(iso, cfg.fuso);
+  return inicio < fim ? inicio <= agora && agora < fim : agora >= inicio || agora < fim;
 }
 
 /** Foto do preço no momento do lançamento (`em` = hora do lançamento). */
