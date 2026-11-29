@@ -79,6 +79,22 @@ da cozinha, onde dá para imprimir depois ou marcar como visto.
   da comanda) manda o comando de abrir (`ESC p 0 25 250`) para ela; precisa de operador entrado. Se a impressora estiver
   desligada, o erro aparece ao lado do botão.
 
+## Clientes e fiado
+
+- **Cadastrar:** menu **Clientes** > **+**. Nome e telefone são obrigatórios; o CEP preenche o endereço (ViaCEP, só o CEP
+  vai na consulta; sem internet é só digitar à mão). Cliente que não vai mais comprar é **arquivado** (nunca apagado) e
+  volta pela aba **Arquivados**. Quem ainda deve não pode ser arquivado nem anonimizado: receba antes.
+- **Fiado no fechamento:** em **Fechamento** (ou no balcão) escolha **Fiado**; a janela **Para quem fica a conta?**
+  pergunta se é Cliente (busca ou cadastro rápido), Equipe ou Consumo da loja. Consumo da loja pede PIN de gerente. Não há
+  limite de fiado. Só o caixa lança fiado; o celular do garçom recebe `Só o caixa pode fazer isso`.
+- **Receber fiado:** no perfil do cliente, **Receber** (dinheiro, pix, débito ou crédito, total ou parcial). O que entra
+  em dinheiro conta no esperado em dinheiro do fechamento do caixa. **Cobrar no WhatsApp** só abre a conversa no
+  navegador com a mensagem pronta (nada é enviado sozinho) e **Comprovante da dívida** imprime na impressora do caixa.
+- **Atacado por cliente:** a chave **Atacado para todos** (gerente) vale para a loja inteira; desligada, só pagam
+  atacado os clientes com **Atacado liberado** vinculados à comanda (botão **Cliente** no topo da comanda ou do balcão).
+- **LGPD:** **Mais ações** no perfil tem **Exportar dados** (arquivo com tudo do cliente) e **Anonimizar** (gerente; apaga
+  os dados pessoais e mantém o histórico de valores, e a nuvem não desfaz).
+
 ## Pendências
 
 - **Empacotamento:** o `electron-builder` ainda não está configurado, então ainda não existe instalador. Rodar pelo
