@@ -6,7 +6,7 @@ import {
   anonimizarCliente, arquivarCliente, buscarClientePorId, clienteAtualizadoEm, clientesAlteradosDesde, comprasDoCliente,
   contaComanda, devedores, driverNodeSqlite, executarComando, executarComandoCaixa, exportarCliente, lerComanda, lerConfigLoja,
   listarClientes, marcarClientesSincronizados, migrar, MIGRACOES, reativarCliente, receberCliente, receberConfigLoja, repo,
-  saldoFiadoDe, salvarCliente, salvarConfigLoja, VERSAO_SCHEMA, type SqlDriver,
+  saldoFiadoDe, salvarCliente, salvarConfigLoja, salvarMesa, VERSAO_SCHEMA, type SqlDriver,
 } from '../src';
 
 const AGORA = '2026-11-29T20:00:00Z';
@@ -228,13 +228,34 @@ describe('fiado e histórico de compras', () => {
 
     const compras = comprasDoCliente(db, 'L1', 'k1');
     expect(compras).toEqual([
-      { comandaId: 'c2', em: '2026-11-30T20:00:00Z', totalCentavos: 3000, aPrazo: true,
+      { comandaId: 'c2', em: '2026-11-30T20:00:00Z', totalCentavos: 3000, aPrazo: true, onde: 'Balcão', formas: ['fiado'],
         itens: [{ produtoId: 'p-cerveja', nome: 'Cerveja', quantidade: 3 }] },
-      { comandaId: 'c1', em: '2026-11-29T20:00:00Z', totalCentavos: 2000, aPrazo: false,
+      { comandaId: 'c1', em: '2026-11-29T20:00:00Z', totalCentavos: 2000, aPrazo: false, onde: 'Balcão', formas: ['pix'],
         itens: [{ produtoId: 'p-cerveja', nome: 'Cerveja', quantidade: 2 }] },
     ]);
     expect(saldoFiadoDe(db, 'L1', K1)).toEqual({ lancadoCentavos: 3000, recebidoCentavos: 0, devidoCentavos: 3000 });
     expect(devedores(db, 'L1')).toEqual([{ clienteId: 'k1', devidoCentavos: 3000 }]);
+  });
+
+  it('histórico diz onde foi (mesa, cartão) e as formas dos pagamentos que valem', () => {
+    salvarMesa(db, { id: 'm3', lojaId: 'L1', numero: 3, nome: null, ativo: true, atualizadoEm: AGORA });
+    exec({ tipo: 'abrir', comandaId: 'c9', mesaId: 'm3', cartao: 12 });
+    exec({ tipo: 'lancar', comandaId: 'c9', loteId: 'lote-c9', itens: [{
+      id: 'i-c9', produtoId: 'p-cerveja', quantidade: 3, escolhas: {}, observacao: '', escolhasCombo: null,
+    }] });
+    exec({ tipo: 'vincular_cliente', comandaId: 'c9', clienteId: 'k1' });
+    const pagar = (pagamentoId: string, forma: 'pix' | 'credito' | 'dinheiro', valorCentavos: number) => exec({
+      tipo: 'pagar', comandaId: 'c9', pagamentoId, forma, valorCentavos, recebidoCentavos: forma === 'dinheiro' ? valorCentavos : null, itens: [],
+    });
+    pagar('pg-a', 'credito', 1000);
+    exec({ tipo: 'estornar', comandaId: 'c9', pagamentoId: 'pg-a', motivo: 'errado' });
+    pagar('pg-b', 'pix', 1000);
+    pagar('pg-c', 'dinheiro', 1000);
+    pagar('pg-d', 'pix', 1000);
+    exec({ tipo: 'fechar', comandaId: 'c9' });
+    expect(comprasDoCliente(db, 'L1', 'k1')).toEqual([
+      expect.objectContaining({ comandaId: 'c9', onde: 'Mesa 3 · Cartão 12', formas: ['pix', 'dinheiro'], totalCentavos: 3000 }),
+    ]);
   });
 
   it('receber fiado no caixa: mesmo recebimento repetido não duplica', () => {

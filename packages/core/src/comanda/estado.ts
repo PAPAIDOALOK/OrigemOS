@@ -1,4 +1,4 @@
-import type { Evento, FormaPagamento, ItemLancado, LinhaFinal } from './tipos';
+import type { Evento, FormaPagamento, ItemLancado, LinhaFinal, Mesa } from './tipos';
 
 export interface ItemComanda extends ItemLancado {
   pessoaId: string; lancadoEm: string; cancelado: boolean;
@@ -166,4 +166,14 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     }
   }
   return estado;
+}
+
+/** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão" (painel do dono e histórico do cliente). */
+export function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
+  const partes: string[] = [];
+  const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
+  if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
+  if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (partes.length === 0) partes.push('Balcão');
+  return partes.join(' · ');
 }

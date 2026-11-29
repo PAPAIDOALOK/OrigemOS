@@ -1,17 +1,10 @@
 // Painel do dono (web, /painel/ no Wi-Fi da loja): um retrato da loja agora, só leitura.
 // Os números vêm das mesmas funções do caixa; nada aqui grava no banco.
-import { type EstadoComanda, type FormaPagamento, type Mesa, type Unidade } from '@origem/core';
+import { nomeComanda, type FormaPagamento, type Mesa, type Unidade } from '@origem/core';
 import { comandasAbertas, contaComanda, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta, type SqlDriver } from '@origem/db';
 
-/** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão". */
-export function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
-  const partes: string[] = [];
-  const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
-  if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
-  if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
-  if (partes.length === 0) partes.push('Balcão');
-  return partes.join(' · ');
-}
+// o nome da comanda mora no core (o histórico do cliente usa o mesmo); exportado daqui para o servidor
+export { nomeComanda };
 
 export interface ComandaPainel {
   id: string; nome: string; abertaEm: string; itens: number; totalCentavos: number; restanteCentavos: number;

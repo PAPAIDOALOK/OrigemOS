@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estadoComanda } from '../src/comanda';
+import { estadoComanda, nomeComanda } from '../src/comanda';
 import type { Evento } from '../src/comanda';
 
 let n = 0;
@@ -167,5 +167,16 @@ describe('reduções das unidades pagas', () => {
     const s = estadoComanda([abre(), lanc(), desc([100, 100, 50]), agregado, pagar('pg2', 950),
       ev('C1', { tipo: 'pagamento_estornado', pagamentoId: 'pg1', motivo: 'x' })]);
     expect(soma(s)).toEqual([50, 100, 100]);
+  });
+});
+
+describe('nomeComanda', () => {
+  const mesa = (id: string, numero: number, nome: string | null) => ({ id, lojaId: 'L1', numero, nome, ativo: true, atualizadoEm: '' });
+  const mesas = [mesa('M1', 3, null), mesa('M2', 5, 'Varanda')];
+  it('mesa, mesa com nome, cartão e balcão', () => {
+    expect(nomeComanda(estadoComanda([ev('A', { tipo: 'comanda_aberta', mesaId: 'M1', cartao: 12 })]), mesas)).toBe('Mesa 3 · Cartão 12');
+    expect(nomeComanda(estadoComanda([ev('B', { tipo: 'comanda_aberta', mesaId: 'M2', cartao: null })]), mesas)).toBe('Mesa 5 (Varanda)');
+    expect(nomeComanda(estadoComanda([abre('C')]), mesas)).toBe('Cartão 7');
+    expect(nomeComanda(estadoComanda([ev('D', { tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true })]), mesas)).toBe('Balcão');
   });
 });

@@ -1,8 +1,9 @@
 import {
-  anonimizar, comprasAPrazo, estadoComanda, formatarReais, normalizarTelefone, saldoFiado, validarCliente,
+  anonimizar, comprasAPrazo, estadoComanda, formatarReais, nomeComanda, normalizarTelefone, saldoFiado, validarCliente,
   type Cliente, type CompraAPrazo, type CompraCliente, type Devedor, type Endereco, type Evento, type FormaRecebimento, type SaldoFiado,
 } from '@origem/core';
 import { eventosDaComanda, eventosFiado } from './comandas';
+import { listarMesas } from './pessoas';
 import type { SqlDriver } from './driver';
 import { repo } from './repo';
 
@@ -169,6 +170,7 @@ export function comprasDoCliente(db: SqlDriver, lojaId: string, clienteId: strin
     [lojaId, clienteId, clienteId],
   );
   const nomes = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p.nome]));
+  const mesas = listarMesas(db, lojaId);
   const compras: CompraCliente[] = [];
   for (const { comanda_id } of ids) {
     const eventos = eventosDaComanda(db, lojaId, comanda_id);
@@ -186,7 +188,8 @@ export function comprasDoCliente(db: SqlDriver, lojaId: string, clienteId: strin
       : c.itens.filter((i) => !i.cancelado).map((i) => ({ produtoId: i.produtoId, nome: nomes.get(i.produtoId) ?? i.produtoId, quantidade: i.quantidade }));
     const totalCentavos = c.final?.totalCentavos
       ?? c.pagamentos.filter((p) => !p.estornado).reduce((t, p) => t + p.valorCentavos, 0);
-    compras.push({ comandaId: c.id, em: fechamento.criadoEm, totalCentavos, aPrazo, itens });
+    const formas = [...new Set(c.pagamentos.filter((p) => !p.estornado).map((p) => p.forma))];
+    compras.push({ comandaId: c.id, em: fechamento.criadoEm, totalCentavos, aPrazo, onde: nomeComanda(c, mesas), formas, itens });
   }
   return compras.sort((a, b) => (a.em < b.em ? 1 : a.em > b.em ? -1 : 0));
 }

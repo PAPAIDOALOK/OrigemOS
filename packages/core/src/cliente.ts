@@ -1,4 +1,5 @@
 import { normalize } from './busca';
+import type { FormaPagamento } from './comanda/tipos';
 import { formatarReais } from './dinheiro';
 
 export interface Endereco {
@@ -125,6 +126,10 @@ export interface CompraCliente {
   em: string;
   totalCentavos: number;
   aPrazo: boolean;
+  /** onde foi a venda, como nomeComanda dá: "Mesa 3", "Cartão 12", "Balcão" */
+  onde: string;
+  /** formas dos pagamentos que valem (não estornados), sem repetir, na ordem em que entraram */
+  formas: FormaPagamento[];
   itens: { produtoId: string; nome: string; quantidade: number }[];
 }
 

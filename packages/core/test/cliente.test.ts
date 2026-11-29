@@ -168,6 +168,8 @@ describe('numerosDoCliente', () => {
     em,
     totalCentavos: total,
     aPrazo,
+    onde: 'Balcão',
+    formas: [aPrazo ? 'fiado' : 'pix'],
     itens,
   });
 
