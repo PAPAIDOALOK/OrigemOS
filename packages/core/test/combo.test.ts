@@ -159,3 +159,15 @@ describe('gruposLeveN', () => {
     expect(gruposLeveN(calcularConta(comanda(2), new Map([['c', cerveja]]), [regra])).size).toBe(0);
   });
 });
+
+describe('daParaMontar: insumo indisponível como na baixa', () => {
+  const c: Combo = { componentes: [], utensilios: [{ insumoId: 'x', quantidade: 1 }] };
+  const com = (i: Insumo) => daParaMontar(c, produtos, new Map([[i.id, i]]), new Map([saldo('x', 10, 500)]));
+  it('inativo, garrafa sem volume e saldo exatamente 0 dão 0', () => {
+    expect(com(ins('x'))).toBe(10);
+    expect(com(ins('x', { ativo: false }))).toBe(0);
+    expect(com(ins('x', { tipo: 'garrafa', volumeMl: null }))).toBe(0);
+    expect(com(ins('x', { tipo: 'garrafa', volumeMl: 0 }))).toBe(0);
+    expect(daParaMontar(c, produtos, new Map([['x', ins('x')]]), new Map([saldo('x', 0)]))).toBe(0);
+  });
+});

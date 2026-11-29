@@ -916,3 +916,35 @@ describe('grupos Leve N na conta (acompanha)', () => {
     expect(gruposLeveN(l.conta('C1', [])).size).toBe(0);
   });
 });
+
+describe('grupos Leve N: grupo todo pago não atrapalha o próximo', () => {
+  const regras = [leve3(1000)];
+  const pagarItem = (l: ReturnType<typeof livro>, itemId: string, n: number, id: string) => {
+    const linha = l.conta('C1', regras).linhas.find((x) => x.itemId === itemId)!;
+    const valor = linha.unidades.slice(0, n).reduce((t, u) => t + u.precoCentavos - u.reducaoCentavos, 0);
+    l.fazer({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos: valor, recebidoCentavos: null,
+      itens: [{ itemId, quantidade: n }] }, { regras });
+  };
+  const estado = (l: ReturnType<typeof livro>) => {
+    const c = l.conta('C1', regras);
+    return { total: c.totalCentavos, grupos: gruposLeveN(c).get('r1') ?? 0 };
+  };
+
+  it('6 unidades do mesmo produto: pagar o grupo 1 mantém 2 grupos e o total', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 6 }]);
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+    pagarItem(l, 'i1', 3, 'P1');
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+    pagarItem(l, 'i1', 3, 'P2');
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+  });
+
+  it('dois produtos da mesma categoria: pagar um grupo inteiro mantém os 2 grupos', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }, { id: 'i2', quantidade: 3, produtoId: 'copao', preco: 2000 }]);
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+    pagarItem(l, 'i2', 3, 'P1');
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+    pagarItem(l, 'i1', 3, 'P2');
+    expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+  });
+});

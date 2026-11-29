@@ -107,7 +107,8 @@ export function daParaMontar(
   for (const [insumoId, necessario] of precisa) {
     if (!(necessario > 0)) continue;
     const insumo = insumos.get(insumoId);
-    if (!insumo) return 0;
+    // inativo ou garrafa sem volume: indisponível, como na baixa
+    if (!insumo || !insumo.ativo || (insumo.tipo === 'garrafa' && !((insumo.volumeMl ?? 0) > 0))) return 0;
     const s = saldos.get(insumoId);
     const principal = Math.max(0, s?.principal ?? 0);
     const disponivel = insumo.tipo === 'garrafa'

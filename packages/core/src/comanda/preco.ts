@@ -233,6 +233,23 @@ function proximoGrupo(fs: Familia[], unidades: Unidade[]): Grupo | null {
   return { regra, grupo: melhor.livres.slice(inicio, inicio + regra.n) };
 }
 
+/** Grupos cujas `n` unidades estão todas pagas, reconhecidos pelo id gravado no pagamento (e a regra ainda existir). */
+function gruposTodosPagos(regras: RegraLeveN[], unidades: Unidade[]): Grupo[] {
+  const porId = new Map<string, Unidade[]>();
+  for (const u of unidades) {
+    if (!u.pagaGrupo) continue;
+    const lista = porId.get(u.pagaGrupo.grupoId);
+    if (lista) lista.push(u);
+    else porId.set(u.pagaGrupo.grupoId, [u]);
+  }
+  const fechados: Grupo[] = [];
+  for (const lista of porId.values()) {
+    const regra = regras.find((r) => r.id === lista[0]!.pagaGrupo!.regraId);
+    if (regra && lista.length >= regra.n) fechados.push({ regra, grupo: lista.sort(ordemDoGrupo) });
+  }
+  return fechados;
+}
+
 /** Preço de todas as unidades abertas com só estes grupos fechados (passos 2–5); devolve o total aberto líquido. */
 function precificar(unidades: Unidade[], grupos: Grupo[]): number {
   for (const u of unidades) Object.assign(u, { emGrupo: false, precoCentavos: 0, regra: '', regraId: undefined, grupoId: undefined });
@@ -336,7 +353,12 @@ export function calcularConta(
 
   // passo 2: regras com as mesmas candidatas formam uma família; a cada passo, a família de maior economia
   // fecha o 1º grupo da sua melhor combinação
-  const fs = familias(regras.map(normalizarRegraLeveN).filter(regraUtil), unidades);
+  const regrasUteis = regras.map(normalizarRegraLeveN).filter(regraUtil);
+  // grupos já pagos por inteiro (id gravado no pagamento): ficam fechados e congelados, fora da formação de novos
+  // grupos; sem isso, as pagas (sem economia) na frente da fila impediriam o grupo seguinte
+  const fechados = gruposTodosPagos(regrasUteis, unidades);
+  for (const g of fechados) fecharGrupo(g.regra, g.grupo);
+  const fs = familias(regrasUteis, unidades);
   const sequencia: Grupo[] = [];
   for (let g = proximoGrupo(fs, unidades); g; g = proximoGrupo(fs, unidades)) {
     fecharGrupo(g.regra, g.grupo);
@@ -346,13 +368,13 @@ export function calcularConta(
   let melhorK = 0;
   let menorTotal = Infinity;
   for (let k = 0; k <= sequencia.length; k++) {
-    const total = precificar(unidades, sequencia.slice(0, k));
+    const total = precificar(unidades, [...fechados, ...sequencia.slice(0, k)]);
     if (total <= menorTotal) {
       menorTotal = total;
       melhorK = k;
     }
   }
-  precificar(unidades, sequencia.slice(0, melhorK));
+  precificar(unidades, [...fechados, ...sequencia.slice(0, melhorK)]);
 
   const linhas: LinhaConta[] = [];
   let totalCentavos = 0;
