@@ -220,3 +220,24 @@ describe('item já impresso', () => {
     expect(db.get('SELECT 1 FROM fila_impressao f, json_each(f.itens) j WHERE f.ja_impresso = 1 AND j.value = ?', ['i1'])).toBeTruthy();
   });
 });
+
+describe('processarFila com comprovante de fiado', () => {
+  it('imprime o comprovante na impressora do caixa', async () => {
+    impressora('cx', 'caixa');
+    const conteudo = JSON.stringify({
+      tipo: 'comprovante_fiado', cliente: 'Joao', devidoCentavos: 2000,
+      compras: [{ comandaId: 'c1', em: '2026-11-29T15:00:00Z', valorCentavos: 3000, quitadoCentavos: 1000 }],
+      recebimentos: [{ em: '2026-11-30T15:00:00Z', valorCentavos: 1000, forma: 'pix' }],
+    });
+    db.run(
+      `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES ('f1', 'L1', 'caixa', ?, '[]', ?)`,
+      [new TextEncoder().encode(conteudo), AGORA],
+    );
+    const enviados: Uint8Array[] = [];
+    expect(await processarFila(db, () => ({ async enviar(b) { enviados.push(b); } }))).toEqual({ impressos: 1, erros: 0 });
+    const texto = Buffer.from(enviados[0]!).toString('latin1');
+    expect(texto).toContain('COMPROVANTE DE FIADO');
+    expect(texto).toContain('R$ 20,00');
+    expect(linha('f1').estado).toBe('impresso');
+  });
+});

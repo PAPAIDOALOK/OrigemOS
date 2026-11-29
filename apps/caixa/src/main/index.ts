@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
 import { processarFila } from '@origem/impressao';
@@ -60,6 +60,8 @@ void app.whenReady().then(() => {
     endereco: () => servidor?.endereco ?? null,
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
+    abrirExterno: (url) => shell.openExternal(url),
+    fetch: globalThis.fetch,
   });
 
   const porta = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);

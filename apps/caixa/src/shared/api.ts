@@ -1,6 +1,7 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Comando, ComandoCaixa, Contado, Conta, EstadoComanda, Insumo, Mesa, Pessoa, Produto, ResumoSessao, Saldo,
+  Cliente, Comando, ComandoCaixa, CompraAPrazo, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Pessoa, Produto, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
   executarComandoCaixa, FiltroMovimentos, Impressora, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
@@ -18,6 +19,13 @@ export interface EstadoSync {
 export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, erro: null, restaurando: false };
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
 
+export interface PerfilCliente {
+  cliente: Cliente;
+  numeros: NumerosCliente;
+  compras: CompraCliente[];
+  fiado: { devidoCentavos: number; recebidoCentavos: number; comprasAPrazo: CompraAPrazo[] };
+}
+
 export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
 export interface AparelhoAprovado { id: string; nome: string; criadoEm: string }
 export interface EnderecoServidor { endereco: string; qrDataUrl: string }
@@ -28,7 +36,10 @@ export type ConteudoFila =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[]; motivo: string }
   | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number }[];
-      totalCentavos: number; pagoCentavos: number; restanteCentavos: number };
+      totalCentavos: number; pagoCentavos: number; restanteCentavos: number }
+  | { tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
+      compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
+      recebimentos: { em: string; valorCentavos: number; forma: string }[] };
 export interface ItemFila {
   id: string; papel: 'cozinha' | 'caixa'; estado: 'pendente' | 'impresso' | 'erro'; visto: boolean; jaImpresso: boolean;
   tentativas: number; erro: string | null; impressoraId: string | null; criadoEm: string; conteudo: ConteudoFila | null;
@@ -102,6 +113,26 @@ export interface ApiCaixa {
   removerImpressora(id: string): Promise<void>;
   categoriasCozinha(): Promise<string[]>;
   definirCategoriasCozinha(categorias: string[]): Promise<void>;
+
+  // ---- clientes e fiado (a loja vem do caixa) ----
+  /** padrão: só os ativos; `arquivados: true`: só os arquivados */
+  listarClientes(opcoes?: { arquivados?: boolean }): Promise<Cliente[]>;
+  salvarCliente(c: Cliente): Promise<void>;
+  /** quem deve não é arquivado nem anonimizado */
+  arquivarCliente(id: string): Promise<void>;
+  reativarCliente(id: string): Promise<void>;
+  /** LGPD, permanente: só o operador gerente */
+  anonimizarCliente(id: string): Promise<void>;
+  /** tudo o que a loja tem do cliente, em JSON (texto) */
+  exportarCliente(id: string): Promise<string>;
+  perfilCliente(id: string): Promise<PerfilCliente>;
+  devedores(): Promise<{ clienteId: string; devidoCentavos: number }[]>;
+  /** ViaCEP, 5 s de limite; só o CEP vai na consulta */
+  buscarCep(cep: string): Promise<Endereco>;
+  /** abre o WhatsApp Web/app do navegador padrão com a cobrança pronta; nada é enviado sozinho */
+  abrirWhatsApp(clienteId: string): Promise<void>;
+  /** põe o comprovante do fiado do cliente na fila do papel do caixa */
+  imprimirComprovanteFiado(clienteId: string): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -112,7 +143,8 @@ export const NOMES_API = [
   'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'aparelhosAprovados',
   'revogarAparelho', 'enderecoServidor', 'filaImpressao', 'reimprimir', 'marcarVisto', 'abrirGaveta', 'listarPessoas',
   'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras', 'salvarImpressora', 'removerImpressora', 'imprimirTeste',
-  'categoriasCozinha', 'definirCategoriasCozinha',
+  'categoriasCozinha', 'definirCategoriasCozinha', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
+  'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
-import { custoMedio, custoPorUnidadeBase, type Autor, type Contexto, type Pessoa, type Produto } from '@origem/core';
 import {
+  custoMedio, custoPorUnidadeBase, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
+} from '@origem/core';
+import {
+  anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
@@ -14,6 +17,7 @@ import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
+import { buscarCep } from './cep';
 import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
@@ -29,7 +33,14 @@ export interface OpcoesApi {
   aoRevogar?: (aparelhoId: string) => void;
   /** transporte de cada impressora (padrão: `transportesDaLoja`); usado para abrir a gaveta */
   transportes?: (impressoraId: string) => Transporte | null;
+  /** abre uma URL no navegador padrão (o main injeta `shell.openExternal`) */
+  abrirExterno?: (url: string) => Promise<void>;
+  /** `fetch` da consulta de CEP (padrão: o global) */
+  fetch?: typeof fetch;
 }
+
+/** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
+const NOME_LOJA = 'Origem';
 
 interface LinhaFila {
   id: string; papel: ItemFila['papel']; estado: ItemFila['estado']; visto: number; ja_impresso: number;
@@ -185,6 +196,46 @@ export function criarApi(
     },
     async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
     async definirCategoriasCozinha(categorias) { gerenteNoCaixa(); definirCategoriasCozinha(db, lojaId, categorias); },
+
+    async listarClientes(o) { return listarClientes(db, lojaId, o); },
+    async salvarCliente(c) { salvarCliente(db, { ...c, lojaId }); },
+    async arquivarCliente(id) { arquivarCliente(db, lojaId, id, new Date().toISOString()); },
+    async reativarCliente(id) { reativarCliente(db, lojaId, id, new Date().toISOString()); },
+    async anonimizarCliente(id) {
+      // irreversível: sempre o operador gerente (não vale o "sem gerente ainda, liberado" dos cadastros)
+      if (!operadorAtivo()?.gerente) throw new Error(MSG_GERENTE);
+      anonimizarCliente(db, lojaId, id, new Date().toISOString());
+    },
+    async exportarCliente(id) { return JSON.stringify(exportarCliente(db, lojaId, id), null, 2); },
+    async perfilCliente(id) {
+      const { cliente, compras, fiado } = exportarCliente(db, lojaId, id);
+      return {
+        cliente, compras, numeros: numerosDoCliente(compras),
+        fiado: { devidoCentavos: fiado.devidoCentavos, recebidoCentavos: fiado.recebidoCentavos, comprasAPrazo: fiado.comprasAPrazo },
+      };
+    },
+    async devedores() { return devedores(db, lojaId); },
+    async buscarCep(cep) { return buscarCep(cep, opcoes.fetch); },
+    async abrirWhatsApp(clienteId) {
+      const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);
+      if (!cliente.telefone) throw new Error('Este cliente não tem telefone');
+      if (fiado.devidoCentavos <= 0) throw new Error('Este cliente não tem nada em aberto');
+      if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir o WhatsApp');
+      await opcoes.abrirExterno(linkWhatsApp(cliente.telefone, mensagemCobranca(cliente, fiado.devidoCentavos, NOME_LOJA)));
+    },
+    async imprimirComprovanteFiado(clienteId) {
+      const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);
+      const comprovante: ConteudoFila = {
+        tipo: 'comprovante_fiado', cliente: cliente.nome, devidoCentavos: fiado.devidoCentavos,
+        compras: fiado.comprasAPrazo.map((c) => ({ comandaId: c.comandaId, em: c.em, valorCentavos: c.valorCentavos, quitadoCentavos: c.quitadoCentavos })),
+        recebimentos: fiado.recebimentos.map((r) => ({ em: r.em, valorCentavos: r.valorCentavos, forma: r.forma })),
+      };
+      db.run(
+        "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
+        [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify(comprovante)), new Date().toISOString()],
+      );
+      opcoes.aoImprimir?.();
+    },
   };
 }
 

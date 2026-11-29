@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montarCancelamento, montarConferencia, montarPedidoCozinha } from '../src';
+import { montarCancelamento, montarComprovanteFiado, montarConferencia, montarPedidoCozinha } from '../src';
 
 const latin1 = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 // só o que sai impresso (sem os comandos ESC/POS), uma linha por posição
@@ -63,5 +63,33 @@ describe('montarConferencia', () => {
     expect(t.some((l) => /^Restante\s+R\$ 6,00$/.test(l))).toBe(true);
     for (const l of t) expect(l.length).toBeLessThanOrEqual(32);
     expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
+  });
+});
+
+describe('montarComprovanteFiado', () => {
+  const comprovante = {
+    cliente: 'João da Silva',
+    compras: [{ data: '29/11', valorCentavos: 5000, quitadoCentavos: 2000 }, { data: '30/11', valorCentavos: 3000, quitadoCentavos: 0 }],
+    recebimentos: [{ data: '01/12', valorCentavos: 2000, forma: 'pix' }],
+    devidoCentavos: 6000,
+  };
+
+  it('lista compras a prazo, recebimentos e o que ainda deve, sem acentos', () => {
+    const b = montarComprovanteFiado(comprovante, 58);
+    const t = linhas(b);
+    expect(t).toContain('COMPROVANTE DE FIADO');
+    expect(t).toContain('JOAO DA SILVA');
+    expect(t.find((l) => l.startsWith('29/11'))).toMatch(/R\$ 50,00$/);
+    expect(t.find((l) => l.startsWith('01/12'))).toMatch(/Pix\s+R\$ 20,00$/);
+    expect(t.some((l) => /^Deve\s+R\$ 60,00$/.test(l))).toBe(true);
+    for (const l of t) expect(l.length).toBeLessThanOrEqual(32);
+    expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
+  });
+
+  it('sem compras nem recebimentos não imprime as seções vazias', () => {
+    const t = linhas(montarComprovanteFiado({ cliente: 'Ana', compras: [], recebimentos: [], devidoCentavos: 0 }, 80));
+    expect(t).not.toContain('Compras a prazo');
+    expect(t).not.toContain('Recebimentos');
+    expect(t.some((l) => /^Deve\s+R\$ 0,00$/.test(l))).toBe(true);
   });
 });

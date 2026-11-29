@@ -1,6 +1,6 @@
 import type { SqlDriver } from '@origem/db';
 import type { Largura } from './escpos';
-import { montarCancelamento, montarConferencia, montarPedidoCozinha, type Conferencia } from './layouts';
+import { montarCancelamento, montarComprovanteFiado, montarConferencia, montarPedidoCozinha, type Conferencia } from './layouts';
 import type { Transporte } from './transporte';
 
 interface LinhaFila {
@@ -26,12 +26,23 @@ interface ItemPayload { produto: string; quantidade: number; escolhas: string[];
 type Payload =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemPayload[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemPayload[]; motivo: string }
-  | ({ tipo: 'conferencia' } & Conferencia);
+  | ({ tipo: 'conferencia' } & Conferencia)
+  | {
+      tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
+      compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
+      recebimentos: { em: string; valorCentavos: number; forma: string }[];
+    };
 
 /** "20:15" a partir do instante ISO guardado na fila, no fuso do aparelho. */
 function horaLocal(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** "29/11" a partir do instante ISO, no fuso do aparelho. */
+function dataLocal(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
 
 /** O banco guarda o pedido como JSON; os bytes ESC/POS são montados só na hora de imprimir, na largura da impressora. */
@@ -51,6 +62,13 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
     }, largura);
   }
   if (p.tipo === 'conferencia') return montarConferencia(p, largura);
+  if (p.tipo === 'comprovante_fiado') {
+    return montarComprovanteFiado({
+      cliente: p.cliente, devidoCentavos: p.devidoCentavos,
+      compras: p.compras.map((c) => ({ data: dataLocal(c.em), valorCentavos: c.valorCentavos, quitadoCentavos: c.quitadoCentavos })),
+      recebimentos: p.recebimentos.map((r) => ({ data: dataLocal(r.em), valorCentavos: r.valorCentavos, forma: r.forma })),
+    }, largura);
+  }
   throw new Error('Conteúdo de impressão desconhecido');
 }
 

@@ -50,12 +50,13 @@ function titulo(i: ItemFila): string {
   if (!c) return 'Impressão';
   if (c.tipo === 'pedido') return `Pedido: ${c.comanda}`;
   if (c.tipo === 'cancelamento') return `Cancelamento: ${c.comanda}`;
+  if (c.tipo === 'comprovante_fiado') return `Comprovante de fiado: ${c.cliente}`;
   return `Conferência: ${c.comanda}`;
 }
 
 function detalhe(i: ItemFila): string {
   const c = i.conteudo;
-  if (!c || c.tipo === 'conferencia') return '';
+  if (!c || c.tipo === 'conferencia' || c.tipo === 'comprovante_fiado') return '';
   return c.itens.map((x) => `${x.quantidade}x ${x.produto}`).join(', ');
 }
 

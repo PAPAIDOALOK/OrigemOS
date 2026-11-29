@@ -73,3 +73,36 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
   m.comando(NEGRITO_LIGA).linhas([colunaDupla('Restante', reais(p.restanteCentavos), max)]).comando(NEGRITO_DESLIGA);
   return m.finalizar();
 }
+
+export interface ComprovanteFiado {
+  cliente: string;
+  /** `data` já formatada ("29/11"), no fuso do aparelho */
+  compras: { data: string; valorCentavos: number; quitadoCentavos: number }[];
+  recebimentos: { data: string; valorCentavos: number; forma: string }[];
+  devidoCentavos: number;
+}
+
+const NOME_FORMA: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Debito', credito: 'Credito' };
+
+export function montarComprovanteFiado(p: ComprovanteFiado, largura: Largura): Uint8Array {
+  const max = colunas(largura);
+  const m = new Montador();
+  m.comando(CENTRO).linhas(['COMPROVANTE DE FIADO']);
+  m.comando(DUPLA).linhas(quebrar(semAcentos(p.cliente).toUpperCase(), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
+  m.separador(max);
+  if (p.compras.length > 0) {
+    m.linhas(['Compras a prazo']);
+    for (const c of p.compras) {
+      m.linhas([colunaDupla(c.data, reais(c.valorCentavos), max)]);
+      if (c.quitadoCentavos > 0) m.linhas([colunaDupla('  ja pago', reais(c.quitadoCentavos), max)]);
+    }
+    m.separador(max);
+  }
+  if (p.recebimentos.length > 0) {
+    m.linhas(['Recebimentos']);
+    for (const r of p.recebimentos) m.linhas([colunaDupla(`${r.data} ${NOME_FORMA[r.forma] ?? r.forma}`, reais(r.valorCentavos), max)]);
+    m.separador(max);
+  }
+  m.comando(NEGRITO_LIGA).linhas([colunaDupla('Deve', reais(p.devidoCentavos), max)]).comando(NEGRITO_DESLIGA);
+  return m.finalizar();
+}
