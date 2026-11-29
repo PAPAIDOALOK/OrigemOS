@@ -386,12 +386,50 @@ describe('Clientes: perfil e fiado', () => {
     expect(api.anonimizarCliente).toHaveBeenCalledWith('c1');
   });
 
-  it('Mais ações: exportar chama exportarCliente', async () => {
-    const { user, api } = await abrirPerfil();
-    await user.click(screen.getByRole('button', { name: 'Mais ações' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Exportar dados (LGPD)' }));
-    expect(api.exportarCliente).toHaveBeenCalledWith('c1');
+  it('Mais ações: exportar chama exportarCliente, entrega o arquivo e só então avisa', async () => {
+    const criar = vi.fn(() => 'blob:dados');
+    const revogar = vi.fn();
+    const originais = { criar: URL.createObjectURL, revogar: URL.revokeObjectURL };
+    URL.createObjectURL = criar;
+    URL.revokeObjectURL = revogar;
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      const { user, api } = await abrirPerfil();
+      await user.click(screen.getByRole('button', { name: 'Mais ações' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Exportar dados (LGPD)' }));
+      expect(api.exportarCliente).toHaveBeenCalledWith('c1');
+      expect(criar).toHaveBeenCalledTimes(1);
+      expect(clique).toHaveBeenCalledTimes(1);
+      expect(revogar).toHaveBeenCalledWith('blob:dados');
+      expect(await screen.findByText('Dados do cliente exportados.')).toBeTruthy();
+    } finally {
+      clique.mockRestore();
+      URL.createObjectURL = originais.criar;
+      URL.revokeObjectURL = originais.revogar;
+    }
   });
+
+  it('exportar sem como gerar o arquivo mostra o erro e não diz que exportou', async () => {
+    const original = URL.createObjectURL;
+    (URL as { createObjectURL?: unknown }).createObjectURL = undefined;
+    try {
+      const { user } = await abrirPerfil();
+      await user.click(screen.getByRole('button', { name: 'Mais ações' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Exportar dados (LGPD)' }));
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByText('Dados do cliente exportados.')).toBeNull();
+    } finally {
+      URL.createObjectURL = original;
+    }
+  });
+
+  it.each([
+    [1, 'Compra todo dia'], [0, 'Compra todo dia'], [2, 'Compra a cada 2 dias'],
+  ])('frequência de %i dia(s): %s', async (frequenciaDias, texto) => {
+    await abrirPerfil({ perfilCliente: vi.fn(async () => ({ ...perfilMaria, numeros: { ...perfilMaria.numeros, frequenciaDias } })) });
+    expect(screen.getByText(texto)).toBeTruthy();
+  });
+
 });
 
 describe('Clientes no menu do caixa', () => {

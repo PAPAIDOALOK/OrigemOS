@@ -258,6 +258,24 @@ describe('fiado e histórico de compras', () => {
     ]);
   });
 
+  it('o mesmo produto lançado em vários itens aparece uma vez na compra, com as quantidades somadas', () => {
+    repo.salvarProduto(db, produto({ id: 'p-agua', nome: 'Água', precoCentavos: 500 }));
+    exec({ tipo: 'abrir', comandaId: 'c8', mesaId: null, cartao: null, balcao: true });
+    const lote = (loteId: string, id: string, produtoId: string, quantidade: number) => exec({ tipo: 'lancar', comandaId: 'c8', loteId, itens: [{
+      id, produtoId, quantidade, escolhas: {}, observacao: '', escolhasCombo: null,
+    }] });
+    lote('l1', 'i-a', 'p-cerveja', 4);
+    lote('l2', 'i-b', 'p-agua', 1);
+    lote('l3', 'i-c', 'p-cerveja', 2);
+    exec({ tipo: 'vincular_cliente', comandaId: 'c8', clienteId: 'k1' });
+    exec({ tipo: 'pagar', comandaId: 'c8', pagamentoId: 'pg-c8', forma: 'pix', valorCentavos: 6500, recebidoCentavos: null, itens: [] });
+    exec({ tipo: 'fechar', comandaId: 'c8' });
+    expect(comprasDoCliente(db, 'L1', 'k1')[0]!.itens).toEqual([
+      { produtoId: 'p-cerveja', nome: 'Cerveja', quantidade: 6 },
+      { produtoId: 'p-agua', nome: 'Água', quantidade: 1 },
+    ]);
+  });
+
   it('receber fiado no caixa: mesmo recebimento repetido não duplica', () => {
     venda('c1', 3, { fiado: true });
     const receber: ComandoCaixa = { tipo: 'receber_fiado', recebimentoId: 'r1', devedor: K1, valorCentavos: 2000, forma: 'dinheiro', observacao: '' };

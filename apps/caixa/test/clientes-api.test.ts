@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Cliente, Produto } from '@origem/core';
+import type { Cliente, Comando, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { criarApi, type ApiCaixa, type OpcoesApi } from '../src/main/api';
 import { MSG_GERENTE } from '../src/main/acesso';
@@ -202,5 +202,30 @@ describe('comprovante de fiado', () => {
   it('cliente inexistente não entra na fila', async () => {
     await expect(api.imprimirComprovanteFiado('x')).rejects.toThrow('Cliente não encontrado');
     expect(avisosImpressao).toBe(0);
+  });
+});
+
+describe('Atacado para todos e fiado pela ponte', () => {
+  it('lerConfigLoja começa ligado; só o operador gerente desliga, e o resto da config fica', async () => {
+    expect(await api.lerConfigLoja()).toMatchObject({ lojaId: 'origem', atacadoParaTodos: true, descontoMaximoPercentual: 0 });
+    await expect(api.salvarConfigLoja({ atacadoParaTodos: false })).rejects.toThrow(MSG_GERENTE);
+    await api.entrarOperador('9999', { exigirGerente: true });
+    await api.salvarConfigLoja({ atacadoParaTodos: false });
+    const c = await api.lerConfigLoja();
+    expect(c).toMatchObject({ lojaId: 'origem', atacadoParaTodos: false, descontoMaximoPercentual: 0 });
+    expect(c.atualizadoEm).not.toBeNull();
+  });
+
+  it('consumo da loja pelo caixa: sem PIN de gerente recusa; com PIN grava', async () => {
+    await api.executarComando({ tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: null, balcao: true });
+    await api.executarComando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [
+      { id: 'i1', produtoId: 'p1', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null },
+    ] });
+    const pagar: Comando = { tipo: 'pagar', comandaId: 'c1', pagamentoId: 'pg1', forma: 'fiado', valorCentavos: 1000, recebidoCentavos: null,
+      itens: [], devedor: { tipo: 'loja', id: null } };
+    await expect(api.executarComando(pagar)).rejects.toThrow('Precisa do PIN de um gerente');
+    await api.executarComando(pagar, '9999');
+    expect((await api.contaDe('c1')).restanteCentavos).toBe(0);
+    expect(await api.devedores()).toEqual([]);
   });
 });

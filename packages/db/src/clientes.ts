@@ -157,6 +157,17 @@ function aPrazoDoCliente(eventos: Evento[], clienteId: string): boolean {
     && e.devedor.id === clienteId && !estornados.has(e.pagamentoId));
 }
 
+/** Um produto lançado em vários itens (vários lotes) vira uma linha só, na ordem do primeiro lançamento. */
+function somarPorProduto(itens: CompraCliente['itens']): CompraCliente['itens'] {
+  const porProduto = new Map<string, CompraCliente['itens'][number]>();
+  for (const i of itens) {
+    const ja = porProduto.get(i.produtoId);
+    if (ja) ja.quantidade += i.quantidade;
+    else porProduto.set(i.produtoId, { ...i });
+  }
+  return [...porProduto.values()];
+}
+
 /**
  * Compras do cliente, da mais nova para a mais antiga: comandas fechadas vinculadas a ele ou com pagamento a prazo
  * dele. Valor e itens pelo que foi gravado no fechamento (linhas finais), nunca recalculados.
@@ -180,12 +191,12 @@ export function comprasDoCliente(db: SqlDriver, lojaId: string, clienteId: strin
     if (c.situacao !== 'fechada' || (c.clienteId !== clienteId && !aPrazo)) continue;
     const fechamento = eventos.filter((e) => e.tipo === 'comanda_fechada').at(-1)!;
     const item = (itemId: string) => c.itens.find((i) => i.id === itemId);
-    const itens = c.final
+    const itens = somarPorProduto(c.final
       ? c.final.linhas.flatMap((l) => {
           const i = item(l.itemId);
           return i && l.unidades.length > 0 ? [{ produtoId: i.produtoId, nome: nomes.get(i.produtoId) ?? i.produtoId, quantidade: l.unidades.length }] : [];
         })
-      : c.itens.filter((i) => !i.cancelado).map((i) => ({ produtoId: i.produtoId, nome: nomes.get(i.produtoId) ?? i.produtoId, quantidade: i.quantidade }));
+      : c.itens.filter((i) => !i.cancelado).map((i) => ({ produtoId: i.produtoId, nome: nomes.get(i.produtoId) ?? i.produtoId, quantidade: i.quantidade })));
     const totalCentavos = c.final?.totalCentavos
       ?? c.pagamentos.filter((p) => !p.estornado).reduce((t, p) => t + p.valorCentavos, 0);
     const formas = [...new Set(c.pagamentos.filter((p) => !p.estornado).map((p) => p.forma))];

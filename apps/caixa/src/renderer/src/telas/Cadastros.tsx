@@ -283,6 +283,36 @@ function Categorias({ categorias, salvas, executar }: { categorias: string[]; sa
   );
 }
 
+/** "Atacado para todos" (padrão ligado): desligado, as faixas de atacado valem só para cliente com atacado liberado. */
+function AtacadoParaTodos({ executar }: { executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [ligado, setLigado] = useState<boolean | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const ler = useCallback(async () => {
+    try {
+      setLigado((await window.api.lerConfigLoja()).atacadoParaTodos);
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }, []);
+  useEffect(() => { void ler(); }, [ler]);
+  async function trocar(valor: boolean) {
+    await executar(() => window.api.salvarConfigLoja({ atacadoParaTodos: valor }));
+    await ler();
+  }
+  return (
+    <fieldset>
+      <legend>Atacado</legend>
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      {ligado !== null && (
+        <label className="check">
+          <input type="checkbox" role="switch" checked={ligado} onChange={(e) => void trocar(e.target.checked)} />Atacado para todos
+        </label>
+      )}
+      <p className="nota">Desligado, o preço de atacado vale só para o cliente com atacado liberado vinculado à venda, no horário do atacado.</p>
+    </fieldset>
+  );
+}
+
 /** Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro. */
 export function Cadastros() {
   const [dados, setDados] = useState<Dados | null>(null);
@@ -330,6 +360,7 @@ export function Cadastros() {
           <Aparelhos pendentes={dados.pendentes} aprovados={dados.aprovados} executar={executar} />
           <Impressoras impressoras={dados.impressoras} executar={executar} />
           <Categorias key={dados.salvas.join('|')} categorias={dados.categorias} salvas={dados.salvas} executar={executar} />
+          <AtacadoParaTodos executar={executar} />
         </>
       )}
     </section>

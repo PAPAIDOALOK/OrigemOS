@@ -4,7 +4,7 @@ import type {
   Pessoa, Produto, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
-  executarComandoCaixa, FiltroMovimentos, Impressora, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  ConfigLoja, ConfigLojaSalva, executarComandoCaixa, FiltroMovimentos, Impressora, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   repo, ResultadoComando, simularVenda,
 } from '@origem/db';
 
@@ -113,6 +113,9 @@ export interface ApiCaixa {
   removerImpressora(id: string): Promise<void>;
   categoriasCozinha(): Promise<string[]>;
   definirCategoriasCozinha(categorias: string[]): Promise<void>;
+  lerConfigLoja(): Promise<ConfigLoja>;
+  /** muda só o que vier (o resto da config fica como está); a loja e a data vêm do caixa */
+  salvarConfigLoja(mudancas: Partial<Omit<ConfigLojaSalva, 'lojaId' | 'atualizadoEm'>>): Promise<void>;
 
   // ---- clientes e fiado (a loja vem do caixa) ----
   /** padrão: só os ativos; `arquivados: true`: só os arquivados */
@@ -143,7 +146,7 @@ export const NOMES_API = [
   'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'aparelhosAprovados',
   'revogarAparelho', 'enderecoServidor', 'filaImpressao', 'reimprimir', 'marcarVisto', 'abrirGaveta', 'listarPessoas',
   'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras', 'salvarImpressora', 'removerImpressora', 'imprimirTeste',
-  'categoriasCozinha', 'definirCategoriasCozinha', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
+  'categoriasCozinha', 'definirCategoriasCozinha', 'lerConfigLoja', 'salvarConfigLoja', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 

@@ -25,9 +25,9 @@ export const MESES = [
 const ENDERECO_VAZIO: Endereco = { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', referencia: '' };
 const PREFIXO_DUPLICADO = 'Já existe um cliente com esse telefone';
 
-type Campo = 'nome' | 'telefone' | 'email' | 'aniversario' | 'documento' | 'geral';
+type CampoErro = 'nome' | 'telefone' | 'email' | 'aniversario' | 'documento' | 'geral';
 /** Em qual campo cada erro aparece (os textos vêm de validarCliente e do caixa). */
-function campoDoErro(msg: string): Campo {
+function campoDoErro(msg: string): CampoErro {
   if (msg.startsWith('Nome')) return 'nome';
   if (msg.startsWith('Telefone') || msg.startsWith(PREFIXO_DUPLICADO)) return 'telefone';
   if (msg.startsWith('E-mail')) return 'email';
@@ -176,7 +176,7 @@ export function FormCliente({ cliente, aoSalvar, aoCancelar, aoAbrirCliente }: {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void salvar(); }
   }
 
-  const erroEm = (campo: Campo): ReactNode => {
+  const erroEm = (campo: CampoErro): ReactNode => {
     if (!erro || campoDoErro(erro) !== campo) return null;
     return (
       <div className="cli-erro-campo">

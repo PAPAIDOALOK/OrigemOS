@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Conta, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, MapaMesas, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
+import { ClienteDaComanda } from './clientes/ParaQuemFicaAConta';
 import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor } from './comum';
 import './telas.css';
 
@@ -88,6 +89,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
         <button type="button" onClick={aoVoltar}>Voltar ao mapa</button>
         <h3>{nome}{!aberta && ` (${estado.situacao})`}</h3>
       </div>
+      <ClienteDaComanda estado={estado} recarregar={recarregar} />
       <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas}
         acoes={aberta ? {
           cancelar: (itemId) => { ex.limparErro(); setPainel({ tipo: 'cancelar_item', itemId }); },

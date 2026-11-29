@@ -170,6 +170,23 @@ describe('comandas pelo celular', () => {
       .toEqual({ status: 422, json: { erro: 'Só o caixa pode fazer isso' } });
   });
 
+  it('o celular não lança fiado nem vincula cliente: 422 com a mensagem do core, nada gravado', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1')] } }, cab);
+    const fiado = (devedor: unknown) => ({
+      tipo: 'pagar', comandaId: 'c1', pagamentoId: 'p1', forma: 'fiado', valorCentavos: 800, recebidoCentavos: null, itens: [], devedor,
+    });
+    const recusado = { status: 422, json: { erro: 'Só o caixa pode fazer isso' } };
+    expect(await chamar('POST', '/api/comando', { comando: fiado({ tipo: 'cliente', id: 'k1' }) }, cab)).toEqual(recusado);
+    expect(await chamar('POST', '/api/comando', { comando: fiado({ tipo: 'equipe', id: 'ana' }) }, cab)).toEqual(recusado);
+    expect(await chamar('POST', '/api/comando', { comando: fiado({ tipo: 'loja', id: null }), gerentePin: '9999' }, cab)).toEqual(recusado);
+    expect(await chamar('POST', '/api/comando', { comando: { tipo: 'vincular_cliente', comandaId: 'c1', clienteId: 'k1' } }, cab))
+      .toEqual(recusado);
+    const c = await chamar('GET', '/api/comandas/c1', undefined, cab);
+    expect(c.json.estado).toMatchObject({ pagamentos: [], clienteId: null });
+  });
+
   it('cancelar item impresso exige PIN de gerente', async () => {
     const cab = await logado();
     await chamar('POST', '/api/comando', { comando: abrir }, cab);

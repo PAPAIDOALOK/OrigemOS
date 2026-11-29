@@ -6,7 +6,7 @@ import {
 import {
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
-  listarImpressoras, listarMesas, listarPessoas, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  lerConfigLoja, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
@@ -199,6 +199,12 @@ export function criarApi(
     },
     async categoriasCozinha() { return categoriasCozinha(db, lojaId); },
     async definirCategoriasCozinha(categorias) { gerenteNoCaixa(); definirCategoriasCozinha(db, lojaId, categorias); },
+    async lerConfigLoja() { return lerConfigLoja(db, lojaId); },
+    async salvarConfigLoja(mudancas) {
+      gerenteNoCaixa();
+      const { descontoMaximoPercentual, atacado, atacadoParaTodos } = { ...lerConfigLoja(db, lojaId), ...mudancas };
+      salvarConfigLoja(db, { lojaId, descontoMaximoPercentual, atacado, atacadoParaTodos, atualizadoEm: new Date().toISOString() });
+    },
 
     async listarClientes(o) { exigirOperador(); return listarClientes(db, lojaId, o); },
     async salvarCliente(c) { exigirOperador(); salvarCliente(db, { ...c, lojaId }); },

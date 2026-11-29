@@ -22,7 +22,6 @@ function nomeArquivo(nome: string): string {
 
 /** Entrega o JSON da exportação como arquivo (no Electron abre o "Salvar como"). */
 function baixar(json: string, arquivo: string): void {
-  if (typeof URL.createObjectURL !== 'function') return;
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
@@ -30,6 +29,9 @@ function baixar(json: string, arquivo: string): void {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** média de 1 dia (ou menos, compras no mesmo dia) é "todo dia"; o plural só a partir de 2 */
+const textoFrequencia = (dias: number): string => (dias <= 1 ? 'Compra todo dia' : `Compra a cada ${dias} dias`);
 
 type Confirmar = 'arquivar' | 'anonimizar' | null;
 
@@ -163,7 +165,7 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
         <div className="cli-numero"><span>Ticket médio</span><strong>{reais(n.ticketMedioCentavos)}</strong></div>
         <div className="cli-numero"><span>Última compra</span><strong>{n.ultimaCompra ? data(n.ultimaCompra) : '—'}</strong></div>
         {n.frequenciaDias !== null && (
-          <div className="cli-numero"><span>Frequência</span><strong>{`Compra a cada ${n.frequenciaDias} dias`}</strong></div>
+          <div className="cli-numero"><span>Frequência</span><strong>{textoFrequencia(n.frequenciaDias)}</strong></div>
         )}
       </div>
 

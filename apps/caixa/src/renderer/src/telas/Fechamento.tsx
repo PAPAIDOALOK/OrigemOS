@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { dividirIgual, parseReais, type Conta, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
+import { dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
 import { reais } from '@origem/ui';
 import { BotaoGaveta, PedirDados, useExecutor } from './comum';
+import { ParaQuemFicaAConta } from './clientes/ParaQuemFicaAConta';
 import './telas.css';
 
 const FORMAS: { forma: FormaPagamento; nome: string }[] = [
   { forma: 'dinheiro', nome: 'Dinheiro' }, { forma: 'pix', nome: 'Pix' }, { forma: 'debito', nome: 'Débito' }, { forma: 'credito', nome: 'Crédito' },
+  { forma: 'fiado', nome: 'Fiado' },
 ];
 type Modo = 'valor' | 'dividir' | 'itens';
 type Pedido = { tipo: 'estornar'; pagamentoId: string } | { tipo: 'cancelar' } | { tipo: 'reabrir' };
@@ -24,6 +26,8 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
   const [recebidosParte, setRecebidosParte] = useState<Record<number, string>>({});
   const [qtds, setQtds] = useState<Record<string, string>>({});
   const [pedido, setPedido] = useState<Pedido | null>(null);
+  /** Fiado escolhido: a janela "Para quem fica a conta?" fica aberta até lançar ou cancelar; guarda a forma de antes */
+  const [fiadoDe, setFiadoDe] = useState<FormaPagamento | null>(null);
 
   const restante = conta.restanteCentavos;
   const aberta = estado.situacao === 'aberta';
@@ -58,6 +62,24 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
     ex.executar(chave, (pagamentoId) => ({
       tipo: 'pagar', comandaId: estado.id, pagamentoId, forma, valorCentavos, recebidoCentavos, itens,
     }));
+
+  /** Fiado é sempre do valor (o restante, ou a parte digitada em Valor); a janela diz para quem fica. */
+  function escolherForma(f: FormaPagamento) {
+    if (f !== 'fiado') { setForma(f); return; }
+    ex.limparErro();
+    setFiadoDe(forma);
+    setForma('fiado');
+    setModo('valor');
+  }
+  const cancelarFiado = () => { setForma(fiadoDe ?? 'dinheiro'); setFiadoDe(null); ex.limparErro(); };
+
+  async function lancarFiado(devedor: Devedor, gerentePin?: string) {
+    if (valor === null || valor <= 0 || valor > restante) return;
+    const id = await ex.executar('pagar:fiado', (pagamentoId) => ({
+      tipo: 'pagar', comandaId: estado.id, pagamentoId, forma: 'fiado', valorCentavos: valor, recebidoCentavos: null, itens: [], devedor,
+    }), gerentePin);
+    if (id) { setValorTxt(''); setForma('dinheiro'); setFiadoDe(null); }
+  }
 
   async function receberValor() {
     if (valor === null) return;
@@ -140,7 +162,7 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
             <legend>Forma de pagamento</legend>
             {FORMAS.map((f) => (
               <label key={f.forma} className="opcao-forma">
-                <input type="radio" name="forma" checked={forma === f.forma} onChange={() => setForma(f.forma)} />{f.nome}
+                <input type="radio" name="forma" checked={forma === f.forma} onChange={() => escolherForma(f.forma)} />{f.nome}
               </label>
             ))}
           </fieldset>
@@ -220,6 +242,12 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
         </div>
       )}
 
+      {fiadoDe !== null && aberta && restante > 0 && (
+        <ParaQuemFicaAConta valorCentavos={valor !== null && valor > 0 && valor <= restante ? valor : undefined}
+          ocupado={ex.ocupado} erro={valor === null || valor <= 0 || valor > restante ? 'Valor inválido' : ex.erro}
+          aoEscolher={(d, pin) => void lancarFiado(d, pin)} aoFechar={cancelarFiado} />
+      )}
+
       {conta.creditoCentavos > 0 && (
         <p className="erro">Estorne {reais(conta.creditoCentavos)}: foi pago a mais e a comanda não fecha com crédito.</p>
       )}
@@ -233,7 +261,7 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
         {estado.situacao === 'fechada' && <button type="button" onClick={() => setPedido({ tipo: 'reabrir' })}>Reabrir</button>}
         <BotaoGaveta />
       </div>
-      {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
+      {ex.erro && fiadoDe === null && <p className="erro" role="alert">{ex.erro}</p>}
     </div>
   );
 }

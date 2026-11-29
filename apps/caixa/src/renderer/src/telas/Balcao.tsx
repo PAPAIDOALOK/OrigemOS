@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ItemLancadoEntrada, Pessoa, Produto } from '@origem/core';
 import { ComandaView, LancarItem, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
+import { ClienteDaComanda } from './clientes/ParaQuemFicaAConta';
 import { PedirDados, useAtualizar, useComanda, useExecutor } from './comum';
 import './telas.css';
 
@@ -47,6 +48,7 @@ export function Balcao() {
   return (
     <div className="tela balcao">
       {erroCadastro && <p className="erro" role="alert">{erroCadastro}</p>}
+      {dados && <ClienteDaComanda estado={dados.estado} recarregar={recarregar} />}
       {dados && (
         <ComandaView estado={dados.estado} conta={dados.conta} produtos={produtos} pessoas={pessoas}
           acoes={dados.estado.situacao === 'aberta' ? { cancelar: (itemId) => { ex.limparErro(); setCancelando(itemId); } } : {}} />

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import type { Pessoa, Produto } from '@origem/core';
+import { ATACADO_PADRAO, type Pessoa, type Produto } from '@origem/core';
 import { Atacado } from '../src/renderer/src/telas/Atacado';
 import { Cadastros } from '../src/renderer/src/telas/Cadastros';
 import { FichaEditor } from '../src/renderer/src/telas/FichaEditor';
@@ -28,6 +28,8 @@ function instalar(over: Record<string, unknown> = {}) {
     listarProdutos: vi.fn(async () => []), categoriasCozinha: vi.fn(async () => []), definirCategoriasCozinha: vi.fn(async () => {}),
     entrarOperador: vi.fn(async () => pessoa('g', 'Gil', { gerente: true })),
     listarInsumos: vi.fn(async () => []), custosBase: vi.fn(async () => ({})),
+    lerConfigLoja: vi.fn(async () => ({ lojaId: 'origem', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atacadoParaTodos: true, atualizadoEm: null })),
+    salvarConfigLoja: vi.fn(async () => {}),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
