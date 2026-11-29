@@ -726,7 +726,9 @@ describe('fechar: conta congelada', () => {
     // lida dos valores gravados: a mesma conta, mesmo sem as regras
     l.evs.push(e);
     const fechada = l.conta('C1', []);
-    expect(fechada.linhas).toEqual(conta.linhas);
+    // a conta fechada vem do gravado: sem os ids de regra e grupo, que só a conta aberta calcula
+    const semIds = conta.linhas.map((l) => ({ ...l, unidades: l.unidades.map(({ regraId: _r, grupoId: _g, ...u }) => u) }));
+    expect(fechada.linhas).toEqual(semIds);
     expect(fechada).toMatchObject({ totalCentavos: conta.totalCentavos, restanteCentavos: 0, creditoCentavos: 0 });
   });
   it('item cancelado fica de fora; item todo pago entra só com as pagas', () => {

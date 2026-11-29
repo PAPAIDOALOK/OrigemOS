@@ -4,7 +4,11 @@ import type { EstadoComanda, ItemComanda } from './estado';
 import type { RetratoPreco } from './tipos';
 
 /** Uma unidade aberta: preço já com acréscimos; `reducaoCentavos` = soma dos descontos dela (nunca acima do preço). */
-export interface UnidadeAberta { precoCentavos: number; reducaoCentavos: number; regra: string }
+export interface UnidadeAberta {
+  precoCentavos: number; reducaoCentavos: number; regra: string;
+  /** só nas unidades de um grupo Leve N: a regra e o grupo (um id por grupo fechado) */
+  regraId?: string; grupoId?: string;
+}
 export interface LinhaConta {
   itemId: string; quantidadeAberta: number;
   /** na ordem em que o pagamento por itens consome (a 1ª é a primeira paga) */
@@ -44,7 +48,7 @@ interface Unidade {
   reducao: number;
   /** lançada dentro da janela do atacado (conta para a faixa e pode receber o preço dela) */
   atacado: boolean;
-  emGrupo: boolean; precoCentavos: number; regra: string;
+  emGrupo: boolean; precoCentavos: number; regra: string; regraId?: string; grupoId?: string;
 }
 
 /** Quanto a unidade paga vale dentro de um grupo: o preço pago mais o desconto que ela levou (o preço cheio da parte dela). */
@@ -97,9 +101,13 @@ function precoCombo(u: Unidade): number {
 /** Reparte o preço do grupo entre as abertas (descontadas as pagas), proporcional à referência; centavos na última. */
 function fecharGrupo(r: RegraLeveN, grupo: Unidade[]): void {
   const regra = `Leve N: ${r.nome}`;
+  // a 1ª unidade (a mais cara, ordem estável) dá nome ao grupo
+  const grupoId = `${r.id}:${grupo[0]!.item.id}#${grupo[0]!.indice}`;
   for (const u of grupo) {
     u.emGrupo = true;
     u.regra = regra;
+    u.regraId = r.id;
+    u.grupoId = grupoId;
   }
   const abertas = grupo.filter((u) => u.paga === null);
   if (abertas.length === 0) return;
@@ -218,7 +226,7 @@ function proximoGrupo(fs: Familia[], unidades: Unidade[]): Grupo | null {
 
 /** Preço de todas as unidades abertas com só estes grupos fechados (passos 2–5); devolve o total aberto líquido. */
 function precificar(unidades: Unidade[], grupos: Grupo[]): number {
-  for (const u of unidades) Object.assign(u, { emGrupo: false, precoCentavos: 0, regra: '' });
+  for (const u of unidades) Object.assign(u, { emGrupo: false, precoCentavos: 0, regra: '', regraId: undefined, grupoId: undefined });
   for (const g of grupos) fecharGrupo(g.regra, g.grupo);
   const contagem = contagemSemGrupo(unidades);
   let total = 0;
@@ -325,7 +333,8 @@ export function calcularConta(
   let descontoCentavos = 0;
   for (const item of ativos) {
     const abertas = porItem.get(item.id)!.filter((u) => u.paga === null).map((u): UnidadeAberta => (
-      { precoCentavos: u.precoCentavos, reducaoCentavos: Math.min(u.reducao, u.precoCentavos), regra: u.regra }));
+      { precoCentavos: u.precoCentavos, reducaoCentavos: Math.min(u.reducao, u.precoCentavos), regra: u.regra,
+        ...(u.regraId !== undefined ? { regraId: u.regraId, grupoId: u.grupoId } : {}) }));
     const totalAbertoCentavos = abertas.reduce((s, u) => s + u.precoCentavos - u.reducaoCentavos, 0);
     const totalPagoPorItemCentavos = item.pagas.reduce((s, p) => s + p.quantidade * p.precoUnitarioCentavos, 0);
     descontoCentavos += abertas.reduce((s, u) => s + u.reducaoCentavos, 0);

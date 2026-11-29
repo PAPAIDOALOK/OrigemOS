@@ -3,6 +3,7 @@ export * from './tipos';
 export * from './dinheiro';
 export * from './numero';
 export * from './baixa';
+export * from './combo';
 export * from './saldo';
 export * from './custo';
 export * from './contagem';
