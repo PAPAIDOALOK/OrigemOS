@@ -81,6 +81,11 @@ da cozinha, onde dá para imprimir depois ou marcar como visto.
 
 ## Clientes e fiado
 
+> **Antes de atualizar o caixa para esta versão (com sincronização ligada):** aplique
+> `supabase/migrations/0004_clientes.sql` no Supabase (SQL Editor do projeto, ou `supabase db push`) **antes** de abrir o
+> caixa novo. O caixa novo envia os clientes junto com os cadastros; sem a tabela `clientes` na nuvem o envio falha e
+> **toda** a sincronização de cadastros para (produtos, insumos, pessoas, mesas…) até a migração ser aplicada.
+
 - **Cadastrar:** menu **Clientes** > **+**. Nome e telefone são obrigatórios; o CEP preenche o endereço (ViaCEP, só o CEP
   vai na consulta; sem internet é só digitar à mão). Cliente que não vai mais comprar é **arquivado** (nunca apagado) e
   volta pela aba **Arquivados**. Quem ainda deve não pode ser arquivado nem anonimizado: receba antes.
@@ -88,8 +93,12 @@ da cozinha, onde dá para imprimir depois ou marcar como visto.
   pergunta se é Cliente (busca ou cadastro rápido), Equipe ou Consumo da loja. Consumo da loja pede PIN de gerente. Não há
   limite de fiado. Só o caixa lança fiado; o celular do garçom recebe `Só o caixa pode fazer isso`.
 - **Receber fiado:** no perfil do cliente, **Receber** (dinheiro, pix, débito ou crédito, total ou parcial). O que entra
-  em dinheiro conta no esperado em dinheiro do fechamento do caixa. **Cobrar no WhatsApp** só abre a conversa no
-  navegador com a mensagem pronta (nada é enviado sozinho) e **Comprovante da dívida** imprime na impressora do caixa.
+  em dinheiro conta no esperado em dinheiro do fechamento do caixa (a tela **Caixa** mostra o **Fiado (a prazo)** entre as
+  vendas e o bloco **Recebimento de fiado** por forma). Recebeu errado? Na lista **Recebimentos** do perfil, **Estornar**
+  pede o motivo e o PIN de um gerente (precisa do caixa aberto); o valor volta a ficar em aberto e o recebimento aparece
+  como **Estornado**. Um fiado já recebido só é estornado depois de estornar o recebimento. **Cobrar no WhatsApp** só abre a conversa no
+  navegador com a mensagem pronta (nada é enviado sozinho) e **Comprovante da dívida** imprime na impressora do caixa
+  (datas dd/mm/aa; só as compras a prazo em aberto e os recebimentos desde a mais antiga delas).
 - **Atacado por cliente:** a chave **Atacado para todos** (gerente) vale para a loja inteira; desligada, só pagam
   atacado os clientes com **Atacado liberado** vinculados à comanda (botão **Cliente** no topo da comanda ou do balcão).
 - **LGPD:** **Mais ações** no perfil tem **Exportar dados** (arquivo com tudo do cliente) e **Anonimizar** (gerente; apaga

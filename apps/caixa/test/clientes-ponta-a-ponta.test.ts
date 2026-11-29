@@ -89,7 +89,7 @@ describe('cliente, fiado e recebimento', () => {
     });
     expect(fiadoDoCelular).toEqual({ status: 422, json: { erro: 'Só o caixa pode fazer isso' } });
     const vinculoDoCelular = await comando({ tipo: 'vincular_cliente', comandaId: 'c-mesa7', clienteId: rita.id });
-    expect(vinculoDoCelular.status).not.toBe(200);
+    expect(vinculoDoCelular).toEqual({ status: 422, json: { erro: 'Só o caixa pode fazer isso' } });
     expect((await api.lerComanda('c-mesa7'))!.clienteId).toBeNull();
     expect((await api.contaDe('c-mesa7')).pagoCentavos).toBe(0);
 
