@@ -22,7 +22,7 @@ const item = (id: string, produtoId: string, quantidade: number) => ({
 type Linha = Omit<Conta['linhas'][number], 'unidades'>;
 const conta = (linhas: Linha[], total: number, pago: number): Conta => ({
   linhas: linhas.map((l) => ({ ...l, unidades: Array.from({ length: l.quantidadeAberta }, () => ({ precoCentavos: l.precoUnitarioCentavos, reducaoCentavos: 0, regra: 'Normal' })) })),
-  totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total), descontoCentavos: 0,
+  totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total), descontoCentavos: 0, grupos: [],
 });
 
 let executarComando: ReturnType<typeof vi.fn>;
