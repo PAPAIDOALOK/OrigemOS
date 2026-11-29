@@ -148,6 +148,26 @@ describe('cadastro de clientes', () => {
     expect(buscarClientePorId(db, 'L1', 'k1')?.arquivado).toBe(false);
   });
 
+  it('salvar não arquiva nem anonimiza: ficam os valores gravados (cliente novo: não)', () => {
+    salvarCliente(db, cliente({ arquivado: true, anonimizado: true }));
+    expect(buscarClientePorId(db, 'L1', 'k1')).toMatchObject({ arquivado: false, anonimizado: false });
+    venda('c1', 3, { fiado: true });
+    salvarCliente(db, cliente({ nome: 'João S.', arquivado: true }));
+    expect(buscarClientePorId(db, 'L1', 'k1')).toMatchObject({ nome: 'João S.', arquivado: false });
+    caixaCmd({ tipo: 'receber_fiado', recebimentoId: 'r1', devedor: K1, valorCentavos: 3000, forma: 'pix', observacao: '' });
+    arquivarCliente(db, 'L1', 'k1', AGORA);
+    salvarCliente(db, cliente({ nome: 'João Arquivado', arquivado: false }));
+    expect(buscarClientePorId(db, 'L1', 'k1')).toMatchObject({ nome: 'João Arquivado', arquivado: true });
+  });
+
+  it('cliente anonimizado não pode ser editado (os dados não voltam)', () => {
+    const antes = cliente({ email: 'joao@x.com' });
+    salvarCliente(db, antes);
+    anonimizarCliente(db, 'L1', 'k1', '2026-12-01T00:00:00Z');
+    expect(() => salvarCliente(db, antes)).toThrow('Cliente anonimizado não pode ser editado');
+    expect(buscarClientePorId(db, 'L1', 'k1')).toMatchObject({ nome: 'Cliente anonimizado', email: null, anonimizado: true });
+  });
+
   it('anonimizar troca os dados pessoais e mantém compras e valores', () => {
     salvarCliente(db, cliente({ email: 'joao@x.com', documento: '52998224725', tipoDocumento: 'cpf' }));
     venda('c1', 2, { vincular: 'k1' });

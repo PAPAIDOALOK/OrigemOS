@@ -73,11 +73,21 @@ function exigirSemDivida(db: SqlDriver, lojaId: string, id: string, acao: 'arqui
   }
 }
 
-/** Valida e grava o cadastro (telefone só em dígitos, sem o 55); telefone de outro cliente ativo da loja é recusado. */
+/**
+ * Valida e grava o cadastro (telefone só em dígitos, sem o 55); telefone de outro cliente ativo da loja é recusado.
+ * Arquivado e anonimizado não mudam por aqui (ficam os gravados; cliente novo: não): use arquivar, reativar e
+ * anonimizar, que conferem a dívida. Cliente anonimizado não é editado (os dados pessoais não voltam).
+ */
 export function salvarCliente(db: SqlDriver, c: Cliente): void {
-  validarCliente(c);
-  const cliente: Cliente = { ...c, nome: c.nome.trim(), telefone: normalizarTelefone(c.telefone) };
   db.transaction(() => {
+    const atual = db.get<{ arquivado: number; anonimizado: number }>(
+      'SELECT arquivado, anonimizado FROM clientes WHERE loja_id = ? AND id = ?', [c.lojaId, c.id],
+    );
+    if (atual?.anonimizado === 1) throw new Error('Cliente anonimizado não pode ser editado');
+    validarCliente(c);
+    const cliente: Cliente = {
+      ...c, nome: c.nome.trim(), telefone: normalizarTelefone(c.telefone), arquivado: atual?.arquivado === 1, anonimizado: false,
+    };
     if (!cliente.arquivado) exigirTelefoneLivre(db, cliente.lojaId, cliente.id, cliente.telefone);
     gravar(db, cliente, 0);
   });
