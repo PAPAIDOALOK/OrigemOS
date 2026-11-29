@@ -103,10 +103,12 @@ describe('Caixa (sessão)', () => {
 
   it('depois de fechar mostra "Caixa fechado" uma vez só', async () => {
     const user = userEvent.setup();
-    const sessaoAberta = vi.fn().mockResolvedValueOnce(resumo()).mockResolvedValue(null);
+    let fechado = false; // o menu lateral também pergunta pela sessão (situação do cartão Caixa)
+    const sessaoAberta = vi.fn(async () => (fechado ? null : resumo()));
     instalar({ sessaoAberta });
     render(<App />);
     await user.type(await screen.findByLabelText('Dinheiro contado (R$)'), '69');
+    fechado = true;
     await user.click(screen.getByRole('button', { name: 'Fechar caixa' }));
     await screen.findByText(/Diferença/);
     expect(screen.getAllByText(/Caixa fechado/)).toHaveLength(1);

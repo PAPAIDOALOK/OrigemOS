@@ -1,70 +1,87 @@
 .tela .barra { margin-bottom: 16px; }
-.tela button { font-size: 16px; padding: 12px 18px; min-height: 48px; border-radius: 8px; border: 1px solid #b8b8ae; background: #fff; cursor: pointer; }
-.tela button.primario { background: #3f7a5a; border-color: #3f7a5a; color: #fff; }
-.tela button.ativo { outline: 3px solid #3f7a5a; }
+.tela button { font-size: 16px; padding: 12px 18px; min-height: 48px; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--superficie-2); cursor: pointer; font-weight: 600; }
+.tela button.primario { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
+.tela button:disabled { opacity: 0.5; cursor: default; }
+.tela button:not(:disabled):hover { border-color: var(--cor); }
+.tela button.ativo { outline: 3px solid var(--cor); }
 .tela .tabela { width: 100%; border-collapse: collapse; font-size: 16px; }
-.tela .tabela th, .tabela td { text-align: left; padding: 12px 8px; border-bottom: 1px solid #ddd; }
-.tela .tabela tr.abaixo-minimo { background: #fde8e6; font-weight: 600; }
-.tela .selo { background: #b3261e; color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 14px; }
+.tela .tabela th, .tabela td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--borda); }
+.tela .tabela tr.abaixo-minimo { background: var(--perigo-suave); font-weight: 600; }
+.tela .selo { background: var(--perigo-forte); color: #fff; padding: 4px 10px; border-radius: 12px; font-size: 14px; }
 .tela .form { display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin-bottom: 24px; }
 .tela .form label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
-.tela .form input, .form select, .entrada input { font-size: 18px; padding: 10px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .form input, .form select, .entrada input { font-size: 18px; padding: 10px; min-height: 48px; border: 1px solid var(--borda-forte); border-radius: 6px; }
 .tela .linha-emb { display: flex; gap: 8px; margin-bottom: 8px; }
 .tela .acoes { display: flex; gap: 8px; }
-.tela .erro { color: #b3261e; margin: 0; }
-.tela .ok { color: #1b6e3c; font-weight: 600; }
+.tela .erro { color: var(--perigo); margin: 0; }
+.tela .ok { color: var(--sucesso); font-weight: 600; }
 .tela .unitario { font-size: 20px; font-weight: 600; margin: 0; }
 .tela.entrada { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
 .tela .escolha { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .tela .lista-insumos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
 .tela .lista-insumos button { width: 100%; text-align: left; }
 .tela .busca-produtos { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
-.tela .busca-produtos input { font-size: 18px; padding: 10px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .busca-produtos input { font-size: 18px; padding: 10px; min-height: 48px; border: 1px solid var(--borda-forte); border-radius: 6px; }
 .tela .busca-produtos h3 { margin: 12px 0 6px; }
 .tela .ficha { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
-.tela .ficha input, .tela .ficha select, .tela .simular input[type='number'] { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .ficha input, .tela .ficha select, .tela .simular input[type='number'] { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid var(--borda-forte); border-radius: 6px; }
 .tela .ficha .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.tela .ficha fieldset { border: 1px solid #b8b8ae; border-radius: 8px; padding: 12px; }
-.tela .ficha .opcao { margin: 8px 0 8px 16px; padding-left: 12px; border-left: 3px solid #d0d0c8; }
+.tela .ficha fieldset { border: 1px solid var(--borda-forte); border-radius: 8px; padding: 12px; }
+.tela .ficha .opcao { margin: 8px 0 8px 16px; padding-left: 12px; border-left: 3px solid var(--borda); }
 .tela .ficha .resumo { font-size: 20px; font-weight: 600; margin: 0; }
 .tela .simular { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
 .tela .simular .opcoes label { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 18px; }
 .tela .simular .opcoes input { width: 24px; height: 24px; }
 .tela .simular .baixas { padding-left: 20px; font-size: 18px; }
-.tela .simular .aviso { color: #b3261e; font-weight: 600; }
+.tela .simular .aviso { color: var(--perigo); font-weight: 600; }
 .tela .linha-contagem { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.tela .linha-contagem input, .tela.contagem td > input, .tela .filtros input, .tela .filtros select, .tela.importar input { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid #b8b8ae; border-radius: 6px; }
+.tela .linha-contagem input, .tela.contagem td > input, .tela .filtros input, .tela .filtros select, .tela.importar input { font-size: 16px; padding: 8px; min-height: 48px; border: 1px solid var(--borda-forte); border-radius: 6px; }
 .tela .linha-contagem input { width: 90px; }
-.tela .tabela tr.sobra { color: #1b6e3c; }
-.tela .tabela tr.falta { color: #b3261e; }
+.tela .tabela tr.sobra { color: var(--sucesso); }
+.tela .tabela tr.falta { color: var(--perigo); }
 .tela .tabela tr.sobra td, .tela .tabela tr.falta td { font-weight: 600; }
 .tela .total { font-size: 20px; font-weight: 600; }
-.tela .total.sobra { color: #1b6e3c; }
-.tela .total.falta { color: #b3261e; }
+.tela .total.sobra { color: var(--sucesso); }
+.tela .total.falta { color: var(--perigo); }
 .tela .divergencias { margin-top: 24px; }
 .tela .filtros { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .tela .filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .tela .previa .resumo { font-size: 20px; font-weight: 600; }
-.tela .ignoradas { color: #b3261e; }
-.tela .selo.neutro { background: #6b6b63; }
-.tela .tabela tr.inativo { color: #6b6b63; }
+.tela .ignoradas { color: var(--perigo); }
+.tela .selo.neutro { background: var(--apagado); }
+.tela .tabela tr.inativo { color: var(--apagado); }
 .tela .tabela button.link { border: none; background: none; padding: 0; min-height: 48px; text-align: left; text-decoration: underline; color: inherit; font-size: 16px; }
 .tela .form label.check { flex-direction: row; align-items: center; gap: 10px; min-height: 48px; }
 .tela .form label.check input { width: 24px; height: 24px; min-height: 0; }
-.tela .confirmacao { border: 2px solid #b3261e; border-radius: 8px; padding: 12px; }
-.tela .confirmacao .aviso { color: #b3261e; font-weight: 600; margin: 0 0 8px; }
-.tela .nota { color: #6b4e00; background: #fff4d6; border-radius: 6px; padding: 8px 12px; margin: 0; }
+.tela .confirmacao { border: 2px solid var(--perigo); border-radius: 8px; padding: 12px; }
+.tela .confirmacao .aviso { color: var(--perigo); font-weight: 600; margin: 0 0 8px; }
+.tela .nota { color: var(--aviso); background: var(--aviso-suave); border-radius: 6px; padding: 8px 12px; margin: 0; }
 .tela .comanda-view ul { list-style: none; padding: 0; }
-.tela .comanda-view li { padding: 8px 0; border-bottom: 1px solid #ddd; }
-.tela .comanda-view li.cancelado { color: #888; }
+.tela .comanda-view li { padding: 8px 0; border-bottom: 1px solid var(--borda); }
+.tela .comanda-view li.cancelado { color: var(--apagado); }
 .tela .mapa-mesas .mesas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .tela .painel, .tela .fechamento, .tela .comanda-detalhe section { margin-top: 16px; }
-.tela .fechamento fieldset { border: 1px solid #b8b8ae; border-radius: 8px; margin: 8px 0; }
+.tela .fechamento fieldset { border: 1px solid var(--borda-forte); border-radius: 8px; margin: 8px 0; }
 .tela .opcao-forma { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-right: 16px; }
 .tela .resumo-caixa { list-style: none; padding: 0; max-width: 420px; }
-.tela .resumo-caixa li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #ddd; font-size: 18px; }
+.tela .resumo-caixa li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--borda); font-size: 18px; }
 .tela .qr-garcom { margin-top: 24px; }
 .tela.cozinha ul, .tela.cadastros ul, .tela.atacado ul { list-style: none; padding: 0; }
-.tela.cozinha li, .tela.cadastros li, .tela.atacado li { padding: 10px 0; border-bottom: 1px solid #ddd; }
-.tela.cozinha li.falta { color: inherit; background: #fde8e6; }
-.tela.cadastros fieldset { border: 1px solid #b8b8ae; border-radius: 8px; margin-bottom: 16px; }
+.tela.cozinha li, .tela.cadastros li, .tela.atacado li { padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.tela.cozinha li.falta { color: inherit; background: var(--perigo-suave); }
+.tela.cadastros fieldset { border: 1px solid var(--borda-forte); border-radius: 8px; margin-bottom: 16px; }
+
+/* visual geral: controles, tabelas e blocos no tema */
+.tela input, .tela select, .tela textarea { background: var(--controle); color: var(--texto); border-color: var(--borda-forte); }
+.tela input:focus, .tela select:focus, .tela textarea:focus { outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.tela .tabela { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.tela .tabela th { color: var(--apagado); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; background: var(--superficie-2); }
+.tela .tabela tr:last-child td { border-bottom: 0; }
+.tela fieldset { background: var(--superficie); border-color: var(--borda) !important; }
+.tela .resumo-caixa, .tela .comanda-view, .tela .confirmacao { background: var(--superficie); border-radius: var(--raio); }
+.tela .resumo-caixa { padding: 8px 16px; border: 1px solid var(--borda); }
+.tela .resumo-caixa li:last-child { border-bottom: 0; }
+.tela .mapa-mesas .mesas button { min-width: 72px; }
+/* mesas (componente do @origem/ui traz cores claras inline para o celular): no caixa seguem o tema */
+.tela button.mesa.livre { background: var(--sucesso-suave) !important; border: 1px solid var(--sucesso) !important; color: var(--texto); }
+.tela button.mesa.ocupada { background: var(--cor-suave) !important; border: 2px solid var(--cor) !important; color: var(--texto); }

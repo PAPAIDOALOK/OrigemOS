@@ -50,7 +50,8 @@ describe('aviso da impressão em todas as telas', () => {
     render(<App />);
     const aviso = await screen.findByRole('button', { name: /2 pedidos da cozinha sem imprimir/ });
     expect(aviso.textContent).toContain('Impressora com erro: Impressora desligada');
-    await user.click(screen.getByRole('button', { name: 'Insumos' }));
+    await user.click(screen.getByRole('button', { name: 'Estoque' }));
+    await user.click(screen.getByRole('tab', { name: 'Insumos' }));
     expect(screen.getByRole('button', { name: /2 pedidos da cozinha sem imprimir/ })).toBeTruthy(); // segue em outra tela
     await user.click(screen.getByRole('button', { name: /pedidos da cozinha sem imprimir/ }));
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Cozinha');

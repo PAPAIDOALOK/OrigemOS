@@ -69,7 +69,8 @@ describe('restaurando dados da nuvem', () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByText(/Sincronização: restaurando dados da nuvem/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Perdas' }));
+    await user.click(screen.getByRole('button', { name: 'Estoque' }));
+    await user.click(screen.getByRole('tab', { name: 'Perdas' }));
     expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.registrarPerda).not.toHaveBeenCalled();
   });
