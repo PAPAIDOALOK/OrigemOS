@@ -205,3 +205,64 @@
 - [ ] **Step 2:** `pnpm test`, `pnpm -r typecheck`, builds. Esperado: tudo verde.
 - [ ] **Step 3:** README (como criar combo, promoções, desconto e limite); DECISOES "Parte 3a" com as decisões tomadas.
 - [ ] **Step 4:** Commits `test: preços e promoções de ponta a ponta` e `docs: preços e promoções`.
+
+---
+
+## Emenda de 29/11/2026 — regras do 360giro (REA) e visual novo
+
+Fonte: `docs/pesquisa/360giro-rea.md` e prints em `Desktop/programa origem cardapio/promocoes*.PNG`. Tasks 1–3 já
+estão feitas (commits `e1dff02`..`2062a0e`). O trabalho segue no branch **`feat/painel-dono`** (que já contém
+`feat/precos-promocoes` e o visual novo). A **Task 2b** entra antes da Task 4; as Tasks 4–9 valem com os ajustes abaixo.
+
+### Task 2b: Leve N v2 e atacado no horário (core)
+
+**Files:** Modify `packages/core/src/tipos.ts`, `promocao.ts`, `comanda/preco.ts`; Create `packages/core/src/vitrine.ts`;
+Test `packages/core/test/comanda-preco.test.ts`, `promocao.test.ts`, `vitrine.test.ts`.
+
+**Interfaces:**
+- `RegraLeveN` ganha `produtos: string[]` (ids) além de `categorias`; vale para a unidade se o produto está em
+  `produtos` **ou** a categoria em `categorias`. `validarRegraLeveN`: erro `Escolha pelo menos uma categoria ou produto`
+  (substitui `Informe pelo menos uma categoria`).
+- `acompanha` passa a ser `{ produtoId: string; quantidade: number } | null` (produto que vai junto, sem preço; a baixa
+  usa a ficha desse produto). Regras antigas com `insumoId` são lidas como sem acompanha.
+- `ConfigAtacado = { modo: 'sempre' | 'horario'; inicio: string; fim: string; fuso: string }` (HH:MM; padrão
+  `sempre`, 08:00–17:00, `America/Sao_Paulo`); `atacadoValeEm(cfg, iso): boolean` (janela que vira a noite funciona;
+  início = fim vale sempre). `calcularConta(c, produtos, regras, opcoes?: { atacado?: ConfigAtacado })`: faixa de
+  atacado só para unidades lançadas dentro da janela.
+- Motor, passo 2 (substitui a escolha "uma regra por vez"): regras ativas/vigentes cujos **conjuntos de unidades
+  candidatas são iguais** formam uma **família**; dentro da família, programação dinâmica sobre as unidades
+  ordenadas da mais cara para a mais barata escolhe a combinação de grupos (de qualquer regra da família) com
+  **maior economia** contra os passos 3–4; empate → menos grupos, depois o grupo maior. Famílias são resolvidas da
+  que economiza mais para a que economiza menos; unidades usadas saem das próximas. Repartição e unidades pagas
+  como na Task 2.
+- `vitrine.ts`: `rotuloLeveN(r)` → `Leve 3 por R$ 25` (sem centavos se redondo, senão `R$ 89,90`);
+  `tabelaLeveN(r, precoUnitCentavos, ate)` → `[{ quantidade, totalCentavos }]` com
+  `min(q × preço, grupos × precoGrupo + resto × preço)`; `estadoPromocao(p, agora)` → `'valendo' | 'agendada' |
+  'encerrada' | 'invalida'` (inválida se preço ≥ preço normal ou ≤ 0); `precoAvulsoCombo(combo, produtos)` (soma
+  dos preços atuais dos componentes × quantidade; null se algum sem preço) e `economiaCombo`;
+  `nomeAutomaticoCombo(componentes, produtos, nomesExistentes)` — "Combo Heineken + 2x Gelo": tira números/medidas e
+  as palavras de/da/do/das/dos/com/e/a/o; se repetir um nome existente, acrescenta a 2ª palavra ou o volume
+  ("600ml", "1L") até ficar único; `combosDuplicados(produtos)` (mesmo nome sem maiúsculas e mesmo preço).
+- Testes com valores exatos: família "3 por R$ 25" + "6 por R$ 45" com 7 latas de R$ 10 → 1 grupo de 6 (4500) + 1
+  avulsa (1000) = 5500; regra por produto pega o produto fora da categoria; janela 08–17: item lançado às 18:00 sem
+  faixa, às 09:00 com faixa; janela 22:00–02:00 vale 01:00; tabela "3 por 25" a R$ 10 → 1000, 2000, 2500, 3500;
+  nome automático com colisão; os testes antigos do motor continuam passando (ajustados ao novo `acompanha`).
+- Commit `feat(core): Leve N por produto e família, atacado no horário e funções da vitrine`.
+
+### Ajustes nas Tasks 4–9
+- **Task 4/5:** acompanha baixa pela ficha do **produto** acompanhante × grupos (`referencia = acompanha:<comandaId>:<regraId>`).
+  `config_loja` ganha `atacado` (JSON) além de `desconto_maximo_percentual`; `contaDe` e o servidor passam o atacado ao motor.
+- **Task 6:** `regras_leve_n` e `config_loja.atacado` sincronizam como os cadastros.
+- **Task 8 (visual dos prints):** **Promoções vira módulo do menu lateral** (sai de "Em breve"), com abas-pílula
+  **Combos e kits · Leve N por X · Preço promocional** (sem "Imagens geradas"). Cada aba tem: cartão "Como funciona …"
+  que recolhe (com 3 exemplos lado a lado e a frase de rodapé dos prints), lista do que existe (combo: itens,
+  avulso → no combo, economia, disp.; regra: rótulo, alvo, vigência, estado; oferta: de/por, datas, estado) e o
+  botão de criar ("Criar o primeiro combo" quando vazio). **Novo combo** em 2 passos com indicador numerado:
+  1 "Os produtos" (adicionar item, quantidades, utensílios "vão junto, sem preço", aviso "Um combo precisa de pelo
+  menos 2", prévia do card com "disp." e "Esgotado"), 2 "Nome e preço" (nome automático editável, categoria, preço,
+  "avulso R$ X · no combo R$ Y · economiza R$ Z", promoção opcional). Leve N: nome, categorias e/ou produtos, N,
+  preço do grupo, acompanha, vigência, ativa, prévia da tabela 1..N+1. Preço promocional: escolher produto, preço
+  de/por, início/fim, estado. Atacado no horário fica em **Equipe e loja → Cadastros** junto do limite de desconto,
+  e o caixa mostra o selo "Varejo · atacado volta às 8h" fora da janela.
+- Telas em `apps/caixa/src/renderer/src/telas/promocoes/` e CSS no tema (`estilo.css`/`telas.css`, variáveis
+  `--cor`, `--tinta`, `--vermelho`). Prints de conferência em `docs/telas/` ao fim da Task 8.
