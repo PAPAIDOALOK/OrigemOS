@@ -64,7 +64,7 @@ function Logo() {
   return (
     <svg className="logo" viewBox="0 0 220 64" role="img" aria-label="Origem">
       <circle cx="32" cy="32" r="27" className="logo-marca" />
-      <circle cx="32" cy="32" r="12" fill="none" stroke="#fff" strokeWidth="6" />
+      <circle cx="32" cy="32" r="12" fill="none" stroke="#0a0a0a" strokeWidth="6" />
       <text x="68" y="44"><tspan className="logo-claro">orig</tspan><tspan className="logo-cor">em</tspan></text>
     </svg>
   );

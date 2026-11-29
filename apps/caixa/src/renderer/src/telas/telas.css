@@ -3,7 +3,7 @@
 .tela button.primario { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
 .tela button:disabled { opacity: 0.5; cursor: default; }
 .tela button:not(:disabled):hover { border-color: var(--cor); }
-.tela button.ativo { outline: 3px solid var(--cor); }
+.tela button.ativo { outline: 3px solid var(--cor); outline-offset: 1px; }
 .tela .tabela { width: 100%; border-collapse: collapse; font-size: 16px; }
 .tela .tabela th, .tabela td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--borda); }
 .tela .tabela tr.abaixo-minimo { background: var(--perigo-suave); font-weight: 600; }
@@ -84,4 +84,4 @@
 .tela .mapa-mesas .mesas button { min-width: 72px; }
 /* mesas (componente do @origem/ui traz cores claras inline para o celular): no caixa seguem o tema */
 .tela button.mesa.livre { background: var(--sucesso-suave) !important; border: 1px solid var(--sucesso) !important; color: var(--texto); }
-.tela button.mesa.ocupada { background: var(--cor-suave) !important; border: 2px solid var(--cor) !important; color: var(--texto); }
+.tela button.mesa.ocupada { background: var(--cor-suave) !important; border: 2px solid var(--cor-forte) !important; color: var(--texto); }
