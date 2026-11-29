@@ -8,7 +8,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
   calcularConta, ErroComando, ErroEscolha,
-  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Mesa, type Pessoa, type Produto,
+  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   comandasAbertas, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
@@ -17,8 +17,9 @@ import type { Conferencia } from '@origem/impressao';
 import { MSG_RESTAURANDO } from '../shared/api';
 import {
   chaveEntrar, chaveGerente, criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO,
-  MSG_ENTRE, pedirAcesso, pinDeGerente, situacaoAparelho,
+  MSG_ENTRE, MSG_GERENTE, pedirAcesso, pinDeGerente, situacaoAparelho,
 } from './acesso';
+import { nomeComanda, resumoPainel } from './painel';
 
 export const PORTA_PADRAO = 5000;
 export const LIMITE_CORPO = 256 * 1024;
@@ -39,15 +40,6 @@ export function comandaComConta(
 
 function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {
   return new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
-}
-
-function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
-  const partes: string[] = [];
-  const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
-  if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
-  if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
-  if (partes.length === 0) partes.push('Balcão');
-  return partes.join(' · ');
 }
 
 /** Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). */
@@ -138,6 +130,10 @@ const TIPOS: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const PAGINA_SEM_PAINEL = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
+<body style="font-family:sans-serif;padding:24px"><p>Painel do dono ainda não instalado.</p></body></html>`;
+
 const PAGINA_SEM_APP = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
 <body style="font-family:sans-serif;padding:24px"><p>App do garçom ainda não instalado.</p></body></html>`;
@@ -225,6 +221,8 @@ export interface OpcoesServidor {
   lojaId: string;
   porta: number;
   pastaGarcom: string;
+  /** build do painel do dono, servido em /painel/ (sem ele, /painel/ mostra uma página avisando) */
+  pastaPainel?: string;
   /** comandas alteradas por um comando vindo do celular (o caixa avisa a janela e roda a fila de impressão) */
   aoMudar: (comandaIds: string[]) => void;
   /** algo entrou na fila de impressão sem mudar comanda (conferência) */
@@ -357,7 +355,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     const rota = metodo === 'GET' && caminho === '/api/dados' ? 'dados'
       : metodo === 'GET' && caminho === '/api/comandas' ? 'comandas'
         : metodo === 'GET' && comanda ? 'comanda'
-          : metodo === 'POST' && caminho === '/api/comando' ? 'comando'
+          : metodo === 'GET' && caminho === '/api/painel' ? 'painel'
+            : metodo === 'POST' && caminho === '/api/comando' ? 'comando'
             : metodo === 'POST' && conferencia ? 'conferencia' : null;
     if (!rota) throw new ErroAcesso(404, 'Não encontrado');
     const g = garcom(req);
@@ -370,6 +369,10 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
         categorias: [...new Set(produtos.map((p) => p.categoria))],
         pessoas: listarPessoas(db, lojaId).filter((p) => p.ativo),
       };
+    }
+    if (rota === 'painel') {
+      if (!g.pessoa.gerente) throw new ErroAcesso(403, MSG_GERENTE);
+      return resumoPainel(db, lojaId, agoraIso());
     }
     if (rota === 'comandas') {
       const produtos = mapaProdutos(db, lojaId);
@@ -401,13 +404,21 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
   }
 
   function servirArquivo(res: ServerResponse, metodo: string, caminho: string): void {
-    const temApp = existsSync(join(o.pastaGarcom, 'index.html'));
-    if (!temApp && caminho === '/') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(metodo === 'HEAD' ? undefined : PAGINA_SEM_APP);
+    if (caminho === '/painel') {
+      res.writeHead(301, { location: '/painel/' });
+      res.end();
       return;
     }
-    const arquivo = temApp ? arquivoDaPasta(o.pastaGarcom, caminho) : null;
+    const painel = caminho.startsWith('/painel/');
+    const pasta = painel ? o.pastaPainel : o.pastaGarcom;
+    const resto = painel ? caminho.slice('/painel'.length) : caminho;
+    const temApp = pasta !== undefined && existsSync(join(pasta, 'index.html'));
+    if (!temApp && resto === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(metodo === 'HEAD' ? undefined : painel ? PAGINA_SEM_PAINEL : PAGINA_SEM_APP);
+      return;
+    }
+    const arquivo = temApp ? arquivoDaPasta(pasta, resto) : null;
     if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' });
     res.writeHead(200, {
       'content-type': TIPOS[extname(arquivo).toLowerCase()] ?? 'application/octet-stream',

@@ -66,6 +66,7 @@ void app.whenReady().then(() => {
   iniciarServidor({
     db, lojaId: LOJA_ID, porta: Number.isInteger(porta) && porta > 0 ? porta : PORTA_PADRAO,
     pastaGarcom: join(import.meta.dirname, '../garcom'),
+    pastaPainel: join(import.meta.dirname, '../painel'),
     aoMudar: (ids) => {
       avisarJanelas(ids);
       imprimir();

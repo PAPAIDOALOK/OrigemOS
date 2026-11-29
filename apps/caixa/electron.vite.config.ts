@@ -4,17 +4,20 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 
 /**
- * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom), em dev e no app empacotado.
- * A cada build do main copia `apps/garcom/dist`; sem build do garçom, a pasta some e o servidor mostra a página provisória.
+ * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom) e `out/painel` (em /painel/), em dev e no
+ * app empacotado. A cada build do main copia `apps/garcom/dist` e `apps/painel/dist`; sem o build, a pasta some e o
+ * servidor mostra a página provisória.
  */
-function copiarGarcom() {
+function copiarApps() {
   return {
-    name: 'copiar-garcom',
+    name: 'copiar-apps',
     closeBundle() {
-      const de = resolve(__dirname, '../garcom/dist');
-      const para = resolve(__dirname, 'out/garcom');
-      rmSync(para, { recursive: true, force: true });
-      if (existsSync(resolve(de, 'index.html'))) cpSync(de, para, { recursive: true });
+      for (const app of ['garcom', 'painel']) {
+        const de = resolve(__dirname, `../${app}/dist`);
+        const para = resolve(__dirname, `out/${app}`);
+        rmSync(para, { recursive: true, force: true });
+        if (existsSync(resolve(de, 'index.html'))) cpSync(de, para, { recursive: true });
+      }
     },
   };
 }
@@ -22,7 +25,7 @@ function copiarGarcom() {
 export default defineConfig({
   main: {
     // pacotes do workspace são TypeScript puro: entram no bundle em vez de ficarem como require
-    plugins: [externalizeDepsPlugin({ exclude: ['@origem/core', '@origem/db', '@origem/impressao', '@origem/sync'] }), copiarGarcom()],
+    plugins: [externalizeDepsPlugin({ exclude: ['@origem/core', '@origem/db', '@origem/impressao', '@origem/sync'] }), copiarApps()],
   },
   preload: {
     plugins: [externalizeDepsPlugin()],

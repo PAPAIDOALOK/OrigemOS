@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 900" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="art-wall" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#efe7e3" />
+            <stop offset="1" stop-color="#e6d6cf" />
+          </linearGradient>
+          <linearGradient id="art-wood" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#eadbc8" />
+            <stop offset="1" stop-color="#dcc7b0" />
+          </linearGradient>
+        </defs>
+        <!-- floor tiles -->
+        <path d="M150 640 L470 470 L720 600 L720 900 L380 900 Z" fill="#ece6e6" />
+        <!-- shop wall -->
+        <path d="M430 0 L720 0 L720 470 L600 540 L430 450 Z" fill="url(#art-wall)" />
+        <!-- awning -->
+        <path d="M400 95 L590 0 L660 0 L660 175 L560 235 L400 125 Z" fill="#f3eeee" />
+        <path d="M400 95 L430 80 L430 140 L400 125 Z M460 65 L490 50 L490 175 L460 160 Z M520 35 L550 20 L550 215 L520 195 Z M580 5 L610 0 L610 205 L580 222 Z" fill="#e2b6c5" />
+        <path d="M435 0 L660 0 L660 60 L435 60 Z" fill="#deb0c0" opacity="0.7" />
+        <!-- counter -->
+        <path d="M320 260 L460 190 L640 290 L500 360 Z" fill="#f1e8dc" />
+        <path d="M320 260 L500 360 L500 600 L320 500 Z" fill="url(#art-wood)" />
+        <path d="M500 360 L640 290 L640 520 L500 600 Z" fill="#e2d1bd" />
+        <!-- card machine -->
+        <path d="M460 300 L520 270 L555 290 L495 322 Z" fill="#a7a6a8" />
+        <!-- boxes and bags -->
+        <path d="M325 345 L370 322 L410 345 L365 368 Z" fill="#f3ecea" />
+        <path d="M325 345 L365 368 L365 420 L325 398 Z" fill="#e9dfdc" />
+        <path d="M365 368 L410 345 L410 398 L365 420 Z" fill="#e2d6d2" />
+        <path d="M262 330 L300 312 L338 330 L338 400 L300 418 L262 400 Z" fill="#efe7e6" />
+        <!-- coins -->
+        <ellipse cx="335" cy="420" rx="36" ry="14" fill="#e4d6cc" />
+        <ellipse cx="335" cy="402" rx="36" ry="14" fill="#eadfd6" />
+        <ellipse cx="372" cy="410" rx="32" ry="12" fill="#e7dbd2" />
+        <!-- plant -->
+        <path d="M670 400 L710 400 L705 450 L675 450 Z" fill="#d6a99b" />
+        <ellipse cx="690" cy="350" rx="38" ry="52" fill="#c9d0b0" />
+        <!-- scooter -->
+        <ellipse cx="530" cy="525" rx="20" ry="22" fill="#e1dcd8" />
+        <path d="M520 450 L600 430 L630 480 L560 520 Z" fill="#f2efea" />
+        <!-- chart cards -->
+        <rect x="20" y="110" width="190" height="140" rx="30" fill="#f4f0f1" transform="rotate(-18 115 180)" />
+        <path d="M80 220 L80 190 L105 180 L105 210 Z M115 205 L115 150 L140 140 L140 195 Z M150 190 L150 120 L175 110 L175 180 Z" fill="#ead3da" />
+        <path d="M400 820 L400 780 L430 765 L430 805 Z M445 800 L445 740 L475 725 L475 785 Z M490 780 L490 700 L520 685 L520 765 Z" fill="#ead0d8" />
+        <path d="M420 760 L500 730 L540 745 L575 735" fill="none" stroke="#e5c4cf" stroke-width="10" stroke-linecap="round" />
+        <circle cx="50" cy="510" r="90" fill="none" stroke="#efdfe3" stroke-width="14" />
+      </svg>

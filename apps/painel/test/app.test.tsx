@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../src/App';
+import { criarCliente, type ResumoPainel } from '../src/cliente';
+
+const resumo: ResumoPainel = {
+  geradoEm: '2026-11-29T15:00:00.000Z',
+  caixa: {
+    aberto: true, abertaEm: '2026-11-29T11:00:00.000Z', operador: 'Bia', trocoCentavos: 10000,
+    porForma: { dinheiro: 5000, pix: 12000, debito: 0, credito: 3000, fiado: 0 }, recebidoCentavos: 20000,
+    sangriasCentavos: 0, suprimentosCentavos: 0, esperadoDinheiroCentavos: 15000,
+  },
+  comandas: [{ id: 'c1', nome: 'Mesa 2', abertaEm: '2026-11-29T14:00:00.000Z', itens: 3, totalCentavos: 2400, restanteCentavos: 2400 }],
+  abertoCentavos: 2400,
+  mesas: { total: 10, ocupadas: 1 },
+  estoqueBaixo: [{ id: 'gelo', nome: 'Gelo', unidade: 'kg', saldo: 2, minimo: 10 }],
+  produtosAtivos: 50,
+};
+
+const resposta = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+describe('painel do dono', () => {
+  it('pede acesso, espera aprovação, entra com PIN de gerente e mostra o resumo', async () => {
+    let aprovado = false;
+    let logado = false;
+    const buscar = vi.fn(async (url: string, init?: RequestInit) => {
+      const caminho = new URL(url).pathname;
+      const cab = (init?.headers ?? {}) as Record<string, string>;
+      if (caminho === '/api/aparelho') return resposta(200, { aparelhoId: 'a1', token: 't1' });
+      if (caminho === '/api/entrar') {
+        logado = true;
+        return resposta(200, { sessaoToken: 's1', pessoa: { id: 'bia', nome: 'Bia', gerente: true } });
+      }
+      if (caminho === '/api/painel') {
+        if (!aprovado) return resposta(403, { erro: 'Aparelho aguardando aprovação no caixa' });
+        if (!logado || cab['authorization'] !== 'Bearer s1') return resposta(401, { erro: 'Entre com seu PIN' });
+        return resposta(200, resumo);
+      }
+      return resposta(404, { erro: 'Não encontrado' });
+    });
+    const u = userEvent.setup();
+    render(<App cliente={criarCliente('http://loja', localStorage, buscar as unknown as typeof fetch)} />);
+
+    await u.type(await screen.findByLabelText('Nome do aparelho'), 'PC do escritório');
+    await u.click(screen.getByRole('button', { name: 'Pedir acesso' }));
+    await screen.findByText(/Aprove este aparelho/);
+
+    aprovado = true;
+    await u.click(screen.getByRole('button', { name: 'Já aprovei' }));
+    await u.type(await screen.findByLabelText('PIN'), '9999');
+    await u.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByText('Comandas abertas')).toBeTruthy();
+    expect(screen.getByText('Mesa 2')).toBeTruthy();
+    expect(screen.getByText('1 de 10')).toBeTruthy();
+    expect(screen.getByText('Gelo')).toBeTruthy();
+    expect(screen.getByText(/Aberto às .* por Bia/)).toBeTruthy();
+  });
+
+  it('PIN de garçom não entra no painel', async () => {
+    localStorage.setItem('origem.aparelho', JSON.stringify({ aparelhoId: 'a1', token: 't1' }));
+    const buscar = vi.fn(async (url: string) => {
+      const caminho = new URL(url).pathname;
+      if (caminho === '/api/entrar') return resposta(200, { sessaoToken: 's1', pessoa: { id: 'ana', nome: 'Ana', gerente: false } });
+      return resposta(401, { erro: 'Entre com seu PIN' });
+    });
+    const u = userEvent.setup();
+    render(<App cliente={criarCliente('http://loja', localStorage, buscar as unknown as typeof fetch)} />);
+    await u.type(await screen.findByLabelText('PIN'), '1234');
+    await u.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Precisa do PIN de um gerente');
+    expect(localStorage.getItem('origem.painel.sessao')).toBeNull();
+  });
+});

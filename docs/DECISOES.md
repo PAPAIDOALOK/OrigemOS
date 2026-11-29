@@ -104,3 +104,12 @@ Revisão final da parte 2 (onda de correções):
 - Task 11: minor (deferred): `pinDeGerente` conta PIN que não é de gerente como falha e `entrarOperador{exigirGerente}` não (inconsistente, seguro); preset de impressora sem transporte fica pendente (sem plano B); build do caixa não rodado de novo na rodada 2; `imprimirTeste` sem exigir gerente.
 - Task 12: minor (deferred): `esquecerFalha` antes de `assinar` deixa a barra velha até o próximo evento da fila; `descartando` não limpa na falha; a guarda de confirmação só olha `comandoId`; reset pós-login sem teste no nível do app; WS `pronto` dispara recarga extra; WS 4401 tenta para sempre; `verificar` roda duas vezes com sessão expirada; `out/garcom` some um instante ao rebuildar; o garçom é buildado duas vezes em `pnpm -r build`.
 - Geral (parte 2): o `electron-builder` não está configurado, então a cópia de `out/garcom` para um app empacotado não foi verificada; o teste com celular de verdade, Firewall do Windows e impressora real está pendente com o dono.
+
+# Painel do dono + visual do 360giro (29/11/2026)
+
+A maquete `Documents/Craft Anything/loja-360giro-com-br` (tela de entrada no estilo do 360giro + painel com dados de exemplo) foi fundida aqui: o origem é a base e da maquete veio só o visual (cores, fontes Inter/Montserrat, entrada em duas colunas, tema escuro). Os dados de exemplo dela foram descartados.
+
+- Ruling: o painel é um app web (`apps/painel`) servido pelo caixa em `/painel/` no Wi-Fi da loja, como o garçom — sem nuvem, funciona com a internet caída — cost: fora da loja o dono ainda não vê nada (fica para quando o Supabase estiver configurado).
+- Ruling: entrada = aparelho aprovado no caixa + PIN de **gerente** (mesmo fluxo do garçom); o aparelho é compartilhado com o garçom no mesmo navegador, a sessão do painel é à parte (`origem.painel.sessao`) — cost: nenhum.
+- Ruling: `GET /api/painel` é só leitura (caixa aberto e por forma, comandas abertas, mesas ocupadas, estoque abaixo do mínimo); garçom recebe 403 `Precisa do PIN de um gerente`; a tela atualiza a cada 10 s — cost: sem tempo real por WebSocket ainda.
+- Ruling: marca "Origem" no lugar do logotipo neutro "Minha Loja" da maquete; nada da marca 360giro foi usado — cost: nenhum.
