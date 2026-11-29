@@ -28,7 +28,11 @@ export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;
  * Valor final gravado por unidade no fechamento (a comanda fechada é lida daqui, nunca recalculada).
  * Todas as unidades do item, pagas primeiro. `reducaoCentavos` = desconto da unidade (ausente = 0).
  */
-export interface LinhaFinal { itemId: string; unidades: { precoCentavos: number; reducaoCentavos?: number; regra: string }[] }
+export interface LinhaFinal {
+  itemId: string;
+  /** `regraId`/`grupoId`: só nas unidades de um grupo Leve N (pagas e abertas); ausentes em fechamentos antigos */
+  unidades: { precoCentavos: number; reducaoCentavos?: number; regra: string; regraId?: string; grupoId?: string }[];
+}
 
 export type Evento = {
   id: string; lojaId: string; comandaId: string | null; sessaoId: string | null;
@@ -40,7 +44,7 @@ export type Evento = {
   | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[]; reducoes: { descontoId: string; centavos: number }[][] } }[]; paraComandaId: string }
   | { tipo: 'mesa_trocada'; mesaId: string | null }
   | { tipo: 'pagamento'; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null;
-      itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] }
+      itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number; regraId?: string; grupoId?: string }[] }
   | { tipo: 'pagamento_estornado'; pagamentoId: string; motivo: string }
   | { tipo: 'desconto_aplicado'; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string;
       gerenteId: string | null; reducoes: { itemId: string; centavosPorUnidade: number[] }[] }

@@ -5,7 +5,8 @@ export interface ItemComanda extends ItemLancado {
   origemIds: string[]; // ids anteriores do item, de transferências (para saber se já foi impresso)
   /** descontos por unidade, na ordem das unidades (um array por unidade; pagas são as primeiras) */
   reducoes: { descontoId: string; centavos: number }[][];
-  pagas: { quantidade: number; precoUnitarioCentavos: number; pagamentoId: string }[];
+  /** `regraId`/`grupoId`: grupo Leve N da unidade na hora do pagamento (some depois que o grupo todo foi pago) */
+  pagas: { quantidade: number; precoUnitarioCentavos: number; pagamentoId: string; regraId?: string; grupoId?: string }[];
 }
 
 export interface PagamentoComanda {
@@ -85,7 +86,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         for (const p of e.itens) {
           const item = estado.itens.find((i) => i.id === p.itemId);
           item?.pagas.push({ quantidade: p.quantidade, precoUnitarioCentavos: p.precoUnitarioCentavos,
-            pagamentoId: e.pagamentoId });
+            pagamentoId: e.pagamentoId, ...(p.regraId && p.grupoId ? { regraId: p.regraId, grupoId: p.grupoId } : {}) });
         }
         break;
       case 'pagamento_estornado': {

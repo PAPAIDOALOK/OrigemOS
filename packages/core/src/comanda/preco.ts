@@ -16,8 +16,14 @@ export interface LinhaConta {
   totalAbertoCentavos: number; totalPagoPorItemCentavos: number;
   /** @deprecated use unidades — preço (já com a redução) da primeira unidade aberta; 0 se não há */
   precoUnitarioCentavos: number;
+  /** grupo Leve N de cada unidade já paga (na ordem das pagas); só existe se alguma está em grupo */
+  pagasEmGrupo?: ({ regraId: string; grupoId: string } | null)[];
 }
+/** Um grupo Leve N fechado (com unidades pagas ou abertas). */
+export interface GrupoFechado { grupoId: string; regraId: string }
 export interface Conta {
+  /** todo grupo Leve N que o motor formou, inclusive os que têm unidades pagas; na conta fechada, o gravado */
+  grupos: GrupoFechado[];
   linhas: LinhaConta[]; totalCentavos: number; pagoCentavos: number; restanteCentavos: number; creditoCentavos: number;
   /** soma das reduções de desconto das unidades abertas */
   descontoCentavos: number;
@@ -49,6 +55,8 @@ interface Unidade {
   /** lançada dentro da janela do atacado (conta para a faixa e pode receber o preço dela) */
   atacado: boolean;
   emGrupo: boolean; precoCentavos: number; regra: string; regraId?: string; grupoId?: string;
+  /** grupo Leve N gravado no pagamento (só unidades pagas) */
+  pagaGrupo?: { regraId: string; grupoId: string };
 }
 
 /** Quanto a unidade paga vale dentro de um grupo: o preço pago mais o desconto que ela levou (o preço cheio da parte dela). */
@@ -102,7 +110,8 @@ function precoCombo(u: Unidade): number {
 function fecharGrupo(r: RegraLeveN, grupo: Unidade[]): void {
   const regra = `Leve N: ${r.nome}`;
   // a 1ª unidade (a mais cara, ordem estável) dá nome ao grupo
-  const grupoId = `${r.id}:${grupo[0]!.item.id}#${grupo[0]!.indice}`;
+  // (se já há paga no grupo, vale o id gravado nela, que não muda quando o grupo ganha ou perde unidades)
+  const grupoId = grupo.find((u) => u.pagaGrupo)?.pagaGrupo?.grupoId ?? `${r.id}:${grupo[0]!.item.id}#${grupo[0]!.indice}`;
   for (const u of grupo) {
     u.emGrupo = true;
     u.regra = regra;
@@ -248,7 +257,9 @@ function contaGravada(c: EstadoComanda, final: NonNullable<EstadoComanda['final'
     const quantidadePaga = Math.min(l.unidades.length, item ? item.pagas.reduce((s, p) => s + p.quantidade, 0) : 0);
     const liquido = (u: { precoCentavos: number; reducaoCentavos?: number }) => u.precoCentavos - (u.reducaoCentavos ?? 0);
     const unidades = l.unidades.slice(quantidadePaga)
-      .map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos ?? 0, regra: u.regra }));
+      .map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos ?? 0, regra: u.regra,
+        ...(u.regraId && u.grupoId ? { regraId: u.regraId, grupoId: u.grupoId } : {}) }));
+    const pagasEmGrupo = l.unidades.slice(0, quantidadePaga).map((u) => (u.regraId && u.grupoId ? { regraId: u.regraId, grupoId: u.grupoId } : null));
     // fechada: o desconto de todas as unidades, pagas inclusive
     descontoCentavos += l.unidades.reduce((s, u) => s + (u.reducaoCentavos ?? 0), 0);
     return {
@@ -256,18 +267,32 @@ function contaGravada(c: EstadoComanda, final: NonNullable<EstadoComanda['final'
       totalAbertoCentavos: unidades.reduce((s, u) => s + liquido(u), 0),
       totalPagoPorItemCentavos: l.unidades.slice(0, quantidadePaga).reduce((s, u) => s + liquido(u), 0),
       precoUnitarioCentavos: unidades[0] ? liquido(unidades[0]) : 0,
+      ...(pagasEmGrupo.some((g) => g) ? { pagasEmGrupo } : {}),
     };
   });
-  return fecharConta(c, linhas, final.totalCentavos, descontoCentavos);
+  // grupos gravados: de todas as unidades (pagas e abertas) com id
+  const grupos = new Map<string, GrupoFechado>();
+  for (const l of final.linhas) {
+    for (const u of l.unidades) if (u.regraId && u.grupoId) grupos.set(u.grupoId, { grupoId: u.grupoId, regraId: u.regraId });
+  }
+  return fecharConta(c, linhas, final.totalCentavos, descontoCentavos, [...grupos.values()]);
 }
 
-function fecharConta(c: EstadoComanda, linhas: LinhaConta[], totalCentavos: number, descontoCentavos: number): Conta {
+/** Grupo da unidade: o que o motor formou agora; a paga que ficou sozinha (grupo todo pago) usa o gravado no pagamento. */
+function grupoDe(u: Unidade): GrupoFechado | undefined {
+  if (u.regraId !== undefined) return { regraId: u.regraId, grupoId: u.grupoId! };
+  return u.pagaGrupo;
+}
+
+function fecharConta(
+  c: EstadoComanda, linhas: LinhaConta[], totalCentavos: number, descontoCentavos: number, grupos: GrupoFechado[],
+): Conta {
   const pagoCentavos = c.pagamentos.filter((p) => !p.estornado).reduce((s, p) => s + p.valorCentavos, 0);
   return {
     linhas, totalCentavos, pagoCentavos,
     restanteCentavos: Math.max(0, totalCentavos - pagoCentavos),
     creditoCentavos: Math.max(0, pagoCentavos - totalCentavos),
-    descontoCentavos,
+    descontoCentavos, grupos,
   };
 }
 
@@ -294,11 +319,12 @@ export function calcularConta(
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
     const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm);
     const atacado = !opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm);
-    const precosPagos = item.pagas.flatMap((p) => Array<number>(p.quantidade).fill(p.precoUnitarioCentavos));
+    const precosPagos = item.pagas.flatMap((p) => Array(p.quantidade).fill(p) as ItemComanda['pagas']);
     const lista: Unidade[] = [];
     for (let indice = 0; indice < item.quantidade; indice++) {
       lista.push({
-        item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice] ?? null,
+        item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice]?.precoUnitarioCentavos ?? null,
+        ...(precosPagos[indice]?.grupoId ? { pagaGrupo: { regraId: precosPagos[indice]!.regraId!, grupoId: precosPagos[indice]!.grupoId! } } : {}),
         referencia: retrato.precoBaseCentavos + retrato.acrescimoCentavos,
         reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)), atacado,
         emGrupo: false, precoCentavos: 0, regra: '',
@@ -338,11 +364,18 @@ export function calcularConta(
     const totalAbertoCentavos = abertas.reduce((s, u) => s + u.precoCentavos - u.reducaoCentavos, 0);
     const totalPagoPorItemCentavos = item.pagas.reduce((s, p) => s + p.quantidade * p.precoUnitarioCentavos, 0);
     descontoCentavos += abertas.reduce((s, u) => s + u.reducaoCentavos, 0);
+    const pagasEmGrupo = porItem.get(item.id)!.filter((u) => u.paga !== null).map((u) => grupoDe(u) ?? null);
     linhas.push({
       itemId: item.id, quantidadeAberta: abertas.length, unidades: abertas, totalAbertoCentavos, totalPagoPorItemCentavos,
       precoUnitarioCentavos: abertas[0] ? abertas[0].precoCentavos - abertas[0].reducaoCentavos : 0,
+      ...(pagasEmGrupo.some((g) => g) ? { pagasEmGrupo } : {}),
     });
     totalCentavos += totalAbertoCentavos + totalPagoPorItemCentavos;
   }
-  return fecharConta(c, linhas, totalCentavos, descontoCentavos);
+  const grupos = new Map<string, GrupoFechado>();
+  for (const u of unidades) {
+    const g = grupoDe(u);
+    if (g) grupos.set(g.grupoId, g);
+  }
+  return fecharConta(c, linhas, totalCentavos, descontoCentavos, [...grupos.values()]);
 }

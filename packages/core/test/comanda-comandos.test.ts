@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularConta, decidir, ErroComando, estadoComanda, formatarReais, ErroEscolha } from '../src';
+import { gruposLeveN, calcularConta, decidir, ErroComando, estadoComanda, formatarReais, ErroEscolha } from '../src';
 import type { Autor, Comando, EstadoComanda, Evento, ItemComanda, Pessoa, Situacao } from '../src';
 import type { Contexto, Produto, RegraLeveN } from '../src/tipos';
 
@@ -715,20 +715,20 @@ describe('fechar: conta congelada', () => {
     const [e] = decidir({ tipo: 'fechar', comandaId: 'C1' }, l.situacao({ regras }), caixa, ctx()) as [EventoDe<'comanda_fechada'>];
     expect(conta.totalCentavos).toBe(333 + 333 + 334 + 500 + 700);
     expect(e).toMatchObject({ tipo: 'comanda_fechada', totalCentavos: conta.totalCentavos });
+    const g = { regraId: 'r1', grupoId: 'r1:i1#0' };
     expect(e.linhasFinais).toEqual([
       { itemId: 'i1', unidades: [
-        { precoCentavos: 333, reducaoCentavos: 0, regra: 'Pago' },
-        { precoCentavos: 333, reducaoCentavos: 0, regra: 'Leve N: 3 latas' },
-        { precoCentavos: 334, reducaoCentavos: 0, regra: 'Leve N: 3 latas' },
+        { precoCentavos: 333, reducaoCentavos: 0, regra: 'Pago', ...g },
+        { precoCentavos: 333, reducaoCentavos: 0, regra: 'Leve N: 3 latas', ...g },
+        { precoCentavos: 334, reducaoCentavos: 0, regra: 'Leve N: 3 latas', ...g },
         { precoCentavos: 500, reducaoCentavos: 0, regra: 'Normal' }] },
       { itemId: 'i2', unidades: [{ precoCentavos: 800, reducaoCentavos: 100, regra: 'Normal' }] },
     ]);
     // lida dos valores gravados: a mesma conta, mesmo sem as regras
     l.evs.push(e);
     const fechada = l.conta('C1', []);
-    // a conta fechada vem do gravado: sem os ids de regra e grupo, que só a conta aberta calcula
-    const semIds = conta.linhas.map((l) => ({ ...l, unidades: l.unidades.map(({ regraId: _r, grupoId: _g, ...u }) => u) }));
-    expect(fechada.linhas).toEqual(semIds);
+    expect(fechada.linhas).toEqual(conta.linhas);
+    expect(fechada.grupos).toEqual(conta.grupos);
     expect(fechada).toMatchObject({ totalCentavos: conta.totalCentavos, restanteCentavos: 0, creditoCentavos: 0 });
   });
   it('item cancelado fica de fora; item todo pago entra só com as pagas', () => {
@@ -874,5 +874,45 @@ describe('fix 5: linhasFinais das pagas com o desconto', () => {
     l.evs.push(e);
     expect(l.conta('C1')).toMatchObject({ totalCentavos: 1200, pagoCentavos: 1200, restanteCentavos: 0, descontoCentavos: 300 });
     expect(l.conta('C1').linhas[0]).toMatchObject({ totalPagoPorItemCentavos: 1200, totalAbertoCentavos: 0 });
+  });
+});
+
+describe('grupos Leve N na conta (acompanha)', () => {
+  const grupos = (l: ReturnType<typeof livro>) => gruposLeveN(l.conta('C1', [leve3(1000)]));
+  const pagar = (l: ReturnType<typeof livro>, n: number, id: string) => {
+    const valor = l.conta('C1', [leve3(1000)]).linhas[0]!.unidades.slice(0, n).reduce((t, u) => t + u.precoCentavos - u.reducaoCentavos, 0);
+    return l.fazer({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos: valor, recebidoCentavos: null,
+      itens: [{ itemId: 'i1', quantidade: n }] }, { regras: [leve3(1000)] });
+  };
+
+  it('o grupo continua contado depois de pagar 1, 2 e as 3 unidades por item', () => {
+    for (const n of [0, 1, 2, 3]) {
+      const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]);
+      if (n > 0) pagar(l, n, 'P1');
+      expect(grupos(l), `pagas ${n}`).toEqual(new Map([['r1', 1]]));
+    }
+  });
+
+  it('depois de fechar, a conta fechada tem o mesmo grupo; sem regras ainda assim', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]);
+    pagar(l, 1, 'P1');
+    const regras = [leve3(1000)];
+    const antes = l.conta('C1', regras);
+    l.fazer({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P2', forma: 'pix', valorCentavos: antes.restanteCentavos,
+      recebidoCentavos: null, itens: [] }, { regras });
+    const [e] = decidir({ tipo: 'fechar', comandaId: 'C1' }, l.situacao({ regras }), caixa, ctx()) as [EventoDe<'comanda_fechada'>];
+    expect(e.linhasFinais[0]!.unidades.filter((u) => u.grupoId)).toHaveLength(3);
+    l.evs.push(e);
+    expect(gruposLeveN(l.conta('C1', []))).toEqual(new Map([['r1', 1]]));
+  });
+
+  it('fechamento antigo, sem ids, dá mapa vazio', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]);
+    pagar(l, 3, 'P1');
+    const regras = [leve3(1000)];
+    const [e] = decidir({ tipo: 'fechar', comandaId: 'C1' }, l.situacao({ regras }), caixa, ctx()) as [EventoDe<'comanda_fechada'>];
+    for (const li of e.linhasFinais) for (const u of li.unidades) { delete u.regraId; delete u.grupoId; }
+    l.evs.push(e);
+    expect(gruposLeveN(l.conta('C1', [])).size).toBe(0);
   });
 });

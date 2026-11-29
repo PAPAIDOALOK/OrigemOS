@@ -118,16 +118,9 @@ export function daParaMontar(
   return minimo;
 }
 
-/** Quantos grupos Leve N fechados há na conta, por regra (para o produto que acompanha). Conta fechada não tem id: vazio. */
+/** Quantos grupos Leve N fechados há na conta, por regra (inclui grupos com unidades pagas e os da conta fechada). */
 export function gruposLeveN(conta: Conta): Map<string, number> {
-  const grupos = new Map<string, Set<string>>();
-  for (const linha of conta.linhas) {
-    for (const u of linha.unidades) {
-      if (!u.regraId || !u.grupoId) continue;
-      let ids = grupos.get(u.regraId);
-      if (!ids) grupos.set(u.regraId, (ids = new Set()));
-      ids.add(u.grupoId);
-    }
-  }
-  return new Map([...grupos].map(([regraId, ids]) => [regraId, ids.size]));
+  const contagem = new Map<string, number>();
+  for (const g of conta.grupos) contagem.set(g.regraId, (contagem.get(g.regraId) ?? 0) + 1);
+  return contagem;
 }

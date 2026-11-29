@@ -182,9 +182,11 @@ function linhasFinaisDe(c: EstadoComanda, conta: Conta): LinhaFinal[] {
     return { itemId: l.itemId, unidades: [
       ...pagas.map((preco, k) => {
         const reducaoCentavos = reducaoDoSlot(item, k);
-        return { precoCentavos: preco + reducaoCentavos, reducaoCentavos, regra: 'Pago' };
+        const g = l.pagasEmGrupo?.[k];
+        return { precoCentavos: preco + reducaoCentavos, reducaoCentavos, regra: 'Pago', ...(g ? { regraId: g.regraId, grupoId: g.grupoId } : {}) };
       }),
-      ...l.unidades.map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos, regra: u.regra })),
+      ...l.unidades.map((u) => ({ precoCentavos: u.precoCentavos, reducaoCentavos: u.reducaoCentavos, regra: u.regra,
+        ...(u.regraId && u.grupoId ? { regraId: u.regraId, grupoId: u.grupoId } : {}) })),
     ] };
   });
 }
@@ -307,7 +309,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         throw new ErroComando('Valor inválido');
       }
 
-      const pagas: { itemId: string; quantidade: number; precoUnitarioCentavos: number }[] = [];
+      const pagas: { itemId: string; quantidade: number; precoUnitarioCentavos: number; regraId?: string; grupoId?: string }[] = [];
       if (cmd.itens.length > 0) {
         const usado = new Map<string, number>();
         let soma = 0;
@@ -321,7 +323,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
           // as próximas unidades abertas, na ordem do motor; cada uma paga o seu preço (já com o desconto)
           for (const u of linha.unidades.slice(total - p.quantidade, total)) {
             soma += liquido(u);
-            pagas.push({ itemId: p.itemId, quantidade: 1, precoUnitarioCentavos: liquido(u) });
+            pagas.push({ itemId: p.itemId, quantidade: 1, precoUnitarioCentavos: liquido(u),
+              ...(u.regraId && u.grupoId ? { regraId: u.regraId, grupoId: u.grupoId } : {}) });
           }
         }
         if (cmd.valorCentavos !== soma) throw new ErroComando('Valor diferente dos itens escolhidos');
