@@ -100,6 +100,48 @@ export const repo = {
     );
   },
 
+  /**
+   * Regra Leve N vinda da nuvem: só normaliza e nunca lança erro. Inválida é gravada como veio, mas inativa
+   * (não entra no cálculo). Já fica como sincronizada. As telas usam `salvarRegraLeveN`, que valida.
+   */
+  receberRegraLeveN(db: SqlDriver, regra: RegraLeveN): void {
+    const r = normalizarRegraLeveN(regra);
+    let valida = true;
+    try {
+      validarRegraLeveN(r);
+    } catch {
+      valida = false;
+    }
+    const gravada = valida ? r : { ...r, ativa: false };
+    db.run(
+      `INSERT INTO regras_leve_n (id, loja_id, dados, atualizado_em, sincronizado) VALUES (?, ?, ?, ?, 1)
+       ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, dados = excluded.dados,
+         atualizado_em = excluded.atualizado_em, sincronizado = 1`,
+      [gravada.id, gravada.lojaId, JSON.stringify(gravada), gravada.atualizadoEm],
+    );
+  },
+
+  /** `atualizado_em` da regra local (para "última edição vence"), ou undefined se não existe. */
+  regraLeveNAtualizadaEm(db: SqlDriver, lojaId: string, id: string): string | undefined {
+    return db.get<{ atualizado_em: string }>('SELECT atualizado_em FROM regras_leve_n WHERE loja_id = ? AND id = ?', [lojaId, id])
+      ?.atualizado_em;
+  },
+
+  /** Regras alteradas depois de `iso` (estrito), de todas as lojas, como os cadastros. */
+  regrasLeveNAlteradasDesde(db: SqlDriver, iso: string): RegraLeveN[] {
+    return db.all<{ dados: string }>('SELECT dados FROM regras_leve_n WHERE atualizado_em > ? ORDER BY rowid', [iso])
+      .map((l) => normalizarRegraLeveN(JSON.parse(l.dados) as RegraLeveN));
+  },
+
+  /** Marca como sincronizadas as regras enviadas, só se não mudaram depois do envio. */
+  marcarRegrasLeveNSincronizadas(db: SqlDriver, regras: Pick<RegraLeveN, 'id' | 'atualizadoEm'>[]): void {
+    db.transaction(() => {
+      for (const r of regras) {
+        db.run('UPDATE regras_leve_n SET sincronizado = 1 WHERE id = ? AND atualizado_em = ?', [r.id, r.atualizadoEm]);
+      }
+    });
+  },
+
   /** Todas as regras Leve N da loja (ativas ou não), na ordem de cadastro, no formato atual. */
   listarRegrasLeveN(db: SqlDriver, lojaId: string): RegraLeveN[] {
     return db.all<{ dados: string }>('SELECT dados FROM regras_leve_n WHERE loja_id = ? ORDER BY rowid', [lojaId])

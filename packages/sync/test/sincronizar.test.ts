@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Movimento, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
-import { PAGINA_MOVIMENTOS, restaurarMovimentos, sincronizar, type Remoto } from '../src';
+import { PAGINA_MOVIMENTOS, restaurarMovimentos, sincronizar, type Cadastros, type Remoto } from '../src';
 import {
   comMargem, insumoParaLinha, linhaParaInsumo, linhaParaMovimento, linhaParaProduto, movimentoParaLinha, produtoParaLinha,
 } from '../src/supabase';
@@ -48,7 +48,7 @@ class RemotoFalso implements Remoto {
     this.lotes.push(ms.length);
     for (const m of ms) this.movimentos.set(`${m.lojaId}:${m.id}`, m);
   }
-  async enviarCadastros(c: { insumos: Insumo[]; produtos: Produto[] }): Promise<void> {
+  async enviarCadastros(c: Cadastros): Promise<void> {
     if (this.falhar) throw this.falhar;
     this.chamadasCadastros++;
     c.insumos.forEach((i) => this.semearInsumo(i));
@@ -71,7 +71,7 @@ class RemotoFalso implements Remoto {
     const ins = novos(this.insumos);
     const pro = novos(this.produtos);
     const maior = [...ins, ...pro].map(([k]) => this.recebido.get(k)!).reduce((x, y) => (y > x ? y : x), cursor);
-    return { insumos: ins.map(([, v]) => v), produtos: pro.map(([, v]) => v), cursor: maior };
+    return { insumos: ins.map(([, v]) => v), produtos: pro.map(([, v]) => v), regrasLeveN: [], configsLoja: [], cursor: maior };
   }
 }
 

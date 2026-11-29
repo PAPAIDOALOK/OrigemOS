@@ -179,3 +179,27 @@ export function salvarConfigLoja(db: SqlDriver, c: ConfigLoja & { atualizadoEm: 
     [c.lojaId, p, JSON.stringify(atacado), c.atualizadoEm],
   );
 }
+
+/** Config da loja já salva (com data), como vai e vem da nuvem. */
+export type ConfigLojaSalva = ConfigLoja & { atualizadoEm: string };
+
+interface LinhaConfigLoja { loja_id: string; desconto_maximo_percentual: number; atacado: string; atualizado_em: string }
+
+/** Configs alteradas depois de `iso` (estrito), de todas as lojas, como os cadastros. */
+export function configsLojaAlteradasDesde(db: SqlDriver, iso: string): ConfigLojaSalva[] {
+  return db.all<LinhaConfigLoja>('SELECT * FROM config_loja WHERE atualizado_em > ? ORDER BY rowid', [iso])
+    .map((l) => ({
+      lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual,
+      atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) }, atualizadoEm: l.atualizado_em,
+    }));
+}
+
+/** Config vinda da nuvem: gravada como veio, sem validar e sem lançar erro (`salvarConfigLoja` é o caminho das telas). */
+export function receberConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
+  db.run(
+    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atualizado_em) VALUES (?, ?, ?, ?)
+     ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
+       atacado = excluded.atacado, atualizado_em = excluded.atualizado_em`,
+    [c.lojaId, c.descontoMaximoPercentual ?? 0, JSON.stringify(c.atacado ?? {}), c.atualizadoEm],
+  );
+}

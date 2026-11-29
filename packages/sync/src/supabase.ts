@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Embalagem, FaixaPreco, FichaTecnica, Insumo, Movimento, Produto, TipoMovimento, Unidade } from '@origem/core';
+import {
+  ATACADO_PADRAO, type Combo, type ConfigAtacado, type Embalagem, type FaixaPreco, type FichaTecnica, type Insumo, type Movimento,
+  type Produto, type PromocaoProduto, type RegraLeveN, type TipoMovimento, type Unidade,
+} from '@origem/core';
 import type { LinhaEvento } from '@origem/db';
-import { PAGINA_MOVIMENTOS, type Remoto } from './remoto';
+import { PAGINA_MOVIMENTOS, type ConfigLojaSalva, type Remoto } from './remoto';
 
 export interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Unidade; tipo: 'simples' | 'garrafa'; volume_ml: number | null;
@@ -9,8 +12,12 @@ export interface LinhaInsumo {
 }
 export interface LinhaProduto {
   id: string; loja_id: string; nome: string; categoria: string; preco_centavos: number; codigo: string | null;
-  faixas_preco: FaixaPreco[]; ficha: FichaTecnica; ativo: boolean; atualizado_em: string;
+  faixas_preco: FaixaPreco[]; ficha: FichaTecnica; combo: Combo | null; promocao: PromocaoProduto | null; ativo: boolean;
+  atualizado_em: string;
 }
+/** `dados` é a regra inteira em jsonb; id, loja e data valem pelas colunas. */
+export interface LinhaRegra { id: string; loja_id: string; dados: RegraLeveN; atualizado_em: string }
+export interface LinhaConfig { loja_id: string; desconto_maximo_percentual: number; atacado: ConfigAtacado; atualizado_em: string }
 export interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: 'principal' | 'aberta'; quantidade: number; tipo: TipoMovimento;
   custo_unitario_centavos: number | null; custo_total_centavos: number | null; referencia: string | null; aparelho: string;
@@ -27,11 +34,25 @@ export const linhaParaInsumo = (l: LinhaInsumo): Insumo => ({
 });
 export const produtoParaLinha = (p: Produto): LinhaProduto => ({
   id: p.id, loja_id: p.lojaId, nome: p.nome, categoria: p.categoria, preco_centavos: p.precoCentavos, codigo: p.codigo,
-  faixas_preco: p.faixasPreco, ficha: p.ficha, ativo: p.ativo, atualizado_em: p.atualizadoEm,
+  faixas_preco: p.faixasPreco, ficha: p.ficha, combo: p.combo ?? null, promocao: p.promocao ?? null, ativo: p.ativo,
+  atualizado_em: p.atualizadoEm,
 });
 export const linhaParaProduto = (l: LinhaProduto): Produto => ({
   id: l.id, lojaId: l.loja_id, nome: l.nome, categoria: l.categoria, precoCentavos: l.preco_centavos, codigo: l.codigo,
-  faixasPreco: l.faixas_preco, ficha: l.ficha, combo: null, promocao: null, ativo: l.ativo, atualizadoEm: l.atualizado_em,
+  faixasPreco: l.faixas_preco, ficha: l.ficha, combo: l.combo ?? null, promocao: l.promocao ?? null, ativo: l.ativo,
+  atualizadoEm: l.atualizado_em,
+});
+export const regraParaLinha = (r: RegraLeveN): LinhaRegra => ({ id: r.id, loja_id: r.lojaId, dados: r, atualizado_em: r.atualizadoEm });
+// sem normalizar nem validar aqui: isso é do `repo.receberRegraLeveN`
+export const linhaParaRegra = (l: LinhaRegra): RegraLeveN => ({
+  ...(typeof l.dados === 'object' && l.dados !== null ? l.dados : ({} as RegraLeveN)), id: l.id, lojaId: l.loja_id, atualizadoEm: l.atualizado_em,
+});
+export const configParaLinha = (c: ConfigLojaSalva): LinhaConfig => ({
+  loja_id: c.lojaId, desconto_maximo_percentual: c.descontoMaximoPercentual, atacado: c.atacado, atualizado_em: c.atualizadoEm,
+});
+export const linhaParaConfig = (l: LinhaConfig): ConfigLojaSalva => ({
+  lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual, atacado: { ...ATACADO_PADRAO, ...l.atacado },
+  atualizadoEm: l.atualizado_em,
 });
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,
@@ -58,13 +79,16 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
     if (erro) throw new Error(erro.message);
   };
   // pagina por recebido_em (cursor do servidor) até uma página curta; PostgREST limita 1000 linhas por resposta
-  async function buscarTabela<L extends { recebido_em: string }>(tabela: 'insumos' | 'produtos', cursor: string): Promise<L[]> {
+  async function buscarTabela<L extends { recebido_em: string }>(
+    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja', cursor: string,
+  ): Promise<L[]> {
     const todas: L[] = [];
     for (let de = 0; ; de += PAGINA) {
-      const { data, error } = await cliente
+      let q = cliente
         .from(tabela).select('*').gt('recebido_em', comMargem(cursor))
-        .order('recebido_em', { ascending: true }).order('loja_id', { ascending: true }).order('id', { ascending: true })
-        .range(de, de + PAGINA - 1);
+        .order('recebido_em', { ascending: true }).order('loja_id', { ascending: true });
+      if (tabela !== 'config_loja') q = q.order('id', { ascending: true }); // config_loja: uma linha por loja, sem id
+      const { data, error } = await q.range(de, de + PAGINA - 1);
       conferir(error);
       const pagina = (data ?? []) as L[];
       todas.push(...pagina);
@@ -85,6 +109,14 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
       }
       if (c.produtos.length > 0) {
         const { error } = await cliente.from('produtos').upsert(c.produtos.map(produtoParaLinha), { onConflict: 'loja_id,id' });
+        conferir(error);
+      }
+      if (c.regrasLeveN.length > 0) {
+        const { error } = await cliente.from('regras_leve_n').upsert(c.regrasLeveN.map(regraParaLinha), { onConflict: 'loja_id,id' });
+        conferir(error);
+      }
+      if (c.configsLoja.length > 0) {
+        const { error } = await cliente.from('config_loja').upsert(c.configsLoja.map(configParaLinha), { onConflict: 'loja_id' });
         conferir(error);
       }
     },
@@ -119,9 +151,14 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
     async buscarCadastrosDesde(cursor) {
       const ins = await buscarTabela<LinhaInsumo & { recebido_em: string }>('insumos', cursor);
       const pro = await buscarTabela<LinhaProduto & { recebido_em: string }>('produtos', cursor);
+      const reg = await buscarTabela<LinhaRegra & { recebido_em: string }>('regras_leve_n', cursor);
+      const cfg = await buscarTabela<LinhaConfig & { recebido_em: string }>('config_loja', cursor);
       let maior = cursor; // nunca anda para trás
-      for (const l of [...ins, ...pro]) if (l.recebido_em > maior) maior = l.recebido_em;
-      return { insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto), cursor: maior };
+      for (const l of [...ins, ...pro, ...reg, ...cfg]) if (l.recebido_em > maior) maior = l.recebido_em;
+      return {
+        insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto),
+        regrasLeveN: reg.map(linhaParaRegra), configsLoja: cfg.map(linhaParaConfig), cursor: maior,
+      };
     },
   };
 }

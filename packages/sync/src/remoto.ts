@@ -1,11 +1,16 @@
-import type { LinhaEvento } from '@origem/db';
-import type { Insumo, Movimento, Produto } from '@origem/core';
+import type { ConfigLojaSalva, LinhaEvento } from '@origem/db';
+import type { Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
+
+export type { ConfigLojaSalva };
+
+/** Cadastros que sobem e descem por "última edição vence" (`atualizadoEm`). */
+export interface Cadastros { insumos: Insumo[]; produtos: Produto[]; regrasLeveN: RegraLeveN[]; configsLoja: ConfigLojaSalva[] }
 
 export interface Remoto {
   enviarMovimentos(ms: Movimento[]): Promise<void>; // upsert por id
-  enviarCadastros(c: { insumos: Insumo[]; produtos: Produto[] }): Promise<void>;
+  enviarCadastros(c: Cadastros): Promise<void>;
   // cursor: marco atribuído pelo servidor (recebido_em); devolve o maior visto, ou o recebido se nada veio
-  buscarCadastrosDesde(cursor: string): Promise<{ insumos: Insumo[]; produtos: Produto[]; cursor: string }>;
+  buscarCadastrosDesde(cursor: string): Promise<Cadastros & { cursor: string }>;
   // página `pagina` (0, 1, ...) de PAGINA_MOVIMENTOS movimentos com criado_em > desde (null: todos),
   // em ordem de criado_em, id; uma página curta é a última
   buscarMovimentos(desde: string | null, pagina: number): Promise<Movimento[]>;

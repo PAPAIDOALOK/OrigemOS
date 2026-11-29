@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Autor, Comando, Contexto, Insumo, Movimento, Pessoa, Produto } from '@origem/core';
+import type { Autor, Comando, Contexto, Movimento, Pessoa, Produto } from '@origem/core';
 import { comandasAbertas, driverNodeSqlite, executarComando, lerComanda, migrar, repo, type LinhaEvento, type SqlDriver } from '@origem/db';
-import { PAGINA_EVENTOS, restaurarMovimentos, sincronizar, type Remoto } from '../src';
+import { PAGINA_EVENTOS, restaurarMovimentos, sincronizar, type Cadastros, type Remoto } from '../src';
 
 const AGORA = '2026-11-28T20:00:00.000Z';
 const produto: Produto = {
@@ -18,8 +18,8 @@ class RemotoFalso implements Remoto {
   enviadosEmLotes: number[] = [];
   falhar: Error | null = null;
   async enviarMovimentos(ms: Movimento[]) { for (const m of ms) this.movimentos.set(`${m.lojaId}:${m.id}`, m); }
-  async enviarCadastros(_c: { insumos: Insumo[]; produtos: Produto[] }) {}
-  async buscarCadastrosDesde(cursor: string) { return { insumos: [], produtos: [], cursor }; }
+  async enviarCadastros(_c: Cadastros) {}
+  async buscarCadastrosDesde(cursor: string) { return { insumos: [], produtos: [], regrasLeveN: [], configsLoja: [], cursor }; }
   async buscarMovimentos(desde: string | null, pagina: number) {
     return pagina === 0 ? [...this.movimentos.values()].filter((m) => desde === null || m.criadoEm > desde) : [];
   }
