@@ -15,14 +15,15 @@ import { Balcao } from './telas/Balcao';
 import { Caixa } from './telas/Caixa';
 import { Cadastros } from './telas/Cadastros';
 import { AvisoImpressao, Cozinha } from './telas/Cozinha';
+import { Clientes } from './telas/clientes/ListaClientes';
 import { EVENTO_OPERADOR } from './telas/comum';
 
 export const TELAS = [
-  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda',
+  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda', 'Clientes',
 ] as const;
 type Tela = (typeof TELAS)[number];
 /** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes'];
 
 const ICONES = {
   caixa: 'M3 6h18v12H3zM3 10h18M7 15h3',
@@ -46,11 +47,12 @@ interface Modulo { id: string; nome: string; icone: NomeIcone; telas: readonly T
 export const MODULOS: readonly Modulo[] = [
   { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa', 'Balcão', 'Comandas', 'Cozinha'] },
   { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Insumos', 'Posição', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Simular venda', 'Importar'] },
+  { id: 'clientes', nome: 'Clientes', icone: 'clientes', telas: ['Clientes'] },
   { id: 'cadastros', nome: 'Equipe e loja', icone: 'equipe', telas: ['Cadastros'] },
 ];
 /** módulos do mapa (docs/telas/MAPA-360giro.md) que ainda vão ser construídos */
 const EM_BREVE: readonly { nome: string; icone: NomeIcone }[] = [
-  { nome: 'Promoções', icone: 'promocao' }, { nome: 'Clientes', icone: 'clientes' }, { nome: 'Fornecedores', icone: 'fornecedor' },
+  { nome: 'Promoções', icone: 'promocao' }, { nome: 'Fornecedores', icone: 'fornecedor' },
   { nome: 'Financeiro', icone: 'financeiro' }, { nome: 'Pedidos & Delivery', icone: 'pedidos' }, { nome: 'Minha loja', icone: 'loja' },
   { nome: 'Relatórios', icone: 'relatorio' },
 ];
@@ -90,6 +92,10 @@ function useSituacao(): Situacao {
         const baixo = insumos.filter((i) => (saldos.get(i.id) ?? 0) < i.estoqueMinimo).length;
         nova['estoque'] = baixo === 0 ? { texto: 'tudo acima do mínimo' } : { texto: `${baixo} abaixo do mínimo`, alerta: true };
       } catch { /* sem dado */ }
+      try {
+        const devendo = (await window.api.devedores()).filter((d) => d.devidoCentavos > 0).length;
+        nova['clientes'] = devendo === 0 ? { texto: 'em dia' } : { texto: `${devendo} devendo`, alerta: true };
+      } catch { /* sem dado (sem operador, a lista de devedores não vem) */ }
       if (vivo) setS(nova);
     };
     void ler();
@@ -244,7 +250,8 @@ export function App() {
           </div>
         )}
         {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
-        <h2 className={modulo.telas.length > 1 ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+        {/* Clientes: o topo já diz "Clientes" e as telas internas têm o próprio título (como no 360giro) */}
+        <h2 className={modulo.telas.length > 1 || tela === 'Clientes' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
         {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
           : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
           <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
@@ -256,6 +263,7 @@ export function App() {
           : tela === 'Perdas' ? <Perdas restaurando={restaurando} />
           : tela === 'Posição' ? <Posicao />
           : tela === 'Importar' ? <Importar />
+          : tela === 'Clientes' ? <Clientes />
           : <SimularVenda restaurando={restaurando} />}
       </main>
     </div>

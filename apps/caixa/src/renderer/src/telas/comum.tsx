@@ -9,7 +9,9 @@ export const ATUALIZAR_MS = 60_000;
 /** O App escuta este evento para atualizar o "Operador: ..." quando alguém entra por uma tela. */
 export const EVENTO_OPERADOR = 'operador:mudou';
 const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
-const TIPOS_CAIXA: readonly ComandoCaixa['tipo'][] = ['abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa'];
+const TIPOS_CAIXA: readonly ComandoCaixa['tipo'][] = [
+  'abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa', 'receber_fiado', 'estornar_recebimento_fiado',
+];
 
 /** Chama `carregar` ao montar, quando o main avisa que comandas mudaram e a cada minuto. */
 export function useAtualizar(carregar: () => Promise<void>, chave: unknown): void {

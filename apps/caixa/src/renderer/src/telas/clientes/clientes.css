@@ -1,0 +1,201 @@
+/* Clientes: lista, novo/editar e perfil, no desenho do 360giro (prints clientes.PNG e clientes_novo.png).
+   Só variáveis do tema; amarelo com texto preto nos botões principais, vermelho no perigo e no "Deve". */
+
+.tela.clientes { position: relative; }
+.tela.clientes button { font-size: 15px; min-height: 44px; padding: 10px 18px; border-radius: var(--raio); }
+.tela.clientes button.perigo { background: var(--perigo-forte); border-color: var(--perigo-forte); color: #fff; }
+.tela.clientes .abas { margin: 16px 0; }
+.tela.clientes .aba { min-height: 40px; padding: 0 18px; border-radius: 999px; }
+.tela.clientes .erro { color: var(--perigo); margin: 6px 0 0; font-size: 13.5px; font-weight: 600; }
+.cli-apagado { color: var(--apagado); margin: 0; font-size: 13.5px; }
+.cli-ajuda { color: var(--apagado); margin: 6px 0 0; font-size: 12.5px; }
+
+/* ---------- lista ---------- */
+.cli-busca {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.cli-busca:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.cli-busca .icone { color: var(--apagado); }
+.tela.clientes .cli-busca input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15px; box-shadow: none; }
+.tela.clientes .cli-busca input::-webkit-search-cancel-button { filter: grayscale(1); }
+
+.cli-vazio {
+  padding: 40px 16px; text-align: center; color: var(--texto); font-size: 15px;
+  border: 1px dashed var(--borda-forte); border-radius: var(--raio);
+}
+
+.cli-itens-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.cli-item {
+  position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 6px 6px 6px 0;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.cli-item:hover { border-color: var(--borda-forte); }
+.cli-item.hoje { border-color: var(--cor); box-shadow: var(--brilho-cor); }
+.tela.clientes .cli-item-corpo {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  border: 0; background: transparent; text-align: left; padding: 8px 12px; font-weight: 400;
+}
+.cli-item-nome { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.cli-item-corpo .cli-apagado { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cli-selo { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--superficie-2); color: var(--apagado); }
+.cli-selo.cli-deve { align-self: center; background: var(--perigo-suave); color: var(--perigo); }
+.cli-selo.cli-selo-cor { background: var(--cor); color: var(--cor-texto); }
+.tela.clientes .cli-mais { min-height: 36px; width: 36px; padding: 0; border: 0; background: transparent; color: var(--apagado); font-size: 20px; line-height: 1; }
+.tela.clientes .cli-mais:hover { background: var(--superficie-2); color: var(--texto); }
+
+.cli-menu-ancora { position: relative; }
+.cli-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 200px; padding: 6px;
+  display: flex; flex-direction: column; background: var(--superficie); border: 1px solid var(--borda-forte);
+  border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.tela.clientes .cli-menu button { justify-content: flex-start; text-align: left; border: 0; background: transparent; min-height: 40px; padding: 8px 12px; font-weight: 500; }
+.tela.clientes .cli-menu button:hover { background: var(--superficie-2); }
+.tela.clientes .cli-menu button.perigo { background: transparent; color: var(--perigo); }
+
+.tela.clientes .cli-novo {
+  position: fixed; right: 28px; bottom: 24px; z-index: 20; width: 56px; height: 56px; min-height: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor), var(--sombra);
+}
+.cli-novo .icone { width: 26px; height: 26px; stroke-width: 2.4; }
+
+.cli-confirmacao {
+  margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--perigo); border-radius: var(--raio);
+  background: var(--perigo-suave); display: flex; flex-direction: column; gap: 10px;
+}
+.cli-confirmacao p { margin: 0; font-weight: 600; }
+
+/* ---------- voltar + título da tela interna ---------- */
+.cli-voltar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.cli-voltar h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.tela.clientes .cli-voltar-botao { min-height: 36px; width: 36px; padding: 0; border: 0; background: transparent; color: var(--tinta); font-size: 26px; line-height: 1; }
+
+/* ---------- novo / editar ---------- */
+.cli-form { max-width: 620px; margin: 0 auto; padding: 16px 0 8px; display: flex; flex-direction: column; gap: 26px; }
+.cli-secao-cabeca { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; }
+.cli-secao-cabeca h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.cli-secao-cabeca span { color: var(--apagado); font-size: 13.5px; }
+.cli-cartao {
+  display: flex; flex-direction: column; gap: 16px; padding: 20px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px;
+}
+.cli-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cli-cep-numero { grid-template-columns: 2fr 1fr; }
+.cli-bairro-cidade-uf { grid-template-columns: 1fr 1fr 72px; gap: 12px; }
+.cli-campo { display: flex; flex-direction: column; min-width: 0; }
+.cli-rotulo { display: inline-flex; gap: 2px; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.cli-rotulo label { cursor: default; }
+.cli-obrigatorio { color: var(--perigo); }
+.tela.clientes .cli-form input, .tela.clientes .cli-form select, .tela.clientes .cli-form textarea,
+.tela.clientes .cli-dialogo input[type='text'], .tela.clientes .cli-confirmacao input {
+  width: 100%; min-height: 40px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
+  background: var(--controle);
+}
+.tela.clientes .cli-form textarea { min-height: 80px; resize: vertical; }
+.tela.clientes .cli-form select { appearance: auto; }
+.tela.clientes .cli-mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.04em; }
+.cli-aniversario { margin: 0; padding: 0; border: 0; min-width: 0; background: none !important; }
+.cli-aniversario legend { padding: 0; }
+.cli-aniversario .cli-linha { gap: 8px; }
+
+.cli-telefone { display: flex; align-items: stretch; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); }
+.cli-telefone:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.cli-ddi { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; border-right: 1px solid var(--borda); font-size: 15px; }
+/* bandeira do Brasil (como no print) desenhada com formas; são as cores da bandeira, não do tema */
+.cli-bandeira { position: relative; display: inline-block; width: 20px; height: 14px; border-radius: 2px; background: #009b3a; }
+.cli-bandeira::before {
+  content: ''; position: absolute; inset: 2px 3px; background: #ffdf00; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.cli-bandeira::after { content: ''; position: absolute; left: 7px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: #1d4fa0; }
+.tela.clientes .cli-telefone input { border: 0; background: transparent; box-shadow: none; }
+
+.cli-alternador { display: inline-flex; align-self: flex-start; gap: 4px; padding: 4px; border-radius: 10px; background: var(--superficie-2); }
+.tela.clientes .cli-alternador button { min-height: 36px; padding: 6px 14px; border: 0; background: transparent; color: var(--apagado); font-weight: 700; }
+.tela.clientes .cli-alternador button.ativo { background: var(--fundo); color: var(--texto); box-shadow: var(--sombra); }
+
+.cli-rodape {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding-top: 14px; border-top: 1px solid var(--borda);
+}
+.cli-dicas { display: inline-flex; align-items: center; gap: 6px; color: var(--apagado); font-size: 12.5px; }
+.cli-dicas span { margin-right: 8px; }
+.cli-dicas kbd {
+  padding: 2px 6px; border: 1px solid var(--borda-forte); border-radius: 4px; background: var(--superficie-2);
+  color: var(--texto); font: 600 11.5px var(--fonte);
+}
+.cli-botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.cli-rodape .cli-botoes button { min-width: 120px; }
+.tela.clientes .cli-link { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--tinta); text-decoration: underline; font-size: 13.5px; }
+.cli-erro-campo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+
+/* ---------- perfil ---------- */
+.cli-perfil { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
+.cli-perfil-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.cli-perfil-nome { margin: 0 0 4px; font-size: 24px; font-weight: 800; }
+.cli-perfil-acoes { display: flex; gap: 10px; }
+.cli-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.cli-numero {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.cli-numero span { color: var(--apagado); font-size: 12.5px; font-weight: 600; }
+.cli-numero strong { font: 800 19px var(--fonte-titulo); }
+.cli-cartao h4 { margin: 0; font: 800 16px var(--fonte-titulo); }
+.cli-fiado.devendo { border-color: var(--perigo); }
+.cli-fiado-valores { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: baseline; }
+.cli-fiado-valores p { margin: 0; color: var(--apagado); }
+.cli-fiado-valores strong { color: var(--texto); font: 800 20px var(--fonte-titulo); }
+.cli-em-aberto strong { color: var(--perigo); font-size: 26px; }
+.cli-em-dia strong { color: var(--sucesso); font-size: 22px; }
+.cli-perfil-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.cli-coluna { display: flex; flex-direction: column; gap: 16px; }
+.cli-compras, .cli-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cli-compras > li { border-bottom: 1px solid var(--borda); }
+.cli-compras > li:last-child { border-bottom: 0; }
+.tela.clientes .cli-compra {
+  width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 10px 4px; font-weight: 400;
+}
+.cli-compra strong { margin-left: auto; }
+.tela.clientes .cli-compra .cli-selo { background: var(--perigo-suave); color: var(--perigo); }
+.cli-itens { list-style: none; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--superficie-2); font-size: 14px; }
+.cli-top li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--borda); }
+.cli-favorito { margin: 0; display: flex; justify-content: space-between; color: var(--apagado); }
+.cli-favorito strong { color: var(--tinta); }
+.cli-chave { display: flex; align-items: center; gap: 12px; font-weight: 700; cursor: pointer; }
+.cli-chave input {
+  appearance: none; flex-shrink: 0; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 999px;
+  background: var(--borda-forte); cursor: pointer; transition: background 0.15s;
+}
+.cli-chave input::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--texto); transition: transform 0.15s;
+}
+.cli-chave input:checked { background: var(--cor); }
+.cli-chave input:checked::after { transform: translateX(20px); background: var(--cor-texto); }
+
+/* ---------- receber fiado ---------- */
+.cli-fundo-dialogo {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.cli-dialogo {
+  width: min(440px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 22px;
+  background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: 14px; box-shadow: var(--sombra);
+}
+.cli-dialogo h3 { margin: 0; font-size: 19px; font-weight: 800; }
+.cli-dialogo .cli-botoes { justify-content: flex-end; }
+.cli-formas { display: flex; flex-wrap: wrap; gap: 8px; }
+.cli-forma {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; cursor: pointer;
+  border: 1px solid var(--borda-forte); border-radius: 999px; background: var(--superficie-2); font-weight: 600;
+}
+.cli-forma input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cli-forma.ativo { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+.cli-forma:focus-within { box-shadow: 0 0 0 3px var(--cor-suave); }
+
+@media (max-width: 900px) {
+  .cli-perfil-grade, .cli-linha, .cli-cep-numero { grid-template-columns: 1fr; }
+  .cli-bairro-cidade-uf { grid-template-columns: 1fr 1fr 64px; }
+}
