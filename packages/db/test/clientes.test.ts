@@ -199,6 +199,21 @@ describe('cadastro de clientes', () => {
   });
 });
 
+describe('anonimização é permanente (LGPD)', () => {
+  it('versão da nuvem não anonimizada, mesmo mais nova, não devolve os dados pessoais', () => {
+    salvarCliente(db, cliente());
+    anonimizarCliente(db, 'L1', 'k1', '2026-12-01T00:00:00Z');
+    const ok = receberCliente(db, cliente({ nome: 'João da Silva', atualizadoEm: '2026-12-05T00:00:00Z' }));
+    expect(ok).toBe(false);
+    expect(buscarClientePorId(db, 'L1', 'k1')).toMatchObject({
+      nome: 'Cliente anonimizado', telefone: '', anonimizado: true, atualizadoEm: '2026-12-01T00:00:00Z',
+    });
+    // a própria versão anonimizada vinda da nuvem continua entrando
+    expect(receberCliente(db, cliente({ nome: 'Cliente anonimizado', telefone: '', anonimizado: true, atualizadoEm: '2026-12-06T00:00:00Z' })))
+      .toBe(true);
+  });
+});
+
 describe('fiado e histórico de compras', () => {
   beforeEach(() => salvarCliente(db, cliente()));
 

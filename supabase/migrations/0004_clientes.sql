@@ -31,6 +31,30 @@ create index idx_clientes_recebido on clientes (recebido_em);
 create trigger clientes_edicao_mais_nova before insert or update on clientes
   for each row execute function manter_edicao_mais_nova();
 
+-- LGPD: anonimizar é permanente. Depois de anonimizado, nenhuma versão (nem mais nova) devolve dados pessoais.
+create function manter_cliente_anonimizado() returns trigger language plpgsql as $$
+begin
+  if old.anonimizado then
+    new.anonimizado := true;
+    new.nome := 'Cliente anonimizado';
+    new.telefone := '';
+    new.email := null;
+    new.aniversario_dia := null;
+    new.aniversario_mes := null;
+    new.tipo_documento := null;
+    new.documento := null;
+    new.razao_social := null;
+    new.inscricao_estadual := null;
+    new.endereco := null;
+    new.observacoes := '';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger clientes_anonimizado_permanente before update on clientes
+  for each row execute function manter_cliente_anonimizado();
+
 alter table clientes enable row level security;
 
 create policy clientes_select on clientes for select

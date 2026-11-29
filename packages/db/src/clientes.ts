@@ -243,11 +243,15 @@ const inteiroOuNulo = (v: unknown): number | null => (typeof v === 'number' && N
 
 /**
  * Cliente vindo da nuvem: grava como veio (telefone normalizado), sem validar nem conferir telefone repetido, já como
- * sincronizado. Nunca lança: sem id, loja ou data não há como gravar, e devolve false.
+ * sincronizado. Nunca lança: sem id, loja ou data não há como gravar, e devolve false (também quando o cliente local já
+ * está anonimizado e a versão recebida não).
  */
 export function receberCliente(db: SqlDriver, c: Cliente): boolean {
   try {
     if (typeof c?.id !== 'string' || typeof c.lojaId !== 'string' || typeof c.atualizadoEm !== 'string') return false;
+    // anonimizar é permanente (LGPD): uma versão da nuvem com dados pessoais não desfaz
+    if (c.anonimizado !== true
+      && db.get<{ a: number }>('SELECT anonimizado AS a FROM clientes WHERE loja_id = ? AND id = ?', [c.lojaId, c.id])?.a === 1) return false;
     const tipo = c.tipoDocumento === 'cpf' || c.tipoDocumento === 'cnpj' ? c.tipoDocumento : null;
     gravar(db, {
       id: c.id, lojaId: c.lojaId, nome: texto(c.nome, ''), telefone: normalizarTelefone(texto(c.telefone, '')),
