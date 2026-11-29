@@ -1,7 +1,7 @@
 // Painel do dono (web, /painel/ no Wi-Fi da loja): um retrato da loja agora, só leitura.
 // Os números vêm das mesmas funções do caixa; nada aqui grava no banco.
 import { calcularConta, type EstadoComanda, type FormaPagamento, type Mesa, type Unidade } from '@origem/core';
-import { comandasAbertas, listarMesas, listarPessoas, repo, sessaoAberta, type SqlDriver } from '@origem/db';
+import { comandasAbertas, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta, type SqlDriver } from '@origem/db';
 
 /** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão". */
 export function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
@@ -25,6 +25,19 @@ export type CaixaPainel =
     sangriasCentavos: number; suprimentosCentavos: number; esperadoDinheiroCentavos: number;
   };
 
+export interface PagamentoPainel { id: string; em: string; comanda: string; forma: FormaPagamento; valorCentavos: number }
+export interface VendasDia {
+  /** pagamentos recebidos hoje (hora local do caixa), sem os estornados; fiado conta como venda */
+  totalCentavos: number;
+  /** comandas que receberam algum pagamento hoje */
+  comandas: number;
+  ticketMedioCentavos: number;
+  /** 24 posições: total recebido em cada hora do dia */
+  porHora: number[];
+  /** os 8 últimos pagamentos de hoje, o mais novo primeiro */
+  ultimos: PagamentoPainel[];
+}
+
 export interface ResumoPainel {
   geradoEm: string;
   caixa: CaixaPainel;
@@ -34,6 +47,7 @@ export interface ResumoPainel {
   mesas: { total: number; ocupadas: number };
   estoqueBaixo: EstoqueBaixo[];
   produtosAtivos: number;
+  vendas: VendasDia;
 }
 
 export function resumoPainel(db: SqlDriver, lojaId: string, agoraIso: string): ResumoPainel {
@@ -66,6 +80,7 @@ export function resumoPainel(db: SqlDriver, lojaId: string, agoraIso: string): R
     mesas: { total: mesasAtivas.length, ocupadas: mesasAtivas.filter((m) => ocupadas.has(m.id)).length },
     estoqueBaixo,
     produtosAtivos: [...produtos.values()].filter((p) => p.ativo).length,
+    vendas: vendasDoDia(db, lojaId, new Date(agoraIso), mesas),
   };
 }
 
@@ -78,5 +93,45 @@ function caixaPainel(db: SqlDriver, lojaId: string): CaixaPainel {
     recebidoCentavos: Object.values(s.porForma).reduce((a, b) => a + b, 0),
     sangriasCentavos: s.sangriasCentavos, suprimentosCentavos: s.suprimentosCentavos,
     esperadoDinheiroCentavos: s.esperadoDinheiroCentavos,
+  };
+}
+
+/** Meia-noite (hora local da máquina do caixa) do dia de `agora`. */
+export function inicioDoDia(agora: Date): Date {
+  return new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+}
+
+function vendasDoDia(db: SqlDriver, lojaId: string, agora: Date, mesas: Mesa[]): VendasDia {
+  const inicio = inicioDoDia(agora);
+  const fim = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + 1);
+  const linhas = db.all<{ comanda_id: string; tipo: string; dados: string; criado_em: string }>(
+    `SELECT comanda_id, tipo, dados, criado_em FROM eventos
+      WHERE loja_id = ? AND tipo IN ('pagamento', 'pagamento_estornado') AND criado_em >= ? AND criado_em < ?
+      ORDER BY seq, rowid`,
+    [lojaId, inicio.toISOString(), fim.toISOString()],
+  );
+  const estornados = new Set(linhas.filter((l) => l.tipo === 'pagamento_estornado')
+    .map((l) => (JSON.parse(l.dados) as { pagamentoId: string }).pagamentoId));
+  const pagos = linhas.filter((l) => l.tipo === 'pagamento').flatMap((l) => {
+    const d = JSON.parse(l.dados) as { pagamentoId: string; forma: FormaPagamento; valorCentavos: number };
+    return estornados.has(d.pagamentoId) ? [] : [{ ...d, comandaId: l.comanda_id, em: l.criado_em }];
+  });
+  const porHora = Array.from({ length: 24 }, () => 0);
+  for (const p of pagos) porHora[new Date(p.em).getHours()]! += p.valorCentavos;
+  const totalCentavos = pagos.reduce((s, p) => s + p.valorCentavos, 0);
+  const comandas = new Set(pagos.map((p) => p.comandaId)).size;
+  const nomes = new Map<string, string>();
+  const nome = (id: string): string => {
+    if (!nomes.has(id)) {
+      const c = lerComanda(db, lojaId, id);
+      nomes.set(id, c ? nomeComanda(c, mesas) : 'Comanda');
+    }
+    return nomes.get(id)!;
+  };
+  return {
+    totalCentavos, comandas, ticketMedioCentavos: comandas === 0 ? 0 : Math.round(totalCentavos / comandas), porHora,
+    ultimos: pagos.slice(-8).reverse().map((p) => ({
+      id: p.pagamentoId, em: p.em, comanda: nome(p.comandaId), forma: p.forma, valorCentavos: p.valorCentavos,
+    })),
   };
 }

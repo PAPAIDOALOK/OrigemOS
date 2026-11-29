@@ -36,6 +36,10 @@ export interface ResumoPainel {
   mesas: { total: number; ocupadas: number };
   estoqueBaixo: { id: string; nome: string; unidade: string; saldo: number; minimo: number }[];
   produtosAtivos: number;
+  vendas: {
+    totalCentavos: number; comandas: number; ticketMedioCentavos: number; porHora: number[];
+    ultimos: { id: string; em: string; comanda: string; forma: FormaPagamento; valorCentavos: number }[];
+  };
 }
 
 /** sem_aparelho: falta pedir acesso; pendente: falta aprovar no caixa; aprovado: falta o PIN de gerente. */

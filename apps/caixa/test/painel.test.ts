@@ -19,6 +19,7 @@ const insumo = (id: string, minimo: number): Insumo => ({
   id, lojaId: 'origem', nome: id, unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [], estoqueMinimo: minimo,
   ativo: true, atualizadoEm: '2026-01-01T00:00:00Z',
 });
+const AGORA = '2026-11-29T12:30:00.000Z';
 let n = 0;
 const ctx = (): Contexto => {
   return { lojaId: 'origem', aparelho: 'caixa-1', agora: '2026-11-29T12:00:00.000Z', novoId: () => `id-${++n}` };
@@ -37,9 +38,9 @@ beforeEach(() => {
 
 describe('resumoPainel', () => {
   it('loja parada: caixa fechado, nenhuma comanda', () => {
-    const r = resumoPainel(db, 'origem', 'agora');
+    const r = resumoPainel(db, 'origem', AGORA);
     expect(r).toMatchObject({
-      geradoEm: 'agora', caixa: { aberto: false }, comandas: [], abertoCentavos: 0,
+      geradoEm: AGORA, caixa: { aberto: false }, comandas: [], abertoCentavos: 0,
       mesas: { total: 2, ocupadas: 0 }, estoqueBaixo: [], produtosAtivos: 1,
     });
   });
@@ -51,7 +52,7 @@ describe('resumoPainel', () => {
       tipo: 'lancar', comandaId: 'c1', loteId: 'l1',
       itens: [{ id: 'i1', produtoId: 'lata', quantidade: 3, escolhas: {}, escolhasCombo: null, observacao: '' }],
     }, autor, ctx());
-    const r = resumoPainel(db, 'origem', 'agora');
+    const r = resumoPainel(db, 'origem', AGORA);
     expect(r.caixa).toMatchObject({ aberto: true, operador: 'bia', trocoCentavos: 5000, recebidoCentavos: 0 });
     expect(r.comandas).toEqual([
       { id: 'c1', nome: 'Mesa 2 (Varanda)', abertaEm: '2026-11-29T12:00:00.000Z', itens: 3, totalCentavos: 2400, restanteCentavos: 2400 },
@@ -68,10 +69,53 @@ describe('resumoPainel', () => {
     registrarEntrada(db, { insumoId: 'gelo', embalagem: null, quantidade: 8, custoTotalCentavos: 0 }, ctx());
     registrarEntrada(db, { insumoId: 'copo', embalagem: null, quantidade: 10, custoTotalCentavos: 0 }, ctx());
     registrarEntrada(db, { insumoId: 'limao', embalagem: null, quantidade: 6, custoTotalCentavos: 0 }, ctx());
-    expect(resumoPainel(db, 'origem', 'agora').estoqueBaixo).toEqual([
+    expect(resumoPainel(db, 'origem', AGORA).estoqueBaixo).toEqual([
       { id: 'copo', nome: 'copo', unidade: 'un', saldo: 10, minimo: 100 },
       { id: 'gelo', nome: 'gelo', unidade: 'un', saldo: 8, minimo: 10 },
     ]);
+  });
+});
+
+describe('vendas do dia', () => {
+  const lancar = (c: string, mesa: string | null, qtd: number) => {
+    executarComando(db, { tipo: 'abrir', comandaId: c, mesaId: mesa, cartao: mesa ? null : 7 }, autor, ctx());
+    executarComando(db, {
+      tipo: 'lancar', comandaId: c, loteId: `l-${c}`,
+      itens: [{ id: `${c}-i`, produtoId: 'lata', quantidade: qtd, escolhas: {}, escolhasCombo: null, observacao: '' }],
+    }, autor, ctx());
+  };
+  const pagar = (c: string, id: string, forma: 'pix' | 'dinheiro', valor: number) => executarComando(db, {
+    tipo: 'pagar', comandaId: c, pagamentoId: id, forma, valorCentavos: valor, recebidoCentavos: null, itens: [],
+  }, autor, ctx());
+
+  it('soma os pagamentos de hoje sem os estornados, com ticket médio, por hora e últimos', () => {
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, autor, ctx());
+    lancar('c1', 'm1', 3);
+    lancar('c2', null, 3);
+    pagar('c1', 'p1', 'pix', 1000);
+    pagar('c1', 'p2', 'dinheiro', 1400);
+    pagar('c2', 'p3', 'pix', 1600);
+    pagar('c2', 'p4', 'pix', 500);
+    executarComando(db, { tipo: 'estornar', comandaId: 'c2', pagamentoId: 'p4', motivo: 'errado' }, autor, ctx());
+
+    const v = resumoPainel(db, 'origem', '2026-11-29T12:30:00.000Z').vendas;
+    expect(v.totalCentavos).toBe(4000);
+    expect(v.comandas).toBe(2);
+    expect(v.ticketMedioCentavos).toBe(2000);
+    const hora = new Date('2026-11-29T12:00:00.000Z').getHours();
+    expect(v.porHora[hora]).toBe(4000);
+    expect(v.porHora.reduce((a, b) => a + b, 0)).toBe(4000);
+    expect(v.ultimos.map((p) => [p.id, p.comanda, p.forma, p.valorCentavos])).toEqual([
+      ['p3', 'Cartão 7', 'pix', 1600], ['p2', 'Mesa 1', 'dinheiro', 1400], ['p1', 'Mesa 1', 'pix', 1000],
+    ]);
+  });
+
+  it('pagamentos de outro dia não entram', () => {
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, autor, ctx());
+    lancar('c1', 'm1', 1);
+    pagar('c1', 'p1', 'pix', 800);
+    const v = resumoPainel(db, 'origem', '2026-12-02T15:00:00.000Z').vendas;
+    expect(v).toMatchObject({ totalCentavos: 0, comandas: 0, ticketMedioCentavos: 0, ultimos: [] });
   });
 });
 

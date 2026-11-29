@@ -132,11 +132,12 @@ h1, h2 { font-family: var(--fonte-titulo); }
 .sair { height: 40px; padding: 0 14px; border: 1px solid var(--borda); border-radius: var(--raio-m); background: transparent; cursor: pointer; }
 
 .conteudo { max-width: 1200px; margin: 0 auto; padding: 24px; }
-.cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+.cartao-valor { white-space: nowrap; }
 .cartao { padding: 18px 20px; border: 1px solid var(--borda); border-radius: var(--raio-g); background: var(--superficie); box-shadow: var(--sombra-cartao); }
 .cartao.alerta { border-color: var(--cor-60); background: linear-gradient(var(--cor-suave), var(--cor-suave)), var(--superficie); }
 .cartao-titulo { margin: 0; color: var(--apagado); font-size: 13px; font-weight: 500; }
-.cartao-valor { margin: 6px 0 0; font: 800 26px/1.2 var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.cartao-valor { margin: 6px 0 0; font: 800 24px/1.2 var(--fonte-titulo); font-variant-numeric: tabular-nums; }
 .cartao.alerta .cartao-valor { color: var(--cor); }
 .cartao-detalhe { margin: 4px 0 0; color: var(--apagado); font-size: 13px; }
 
@@ -151,6 +152,14 @@ h1, h2 { font-family: var(--fonte-titulo); }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .separa td { border-top: 2px solid var(--borda); }
 .forte td { font-weight: 700; }
+.bloco.largo { grid-column: 1 / -1; }
+.barras { display: flex; align-items: flex-end; gap: 6px; height: 180px; }
+.barra { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.barra-trilho { flex: 1; width: 100%; display: flex; align-items: flex-end; border-radius: 6px; background: var(--cor-suave); overflow: hidden; }
+.barra-cheia { width: 100%; background: var(--cor); border-radius: 6px 6px 0 0; transition: height 0.3s; }
+.barra span { color: var(--apagado); font-size: 11px; font-variant-numeric: tabular-nums; }
+.barra.agora span { color: var(--cor); font-weight: 700; }
+@media (max-width: 560px) { .barras { gap: 2px; } .barra span { font-size: 10px; } .barra .so-largo { visibility: hidden; } }
 .vazio { margin: 0; color: var(--apagado); }
 
 @media (max-width: 560px) {

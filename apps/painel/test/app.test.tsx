@@ -17,6 +17,10 @@ const resumo: ResumoPainel = {
   mesas: { total: 10, ocupadas: 1 },
   estoqueBaixo: [{ id: 'gelo', nome: 'Gelo', unidade: 'kg', saldo: 2, minimo: 10 }],
   produtosAtivos: 50,
+  vendas: {
+    totalCentavos: 20000, comandas: 4, ticketMedioCentavos: 5000, porHora: Array.from({ length: 24 }, (_, h) => (h === 12 ? 20000 : 0)),
+    ultimos: [{ id: 'p1', em: '2026-11-29T14:30:00.000Z', comanda: 'Cartão 9', forma: 'pix', valorCentavos: 4500 }],
+  },
 };
 
 const resposta = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
@@ -62,6 +66,9 @@ describe('painel do dono', () => {
     expect(screen.getByText('1 de 10')).toBeTruthy();
     expect(screen.getByText('Gelo')).toBeTruthy();
     expect(screen.getByText(/Aberto às .* por Bia/)).toBeTruthy();
+    expect(screen.getByText('Ticket médio')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Vendas por hora' })).toBeTruthy();
+    expect(screen.getByText('Cartão 9')).toBeTruthy();
   });
 
   it('PIN de garçom não entra no painel', async () => {

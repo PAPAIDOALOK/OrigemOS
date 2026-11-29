@@ -113,3 +113,4 @@ A maquete `Documents/Craft Anything/loja-360giro-com-br` (tela de entrada no est
 - Ruling: entrada = aparelho aprovado no caixa + PIN de **gerente** (mesmo fluxo do garçom); o aparelho é compartilhado com o garçom no mesmo navegador, a sessão do painel é à parte (`origem.painel.sessao`) — cost: nenhum.
 - Ruling: `GET /api/painel` é só leitura (caixa aberto e por forma, comandas abertas, mesas ocupadas, estoque abaixo do mínimo); garçom recebe 403 `Precisa do PIN de um gerente`; a tela atualiza a cada 10 s — cost: sem tempo real por WebSocket ainda.
 - Ruling: marca "Origem" no lugar do logotipo neutro "Minha Loja" da maquete; nada da marca 360giro foi usado — cost: nenhum.
+- Ruling: "vendas hoje" = pagamentos com `criado_em` no dia local do caixa, menos os estornados no mesmo dia; fiado conta como venda; ticket médio = total ÷ comandas que receberam pagamento hoje — cost: estorno feito hoje de um pagamento de ontem não desconta de hoje.

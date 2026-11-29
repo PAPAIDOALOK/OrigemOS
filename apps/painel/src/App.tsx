@@ -139,11 +139,35 @@ function Cartao({ titulo, valor, detalhe, alerta }: { titulo: string; valor: str
   );
 }
 
+const NOME_FORMA = Object.fromEntries(FORMAS) as Record<FormaPagamento, string>;
+
+/** Barras das horas com venda (das 6h às 23h, ou o que tiver venda fora disso). */
+function VendasPorHora({ porHora, agoraIso }: { porHora: number[]; agoraIso: string }) {
+  const comVenda = porHora.flatMap((v, h) => (v > 0 ? [h] : []));
+  const de = Math.min(6, ...comVenda);
+  const ate = Math.max(23, ...comVenda);
+  const horas = Array.from({ length: ate - de + 1 }, (_, i) => de + i);
+  const maior = Math.max(1, ...porHora);
+  const agora = new Date(agoraIso).getHours();
+  return (
+    <div className="barras" role="img" aria-label="Vendas por hora">
+      {horas.map((h) => (
+        <div key={h} className={`barra${h === agora ? ' agora' : ''}`} title={`${h}h: ${reais(porHora[h] ?? 0)}`}>
+          <div className="barra-trilho"><div className="barra-cheia" style={{ height: `${((porHora[h] ?? 0) / maior) * 100}%` }} /></div>
+          <span className={h % 3 === 0 ? undefined : 'so-largo'}>{h}h</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Painel({ resumo }: { resumo: ResumoPainel }) {
-  const { caixa, comandas, estoqueBaixo, mesas } = resumo;
+  const { caixa, comandas, estoqueBaixo, mesas, vendas } = resumo;
   return (
     <>
       <div className="cartoes">
+        <Cartao titulo="Vendas hoje" valor={reais(vendas.totalCentavos)} detalhe={`${vendas.comandas} comanda(s) paga(s)`} />
+        <Cartao titulo="Ticket médio" valor={reais(vendas.ticketMedioCentavos)} detalhe="por comanda" />
         <Cartao
           titulo="Recebido no caixa" valor={caixa.aberto ? reais(caixa.recebidoCentavos) : 'Caixa fechado'}
           detalhe={caixa.aberto ? `Aberto às ${hora(caixa.abertaEm)} por ${caixa.operador}` : 'Abra o caixa no programa'}
@@ -157,6 +181,27 @@ function Painel({ resumo }: { resumo: ResumoPainel }) {
       </div>
 
       <div className="blocos">
+        <section className="bloco largo">
+          <h2>Vendas por hora</h2>
+          {vendas.totalCentavos === 0 ? <p className="vazio">Nenhuma venda hoje ainda.</p> : <VendasPorHora porHora={vendas.porHora} agoraIso={resumo.geradoEm} />}
+        </section>
+
+        <section className="bloco">
+          <h2>Últimos pagamentos</h2>
+          {vendas.ultimos.length === 0 ? <p className="vazio">Nenhum pagamento hoje.</p> : (
+            <table>
+              <thead><tr><th>Hora</th><th>Comanda</th><th>Forma</th><th className="num">Valor</th></tr></thead>
+              <tbody>
+                {vendas.ultimos.map((p) => (
+                  <tr key={p.id}>
+                    <td>{hora(p.em)}</td><td>{p.comanda}</td><td>{NOME_FORMA[p.forma]}</td><td className="num">{reais(p.valorCentavos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
         <section className="bloco">
           <h2>Comandas abertas</h2>
           {comandas.length === 0 ? <p className="vazio">Nenhuma comanda aberta.</p> : (
