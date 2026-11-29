@@ -103,14 +103,14 @@ describe('migração v4', () => {
 
     migrar(v3);
     expect(v3.get<{ user_version: number }>('PRAGMA user_version')!.user_version).toBe(VERSAO_SCHEMA);
-    expect(VERSAO_SCHEMA).toBe(4);
+    expect(VERSAO_SCHEMA).toBeGreaterThanOrEqual(4);
     expect(repo.listarProdutos(v3, 'L1')).toEqual([expect.objectContaining({ id: 'p1', precoCentavos: 800, combo: null, promocao: null })]);
     const c = lerComanda(v3, 'L1', 'c1')!;
     expect(c.situacao).toBe('aberta');
     expect(c.itens.map((i) => [i.id, i.quantidade])).toEqual([['i1', 2]]);
     expect(calcularConta(c, new Map(repo.listarProdutos(v3, 'L1').map((p) => [p.id, p])), []).totalCentavos).toBe(1600);
     expect(repo.listarRegrasLeveN(v3, 'L1')).toEqual([]);
-    expect(lerConfigLoja(v3, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atualizadoEm: null });
+    expect(lerConfigLoja(v3, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atacadoParaTodos: true, atualizadoEm: null });
   });
 
   it('produto com combo e promoção vai e volta igual', () => {
@@ -138,10 +138,10 @@ describe('regras Leve N e config da loja', () => {
   });
 
   it('config da loja: padrão sem linha; salvar e ler; valores inválidos recusados', () => {
-    expect(lerConfigLoja(db, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atualizadoEm: null });
+    expect(lerConfigLoja(db, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atacadoParaTodos: true, atualizadoEm: null });
     const atacado = { modo: 'horario' as const, inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' };
     salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 10, atacado, atualizadoEm: AGORA });
-    expect(lerConfigLoja(db, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 10, atacado, atualizadoEm: AGORA });
+    expect(lerConfigLoja(db, 'L1')).toEqual({ lojaId: 'L1', descontoMaximoPercentual: 10, atacado, atacadoParaTodos: true, atualizadoEm: AGORA });
     expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 101, atacado, atualizadoEm: AGORA })).toThrow('Limite de desconto inválido');
     expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 2.5, atacado, atualizadoEm: AGORA })).toThrow('Limite de desconto inválido');
     expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 5, atacado: { ...atacado, modo: 'x' as 'sempre' }, atualizadoEm: AGORA }))

@@ -319,7 +319,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
       const devedor = cmd.forma === 'fiado' ? exigirDevedor(cmd.devedor) : null;
-      if (devedor?.tipo === 'loja') exigirGerente(autor);
+      // consumo da loja: fica gravado quem autorizou
+      const gerenteId = devedor?.tipo === 'loja' ? exigirGerente(autor).id : null;
       const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado, atacadoPermitido: s.atacadoPermitido });
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
 
@@ -359,12 +360,16 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       return [evento(cmd.comandaId, {
         tipo: 'pagamento', pagamentoId: cmd.pagamentoId, forma: cmd.forma, valorCentavos: aplicado.valorCentavos,
         recebidoCentavos: cmd.forma === 'dinheiro' ? cmd.recebidoCentavos : null, itens: pagas, ...(devedor ? { devedor } : {}),
+        ...(gerenteId ? { gerenteId } : {}),
       })];
     }
 
     case 'vincular_cliente': {
       exigirCaixa(autor);
       comandaAberta(s, cmd.comandaId);
+      if (cmd.clienteId !== null && (typeof cmd.clienteId !== 'string' || cmd.clienteId.trim() === '')) {
+        throw new ErroComando('Cliente inválido');
+      }
       return [evento(cmd.comandaId, { tipo: 'cliente_vinculado', clienteId: cmd.clienteId })];
     }
 

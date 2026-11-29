@@ -1,10 +1,10 @@
 import {
-  calcularBaixa, calcularBaixaCombo, calcularConta, decidir, decidirCaixa, estadoComanda, gruposLeveN, resumoSessao,
-  type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
+  calcularBaixa, calcularBaixaCombo, calcularConta, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
+  saldoFiado, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
-import { categoriasCozinha, lerConfigLoja, listarMesas } from './pessoas';
+import { categoriasCozinha, lerConfigLoja, listarMesas, type ConfigLoja } from './pessoas';
 import { repo } from './repo';
 import { registrarVenda } from './servicos';
 
@@ -33,7 +33,7 @@ function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
 }
 
 /** Só os eventos gravados com comanda_id = esta comanda (cada cópia de uma transferência é lida uma vez só). */
-function eventosDaComanda(db: SqlDriver, lojaId: string, comandaId: string): Evento[] {
+export function eventosDaComanda(db: SqlDriver, lojaId: string, comandaId: string): Evento[] {
   return db.all<LinhaEvento>('SELECT * FROM eventos WHERE loja_id = ? AND comanda_id = ? ORDER BY seq, rowid', [lojaId, comandaId])
     .map(paraEvento);
 }
@@ -44,14 +44,45 @@ export function lerComanda(db: SqlDriver, lojaId: string, comandaId: string): Es
 }
 
 /**
- * Conta da comanda como os comandos a calculam: regras Leve N (ao vivo) e atacado da loja. `produtos`: todos os da
- * loja, inclusive os desativados depois do lançamento (passe o mapa quando já o tiver, para não reler).
+ * Os eventos da loja que contam para o fiado, de qualquer sessão, em ordem de gravação: pagamentos em fiado, os
+ * estornos deles, recebimentos de fiado e estornos de recebimento.
+ */
+export function eventosFiado(db: SqlDriver, lojaId: string): Evento[] {
+  return db.all<LinhaEvento>(
+    `SELECT * FROM eventos WHERE loja_id = ? AND (
+       (tipo = 'pagamento' AND json_extract(dados, '$.forma') = 'fiado')
+       OR tipo IN ('fiado_recebido', 'fiado_recebimento_estornado')
+       OR (tipo = 'pagamento_estornado' AND json_extract(dados, '$.pagamentoId') IN (
+         SELECT json_extract(p.dados, '$.pagamentoId') FROM eventos p
+         WHERE p.loja_id = ? AND p.tipo = 'pagamento' AND json_extract(p.dados, '$.forma') = 'fiado')))
+     ORDER BY seq, rowid`,
+    [lojaId, lojaId],
+  ).map(paraEvento);
+}
+
+const clienteExiste = (db: SqlDriver, lojaId: string, id: string): boolean =>
+  db.get('SELECT 1 FROM clientes WHERE loja_id = ? AND id = ?', [lojaId, id]) !== undefined;
+
+/** Faixas de atacado valem: a loja deixa "para todos" ou a comanda tem cliente com atacado liberado. */
+function atacadoPermitido(db: SqlDriver, lojaId: string, config: ConfigLoja, c: EstadoComanda | undefined): boolean {
+  if (config.atacadoParaTodos) return true;
+  if (!c || c.clienteId === null) return false;
+  const l = db.get<{ atacado_liberado: number }>('SELECT atacado_liberado FROM clientes WHERE loja_id = ? AND id = ?', [lojaId, c.clienteId]);
+  return l?.atacado_liberado === 1;
+}
+
+/**
+ * Conta da comanda como os comandos a calculam: regras Leve N (ao vivo), atacado da loja e do cliente vinculado.
+ * `produtos`: todos os da loja, inclusive os desativados depois do lançamento (passe o mapa quando já o tiver, para não reler).
  */
 export function contaComanda(
   db: SqlDriver, lojaId: string, c: EstadoComanda,
   produtos: Map<string, Produto> = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
 ): Conta {
-  return calcularConta(c, produtos, repo.listarRegrasLeveN(db, lojaId), { atacado: lerConfigLoja(db, lojaId).atacado });
+  const config = lerConfigLoja(db, lojaId);
+  return calcularConta(c, produtos, repo.listarRegrasLeveN(db, lojaId), {
+    atacado: config.atacado, atacadoPermitido: atacadoPermitido(db, lojaId, config, c),
+  });
 }
 
 /** Comandas cujo último evento de situação é abertura ou reabertura, na ordem em que foram abertas. */
@@ -113,19 +144,30 @@ function ultimaSessao(db: SqlDriver, lojaId: string): string | undefined {
   )?.sessao_id;
 }
 
-/** `comandoId`: chave de idempotência para sangria, suprimento e fechamento (a abertura usa o sessaoId). */
+/** Chave de idempotência do comando de caixa: abertura e fiado pelo próprio id; os outros pelo `comandoId`. */
+function chaveCaixa(cmd: ComandoCaixa, comandoId: string | undefined): string | null {
+  if (cmd.tipo === 'abrir_caixa') return `abrir_caixa:${cmd.sessaoId}`;
+  if (cmd.tipo === 'receber_fiado') return `receber_fiado:${cmd.recebimentoId}`;
+  if (cmd.tipo === 'estornar_recebimento_fiado') return `estornar_recebimento_fiado:${cmd.recebimentoId}`;
+  return comandoId === undefined ? null : `comando:${comandoId}`;
+}
+
+/**
+ * `comandoId`: chave de idempotência para sangria, suprimento e fechamento (a abertura usa o sessaoId e o fiado,
+ * o recebimentoId). O fiado é conferido contra os eventos de fiado da loja inteira.
+ */
 export function executarComandoCaixa(
   db: SqlDriver, cmd: ComandoCaixa, autor: Autor, ctx: Contexto,
   comandoId?: string,
 ): { eventos: Evento[]; resumo: ResumoSessao; jaExecutado: boolean } {
   return db.transaction(() => {
-    const chave = cmd.tipo === 'abrir_caixa' ? `abrir_caixa:${cmd.sessaoId}` : comandoId === undefined ? null : `comando:${comandoId}`;
-    if (jaExecutado(db, ctx, chave)) {
+    if (jaExecutado(db, ctx, chaveCaixa(cmd, comandoId))) {
       const sessaoId = cmd.tipo === 'abrir_caixa' ? cmd.sessaoId : ultimaSessao(db, ctx.lojaId)!;
       return { eventos: [], resumo: resumoDe(db, ctx.lojaId, sessaoId), jaExecutado: true };
     }
     const atual = sessaoAberta(db, ctx.lojaId);
-    const eventos = decidirCaixa(cmd, atual, autor, ctx);
+    const fiado = cmd.tipo === 'receber_fiado' || cmd.tipo === 'estornar_recebimento_fiado' ? eventosFiado(db, ctx.lojaId) : [];
+    const eventos = decidirCaixa(cmd, atual, autor, ctx, fiado);
     gravarEventos(db, eventos);
     const sessaoId = cmd.tipo === 'abrir_caixa' ? cmd.sessaoId : atual!.sessaoId;
     return { eventos, resumo: resumoDe(db, ctx.lojaId, sessaoId), jaExecutado: false };
@@ -206,6 +248,7 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     regras: repo.listarRegrasLeveN(db, lojaId),
     descontoMaximoPercentual: config.descontoMaximoPercentual,
     atacado: config.atacado,
+    atacadoPermitido: atacadoPermitido(db, lojaId, config, comandas.get(cmd.comandaId)),
   };
 }
 
@@ -414,7 +457,7 @@ function baixarItem(db: SqlDriver, i: ItemLancado, s: Situacao, ctx: Contexto): 
 
 /** Grupos Leve N fechados da comanda, por regra (com as regras e o atacado da loja); comanda inexistente: nenhum. */
 function gruposDa(c: EstadoComanda | undefined, s: Situacao): Map<string, number> {
-  return c ? gruposLeveN(calcularConta(c, s.produtos, s.regras, { atacado: s.atacado })) : new Map();
+  return c ? gruposLeveN(calcularConta(c, s.produtos, s.regras, { atacado: s.atacado, atacadoPermitido: s.atacadoPermitido })) : new Map();
 }
 
 /**
@@ -466,6 +509,28 @@ function ajustarAcompanha(
 }
 
 /**
+ * O que só o banco confere: o cliente vinculado ou que fica com o fiado existe na loja, e o estorno de um pagamento a
+ * prazo não deixa o devedor com saldo negativo (o que já foi recebido tem de ser estornado antes).
+ */
+function conferirNoBanco(db: SqlDriver, cmd: Comando, eventos: Evento[], lojaId: string): void {
+  if (cmd.tipo === 'vincular_cliente' && cmd.clienteId !== null && !clienteExiste(db, lojaId, cmd.clienteId)) {
+    throw new ErroComando('Cliente não encontrado');
+  }
+  for (const e of eventos) {
+    if (e.tipo === 'pagamento' && e.devedor?.tipo === 'cliente' && !clienteExiste(db, lojaId, e.devedor.id)) {
+      throw new ErroComando('Cliente não encontrado');
+    }
+  }
+  if (cmd.tipo !== 'estornar') return;
+  const fiado = eventosFiado(db, lojaId);
+  const original = fiado.find((e) => e.tipo === 'pagamento' && e.pagamentoId === cmd.pagamentoId);
+  if (original?.tipo !== 'pagamento' || !original.devedor || original.devedor.tipo === 'loja') return;
+  if (saldoFiado([...fiado, ...eventos], original.devedor).devidoCentavos < 0) {
+    throw new ErroComando('Este fiado já foi recebido. Estorne o recebimento antes.');
+  }
+}
+
+/**
  * Valida o comando contra o estado atual (lido dentro da transação), grava os eventos,
  * baixa ou devolve o estoque e enfileira a impressão da cozinha — tudo ou nada.
  * Repetir um comando já executado (mesma chave) não faz nada e devolve `jaExecutado: true`.
@@ -478,6 +543,7 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
 
     const s = montarSituacao(db, cmd, ctx.lojaId);
     const eventos = decidir(cmd, s, autor, ctx);
+    conferirNoBanco(db, cmd, eventos, ctx.lojaId);
     gravarEventos(db, eventos);
 
     const avisos: Aviso[] = [];

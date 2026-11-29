@@ -60,7 +60,9 @@ export type Evento = {
   | { tipo: 'pagamento'; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null;
       itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number; regraId?: string; grupoId?: string }[];
       /** só no fiado; ausente em eventos antigos (fiado antigo sem devedor não conta para ninguém) */
-      devedor?: Devedor }
+      devedor?: Devedor;
+      /** só no consumo da loja (devedor 'loja'): o gerente que autorizou */
+      gerenteId?: string }
   | { tipo: 'pagamento_estornado'; pagamentoId: string; motivo: string }
   | { tipo: 'desconto_aplicado'; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string;
       gerenteId: string | null; reducoes: { itemId: string; centavosPorUnidade: number[] }[] }

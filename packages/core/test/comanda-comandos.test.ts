@@ -975,6 +975,12 @@ describe('pagar fiado', () => {
     expect(erro(fiado({ devedor }), s())).toBe('Precisa do PIN de um gerente');
     expect(decidir(fiado({ devedor }), s(), comGerente, ctx())[0]).toMatchObject({ forma: 'fiado', devedor });
   });
+  it('consumo da loja grava o gerente que autorizou; cliente e equipe não levam gerenteId', () => {
+    const [loja] = decidir(fiado({ devedor: { tipo: 'loja', id: null } }), s(), comGerente, ctx());
+    expect(loja).toMatchObject({ tipo: 'pagamento', gerenteId: comGerente.gerente!.id });
+    const [cliente] = decidir(fiado({ devedor: { tipo: 'cliente', id: 'K1' } }), s(), comGerente, ctx());
+    expect(cliente).not.toHaveProperty('gerenteId');
+  });
   it('fiado não passa do restante', () => {
     expect(erro(fiado({ valorCentavos: 1001, devedor: { tipo: 'cliente', id: 'K1' } }), s())).toBe('Valor maior que o restante');
   });
@@ -1005,6 +1011,10 @@ describe('vincular_cliente', () => {
     expect(erro(vincular('K1'), situacao([comanda('C1', [])]), celular)).toBe('Só o caixa pode fazer isso');
     expect(erro(vincular('K1'), situacao([comanda('C1', [], { situacao: 'fechada' })]))).toBe('Comanda não está aberta');
     expect(erro(vincular('K1'), situacao([]))).toBe('Comanda não encontrada');
+  });
+  it('cliente em branco é recusado (null desvincula)', () => {
+    for (const id of ['', '   ']) expect(erro(vincular(id), situacao([comanda('C1', [])]))).toBe('Cliente inválido');
+    expect(decidir(vincular(null), situacao([comanda('C1', [])]), caixa, ctx())[0]).toMatchObject({ clienteId: null });
   });
 });
 

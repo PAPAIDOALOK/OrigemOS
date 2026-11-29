@@ -150,56 +150,67 @@ export interface ConfigLoja {
   /** acima deste % do valor em aberto do alvo, o desconto pede PIN de gerente (0 = sempre pede) */
   descontoMaximoPercentual: number;
   atacado: ConfigAtacado;
+  /** faixas de atacado valem para qualquer venda (padrão); desligado, só para cliente com atacado liberado */
+  atacadoParaTodos: boolean;
   atualizadoEm: string | null;
 }
 
-export function lerConfigLoja(db: SqlDriver, lojaId: string): ConfigLoja {
-  const l = db.get<{ desconto_maximo_percentual: number; atacado: string; atualizado_em: string }>(
-    'SELECT desconto_maximo_percentual, atacado, atualizado_em FROM config_loja WHERE loja_id = ?', [lojaId],
-  );
-  if (!l) return { lojaId, descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO }, atualizadoEm: null };
-  return {
-    lojaId, descontoMaximoPercentual: l.desconto_maximo_percentual,
-    atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) }, atualizadoEm: l.atualizado_em,
-  };
+/**
+ * Config da loja já salva (com data), como vai e vem da nuvem e como as telas salvam. `atacadoParaTodos` ausente
+ * (nuvem ainda sem a coluna, ou tela que não mexe nela) mantém o que já está gravado.
+ */
+export type ConfigLojaSalva = Omit<ConfigLoja, 'atacadoParaTodos' | 'atualizadoEm'> & { atacadoParaTodos?: boolean; atualizadoEm: string };
+
+interface LinhaConfigLoja {
+  loja_id: string; desconto_maximo_percentual: number; atacado: string; atacado_para_todos: number; atualizado_em: string;
 }
 
-export function salvarConfigLoja(db: SqlDriver, c: ConfigLoja & { atualizadoEm: string }): void {
+const paraConfig = (l: LinhaConfigLoja): ConfigLoja & { atualizadoEm: string } => ({
+  lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual,
+  atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) },
+  atacadoParaTodos: l.atacado_para_todos !== 0, atualizadoEm: l.atualizado_em,
+});
+
+export function lerConfigLoja(db: SqlDriver, lojaId: string): ConfigLoja {
+  const l = db.get<LinhaConfigLoja>('SELECT * FROM config_loja WHERE loja_id = ?', [lojaId]);
+  if (!l) return { lojaId, descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO }, atacadoParaTodos: true, atualizadoEm: null };
+  return paraConfig(l);
+}
+
+/** `atacadoParaTodos` null = mantém o gravado (linha nova: ligado). */
+function gravarConfig(
+  db: SqlDriver, lojaId: string, desconto: number, atacado: string, atacadoParaTodos: boolean | null, atualizadoEm: string,
+): void {
+  const paraTodos = atacadoParaTodos === null ? null : atacadoParaTodos ? 1 : 0;
+  db.run(
+    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atacado_para_todos, atualizado_em)
+     VALUES (?, ?, ?, COALESCE(?, 1), ?)
+     ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
+       atacado = excluded.atacado, atacado_para_todos = COALESCE(?, config_loja.atacado_para_todos),
+       atualizado_em = excluded.atualizado_em`,
+    [lojaId, desconto, atacado, paraTodos, atualizadoEm, paraTodos],
+  );
+}
+
+export function salvarConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
   const p = c.descontoMaximoPercentual;
   if (!Number.isInteger(p) || p < 0 || p > 100) throw new Error('Limite de desconto inválido');
   const a = c.atacado;
   if ((a.modo !== 'sempre' && a.modo !== 'horario') || typeof a.inicio !== 'string' || typeof a.fim !== 'string' || typeof a.fuso !== 'string') {
     throw new Error('Horário de atacado inválido');
   }
+  if (c.atacadoParaTodos !== undefined && typeof c.atacadoParaTodos !== 'boolean') throw new Error('Atacado para todos inválido');
   const atacado: ConfigAtacado = { modo: a.modo, inicio: a.inicio, fim: a.fim, fuso: a.fuso };
-  db.run(
-    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atualizado_em) VALUES (?, ?, ?, ?)
-     ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
-       atacado = excluded.atacado, atualizado_em = excluded.atualizado_em`,
-    [c.lojaId, p, JSON.stringify(atacado), c.atualizadoEm],
-  );
+  gravarConfig(db, c.lojaId, p, JSON.stringify(atacado), c.atacadoParaTodos ?? null, c.atualizadoEm);
 }
-
-/** Config da loja já salva (com data), como vai e vem da nuvem. */
-export type ConfigLojaSalva = ConfigLoja & { atualizadoEm: string };
-
-interface LinhaConfigLoja { loja_id: string; desconto_maximo_percentual: number; atacado: string; atualizado_em: string }
 
 /** Configs alteradas depois de `iso` (estrito), de todas as lojas, como os cadastros. */
 export function configsLojaAlteradasDesde(db: SqlDriver, iso: string): ConfigLojaSalva[] {
-  return db.all<LinhaConfigLoja>('SELECT * FROM config_loja WHERE atualizado_em > ? ORDER BY rowid', [iso])
-    .map((l) => ({
-      lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual,
-      atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) }, atualizadoEm: l.atualizado_em,
-    }));
+  return db.all<LinhaConfigLoja>('SELECT * FROM config_loja WHERE atualizado_em > ? ORDER BY rowid', [iso]).map(paraConfig);
 }
 
 /** Config vinda da nuvem: gravada como veio, sem validar e sem lançar erro (`salvarConfigLoja` é o caminho das telas). */
 export function receberConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
-  db.run(
-    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atualizado_em) VALUES (?, ?, ?, ?)
-     ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
-       atacado = excluded.atacado, atualizado_em = excluded.atualizado_em`,
-    [c.lojaId, c.descontoMaximoPercentual ?? 0, JSON.stringify(c.atacado ?? {}), c.atualizadoEm],
-  );
+  const paraTodos = typeof c.atacadoParaTodos === 'boolean' ? c.atacadoParaTodos : null;
+  gravarConfig(db, c.lojaId, c.descontoMaximoPercentual ?? 0, JSON.stringify(c.atacado ?? {}), paraTodos, c.atualizadoEm);
 }

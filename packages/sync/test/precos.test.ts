@@ -136,7 +136,7 @@ describe('regras Leve N na nuvem', () => {
     const n = await receberCadastros(db, remoto);
     expect(n).toBe(2);
     expect(repo.listarRegrasLeveN(db, 'L1')).toEqual([regra({ atualizadoEm: '2026-03-01T00:00:00.000Z' })]);
-    expect(lerConfigLoja(db, 'L1')).toEqual(config({ atualizadoEm: '2026-03-01T00:00:00.000Z' }));
+    expect(lerConfigLoja(db, 'L1')).toEqual({ ...config({ atualizadoEm: '2026-03-01T00:00:00.000Z' }), atacadoParaTodos: true });
   });
 });
 
@@ -162,7 +162,7 @@ describe('config da loja na nuvem', () => {
   it('config salva no aparelho sobe; mais nova da nuvem vence; mais antiga não sobrescreve', async () => {
     salvarConfigLoja(db, config());
     await sincronizar(db, remoto, AGORA);
-    expect(remoto.configs.get('c:L1')).toEqual(config());
+    expect(remoto.configs.get('c:L1')).toEqual({ ...config(), atacadoParaTodos: true });
 
     remoto.semearConfig(config({ descontoMaximoPercentual: 25, atualizadoEm: '2026-07-01T00:00:00.000Z' }));
     const r = await sincronizar(db, remoto, '2026-07-02T00:00:00.000Z');

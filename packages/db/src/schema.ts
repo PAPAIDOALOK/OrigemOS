@@ -202,6 +202,35 @@ CREATE TABLE config_loja (
   atualizado_em TEXT NOT NULL
 );
 `,
+  // v5: cadastro de clientes (endereco em JSON; telefone só dígitos, sem o 55; único entre os não arquivados da loja,
+  // conferido no repo: da nuvem pode chegar repetido) e a chave "atacado para todos" da loja (padrão ligado, como era).
+  // O fiado fica nos eventos. Só acrescenta: os dados da v4 ficam como estão.
+  `
+CREATE TABLE clientes (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  telefone TEXT NOT NULL,
+  email TEXT,
+  aniversario_dia INTEGER,
+  aniversario_mes INTEGER,
+  tipo_documento TEXT,
+  documento TEXT,
+  razao_social TEXT,
+  inscricao_estadual TEXT,
+  endereco TEXT,
+  observacoes TEXT NOT NULL DEFAULT '',
+  atacado_liberado INTEGER NOT NULL DEFAULT 0,
+  arquivado INTEGER NOT NULL DEFAULT 0,
+  anonimizado INTEGER NOT NULL DEFAULT 0,
+  atualizado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_clientes_loja_telefone ON clientes (loja_id, telefone);
+CREATE INDEX idx_clientes_atualizado ON clientes (atualizado_em);
+
+ALTER TABLE config_loja ADD COLUMN atacado_para_todos INTEGER NOT NULL DEFAULT 1;
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;
