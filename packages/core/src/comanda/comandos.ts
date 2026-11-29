@@ -4,7 +4,7 @@ import type { ConfigAtacado, Contexto, Produto, RegraLeveN } from '../tipos';
 import { aplicarPagamento, calcularConta, type Conta, type LinhaConta } from './conta';
 import { fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
-import type { EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
+import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
 
@@ -15,7 +15,10 @@ export type Comando =
   | { tipo: 'transferir'; comandaId: string; paraComandaId: string; itens: { itemId: string; quantidade: number; novoItemId: string }[] }
   | { tipo: 'juntar'; comandaId: string; paraComandaId: string; novosIds: Record<string, string> }
   | { tipo: 'trocar_mesa'; comandaId: string; mesaId: string | null }
-  | { tipo: 'pagar'; comandaId: string; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null; itens: { itemId: string; quantidade: number }[] }
+  | { tipo: 'pagar'; comandaId: string; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null; itens: { itemId: string; quantidade: number }[];
+      /** obrigatório no fiado; ignorado nas outras formas */
+      devedor?: Devedor }
+  | { tipo: 'vincular_cliente'; comandaId: string; clienteId: string | null }
   | { tipo: 'estornar'; comandaId: string; pagamentoId: string; motivo: string }
   | { tipo: 'fechar'; comandaId: string }
   | { tipo: 'reabrir'; comandaId: string; motivo: string }
@@ -36,6 +39,8 @@ export interface Situacao {
   descontoMaximoPercentual: number;
   /** quando a faixa de atacado vale (config da loja); ausente = sempre */
   atacado?: ConfigAtacado;
+  /** o cliente da comanda pode ter preço de atacado; ausente = pode */
+  atacadoPermitido?: boolean;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -58,13 +63,13 @@ export function exigirCaixa(autor: Autor): void {
   if (autor.origem !== 'caixa') throw new ErroComando(SO_CAIXA);
 }
 
-function exigirGerente(autor: Autor): Pessoa {
+export function exigirGerente(autor: Autor): Pessoa {
   const g = autor.gerente;
   if (!g || g.gerente !== true || !g.ativo) throw new ErroComando(PRECISA_GERENTE);
   return g;
 }
 
-function exigirMotivo(motivo: string): void {
+export function exigirMotivo(motivo: string): void {
   if (!motivo || motivo.trim() === '') throw new ErroComando('Informe o motivo');
 }
 
@@ -99,8 +104,16 @@ function exigirIdsNovos(s: Situacao, ids: string[]): void {
   }
 }
 
-/** Formas que o caixa recebe hoje; `fiado` existe no tipo, mas só entra na parte 3. */
-const FORMAS_ACEITAS: readonly FormaPagamento[] = ['dinheiro', 'pix', 'debito', 'credito'];
+const FORMAS_ACEITAS: readonly FormaPagamento[] = ['dinheiro', 'pix', 'debito', 'credito', 'fiado'];
+
+/** Confere o devedor de um fiado (vindo do aparelho) e devolve uma cópia limpa. */
+export function exigirDevedor(d: Devedor | undefined | null): Devedor {
+  if (d && d.tipo === 'loja' && d.id === null) return { tipo: 'loja', id: null };
+  if (d && (d.tipo === 'cliente' || d.tipo === 'equipe') && typeof d.id === 'string' && d.id.trim() !== '') {
+    return { tipo: d.tipo, id: d.id };
+  }
+  throw new ErroComando('Escolha para quem fica a conta');
+}
 
 const quantidadeValida = (q: number): boolean => Number.isInteger(q) && q > 0;
 const pagoDe = (i: ItemComanda): number => i.pagas.reduce((t, p) => t + p.quantidade, 0);
@@ -305,7 +318,9 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de receber');
       if (!FORMAS_ACEITAS.includes(cmd.forma)) throw new ErroComando('Forma de pagamento inválida');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
+      const devedor = cmd.forma === 'fiado' ? exigirDevedor(cmd.devedor) : null;
+      if (devedor?.tipo === 'loja') exigirGerente(autor);
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado, atacadoPermitido: s.atacadoPermitido });
       if (conta.restanteCentavos <= 0) throw new ErroComando('Nada a pagar');
 
       if (!Number.isInteger(cmd.valorCentavos) ||
@@ -343,8 +358,14 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (aplicado.valorCentavos <= 0) throw new ErroComando('Nada a pagar');
       return [evento(cmd.comandaId, {
         tipo: 'pagamento', pagamentoId: cmd.pagamentoId, forma: cmd.forma, valorCentavos: aplicado.valorCentavos,
-        recebidoCentavos: cmd.forma === 'dinheiro' ? cmd.recebidoCentavos : null, itens: pagas,
+        recebidoCentavos: cmd.forma === 'dinheiro' ? cmd.recebidoCentavos : null, itens: pagas, ...(devedor ? { devedor } : {}),
       })];
+    }
+
+    case 'vincular_cliente': {
+      exigirCaixa(autor);
+      comandaAberta(s, cmd.comandaId);
+      return [evento(cmd.comandaId, { tipo: 'cliente_vinculado', clienteId: cmd.clienteId })];
     }
 
     case 'estornar': {
@@ -362,7 +383,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       if (!s.sessaoAberta) throw new ErroComando('Abra o caixa antes de fechar');
       const c = comandaAberta(s, cmd.comandaId);
-      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado, atacadoPermitido: s.atacadoPermitido });
       if (conta.restanteCentavos > 0) throw new ErroComando(`Ainda falta ${formatarReais(conta.restanteCentavos)}`);
       if (conta.creditoCentavos > 0) {
         throw new ErroComando(`Há crédito de ${formatarReais(conta.creditoCentavos)}: estorne a diferença`);
@@ -396,7 +417,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       exigirCaixa(autor);
       const c = comandaAberta(s, cmd.comandaId);
       exigirMotivo(cmd.motivo);
-      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado });
+      const conta = calcularConta(c, s.produtos, s.regras, { atacado: s.atacado, atacadoPermitido: s.atacadoPermitido });
       const alvo = cmd.alvo === 'conta' ? conta.linhas
         : cmd.alvo === 'item' ? conta.linhas.filter((l) => l.itemId === cmd.itemId) : [];
       if (alvo.length === 0) throw new ErroComando('Item não está nesta comanda');

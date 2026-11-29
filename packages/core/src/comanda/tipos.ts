@@ -2,6 +2,12 @@ import type { Combo, PromocaoProduto } from '../tipos';
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
 
+/** Para quem fica a conta a prazo: um cliente, alguém da equipe ou a própria loja (consumo da casa, não vira dívida). */
+export type Devedor = { tipo: 'cliente' | 'equipe'; id: string } | { tipo: 'loja'; id: null };
+
+/** Formas em que o caixa recebe o que foi pendurado. */
+export type FormaRecebimento = Exclude<FormaPagamento, 'fiado'>;
+
 export interface Pessoa {
   id: string; lojaId: string; nome: string; gerente: boolean; ativo: boolean; atualizadoEm: string; // PIN fica só no db
 }
@@ -50,8 +56,11 @@ export type Evento = {
   | { tipo: 'item_cancelado'; itemId: string; motivo: string; gerenteId: string | null }
   | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[]; reducoes: { descontoId: string; centavos: number }[][] } }[]; paraComandaId: string }
   | { tipo: 'mesa_trocada'; mesaId: string | null }
+  | { tipo: 'cliente_vinculado'; clienteId: string | null }
   | { tipo: 'pagamento'; pagamentoId: string; forma: FormaPagamento; valorCentavos: number; recebidoCentavos: number | null;
-      itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number; regraId?: string; grupoId?: string }[] }
+      itens: { itemId: string; quantidade: number; precoUnitarioCentavos: number; regraId?: string; grupoId?: string }[];
+      /** só no fiado; ausente em eventos antigos (fiado antigo sem devedor não conta para ninguém) */
+      devedor?: Devedor }
   | { tipo: 'pagamento_estornado'; pagamentoId: string; motivo: string }
   | { tipo: 'desconto_aplicado'; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string;
       gerenteId: string | null; reducoes: { itemId: string; centavosPorUnidade: number[] }[] }
@@ -62,4 +71,8 @@ export type Evento = {
   | { tipo: 'caixa_aberto'; trocoCentavos: number }
   | { tipo: 'sangria' | 'suprimento'; valorCentavos: number; motivo: string }
   | { tipo: 'caixa_fechado'; contadoDinheiroCentavos: number }
+  | { tipo: 'fiado_recebido'; recebimentoId: string; devedor: Devedor; valorCentavos: number; forma: FormaRecebimento; observacao: string }
+  /** leva devedor, forma e valor do recebimento: a sessão que estorna desconta sem precisar do evento original */
+  | { tipo: 'fiado_recebimento_estornado'; recebimentoId: string; motivo: string; gerenteId: string;
+      devedor: Devedor; forma: FormaRecebimento; valorCentavos: number }
 );

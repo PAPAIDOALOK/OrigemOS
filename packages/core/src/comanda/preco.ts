@@ -324,11 +324,13 @@ function fecharConta(
  * para formar grupos e faixas. Promoção e Leve N valem pela hora de lançamento do item. Uma promoção
  * nunca encarece a conta: dos grupos Leve N, ficam os primeiros k que dão o menor total. Descontos
  * (reduções por unidade) saem do preço de cada unidade aberta, sem deixá-la negativa. Com `opcoes.atacado`, a
- * faixa de atacado só vale (e só conta) para unidades lançadas dentro da janela; sem ela, vale sempre.
+ * faixa de atacado só vale (e só conta) para unidades lançadas dentro da janela; sem ela, vale sempre. Com
+ * `opcoes.atacadoPermitido: false` (cliente sem atacado liberado), nenhuma faixa vale nem conta.
  * Comanda fechada com valores gravados (`c.final`) é lida deles, nunca recalculada.
  */
 export function calcularConta(
-  c: EstadoComanda, produtos: Map<string, Produto>, regras: RegraLeveN[], opcoes: { atacado?: ConfigAtacado } = {},
+  c: EstadoComanda, produtos: Map<string, Produto>, regras: RegraLeveN[],
+  opcoes: { atacado?: ConfigAtacado; atacadoPermitido?: boolean } = {},
 ): Conta {
   if (c.final) return contaGravada(c, c.final);
 
@@ -340,7 +342,7 @@ export function calcularConta(
     if (!produto) throw new Error(`Produto não encontrado: ${item.produtoId}`);
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
     const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm);
-    const atacado = !opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm);
+    const atacado = opcoes.atacadoPermitido !== false && (!opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm));
     const precosPagos = item.pagas.flatMap((p) => Array(p.quantidade).fill(p) as ItemComanda['pagas']);
     const lista: Unidade[] = [];
     for (let indice = 0; indice < item.quantidade; indice++) {

@@ -26,7 +26,7 @@ const item = (id: string, p: Produto, quantidade: number, extra: Partial<ItemCom
 };
 const comanda = (itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra,
+  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, ...extra,
 });
 const precos = (conta: ReturnType<typeof calcularConta>, itemId: string) =>
   conta.linhas.find((l) => l.itemId === itemId)!.unidades.map((u) => u.precoCentavos);
@@ -382,6 +382,15 @@ describe('motor de preço: Leve N v2 (família, produto, atacado no horário)', 
     expect(regras(manha, 'i')).toEqual(['Atacado 2+', 'Atacado 2+']);
     // sem opções o atacado vale sempre
     expect(calcularConta(comanda([item('i', lata, 2, { lancadoEm: '2026-11-28T21:00:00Z' })]), mapa(lata), []).totalCentavos).toBe(900);
+  });
+
+  it('atacadoPermitido: false ignora a faixa alcançada (padrão true)', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 2, precoUnitarioCentavos: 450 }] });
+    const c = comanda([item('i', lata, 2)]);
+    expect(calcularConta(c, mapa(lata), [], { atacadoPermitido: false }).totalCentavos).toBe(1000);
+    expect(regras(calcularConta(c, mapa(lata), [], { atacadoPermitido: false }), 'i')).toEqual(['Normal', 'Normal']);
+    expect(calcularConta(c, mapa(lata), [], { atacadoPermitido: true }).totalCentavos).toBe(900);
+    expect(calcularConta(c, mapa(lata), []).totalCentavos).toBe(900);
   });
 
   it('atacado fora da janela: unidades lançadas fora não contam para a faixa', () => {

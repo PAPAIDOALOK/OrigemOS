@@ -13,7 +13,7 @@ const produtos = new Map([['lata', prod('lata', 'Lata', 500)], ['pic', prod('pic
 
 function comanda(itens: EstadoComanda['itens'], extra: Partial<EstadoComanda> = {}): EstadoComanda {
   return { id: 'c1', mesaId: 'm1', cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-01-01T10:00:00Z',
-    abertaPor: 'g1', fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra };
+    abertaPor: 'g1', fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, ...extra };
 }
 const item = (id: string, produtoId: string, quantidade: number) => ({
   id, produtoId, quantidade, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z',

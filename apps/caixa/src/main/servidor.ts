@@ -88,6 +88,7 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
   },
   juntar: { textos: ['paraComandaId'], ok: (c) => ehObjeto(c['novosIds']) && Object.values(c['novosIds']).every(ehTexto) },
   trocar_mesa: { textos: [], ok: (c) => textoOuNulo(c['mesaId']) },
+  vincular_cliente: { textos: [], ok: (c) => textoOuNulo(c['clienteId']) },
   pagar: {
     textos: ['pagamentoId', 'forma'],
     ok: (c) => ehNumero(c['valorCentavos']) && (c['recebidoCentavos'] === null || ehNumero(c['recebidoCentavos']))

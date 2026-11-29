@@ -12,7 +12,8 @@ afterEach(() => cleanup());
 
 const resumo = (extra: Partial<ResumoSessao> = {}): ResumoSessao => ({
   sessaoId: 's1', abertaEm: '2026-11-28T18:00:00Z', operadorId: 'g1', trocoCentavos: 5000,
-  porForma: { dinheiro: 2000, pix: 3000, debito: 1500, credito: 0, fiado: 0 }, sangriasCentavos: 0, suprimentosCentavos: 0,
+  porForma: { dinheiro: 2000, pix: 3000, debito: 1500, credito: 0, fiado: 0 },
+  recebimentosFiadoPorForma: { dinheiro: 0, pix: 0, debito: 0, credito: 0 }, sangriasCentavos: 0, suprimentosCentavos: 0,
   esperadoDinheiroCentavos: 7000, contadoDinheiroCentavos: null, diferencaCentavos: null, fechada: false, ...extra,
 });
 

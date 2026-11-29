@@ -18,6 +18,8 @@ export interface EstadoComanda {
   id: string; mesaId: string | null; cartao: number | null; balcao: boolean;
   situacao: 'aberta' | 'fechada' | 'cancelada';
   abertaEm: string; abertaPor: string; fechadaNaSessao: string | null;
+  /** cliente vinculado à comanda; null sem cliente (e em comandas antigas) */
+  clienteId: string | null;
   itens: ItemComanda[]; pagamentos: PagamentoComanda[];
   /** valores gravados no fechamento; null enquanto aberta */
   final: { linhas: LinhaFinal[]; totalCentavos: number } | null;
@@ -54,7 +56,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
   const estado: EstadoComanda = {
     id, mesaId: abertura.mesaId, cartao: abertura.cartao, balcao: abertura.balcao ?? false,
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
-    fechadaNaSessao: null, itens: [], pagamentos: [], final: null,
+    fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null,
   };
   for (const e of eventos) {
     // destino: cada cópia do evento é autossuficiente (snapshot do item de origem)
@@ -97,6 +99,9 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         break;
       case 'mesa_trocada':
         estado.mesaId = e.mesaId;
+        break;
+      case 'cliente_vinculado':
+        estado.clienteId = e.clienteId;
         break;
       case 'pagamento':
         estado.pagamentos.push({ id: e.pagamentoId, forma: e.forma, valorCentavos: e.valorCentavos,

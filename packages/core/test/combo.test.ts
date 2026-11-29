@@ -149,7 +149,7 @@ describe('gruposLeveN', () => {
   });
   const comanda = (qtd: number): EstadoComanda => ({
     id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u',
-    fechadaNaSessao: null, itens: [item(qtd)], pagamentos: [], final: null,
+    fechadaNaSessao: null, clienteId: null, itens: [item(qtd)], pagamentos: [], final: null,
   });
   it('conta os grupos fechados por regra', () => {
     const conta = calcularConta(comanda(7), new Map([['c', cerveja]]), [regra]);

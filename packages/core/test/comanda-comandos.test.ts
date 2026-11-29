@@ -29,7 +29,7 @@ const item = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}):
 });
 const comanda = (id: string, itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id, mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, itens, pagamentos: [], final: null, ...extra,
+  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, ...extra,
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });
@@ -249,10 +249,12 @@ describe('pagar', () => {
   it('sem sessão', () => {
     expect(erro(pagar(), s([item('i1', 2)], {}, { sessaoAberta: null }))).toBe('Abra o caixa antes de receber');
   });
-  it('só dinheiro, pix, débito e crédito (fiado fica para a parte 3)', () => {
-    for (const forma of ['fiado', 'cheque', '']) {
+  it('dinheiro, pix, débito, crédito e fiado', () => {
+    for (const forma of ['cheque', '']) {
       expect(erro(pagar({ forma: forma as 'pix' }), s())).toBe('Forma de pagamento inválida');
     }
+    expect(decidir(pagar({ forma: 'fiado', valorCentavos: 100, devedor: { tipo: 'cliente', id: 'K1' } }), s(), caixa, ctx())[0])
+      .toMatchObject({ forma: 'fiado' });
     for (const forma of ['dinheiro', 'pix', 'debito', 'credito'] as const) {
       expect(decidir(pagar({ forma, valorCentavos: 100 }), s(), caixa, ctx())[0]).toMatchObject({ forma });
     }
@@ -946,5 +948,74 @@ describe('grupos Leve N: grupo todo pago não atrapalha o próximo', () => {
     expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
     pagarItem(l, 'i1', 3, 'P2');
     expect(estado(l)).toEqual({ total: 2000, grupos: 2 });
+  });
+});
+
+describe('pagar fiado', () => {
+  const fiado = (extra: Partial<Extract<Comando, { tipo: 'pagar' }>> = {}): Comando =>
+    ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'fiado', valorCentavos: 1000, recebidoCentavos: null, itens: [], ...extra });
+  const s = () => situacao([comanda('C1', [item('i1', 2)])]);
+
+  it('grava o devedor no pagamento', () => {
+    for (const devedor of [{ tipo: 'cliente', id: 'K1' }, { tipo: 'equipe', id: 'u7' }] as const) {
+      const [e] = decidir(fiado({ devedor }), s(), caixa, ctx());
+      expect(e).toMatchObject({ tipo: 'pagamento', forma: 'fiado', valorCentavos: 1000, recebidoCentavos: null, devedor });
+    }
+  });
+  it('sem devedor', () => {
+    expect(erro(fiado(), s())).toBe('Escolha para quem fica a conta');
+    expect(erro(fiado({ devedor: { tipo: 'cliente', id: '' } }), s())).toBe('Escolha para quem fica a conta');
+    expect(erro(fiado({ devedor: { tipo: 'x', id: 'K1' } as never }), s())).toBe('Escolha para quem fica a conta');
+  });
+  it('pelo celular', () => {
+    expect(erro(fiado({ devedor: { tipo: 'cliente', id: 'K1' } }), s(), celular)).toBe('Só o caixa pode fazer isso');
+  });
+  it('consumo da loja pede gerente', () => {
+    const devedor = { tipo: 'loja', id: null } as const;
+    expect(erro(fiado({ devedor }), s())).toBe('Precisa do PIN de um gerente');
+    expect(decidir(fiado({ devedor }), s(), comGerente, ctx())[0]).toMatchObject({ forma: 'fiado', devedor });
+  });
+  it('fiado não passa do restante', () => {
+    expect(erro(fiado({ valorCentavos: 1001, devedor: { tipo: 'cliente', id: 'K1' } }), s())).toBe('Valor maior que o restante');
+  });
+  it('outras formas não levam devedor', () => {
+    const [e] = decidir({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 100, recebidoCentavos: null,
+      itens: [], devedor: { tipo: 'cliente', id: 'K1' } }, s(), caixa, ctx());
+    expect(e).not.toHaveProperty('devedor');
+  });
+});
+
+describe('vincular_cliente', () => {
+  const vincular = (clienteId: string | null): Comando => ({ tipo: 'vincular_cliente', comandaId: 'C1', clienteId });
+  it('grava, troca e desvincula o cliente', () => {
+    const abertura = { id: 'a', lojaId: 'L1', comandaId: 'C1', sessaoId: 'S1', pessoaId: 'u1', aparelho: 'pc',
+      criadoEm: '2026-01-01T00:00:00Z', tipo: 'comanda_aberta', mesaId: null, cartao: 1 } as Evento;
+    const eventos: Evento[] = [abertura];
+    const estado = () => estadoComanda(eventos);
+    expect(estado().clienteId).toBeNull();
+    for (const id of ['K1', 'K2', null]) {
+      const novos = decidir(vincular(id), situacao([estado()]), caixa, ctx());
+      expect(novos).toHaveLength(1);
+      expect(novos[0]).toMatchObject({ tipo: 'cliente_vinculado', comandaId: 'C1', clienteId: id });
+      eventos.push(...novos);
+      expect(estado().clienteId).toBe(id);
+    }
+  });
+  it('só o caixa, em comanda aberta', () => {
+    expect(erro(vincular('K1'), situacao([comanda('C1', [])]), celular)).toBe('Só o caixa pode fazer isso');
+    expect(erro(vincular('K1'), situacao([comanda('C1', [], { situacao: 'fechada' })]))).toBe('Comanda não está aberta');
+    expect(erro(vincular('K1'), situacao([]))).toBe('Comanda não encontrada');
+  });
+});
+
+describe('atacado permitido', () => {
+  it('sem permissão, a faixa alcançada não vale', () => {
+    const seis = [item('i1', 6)]; // 6 latas alcançam a faixa de 450
+    const pagar = (s: Situacao) => decidir({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 500,
+      recebidoCentavos: null, itens: [{ itemId: 'i1', quantidade: 1 }] }, s, caixa, ctx());
+    expect(() => pagar(situacao([comanda('C1', seis)]))).toThrow('Valor diferente dos itens escolhidos');
+    expect(pagar(situacao([comanda('C1', seis)], { atacadoPermitido: false }))[0]).toMatchObject({ itens: [{ precoUnitarioCentavos: 500 }] });
+    expect(erro({ tipo: 'fechar', comandaId: 'C1' }, situacao([comanda('C1', seis, { pagamentos: [pg('P0', 2700)] })], { atacadoPermitido: false })))
+      .toBe(`Ainda falta ${formatarReais(300)}`);
   });
 });
