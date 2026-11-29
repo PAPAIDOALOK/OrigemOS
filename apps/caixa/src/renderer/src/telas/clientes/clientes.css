@@ -199,3 +199,8 @@
   .cli-perfil-grade, .cli-linha, .cli-cep-numero { grid-template-columns: 1fr; }
   .cli-bairro-cidade-uf { grid-template-columns: 1fr 1fr 64px; }
 }
+
+/* histórico: data, onde, formas, selo e valor numa linha; arquivados: botão Reativar */
+.cli-compra-data { min-width: 84px; text-align: left; }
+.cli-compra-onde { font-weight: 600; }
+.tela.clientes .cli-reativar { align-self: center; min-height: 36px; padding: 6px 14px; }

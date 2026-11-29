@@ -14,8 +14,10 @@ function textoEndereco(c: Cliente): string {
   return e.bairro.trim() ? `${rua} - ${e.bairro.trim()}` : rua;
 }
 
-function CartaoCliente({ c, devido, hoje, aoAbrir, aoEditar, aoArquivar }: {
+function CartaoCliente({ c, devido, hoje, aoAbrir, aoEditar, aoArquivar, aoReativar }: {
   c: Cliente; devido: number; hoje: boolean; aoAbrir: () => void; aoEditar: () => void; aoArquivar: () => void;
+  /** só nos arquivados: troca o menu ⋯ pelo botão Reativar */
+  aoReativar?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   return (
@@ -29,27 +31,32 @@ function CartaoCliente({ c, devido, hoje, aoAbrir, aoEditar, aoArquivar }: {
         <span className="cli-apagado">{textoEndereco(c)}</span>
       </button>
       {devido > 0 && <span className="cli-selo cli-deve">{`Deve ${reais(devido)}`}</span>}
-      <div className="cli-menu-ancora">
-        <button type="button" className="cli-mais" aria-label={`Mais opções de ${c.nome}`} aria-haspopup="menu" aria-expanded={menu}
-          onClick={() => setMenu((m) => !m)}>⋯</button>
-        {menu && (
-          <div className="cli-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => { setMenu(false); aoEditar(); }}>Editar</button>
-            <button type="button" role="menuitem" onClick={() => { setMenu(false); aoArquivar(); }}>Arquivar</button>
-          </div>
-        )}
-      </div>
+      {aoReativar ? (
+        <button type="button" className="cli-reativar" aria-label={`Reativar ${c.nome}`} onClick={aoReativar}>Reativar</button>
+      ) : (
+        <div className="cli-menu-ancora">
+          <button type="button" className="cli-mais" aria-label={`Mais opções de ${c.nome}`} aria-haspopup="menu" aria-expanded={menu}
+            onClick={() => setMenu((m) => !m)}>⋯</button>
+          {menu && (
+            <div className="cli-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setMenu(false); aoEditar(); }}>Editar</button>
+              <button type="button" role="menuitem" onClick={() => { setMenu(false); aoArquivar(); }}>Arquivar</button>
+            </div>
+          )}
+        </div>
+      )}
     </li>
   );
 }
 
-type Aba = 'todos' | 'aniversariantes';
+type Aba = 'todos' | 'aniversariantes' | 'arquivados';
 
 /** Lista de clientes (/customers do 360giro): busca larga, abas-pílula, cartões e o + redondo no canto. */
 export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
   aoNovo: () => void; aoAbrir: (id: string) => void; aoEditar: (c: Cliente) => void;
 }) {
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
+  const [arquivados, setArquivados] = useState<Cliente[]>([]);
   const [devidos, setDevidos] = useState<Map<string, number>>(new Map());
   const [busca, setBusca] = useState('');
   const [aba, setAba] = useState<Aba>('todos');
@@ -59,8 +66,12 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
 
   const carregar = useCallback(async () => {
     try {
-      const [lista, dev] = await Promise.all([window.api.listarClientes(), window.api.devedores()]);
+      const [lista, dev, arq] = await Promise.all([
+        window.api.listarClientes(), window.api.devedores(), window.api.listarClientes({ arquivados: true }),
+      ]);
       setClientes(lista);
+      setArquivados(arq);
+      if (arq.length === 0) setAba((a) => (a === 'arquivados' ? 'todos' : a));
       setDevidos(new Map(dev.map((d) => [d.clienteId, d.devidoCentavos])));
       setErro(null);
     } catch (e) {
@@ -84,13 +95,23 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
     }
   }
 
+  async function reativar(c: Cliente) {
+    setErro(null);
+    try {
+      await window.api.reativarCliente(c.id);
+      await carregar();
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }
+
   const buscando = busca.trim() !== '';
   const todos = clientes ?? [];
   const achados = buscarClientes(todos, busca);
   const agora = new Date();
   const doMes = aniversariantes(todos, agora.getMonth() + 1);
   const fazHoje = (c: Cliente) => c.aniversarioMes === agora.getMonth() + 1 && c.aniversarioDia === agora.getDate();
-  const mostrados = aba === 'todos' ? achados : doMes;
+  const mostrados = aba === 'todos' ? achados : aba === 'aniversariantes' ? doMes : arquivados;
 
   return (
     <div className="cli-lista">
@@ -106,6 +127,10 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
         </button>
         <button type="button" role="tab" aria-selected={aba === 'aniversariantes'} className={`aba${aba === 'aniversariantes' ? ' ativa' : ''}`}
           onClick={() => setAba('aniversariantes')}>Aniversariantes</button>
+        {arquivados.length > 0 && (
+          <button type="button" role="tab" aria-selected={aba === 'arquivados'} className={`aba${aba === 'arquivados' ? ' ativa' : ''}`}
+            onClick={() => setAba('arquivados')}>{`Arquivados · ${arquivados.length}`}</button>
+        )}
       </div>
 
       {arquivando && (
@@ -128,7 +153,8 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
         <ul className="cli-itens-lista">
           {mostrados.map((c) => (
             <CartaoCliente key={c.id} c={c} devido={devidos.get(c.id) ?? 0} hoje={aba === 'aniversariantes' && fazHoje(c)}
-              aoAbrir={() => aoAbrir(c.id)} aoEditar={() => aoEditar(c)} aoArquivar={() => { setErro(null); setArquivando(c); }} />
+              aoAbrir={() => aoAbrir(c.id)} aoEditar={() => aoEditar(c)} aoArquivar={() => { setErro(null); setArquivando(c); }}
+              aoReativar={aba === 'arquivados' ? () => void reativar(c) : undefined} />
           ))}
         </ul>
       )}

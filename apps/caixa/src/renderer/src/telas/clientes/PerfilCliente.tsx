@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { Cliente } from '@origem/core';
+import type { Cliente, FormaPagamento } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { PerfilCliente as DadosPerfil } from '../../../../shared/api';
 import { ErroTela, EVENTO_OPERADOR } from '../comum';
@@ -9,6 +9,11 @@ import './clientes.css';
 
 const data = (iso: string): string => new Date(iso).toLocaleDateString('pt-BR');
 const doisDigitos = (n: number): string => String(n).padStart(2, '0');
+
+/** fiado fica de fora: o selo "A prazo" já marca */
+const NOME_FORMA: Record<Exclude<FormaPagamento, 'fiado'>, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito' };
+const textoFormas = (formas: FormaPagamento[]): string =>
+  formas.flatMap((f) => (f === 'fiado' ? [] : [NOME_FORMA[f]])).join(' + ');
 
 function nomeArquivo(nome: string): string {
   const base = nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -191,7 +196,9 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
                   <li key={v.comandaId}>
                     <button type="button" className="cli-compra" aria-expanded={aberta === v.comandaId}
                       onClick={() => setAberta((a) => (a === v.comandaId ? null : v.comandaId))}>
-                      <span>{data(v.em)}</span>
+                      <span className="cli-compra-data">{data(v.em)}</span>
+                      <span className="cli-compra-onde">{v.onde}</span>
+                      {textoFormas(v.formas) && <span className="cli-apagado">{textoFormas(v.formas)}</span>}
                       {v.aPrazo && <span className="cli-selo">A prazo</span>}
                       <strong>{reais(v.totalCentavos)}</strong>
                     </button>

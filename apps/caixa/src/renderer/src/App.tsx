@@ -76,7 +76,8 @@ const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-
 type Situacao = Record<string, { texto: string; alerta?: boolean } | undefined>;
 
 /** Situação de cada módulo para o cartão do menu (relida a cada 15 s; o que falhar fica sem texto). */
-function useSituacao(): Situacao {
+/** `chave`: muda quando o operador entra ou troca, para reler na hora (devedores só vêm com operador). */
+function useSituacao(chave: unknown): Situacao {
   const [s, setS] = useState<Situacao>({});
   useEffect(() => {
     let vivo = true;
@@ -101,7 +102,7 @@ function useSituacao(): Situacao {
     void ler();
     const t = setInterval(() => void ler(), 15_000);
     return () => { vivo = false; clearInterval(t); };
-  }, []);
+  }, [chave]);
   return s;
 }
 
@@ -188,7 +189,7 @@ export function App() {
     return () => clearInterval(t);
   }, [restaurando]);
 
-  const situacao = useSituacao();
+  const situacao = useSituacao(operador?.id);
   const [escuro, trocarTema] = useTema();
   const modulo = moduloDa(tela);
   const iniciais = operador ? operador.nome.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase() : '';

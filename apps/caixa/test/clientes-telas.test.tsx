@@ -28,15 +28,15 @@ const perfilMaria: PerfilCliente = {
     topProdutos: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 6 }], itemFavorito: 'Chopp',
   },
   compras: [
-    { comandaId: 'k1', em: '2026-11-13T20:00:00Z', totalCentavos: 5000, aPrazo: false, itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 4 }] },
-    { comandaId: 'k2', em: '2026-11-20T20:00:00Z', totalCentavos: 3000, aPrazo: true, itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 2 }] },
+    { comandaId: 'k1', em: '2026-11-13T20:00:00Z', totalCentavos: 5000, aPrazo: false, onde: 'Mesa 3 · Cartão 12', formas: ['pix', 'dinheiro'], itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 4 }] },
+    { comandaId: 'k2', em: '2026-11-20T20:00:00Z', totalCentavos: 3000, aPrazo: true, onde: 'Balcão', formas: ['fiado'], itens: [{ produtoId: 'p1', nome: 'Chopp', quantidade: 2 }] },
   ],
   fiado: { devidoCentavos: 3000, recebidoCentavos: 1500, comprasAPrazo: [] },
 };
 
 function instalar(over: Record<string, unknown> = {}) {
   const api = {
-    listarClientes: vi.fn(async () => [maria, joao]),
+    listarClientes: vi.fn(async (o?: { arquivados?: boolean }) => (o?.arquivados ? [] : [maria, joao])),
     devedores: vi.fn(async () => [{ clienteId: 'c1', devidoCentavos: 3000 }]),
     salvarCliente: vi.fn(async () => {}),
     arquivarCliente: vi.fn(async () => {}),
@@ -111,6 +111,44 @@ describe('Clientes: lista', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Arquivar' }));
     await user.click(screen.getByRole('button', { name: 'Arquivar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Este cliente ainda deve R$ 30,00. Receba antes de arquivar.');
+  });
+
+  it('sem arquivados não mostra a aba Arquivados', async () => {
+    instalar();
+    render(<Clientes />);
+    await screen.findByText('Maria Souza');
+    expect(screen.queryByRole('tab', { name: /Arquivados/ })).toBeNull();
+  });
+
+  it('Arquivados · N lista os arquivados e Reativar chama reativarCliente', async () => {
+    const user = userEvent.setup();
+    const ze = cliente('c3', 'Zé Arquivado', { arquivado: true, telefone: '11911112222' });
+    let arquivados = [ze];
+    const api = instalar({
+      listarClientes: vi.fn(async (o?: { arquivados?: boolean }) => (o?.arquivados ? arquivados : [maria, joao])),
+      reativarCliente: vi.fn(async () => { arquivados = []; }),
+    });
+    render(<Clientes />);
+    await user.click(await screen.findByRole('tab', { name: 'Arquivados · 1' }));
+    expect(screen.getByText('Zé Arquivado')).toBeTruthy();
+    expect(screen.queryByText('Maria Souza')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Reativar Zé Arquivado' }));
+    expect(api.reativarCliente).toHaveBeenCalledWith('c3');
+    expect(await screen.findByRole('tab', { name: 'Todos · 2' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Arquivados/ })).toBeNull();
+  });
+
+  it('erro ao reativar (telefone em uso) aparece na lista', async () => {
+    const user = userEvent.setup();
+    const ze = cliente('c3', 'Zé Arquivado', { arquivado: true });
+    instalar({
+      listarClientes: vi.fn(async (o?: { arquivados?: boolean }) => (o?.arquivados ? [ze] : [maria, joao])),
+      reativarCliente: vi.fn(async () => { throw new Error('Já existe um cliente com esse telefone: Maria Souza'); }),
+    });
+    render(<Clientes />);
+    await user.click(await screen.findByRole('tab', { name: 'Arquivados · 1' }));
+    await user.click(screen.getByRole('button', { name: 'Reativar Zé Arquivado' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Já existe um cliente com esse telefone: Maria Souza');
   });
 
   it('o + abre Novo cliente', async () => {
@@ -273,6 +311,9 @@ describe('Clientes: perfil e fiado', () => {
     expect(screen.getByRole('heading', { name: 'Histórico de compras' })).toBeTruthy();
     expect(screen.getByText('Toque na venda para ver os itens e o histórico.')).toBeTruthy();
     expect(screen.getByText('A prazo')).toBeTruthy();
+    expect(screen.getByText('Mesa 3 · Cartão 12')).toBeTruthy();
+    expect(screen.getByText('Pix + Dinheiro')).toBeTruthy();
+    expect(screen.getByText('Balcão')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Top produtos' })).toBeTruthy();
     expect(screen.getByText('Item favorito')).toBeTruthy();
     expect(screen.getByLabelText('Atacado liberado para este cliente')).toBeTruthy();
@@ -369,6 +410,26 @@ describe('Clientes no menu do caixa', () => {
     expect(await within(botao).findByText('1 devendo')).toBeTruthy();
     await user.click(botao);
     expect(await screen.findByText('Maria Souza')).toBeTruthy();
+  });
+
+  it('a situação do cartão aparece logo depois do PIN, sem esperar a releitura', async () => {
+    const user = userEvent.setup();
+    let logado = false;
+    instalar({
+      estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+      operadorAtual: vi.fn(async () => null), sessaoAberta: vi.fn(async () => null),
+      entrarOperador: vi.fn(async () => { logado = true; return ana; }),
+      devedores: vi.fn(async () => { if (!logado) throw new Error('Entre com seu PIN'); return [{ clienteId: 'c1', devidoCentavos: 3000 }]; }),
+      comandasAbertas: vi.fn(async () => []), comandasFechadasDaSessao: vi.fn(async () => []),
+      listarMesas: vi.fn(async () => []), listarProdutos: vi.fn(async () => []), listarPessoas: vi.fn(async () => []),
+      listarImpressoras: vi.fn(async () => []), filaImpressao: vi.fn(async () => []), enderecoServidor: vi.fn(async () => ({ endereco: '', qrDataUrl: '' })),
+    });
+    render(<App />);
+    const botao = await screen.findByRole('button', { name: 'Clientes' });
+    await user.click(botao);
+    await user.type(await screen.findByLabelText('PIN'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await within(botao).findByText('1 devendo', {}, { timeout: 2000 })).toBeTruthy();
   });
 
   it('ninguém devendo: em dia', async () => {
