@@ -14,6 +14,7 @@ function useClientes() {
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [devidos, setDevidos] = useState<Map<string, number>>(new Map());
   const [erro, setErro] = useState<string | null>(null);
+  const [leitura, setLeitura] = useState(0);
   useEffect(() => {
     let vivo = true;
     Promise.resolve().then(() => Promise.all([window.api.listarClientes(), window.api.devedores()])).then(([cs, ds]) => {
@@ -22,8 +23,8 @@ function useClientes() {
       setDevidos(new Map(ds.map((d) => [d.clienteId, d.devidoCentavos])));
     }, (e) => { if (vivo) { setClientes([]); setErro(msgErro(e)); } });
     return () => { vivo = false; };
-  }, []);
-  return { clientes, devidos, erro };
+  }, [leitura]);
+  return { clientes, devidos, erro, recarregar: () => setLeitura((n) => n + 1) };
 }
 
 function CampoCurto({ rotulo, obrigatorio = false, children }: { rotulo: string; obrigatorio?: boolean; children: (id: string) => ReactNode }) {
@@ -46,13 +47,15 @@ function NovoClienteCurto({ fiado, aoSalvar, aoVoltar }: { fiado: boolean; aoSal
   const [cpf, setCpf] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // o id vale pela vida do formulário: salvar de novo (depois de o pagamento falhar) atualiza o mesmo cliente
+  const [id] = useState(() => crypto.randomUUID());
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (salvando) return;
     const documento = cpf.replace(/\D/g, '');
     const c: Cliente = {
-      id: crypto.randomUUID(), lojaId: '', nome: nome.trim(), telefone: normalizarTelefone(telefone), email: null,
+      id, lojaId: '', nome: nome.trim(), telefone: normalizarTelefone(telefone), email: null,
       aniversarioDia: null, aniversarioMes: null, tipoDocumento: documento ? 'cpf' : null, documento: documento || null,
       razaoSocial: null, inscricaoEstadual: null, endereco: null, observacoes: '', atacadoLiberado: false, arquivado: false,
       anonimizado: false, atualizadoEm: new Date().toISOString(),
@@ -97,10 +100,10 @@ function NovoClienteCurto({ fiado, aoSalvar, aoVoltar }: { fiado: boolean; aoSal
 }
 
 function AbaCliente({ fiado, ocupado, aoEscolher }: { fiado: boolean; ocupado: boolean; aoEscolher: (clienteId: string) => void }) {
-  const { clientes, devidos, erro } = useClientes();
+  const { clientes, devidos, erro, recarregar } = useClientes();
   const [busca, setBusca] = useState('');
   const [novo, setNovo] = useState(false);
-  if (novo) return <NovoClienteCurto fiado={fiado} aoSalvar={(c) => aoEscolher(c.id)} aoVoltar={() => setNovo(false)} />;
+  if (novo) return <NovoClienteCurto fiado={fiado} aoSalvar={(c) => aoEscolher(c.id)} aoVoltar={() => { setNovo(false); recarregar(); }} />;
   const achados = buscarClientes(clientes ?? [], busca);
   return (
     <div className="pq-aba">
@@ -236,6 +239,7 @@ export function ClienteDaComanda({ estado, recarregar }: { estado: EstadoComanda
   const [vinculado, setVinculado] = useState<{ cliente: Cliente | null; devido: number } | null>(null);
   const aberta = estado.situacao === 'aberta';
   const { clienteId } = estado;
+  const pagamentos = estado.pagamentos.length; // pagar ou estornar muda o "Deve R$ X"
 
   useEffect(() => {
     let vivo = true;
@@ -244,7 +248,7 @@ export function ClienteDaComanda({ estado, recarregar }: { estado: EstadoComanda
       if (vivo) setVinculado({ cliente: cs.find((c) => c.id === clienteId) ?? null, devido: ds.find((d) => d.clienteId === clienteId)?.devidoCentavos ?? 0 });
     }, () => { if (vivo) setVinculado({ cliente: null, devido: 0 }); });
     return () => { vivo = false; };
-  }, [clienteId]);
+  }, [clienteId, pagamentos]);
 
   async function vincular(id: string | null) {
     const ok = await ex.executar(`vincular_cliente:${id ?? 'nenhum'}`, () => ({ tipo: 'vincular_cliente', comandaId: estado.id, clienteId: id }));

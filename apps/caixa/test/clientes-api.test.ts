@@ -210,9 +210,13 @@ describe('Atacado para todos e fiado pela ponte', () => {
     expect(await api.lerConfigLoja()).toMatchObject({ lojaId: 'origem', atacadoParaTodos: true, descontoMaximoPercentual: 0 });
     await expect(api.salvarConfigLoja({ atacadoParaTodos: false })).rejects.toThrow(MSG_GERENTE);
     await api.entrarOperador('9999', { exigirGerente: true });
+    const DESCONTO_MAXIMO = 15;
+    const ATACADO = { modo: 'horario', inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' } as const;
+    await api.salvarConfigLoja({ descontoMaximoPercentual: DESCONTO_MAXIMO, atacado: ATACADO });
+    expect(await api.lerConfigLoja()).toMatchObject({ descontoMaximoPercentual: DESCONTO_MAXIMO, atacado: ATACADO, atacadoParaTodos: true });
     await api.salvarConfigLoja({ atacadoParaTodos: false });
     const c = await api.lerConfigLoja();
-    expect(c).toMatchObject({ lojaId: 'origem', atacadoParaTodos: false, descontoMaximoPercentual: 0 });
+    expect(c).toMatchObject({ lojaId: 'origem', atacadoParaTodos: false, descontoMaximoPercentual: DESCONTO_MAXIMO, atacado: ATACADO });
     expect(c.atualizadoEm).not.toBeNull();
   });
 

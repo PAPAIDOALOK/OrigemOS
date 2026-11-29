@@ -135,6 +135,36 @@ describe('Fiado no fechamento: "Para quem fica a conta?"', () => {
     expect(cmds(api)[0]![0]).toMatchObject({ forma: 'fiado', devedor: { tipo: 'cliente', id: salvo.id } });
   });
 
+  it('se o pagamento falha depois de salvar, salvar de novo atualiza o mesmo cliente', async () => {
+    let falhar = true;
+    const { user, api, janela } = await abrirFiado({
+      executarComando: vi.fn(async () => {
+        if (falhar) { falhar = false; throw new Error('Caixa fechado'); }
+        return { eventos: [], avisos: [], jaExecutado: false, comandasAlteradas: ['k1'] };
+      }),
+    });
+    await user.click(within(janela).getByRole('button', { name: 'Cadastrar novo cliente' }));
+    await user.type(within(janela).getByLabelText('Nome'), 'Rita Alves');
+    await user.type(within(janela).getByLabelText('Telefone'), '11912345678');
+    await user.click(within(janela).getByRole('button', { name: 'Salvar e selecionar' }));
+    expect(await within(janela).findByText('Caixa fechado')).toBeTruthy();
+    await user.click(within(janela).getByRole('button', { name: 'Salvar e selecionar' }));
+    const ids = api.salvarCliente.mock.calls.map((c) => (c as unknown as [Cliente])[0].id);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    expect(cmds(api).at(-1)![0]).toMatchObject({ devedor: { tipo: 'cliente', id: ids[0] } });
+  });
+
+  it('Voltar do formulário curto relê a lista de clientes', async () => {
+    const { user, api, janela } = await abrirFiado();
+    await within(janela).findByText('Maria Souza');
+    const leituras = api.listarClientes.mock.calls.length;
+    await user.click(within(janela).getByRole('button', { name: 'Cadastrar novo cliente' }));
+    await user.click(within(janela).getByRole('button', { name: 'Voltar' }));
+    await within(janela).findByText('Maria Souza');
+    expect(api.listarClientes.mock.calls.length).toBeGreaterThan(leituras);
+  });
+
   it('formulário curto: CPF opcional é conferido e os erros aparecem sem gravar', async () => {
     const { user, api, janela } = await abrirFiado();
     await user.click(within(janela).getByRole('button', { name: 'Cadastrar novo cliente' }));
@@ -225,6 +255,18 @@ describe('Cliente na comanda', () => {
     expect(screen.getByText('Deve R$ 30,00')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Desvincular' }));
     expect(cmds(api)[0]![0]).toEqual({ tipo: 'vincular_cliente', comandaId: 'k1', clienteId: null });
+  });
+
+  it('relê o que ele deve quando os pagamentos da comanda mudam', async () => {
+    let deve = 3000;
+    const api = instalar({ devedores: vi.fn(async () => [{ clienteId: 'c1', devidoCentavos: deve }]) });
+    const { rerender } = render(<ClienteDaComanda estado={comanda({ clienteId: 'c1' })} recarregar={async () => {}} />);
+    expect(await screen.findByText('Deve R$ 30,00')).toBeTruthy();
+    deve = 5000;
+    const pagamento = { id: 'pg', forma: 'fiado', valorCentavos: 2000 } as unknown as EstadoComanda['pagamentos'][number];
+    rerender(<ClienteDaComanda estado={comanda({ clienteId: 'c1', pagamentos: [pagamento] })} recarregar={async () => {}} />);
+    expect(await screen.findByText('Deve R$ 50,00')).toBeTruthy();
+    expect(api.devedores).toHaveBeenCalledTimes(2);
   });
 
   it('cliente sem dívida: só o nome; comanda fechada não deixa trocar', async () => {
