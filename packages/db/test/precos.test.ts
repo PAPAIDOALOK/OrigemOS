@@ -184,7 +184,7 @@ describe('retrato do preço no lançamento', () => {
     const falso = { ...item({ id: 'i1' }), retrato: { precoBaseCentavos: 1, promocao: null, combo: null, acrescimoCentavos: 0 } };
     const r = lancar('c1', 'l1', [falso]);
     const lancado = r.eventos[0] as Extract<Evento, { tipo: 'itens_lancados' }>;
-    expect(lancado.itens[0]!.retrato).toEqual({ precoBaseCentavos: 800, promocao: null, combo: null, acrescimoCentavos: 0 });
+    expect(lancado.itens[0]!.retrato).toEqual({ precoBaseCentavos: 800, promocao: null, combo: null, acrescimoCentavos: 0, acrescimosPorUnidadeCentavos: null });
     expect(conta('c1').totalCentavos).toBe(800);
   });
 
@@ -238,6 +238,9 @@ describe('combos', () => {
     expect(r.avisos).toEqual([]);
     expect(saldo('vodka')).toBe(3000 - 450);
     expect(saldo('copo')).toBe(100 - 4);
+    // Ruling 19: o acréscimo da escolha cobra por cima, só na unidade de combo que a escolheu (2 × 3500 + 500)
+    expect(conta('c1').linhas[0]!.unidades.map((u) => u.precoCentavos)).toEqual([4000, 3500]);
+    expect(conta('c1').totalCentavos).toBe(7500);
     // a composição mudou depois: o cancelamento devolve o que foi baixado
     repo.salvarProduto(db, produto({
       id: 'p-combo', nome: 'Combo 2 copões', categoria: 'Combos', precoCentavos: 3500, ficha: { fixos: [], grupos: [] },
@@ -245,6 +248,28 @@ describe('combos', () => {
     }));
     exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' });
     expect(repo.saldos(db, 'L1')).toEqual(antes);
+  });
+
+  it('Ruling 20: transferir 1 de 2 combos leva só as escolhas dele; cancelar devolve exatamente o que ele baixou', () => {
+    combo2Copoes();
+    abrir('c1', 1); abrir('c2', 2);
+    lancar('c1', 'l1', [item({
+      id: 'i1', produtoId: 'p-combo', quantidade: 2, escolhasCombo: escolhasCopao(['o-vodka', 'o-vodka', 'o-vodka-premium', 'o-vodka-premium']),
+    })]);
+    expect(saldo('vodka')).toBe(3000 - 500);
+    exec({ tipo: 'transferir', comandaId: 'c1', paraComandaId: 'c2', itens: [{ itemId: 'i1', quantidade: 1, novoItemId: 'i1b' }] });
+    const destino = lerComanda(db, 'L1', 'c2')!.itens[0]!;
+    expect(destino.escolhasCombo).toEqual(escolhasCopao(['o-vodka-premium', 'o-vodka-premium']));
+    expect(destino.retrato.acrescimosPorUnidadeCentavos).toEqual([1000]);
+    expect(lerComanda(db, 'L1', 'c1')!.itens[0]!.escolhasCombo).toEqual(escolhasCopao(['o-vodka', 'o-vodka']));
+    expect(conta('c1').totalCentavos).toBe(3500);
+    expect(conta('c2').totalCentavos).toBe(4500);
+    exec({ tipo: 'cancelar_item', comandaId: 'c2', itemId: 'i1b', motivo: 'errado' });
+    expect(saldo('vodka')).toBe(3000 - 200);
+    expect(saldo('copo')).toBe(100 - 2);
+    exec({ tipo: 'cancelar_item', comandaId: 'c1', itemId: 'i1', motivo: 'errado' });
+    expect(saldo('vodka')).toBe(3000);
+    expect(saldo('copo')).toBe(100);
   });
 
   it('a cozinha recebe os componentes do combo que são da cozinha, com as escolhas', () => {

@@ -89,8 +89,13 @@ function contagemSemGrupo(unidades: Unidade[]): Map<string, number> {
  * Passos 3–4: atacado pelas unidades fora de grupo do mesmo produto, só se a faixa for mais barata que a
  * promoção vigente (ou o preço base); senão promoção do retrato; senão normal.
  */
+/** Acréscimo da unidade: o do produto mais, no combo, o das escolhas dos componentes daquela unidade de combo. */
+function acrescimoDa(retrato: RetratoPreco, indice: number): number {
+  return retrato.acrescimoCentavos + (retrato.acrescimosPorUnidadeCentavos?.[indice] ?? 0);
+}
+
 function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentavos: number; regra: string } {
-  const acrescimo = u.retrato.acrescimoCentavos;
+  const acrescimo = acrescimoDa(u.retrato, u.indice);
   const promocao = u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm) ? u.retrato.promocao : null;
   const semFaixa = promocao ? promocao.precoCentavos : u.retrato.precoBaseCentavos;
   const faixa = u.atacado ? faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0) : null;
@@ -103,7 +108,7 @@ function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentav
 function precoCombo(u: Unidade): number {
   const r = u.retrato;
   const base = r.promocao && promocaoVigente(r.promocao, u.item.lancadoEm) ? r.promocao.precoCentavos : r.precoBaseCentavos;
-  return base + r.acrescimoCentavos;
+  return base + acrescimoDa(r, u.indice);
 }
 
 /** Reparte o preço do grupo entre as abertas (descontadas as pagas), proporcional à referência; centavos na última. */
@@ -342,7 +347,7 @@ export function calcularConta(
       lista.push({
         item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice]?.precoUnitarioCentavos ?? null,
         ...(precosPagos[indice]?.grupoId ? { pagaGrupo: { regraId: precosPagos[indice]!.regraId!, grupoId: precosPagos[indice]!.grupoId! } } : {}),
-        referencia: retrato.precoBaseCentavos + retrato.acrescimoCentavos,
+        referencia: retrato.precoBaseCentavos + acrescimoDa(retrato, indice),
         reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)), atacado,
         emGrupo: false, precoCentavos: 0, regra: '',
       });

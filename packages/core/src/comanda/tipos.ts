@@ -12,7 +12,14 @@ export interface Mesa {
 
 /** Preço do item como era na hora do lançamento; editar produto/combo/promoção depois não muda o item. */
 export interface RetratoPreco {
-  precoBaseCentavos: number; promocao: PromocaoProduto | null; combo: Combo | null; acrescimoCentavos: number;
+  precoBaseCentavos: number; promocao: PromocaoProduto | null; combo: Combo | null;
+  /** acréscimo por unidade das escolhas do próprio produto (no combo: só as do combo, sem as dos componentes) */
+  acrescimoCentavos: number;
+  /**
+   * Só combo: acréscimo de cada unidade de combo (soma das escolhas dos componentes dela), uma entrada por unidade, na
+   * ordem de `escolhasCombo`. null em produto comum; ausente em retratos antigos (aí `acrescimoCentavos` já traz tudo).
+   */
+  acrescimosPorUnidadeCentavos?: number[] | null;
 }
 /** Escolhas de uma unidade de componente de combo (uma entrada por unidade de componente). */
 export interface EscolhaComponente { produtoId: string; escolhas: Record<string, string[]> }

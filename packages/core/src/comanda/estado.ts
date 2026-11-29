@@ -24,6 +24,22 @@ export interface EstadoComanda {
 }
 
 /**
+ * Parte de um combo das unidades [inicio, fim): as escolhas dos componentes e os acréscimos só dessas unidades
+ * (para transferir ou devolver exatamente o que elas são). Produto comum e retrato antigo: cópia sem cortar o acréscimo.
+ */
+export function fatiaDoItem(
+  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato'>, inicio: number, fim: number,
+): { escolhasCombo: ItemLancado['escolhasCombo']; retrato: ItemLancado['retrato'] } {
+  const escolhas = item.escolhasCombo ?? null;
+  const retrato = structuredClone(item.retrato);
+  if (!escolhas || !item.retrato?.combo || item.quantidade <= 0) return { escolhasCombo: structuredClone(escolhas), retrato };
+  const porCombo = escolhas.length / item.quantidade;
+  const acrescimos = item.retrato.acrescimosPorUnidadeCentavos;
+  if (acrescimos) retrato.acrescimosPorUnidadeCentavos = acrescimos.slice(inicio, fim);
+  return { escolhasCombo: structuredClone(escolhas.slice(inicio * porCombo, fim * porCombo)), retrato };
+}
+
+/**
  * Reduz os eventos (em ordem de gravação) ao estado de UMA comanda.
  * Eventos de outra comanda são ignorados. `itens_transferidos` com
  * `paraComandaId` igual a esta comanda cria itens a partir do snapshot do evento;
@@ -71,6 +87,8 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         for (const t of e.itens) {
           const item = estado.itens.find((i) => i.id === t.itemId);
           if (!item) continue;
+          // as escolhas do combo das unidades que saíram vão com elas
+          Object.assign(item, fatiaDoItem(item, 0, item.quantidade - t.quantidade));
           item.quantidade -= t.quantidade;
           // só as unidades abertas (as últimas) são transferidas
           item.reducoes.splice(item.quantidade, t.quantidade);

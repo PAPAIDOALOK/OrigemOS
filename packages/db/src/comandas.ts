@@ -1,6 +1,6 @@
 import {
   calcularBaixa, calcularBaixaCombo, calcularConta, decidir, decidirCaixa, estadoComanda, gruposLeveN, resumoSessao,
-  type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento,
+  type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -209,13 +209,51 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   };
 }
 
-/** Quantidade lançada originalmente de um item (pelo evento itens_lancados), para devolver na proporção. */
-function quantidadeLancada(db: SqlDriver, lojaId: string, itemId: string): number | undefined {
-  return db.get<{ q: number }>(
-    `SELECT json_extract(j.value, '$.quantidade') AS q FROM eventos e, json_each(e.dados, '$.itens') j
+/** O item como foi lançado originalmente (pelo evento itens_lancados), para devolver na proporção. */
+function itemLancado(db: SqlDriver, lojaId: string, itemId: string): ItemLancado | undefined {
+  const l = db.get<{ item: string }>(
+    `SELECT j.value AS item FROM eventos e, json_each(e.dados, '$.itens') j
      WHERE e.loja_id = ? AND e.tipo = 'itens_lancados' AND json_extract(j.value, '$.id') = ? LIMIT 1`,
     [lojaId, itemId],
-  )?.q;
+  );
+  return l ? (JSON.parse(l.item) as ItemLancado) : undefined;
+}
+
+/** Consumo (movimentos 'venda') de um combo, somado por insumo e parte, sem gravar nada. */
+function consumoDoCombo(
+  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato'>, produto: Produto,
+  produtos: Map<string, Produto>, insumos: Map<string, Insumo>, ctx: Contexto,
+): Map<string, number> {
+  const simulacao = { ...ctx, novoId: () => 'simulacao' };
+  const { movimentos } = calcularBaixaCombo(
+    { produto, quantidade: item.quantidade, escolhasCombo: item.escolhasCombo ?? [], retrato: item.retrato },
+    produtos, insumos, new Map(), 'simulacao', simulacao,
+  );
+  const soma = new Map<string, number>();
+  for (const m of movimentos) {
+    if (m.tipo === 'venda') soma.set(`${m.insumoId}:${m.parte}`, (soma.get(`${m.insumoId}:${m.parte}`) ?? 0) + m.quantidade);
+  }
+  return soma;
+}
+
+/**
+ * Fração da baixa original que pertence a este pedaço de combo, por insumo e parte: o consumo das unidades dele
+ * (as escolhas que ele levou) sobre o consumo do combo lançado. null = não é pedaço de combo (vale a proporção).
+ */
+function fracaoDoCombo(
+  db: SqlDriver, item: ItemComanda, lancado: ItemLancado | undefined, produtos: Map<string, Produto>, ctx: Contexto,
+): Map<string, number> | null {
+  if (!lancado || !item.retrato?.combo || !item.escolhasCombo || !lancado.escolhasCombo || !lancado.retrato?.combo) return null;
+  const produto = produtos.get(item.produtoId);
+  if (!produto) return null;
+  const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
+  try {
+    const parte = consumoDoCombo(item, produto, produtos, insumos, ctx);
+    const todo = consumoDoCombo(lancado, produto, produtos, insumos, ctx);
+    return new Map([...todo].map(([k, t]) => [k, t === 0 ? 0 : (parte.get(k) ?? 0) / t]));
+  } catch {
+    return null; // escolhas que não conferem mais (produto mudou): fica a proporção da quantidade
+  }
 }
 
 /** Mesmo aviso (tipo + insumo) uma vez só, na ordem da primeira aparição. */
@@ -234,14 +272,22 @@ function semRepetir(avisos: Aviso[]): Aviso[] {
  * (o primeiro da linhagem), na proporção da quantidade que está neste item. A abertura de garrafa não volta:
  * a garrafa continua aberta, só a dose retorna para a parte aberta.
  */
-function devolverEstoque(db: SqlDriver, item: ItemComanda, ctx: Contexto): void {
+function devolverEstoque(db: SqlDriver, item: ItemComanda, produtos: Map<string, Produto>, ctx: Contexto): void {
   const original = item.origemIds[0] ?? item.id;
   const baixa = repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: original, tipo: 'venda' });
   if (baixa.length === 0) return;
-  const lancada = quantidadeLancada(db, ctx.lojaId, original) ?? item.quantidade;
+  const lancado = itemLancado(db, ctx.lojaId, original);
+  const lancada = lancado?.quantidade ?? item.quantidade;
+  // pedaço de combo (transferido): volta o que as unidades dele baixaram, pelas escolhas que levou
+  const fracao = item.quantidade === lancada ? null : fracaoDoCombo(db, item, lancado, produtos, ctx);
+  const devolve = (m: Movimento): number => {
+    if (item.quantidade === lancada) return -m.quantidade;
+    const f = fracao?.get(`${m.insumoId}:${m.parte}`);
+    return f === undefined ? (-m.quantidade * item.quantidade) / lancada : -m.quantidade * f;
+  };
   const opostos: Movimento[] = baixa.map((m) => ({
     id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: m.insumoId, parte: m.parte,
-    quantidade: item.quantidade === lancada ? -m.quantidade : (-m.quantidade * item.quantidade) / lancada,
+    quantidade: devolve(m),
     tipo: m.tipo, custoUnitarioCentavos: null, custoTotalCentavos: null,
     referencia: `cancelamento:${item.id}`, aparelho: ctx.aparelho, criadoEm: ctx.agora,
   }));
@@ -449,12 +495,12 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
         }
       } else if (e.tipo === 'item_cancelado' && antes) {
         const item = antes.itens.find((i) => i.id === e.itemId)!;
-        devolverEstoque(db, item, ctx);
+        devolverEstoque(db, item, s.produtos, ctx);
         tirarDoPedidoPendente(db, ctx.lojaId, item);
         avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
       } else if (e.tipo === 'comanda_cancelada' && antes) {
         for (const item of antes.itens.filter((i) => !i.cancelado)) {
-          devolverEstoque(db, item, ctx);
+          devolverEstoque(db, item, s.produtos, ctx);
           tirarDoPedidoPendente(db, ctx.lojaId, item);
           avisarCancelamento(db, s, antes, item, e.motivo, autor, ctx);
         }

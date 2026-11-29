@@ -95,13 +95,19 @@ describe('retratoDe', () => {
   it('produto simples: preço base, acréscimo das escolhas, promoção só se vigente', () => {
     const p = produto({ ...copao, promocao: { precoCentavos: 1500, inicio: '2026-01-01T10:00:00Z', fim: '2026-01-01T12:00:00Z' } });
     const dentro = retratoDe(p, { base: ['redbull'] }, null, mapa(p), '2026-01-01T11:00:00Z');
-    expect(dentro).toEqual({ precoBaseCentavos: 2000, promocao: p.promocao, combo: null, acrescimoCentavos: 300 });
+    expect(dentro).toEqual({ precoBaseCentavos: 2000, promocao: p.promocao, combo: null, acrescimoCentavos: 300, acrescimosPorUnidadeCentavos: null });
     expect(retratoDe(p, { base: ['agua'] }, null, mapa(p), '2026-01-01T13:00:00Z')).toMatchObject({ promocao: null, acrescimoCentavos: 0 });
   });
-  it('combo com copão: acréscimo do Red Bull lata soma em acrescimoCentavos', () => {
+  it('combo com copão: o acréscimo do Red Bull lata fica na unidade de combo dele', () => {
     const c = produto({ id: 'cb', precoCentavos: 3200, combo: { componentes: [{ produtoId: 'copao', quantidade: 1 }, { produtoId: 'batata', quantidade: 1 }], utensilios: [] } });
-    const r = retratoDe(c, {}, [{ produtoId: 'copao', escolhas: { base: ['redbull'] } }], mapa(copao, batata, c), '2026-01-01T11:00:00Z');
-    expect(r).toEqual({ precoBaseCentavos: 3200, promocao: null, combo: c.combo, acrescimoCentavos: 300 });
+    const redbull = { produtoId: 'copao', escolhas: { base: ['redbull'] } };
+    const agua = { produtoId: 'copao', escolhas: { base: ['agua'] } };
+    const semEscolha = { produtoId: 'batata', escolhas: {} };
+    const r = retratoDe(c, {}, [redbull, semEscolha], mapa(copao, batata, c), '2026-01-01T11:00:00Z');
+    expect(r).toEqual({ precoBaseCentavos: 3200, promocao: null, combo: c.combo, acrescimoCentavos: 0, acrescimosPorUnidadeCentavos: [300] });
+    // 2 combos: um bloco de escolhas por unidade de combo
+    expect(retratoDe(c, {}, [agua, semEscolha, redbull, semEscolha], mapa(copao, batata, c), '2026-01-01T11:00:00Z').acrescimosPorUnidadeCentavos)
+      .toEqual([0, 300]);
     expect(r.combo).not.toBe(c.combo);
   });
 });

@@ -215,11 +215,30 @@ describe('motor de preço: promoção e combo', () => {
     const combo = produto({ id: 'combo', nome: 'Combo', categoria: 'Cervejas', precoCentavos: 4500,
       combo: { componentes: [{ produtoId: 'copao', quantidade: 1 }, { produtoId: 'batata', quantidade: 1 }], utensilios: [] } });
     const produtos = mapa(copao, batata, combo);
-    const i = item('i', combo, 2, { escolhasCombo: [{ produtoId: 'copao', escolhas: { base: ['redbull'] } }] }, produtos);
+    const umCombo: { produtoId: string; escolhas: Record<string, string[]> }[] = [{ produtoId: 'copao', escolhas: { base: ['redbull'] } }, { produtoId: 'batata', escolhas: {} }];
+    const i = item('i', combo, 2, { escolhasCombo: [...umCombo, ...umCombo] }, produtos);
     const conta = calcularConta(comanda([i]), produtos, [regra({ n: 2, precoGrupoCentavos: 100 })]);
     expect(conta.linhas[0]!.unidades).toEqual([
       { precoCentavos: 4800, reducaoCentavos: 0, regra: 'Combo' }, { precoCentavos: 4800, reducaoCentavos: 0, regra: 'Combo' }]);
     expect(conta.totalCentavos).toBe(9600);
+  });
+
+  it('Ruling 19: o acréscimo de escolha é por unidade de combo (2 × R$ 35, um com +500 = 7500); retrato antigo como antes', () => {
+    const copao = produto({ id: 'copao', nome: 'Copão', categoria: 'Drinks', precoCentavos: 2000,
+      ficha: { fixos: [], grupos: [{ id: 'base', nome: 'Base', min: 1, max: 1, opcoes: [
+        { id: 'comum', nome: 'Comum', componentes: [], acrescimoCentavos: 0 },
+        { id: 'premium', nome: 'Premium', componentes: [], acrescimoCentavos: 500 }] }] } });
+    const combo = produto({ id: 'combo', nome: 'Combo 2 copões', categoria: 'Combos', precoCentavos: 3500,
+      combo: { componentes: [{ produtoId: 'copao', quantidade: 2 }], utensilios: [] } });
+    const produtos = mapa(copao, combo);
+    const e = (o: string) => ({ produtoId: 'copao', escolhas: { base: [o] } });
+    const i = item('i', combo, 2, { escolhasCombo: [e('comum'), e('premium'), e('comum'), e('comum')] }, produtos);
+    const conta = calcularConta(comanda([i]), produtos, []);
+    expect(conta.linhas[0]!.unidades.map((u) => u.precoCentavos)).toEqual([4000, 3500]);
+    expect(conta.totalCentavos).toBe(7500);
+    // retrato gravado antes do campo novo: o acréscimo inteiro em acrescimoCentavos, por unidade
+    const { acrescimosPorUnidadeCentavos: _, ...antigo } = i.retrato;
+    expect(calcularConta(comanda([{ ...i, retrato: { ...antigo, acrescimoCentavos: 500 } }]), produtos, []).totalCentavos).toBe(8000);
   });
 
   it('combo com promoção do retrato', () => {

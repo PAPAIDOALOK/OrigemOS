@@ -767,7 +767,7 @@ describe('lancar combo', () => {
   it('escolhas completas passam e o acréscimo de cada copão entra no retrato', () => {
     const [e] = decidir(lancarCombo(1, [vodka, vodka, latinha]), s(), caixa, ctx());
     expect(e).toMatchObject({ itens: [{ escolhasCombo: [vodka, vodka, latinha],
-      retrato: { precoBaseCentavos: 4500, acrescimoCentavos: 600, combo: combo.combo } }] });
+      retrato: { precoBaseCentavos: 4500, acrescimoCentavos: 0, acrescimosPorUnidadeCentavos: [600], combo: combo.combo } }] });
   });
   it('uma entrada por unidade de componente × quantidade do combo, na ordem dos componentes', () => {
     expect(decidir(lancarCombo(2, [vodka, vodka, latinha, vodka, vodka, latinha]), s(), caixa, ctx())).toHaveLength(1);

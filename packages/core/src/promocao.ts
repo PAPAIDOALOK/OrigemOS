@@ -112,15 +112,24 @@ export function retratoDe(
   p: Produto, escolhas: Record<string, string[]>, escolhasCombo: EscolhaComponente[] | null,
   produtos: Map<string, Produto>, em: string,
 ): RetratoPreco {
-  let acrescimo = acrescimoPorUnidade(p, escolhas);
-  for (const e of escolhasCombo ?? []) {
-    const componente = produtos.get(e.produtoId);
-    if (componente) acrescimo += acrescimoPorUnidade(componente, e.escolhas);
+  // combo: as escolhas vêm em blocos, um por unidade de combo (na ordem dos componentes)
+  let acrescimos: number[] | null = null;
+  if (p.combo) {
+    const porCombo = Math.max(1, p.combo.componentes.reduce((t, c) => t + c.quantidade, 0));
+    const lista = escolhasCombo ?? [];
+    acrescimos = [];
+    for (let k = 0; k < lista.length; k += porCombo) {
+      acrescimos.push(lista.slice(k, k + porCombo).reduce((t, e) => {
+        const componente = produtos.get(e.produtoId);
+        return t + (componente ? acrescimoPorUnidade(componente, e.escolhas) : 0);
+      }, 0));
+    }
   }
   return {
     precoBaseCentavos: p.precoCentavos,
     promocao: promocaoVigente(p.promocao, em) ? structuredClone(p.promocao) : null,
     combo: structuredClone(p.combo),
-    acrescimoCentavos: acrescimo,
+    acrescimoCentavos: acrescimoPorUnidade(p, escolhas),
+    acrescimosPorUnidadeCentavos: acrescimos,
   };
 }
