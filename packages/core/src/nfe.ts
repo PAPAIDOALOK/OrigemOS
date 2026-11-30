@@ -13,6 +13,7 @@ export interface ItemNota {
 }
 
 export interface EmitenteNota {
+  /** CNPJ do emitente (14 dígitos); nota de produtor rural traz o CPF (11 dígitos) aqui; vazio se a nota não traz documento. */
   cnpj: string;
   nome: string;
   fantasia: string | null;
@@ -106,6 +107,7 @@ export function lerNfe(xml: string): NotaLida {
 
   const chaveProt = texto(obj(obj(proc?.protNFe)?.infProt)?.chNFe);
   const chave = chaveProt || texto(inf['@_Id']).replace(/^NFe/, '');
+  if (!/^\d{44}$/.test(chave)) throw new Error(ERRO);
 
   const ide = obj(inf.ide) ?? {};
   const emit = obj(inf.emit) ?? {};
@@ -156,7 +158,7 @@ export function lerNfe(xml: string): NotaLida {
     serie: texto(ide.serie),
     emitidaEm: texto(ide.dhEmi),
     emitente: {
-      cnpj: texto(emit.CNPJ),
+      cnpj: texto(emit.CNPJ) || texto(emit.CPF),
       nome: texto(emit.xNome),
       fantasia: texto(emit.xFant) || null,
       telefone: normalizarTelefone(texto(obj(emit.enderEmit)?.fone)),

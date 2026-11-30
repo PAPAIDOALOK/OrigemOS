@@ -5,7 +5,7 @@
 /* ---------- janela Novo / Editar fornecedor ---------- */
 .forn-fundo {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
-  padding: 40px 16px; overflow-y: auto; background: rgba(0, 0, 0, 0.6);
+  padding: 40px 16px; overflow-y: auto; background: var(--fundo-dialogo);
 }
 .forn-janela {
   width: min(512px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px;

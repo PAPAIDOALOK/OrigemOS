@@ -147,13 +147,27 @@ describe('lancarCompra', () => {
     expect(acharCodigo(db, 'L1', 'ean', '7894900011517')).toBeUndefined();
   });
 
-  it('emitente com o CNPJ de um fornecedor arquivado: reaproveita, não cria outro nem muda o cadastro', () => {
+  it('emitente com o CNPJ de um fornecedor arquivado: reaproveita e reativa, sem criar outro nem mudar o cadastro', () => {
     salvarFornecedor(db, fornecedorF1({ cnpj: CNPJ, nome: 'Dist. antiga' }));
     arquivarFornecedor(db, 'L1', 'f1', agora);
+    agora = '2026-11-29T12:00:00Z';
     const r = lancarCompra(db, daNota('c1'), caixa, ctx());
     expect(r.compra.fornecedorId).toBe('f1');
-    expect(listarFornecedores(db, 'L1')).toEqual([]);
-    expect(listarFornecedores(db, 'L1', { arquivados: true }).map((f) => f.nome)).toEqual(['Dist. antiga']);
+    expect(listarFornecedores(db, 'L1').map((f) => f.nome)).toEqual(['Dist. antiga']);
+    expect(listarFornecedores(db, 'L1', { arquivados: true })).toEqual([]);
+    expect(buscarFornecedorPorId(db, 'L1', 'f1')!.atualizadoEm).toBe('2026-11-29T12:00:00Z');
+  });
+
+  it('fornecedor criado da nota: telefone sem DDD (8 dígitos) ou com 0 na frente fica vazio; sem nome usa o CNPJ formatado', () => {
+    const r = lancarCompra(db, daNota('c1', { emitente: { ...nota.emitente, telefone: '33334444', nome: '' } }), caixa, ctx());
+    const f = buscarFornecedorPorId(db, 'L1', r.compra.fornecedorId!)!;
+    expect(f.telefone).toBe('');
+    expect(f.nome).toBe('11.222.333/0001-81');
+    expect(f.cnpj).toBe(CNPJ);
+    const r2 = lancarCompra(db, daNota('c2', {
+      nota: null, emitente: { ...nota.emitente, cnpj: '11444777000161', telefone: '011333344445' },
+    }), caixa, ctx());
+    expect(buscarFornecedorPorId(db, 'L1', r2.compra.fornecedorId!)!.telefone).toBe('');
   });
 
   it('fornecedorId informado ganha do emitente; fornecedor inexistente é recusado', () => {

@@ -43,7 +43,7 @@
 .cmp-cartao h4 { margin: 0; font: 800 17px var(--fonte-titulo); }
 .cmp-campo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .cmp-rotulo { margin-bottom: 8px; font-size: 13px; font-weight: 700; }
-.cmp-nova input, .cmp-nova select, .cmp-dialogo input, .cmp-dialogo select {
+.cmp-nova input:not([type='radio']):not([type='checkbox']), .cmp-nova select, .cmp-dialogo input, .cmp-dialogo select {
   width: 100%; min-height: 44px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
   background: var(--controle); color: var(--texto);
 }

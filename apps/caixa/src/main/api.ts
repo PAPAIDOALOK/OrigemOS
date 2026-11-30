@@ -283,7 +283,7 @@ export function criarApi(
       const fornecedor = fornecedorPorCnpj(db, lojaId, nota.emitente.cnpj) ?? null;
       const ligacoes = nota.itens.map((item) =>
         (item.ean === null ? undefined : acharCodigo(db, lojaId, 'ean', item.ean))
-        ?? acharCodigo(db, lojaId, 'fornecedor', `${nota.emitente.cnpj}:${item.codigo}`) ?? null);
+        ?? (nota.emitente.cnpj === '' ? undefined : acharCodigo(db, lojaId, 'fornecedor', `${nota.emitente.cnpj}:${item.codigo}`)) ?? null);
       return { nota, fornecedor, ligacoes, jaLancadaEm: notaJaLancadaEm(db, lojaId, nota.chave) };
     },
     async acharCodigoBarras(codigo) { exigirOperador(); return acharCodigo(db, lojaId, 'ean', codigo) ?? null; },

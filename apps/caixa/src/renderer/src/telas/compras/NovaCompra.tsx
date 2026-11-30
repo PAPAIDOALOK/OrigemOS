@@ -117,7 +117,11 @@ export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
     return () => { vivo = false; };
   }, [nota]);
 
-  if (!insumos || !fornecedores) return erro ? <p className="erro" role="alert">{erro}</p> : <p>Carregando…</p>;
+  if (!insumos || !fornecedores) {
+    return erro
+      ? <div><p className="erro" role="alert">{erro}</p><button type="button" onClick={aoVoltar}>Voltar</button></div>
+      : <p>Carregando…</p>;
+  }
 
   const porId = new Map(insumos.map((i) => [i.id, i]));
   const ativos = insumos.filter((i) => i.ativo);
@@ -201,9 +205,10 @@ export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
       });
       if (l.aprenderEan && l.ean) aprender.push({ tipo: 'ean', codigo: l.ean, insumoId: l.insumoId, embalagem });
       if (nota && l.nota && (l.nota.ligada?.insumoId !== l.insumoId || (l.nota.ligada?.embalagem ?? null) !== embalagem)) {
-        aprender.push(l.ean
-          ? { tipo: 'ean', codigo: l.ean, insumoId: l.insumoId, embalagem }
-          : { tipo: 'fornecedor', codigo: `${nota.nota.emitente.cnpj}:${l.codigoNota}`, insumoId: l.insumoId, embalagem });
+        if (l.ean) aprender.push({ tipo: 'ean', codigo: l.ean, insumoId: l.insumoId, embalagem });
+        else if (nota.nota.emitente.cnpj !== '') {
+          aprender.push({ tipo: 'fornecedor', codigo: `${nota.nota.emitente.cnpj}:${l.codigoNota}`, insumoId: l.insumoId, embalagem });
+        }
       }
     }
     const pag = paraCompra(pagamento, totalDaCompra(itens));

@@ -68,6 +68,18 @@ describe('lerNfe', () => {
     ]);
   });
 
+  test('emitente pessoa física: o CPF vai no campo cnpj', () => {
+    const xml = ler('nfe-exemplo.xml').replace('<CNPJ>11222333000181</CNPJ>', '<CPF>12345678909</CPF>');
+    expect(lerNfe(xml).emitente.cnpj).toBe('12345678909');
+  });
+
+  test('chave que não tem 44 dígitos não é NF-e', () => {
+    const sem = ler('nfe-exemplo.xml').replace(/<chNFe>\d{44}<\/chNFe>/, '<chNFe></chNFe>').replace(/Id="NFe\d{44}"/, 'Id=""');
+    expect(() => lerNfe(sem)).toThrow('Este arquivo não é uma NF-e');
+    const curta = ler('nfe-exemplo.xml').replace(/<chNFe>\d{44}<\/chNFe>/, '<chNFe>123</chNFe>');
+    expect(() => lerNfe(curta)).toThrow('Este arquivo não é uma NF-e');
+  });
+
   test('arquivo que não é NF-e', () => {
     expect(() => lerNfe('<html/>')).toThrow('Este arquivo não é uma NF-e');
     expect(() => lerNfe('lixo')).toThrow('Este arquivo não é uma NF-e');

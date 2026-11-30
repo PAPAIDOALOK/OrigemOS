@@ -145,7 +145,7 @@ export function PerfilFornecedor({ id, versao, aoEditar, aoVoltar }: {
         )}
         <div className="cli-fiado-valores">
           {totalAberto > 0
-            ? <p className="cli-em-aberto"><span>Total em aberto</span><strong>{reais(totalAberto)}</strong></p>
+            ? <p className="cli-em-aberto"><span>Total em aberto</span>{' '}<strong>{reais(totalAberto)}</strong></p>
             : <p className="cli-em-dia"><strong>Nada a pagar</strong></p>}
         </div>
         {pagamentos.length > 0 && (

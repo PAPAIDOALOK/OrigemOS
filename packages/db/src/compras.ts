@@ -1,12 +1,12 @@
 import {
-  comprasDoLivro, contasAPagar, contaVencida, dataValida, exigirGerente, exigirMotivo, montarEvento, parcelasDe, totalDaCompra, validarCompra,
+  cnpjValido, comprasDoLivro, contasAPagar, contaVencida, dataValida, exigirGerente, exigirMotivo, formatarCnpj, montarEvento, normalizarTelefone, parcelasDe, totalDaCompra, validarCompra,
   type Autor, type Aviso, type CompraResumo, type ContaAPagar, type Contexto, type EmitenteNota, type Evento,
   type FormaPagamentoCompra, type Fornecedor, type Insumo, type Movimento, type NovaCompra,
 } from '@origem/core';
 import { salvarCodigo } from './codigos';
 import { executarComandoCaixa, gravarEventos, jaExecutado, paraEvento, sessaoAberta } from './comandas';
 import type { SqlDriver } from './driver';
-import { buscarFornecedorPorId, fornecedorPorCnpj, salvarFornecedor } from './fornecedores';
+import { buscarFornecedorPorId, fornecedorPorCnpj, reativarFornecedor, salvarFornecedor } from './fornecedores';
 import { repo } from './repo';
 
 type LinhaDeEvento = Parameters<typeof paraEvento>[0];
@@ -58,9 +58,17 @@ function resolverFornecedor(db: SqlDriver, l: LancamentoCompra, ctx: Contexto): 
   }
   if (l.emitente === null) return null;
   const existente = fornecedorPorCnpj(db, ctx.lojaId, l.emitente.cnpj);
-  if (existente) return existente.id;
+  if (existente) {
+    // Compra nova num fornecedor arquivado traz ele de volta (só há arquivado aqui se nenhum ativo tem o CNPJ).
+    if (existente.arquivado) reativarFornecedor(db, ctx.lojaId, existente.id, ctx.agora);
+    return existente.id;
+  }
+  // Cadastro criado da nota: telefone só se tiver DDD (10–11 dígitos); documento que não é CNPJ válido (CPF) fica sem CNPJ.
+  const fone = normalizarTelefone(l.emitente.telefone);
   const novo: Fornecedor = {
-    id: ctx.novoId(), lojaId: ctx.lojaId, nome: l.emitente.nome, cnpj: l.emitente.cnpj, telefone: l.emitente.telefone, celular: '',
+    id: ctx.novoId(), lojaId: ctx.lojaId, nome: l.emitente.nome.trim() || formatarCnpj(l.emitente.cnpj),
+    cnpj: cnpjValido(l.emitente.cnpj) ? l.emitente.cnpj : null,
+    telefone: fone.length === 10 || fone.length === 11 ? fone : '', celular: '',
     email: null, endereco: l.emitente.endereco,
     observacoes: l.emitente.fantasia ? `Nome fantasia: ${l.emitente.fantasia}` : '', arquivado: false, atualizadoEm: ctx.agora,
   };

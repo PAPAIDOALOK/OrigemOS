@@ -239,7 +239,7 @@ describe('Fornecedores: perfil e pagar', () => {
     expect(within(parcela).getByText('Vence 01/01/2020')).toBeTruthy();
     expect(within(parcela).getByText('R$ 1.320,00')).toBeTruthy();
     expect(within(parcela).getByText('Vencida')).toBeTruthy();
-    expect(within(aPagar).getByText('Total em aberto').nextSibling?.textContent).toBe('R$ 1.320,00');
+    expect(within(aPagar).getByText('Total em aberto').nextElementSibling?.textContent).toBe('R$ 1.320,00');
 
     const historico = screen.getByRole('region', { name: 'Histórico de compras' });
     expect(within(historico).getByText('Pedido 55')).toBeTruthy();
