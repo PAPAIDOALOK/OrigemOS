@@ -1,4 +1,5 @@
 import type { Combo, PromocaoProduto } from '../tipos';
+import type { FormaPagamentoCompra, ItemCompra, NotaDaCompra, Parcela } from '../compra';
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
 
@@ -77,4 +78,11 @@ export type Evento = {
   /** leva devedor, forma e valor do recebimento: a sessão que estorna desconta sem precisar do evento original */
   | { tipo: 'fiado_recebimento_estornado'; recebimentoId: string; motivo: string; gerenteId: string;
       devedor: Devedor; forma: FormaRecebimento; valorCentavos: number }
+  /** compras e contas a pagar: eventos da loja (comandaId e sessaoId null) */
+  | { tipo: 'compra_lancada'; compraId: string; fornecedorId: string | null; numeroPedido: string | null; nota: NotaDaCompra | null;
+      dataEntrada: string; itens: ItemCompra[]; totalCentavos: number; parcelas: Parcela[] }
+  | { tipo: 'compra_estornada'; compraId: string; motivo: string; gerenteId: string }
+  | { tipo: 'conta_paga'; pagamentoId: string; compraId: string; parcela: number; valorCentavos: number;
+      forma: FormaPagamentoCompra; pagoEm: string }
+  | { tipo: 'conta_pagamento_estornado'; pagamentoId: string; motivo: string; gerenteId: string }
 );
