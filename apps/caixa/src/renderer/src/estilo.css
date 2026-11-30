@@ -69,40 +69,8 @@ h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.2px; }
 .icone { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
 /* ---------- casca ---------- */
-.app { display: grid; grid-template-columns: 232px 1fr; grid-template-rows: 60px 1fr; height: 100vh; }
-
-.menu {
-  grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0;
-  background: var(--fundo); border-right: 1px solid var(--borda);
-}
-.menu-logo { height: 60px; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid var(--borda); }
-.logo { width: 120px; height: 35px; }
-.logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
-.logo-marca { fill: var(--cor); }
-.logo-cor { fill: var(--vermelho); }
-.logo-claro { fill: var(--texto); }
-.menu-lista { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
-
-.modulo {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px 10px;
-  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie);
-  text-align: left; cursor: pointer;
-}
-button.modulo:not(.ativo):hover { border-color: var(--borda-forte); background: var(--superficie-2); }
-.modulo.ativo { background: linear-gradient(135deg, var(--cor), var(--cor-forte)); border-color: transparent; color: var(--cor-texto); box-shadow: var(--brilho-cor); }
-.modulo-icone {
-  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
-  border-radius: 8px; background: var(--cor-suave); color: var(--tinta);
-}
-.modulo.ativo .modulo-icone { background: rgba(0, 0, 0, 0.14); color: var(--cor-texto); }
-.modulo-texto { display: flex; flex-direction: column; min-width: 0; }
-.modulo-nome { font-weight: 700; font-size: 14px; }
-.modulo-sit { font-size: 11.5px; color: var(--apagado); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.modulo-sit.alerta { color: var(--perigo); font-weight: 600; }
-.modulo.ativo .modulo-sit { color: rgba(0, 0, 0, 0.7); }
-.modulo.ativo .modulo-sit.alerta { color: #a10f17; }
-.modulo.em-breve { opacity: 0.45; cursor: default; }
-.menu-secao { margin: 12px 4px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--apagado); }
+/* o menu lateral fica em casca/casca.css; a coluna dele segue a largura do menu (aberto ou recolhido) */
+.app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
 
 .topo {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px;
@@ -146,11 +114,5 @@ button.modulo:not(.ativo):hover { border-color: var(--borda-forte); background: 
 }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: 76px 1fr; }
-  .menu-logo { padding: 0 14px; }
-  .logo { width: 120px; margin-left: -6px; }
-  .logo text { display: none; }
-  .modulo { justify-content: center; padding: 8px; }
-  .modulo-texto, .menu-secao { display: none; }
   .sync { display: none; }
 }

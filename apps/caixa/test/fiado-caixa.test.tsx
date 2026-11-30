@@ -313,7 +313,7 @@ describe('Atacado para todos', () => {
   it('a chave mostra o valor da loja e desligar salva a config', async () => {
     const user = userEvent.setup();
     const api = instalarCadastros(true);
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     const chave = await screen.findByRole('switch', { name: 'Atacado para todos' }) as HTMLInputElement;
     expect(chave.checked).toBe(true);
     await user.click(chave);
@@ -323,7 +323,7 @@ describe('Atacado para todos', () => {
   it('ligar de novo salva ligado; sem gerente o caixa recusa e oferece entrar como gerente', async () => {
     const user = userEvent.setup();
     const api = instalarCadastros(false, { salvarConfigLoja: vi.fn(async () => { throw new Error('Precisa do PIN de um gerente'); }) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     const chave = await screen.findByRole('switch', { name: 'Atacado para todos' }) as HTMLInputElement;
     expect(chave.checked).toBe(false);
     await user.click(chave);

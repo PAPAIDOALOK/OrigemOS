@@ -314,7 +314,8 @@ function AtacadoParaTodos({ executar }: { executar: (f: () => Promise<void>, ok?
 }
 
 /** Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro. */
-export function Cadastros() {
+/** `equipe`: as pessoas e o PIN; `administracao`: o resto (mesas, aparelhos, impressoras, categorias da cozinha, atacado). */
+export function Cadastros({ parte }: { parte: 'equipe' | 'administracao' }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -353,9 +354,9 @@ export function Cadastros() {
       {semGerente && <p className="nota">Cadastre o primeiro gerente</p>}
       <ErroTela erro={erro} />
       {ok && <p className="ok" role="status">{ok}</p>}
-      {dados && (
+      {dados && parte === 'equipe' && <Pessoas pessoas={dados.pessoas} executar={executar} />}
+      {dados && parte === 'administracao' && (
         <>
-          <Pessoas pessoas={dados.pessoas} executar={executar} />
           <Mesas mesas={dados.mesas} executar={executar} />
           <Aparelhos pendentes={dados.pendentes} aprovados={dados.aprovados} executar={executar} />
           <Impressoras impressoras={dados.impressoras} executar={executar} />

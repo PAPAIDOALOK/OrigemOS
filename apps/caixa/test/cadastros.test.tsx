@@ -145,13 +145,13 @@ describe('FichaEditor sem gerente', () => {
 describe('Cadastros', () => {
   it('sem gerente ativo mostra "Cadastre o primeiro gerente"', async () => {
     instalar({ listarPessoas: vi.fn(async () => []) });
-    render(<Cadastros />);
+    render(<Cadastros parte="equipe" />);
     expect(await screen.findByText('Cadastre o primeiro gerente')).toBeTruthy();
   });
 
   it('com gerente não mostra o aviso', async () => {
     instalar();
-    render(<Cadastros />);
+    render(<Cadastros parte="equipe" />);
     await screen.findByText(/^Gil \(gerente\)/);
     expect(screen.queryByText('Cadastre o primeiro gerente')).toBeNull();
   });
@@ -159,7 +159,7 @@ describe('Cadastros', () => {
   it('cria garçom com PIN e marca gerente', async () => {
     const user = userEvent.setup();
     const api = instalar();
-    render(<Cadastros />);
+    render(<Cadastros parte="equipe" />);
     await user.type(await screen.findByLabelText('Nome da pessoa'), 'Bia');
     await user.type(screen.getByLabelText('PIN'), '4321');
     await user.click(screen.getByLabelText('Gerente'));
@@ -170,7 +170,7 @@ describe('Cadastros', () => {
   it('mostra o erro de último gerente ao desativar', async () => {
     const user = userEvent.setup();
     instalar({ salvarPessoa: vi.fn(async () => { throw new Error('Precisa ficar pelo menos um gerente ativo'); }) });
-    render(<Cadastros />);
+    render(<Cadastros parte="equipe" />);
     await user.click(await screen.findByRole('button', { name: 'Desativar Gil' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Precisa ficar pelo menos um gerente ativo');
   });
@@ -178,7 +178,7 @@ describe('Cadastros', () => {
   it('edita pessoa sem mudar o PIN (null)', async () => {
     const user = userEvent.setup();
     const api = instalar();
-    render(<Cadastros />);
+    render(<Cadastros parte="equipe" />);
     await user.click(await screen.findByRole('button', { name: 'Editar Gil' }));
     const nome = screen.getByLabelText('Nome da pessoa');
     await user.clear(nome);
@@ -190,7 +190,7 @@ describe('Cadastros', () => {
   it('cria mesas de 1 até 20 em lote, pulando as que já existem', async () => {
     const user = userEvent.setup();
     const api = instalar({ listarMesas: vi.fn(async () => [{ ...base, id: 'm3', numero: 3, nome: null, ativo: true }]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     await user.type(await screen.findByLabelText('Até a mesa'), '20');
     await user.click(screen.getByRole('button', { name: 'Criar mesas de 1 até 20' }));
     const numeros = (api.salvarMesa.mock.calls as unknown as [{ numero: number }][]).map((c) => c[0].numero);
@@ -204,7 +204,7 @@ describe('Cadastros', () => {
   it('aprova e rejeita aparelho pendente, mostrando quando pediu', async () => {
     const user = userEvent.setup();
     const api = instalar({ aparelhosPendentes: vi.fn(async () => [{ id: 'a1', nome: 'Celular do João', criadoEm: '2026-11-28T20:15:00Z' }]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     const li = (await screen.findByText(/Celular do João/)).closest('li')!;
     expect(li.textContent).toMatch(/\d{2}:\d{2}/);
     await user.click(within(li).getByRole('button', { name: 'Aprovar' }));
@@ -216,7 +216,7 @@ describe('Cadastros', () => {
   it('lista os aparelhos aprovados e revoga só depois de confirmar', async () => {
     const user = userEvent.setup();
     const api = instalar({ aparelhosAprovados: vi.fn(async () => [{ id: 'a9', nome: 'Celular da Bia', criadoEm: '2026-11-28T20:15:00Z' }]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     const li = (await screen.findByText(/Celular da Bia/)).closest('li')!;
     await user.click(within(li).getByRole('button', { name: 'Revogar Celular da Bia' }));
     expect(api.revogarAparelho).not.toHaveBeenCalled();
@@ -232,7 +232,7 @@ describe('Cadastros', () => {
     const user = userEvent.setup();
     const existente = { id: 'i1', lojaId: 'origem', nome: 'Cozinha velha', tipo: 'rede', endereco: '192.168.0.60', largura: 80, papel: 'cozinha', gaveta: false };
     const api = instalar({ listarImpressoras: vi.fn(async () => [existente]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     await user.click(await screen.findByRole('button', { name: 'Remover impressora Cozinha velha' }));
     expect(api.removerImpressora).not.toHaveBeenCalled();
     expect(screen.getByText(/Remover a impressora Cozinha velha\?/)).toBeTruthy();
@@ -244,7 +244,7 @@ describe('Cadastros', () => {
     const user = userEvent.setup();
     const existente = { id: 'i1', lojaId: 'origem', nome: 'Balcão', tipo: 'rede', endereco: '192.168.0.60', largura: 80, papel: 'caixa', gaveta: true };
     const api = instalar({ listarImpressoras: vi.fn(async () => [existente]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     await user.type(await screen.findByLabelText('Nome da impressora'), 'Cozinha');
     await user.selectOptions(screen.getByLabelText('Tipo'), 'rede');
     await user.type(screen.getByLabelText('Endereço (IP ou nome)'), '192.168.0.50');
@@ -260,7 +260,7 @@ describe('Cadastros', () => {
     const user = userEvent.setup();
     const prod = (id: string, categoria: string): Produto => ({ ...lata, id, categoria });
     const api = instalar({ listarProdutos: vi.fn(async () => [prod('a', 'Porções'), prod('b', 'Lanche'), prod('c', 'Bar'), prod('d', 'Bar')]) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     const porcoes = (await screen.findByLabelText('Porções')) as HTMLInputElement;
     expect(porcoes.checked).toBe(true);
     expect((screen.getByLabelText('Lanche') as HTMLInputElement).checked).toBe(true);
@@ -273,7 +273,7 @@ describe('Cadastros', () => {
   it('categorias salvas valem em vez do padrão', async () => {
     const prod = (id: string, categoria: string): Produto => ({ ...lata, id, categoria });
     instalar({ listarProdutos: vi.fn(async () => [prod('a', 'Porções'), prod('c', 'Bar')]), categoriasCozinha: vi.fn(async () => ['Bar']) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     expect(((await screen.findByLabelText('Bar')) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Porções') as HTMLInputElement).checked).toBe(false);
   });
@@ -281,7 +281,7 @@ describe('Cadastros', () => {
   it('sem gerente logado, o erro de cadastro oferece Entrar como gerente', async () => {
     const user = userEvent.setup();
     instalar({ salvarMesa: vi.fn(async () => { throw new Error('Precisa do PIN de um gerente'); }) });
-    render(<Cadastros />);
+    render(<Cadastros parte="administracao" />);
     await user.type(await screen.findByLabelText('Até a mesa'), '2');
     await user.click(screen.getByRole('button', { name: 'Criar mesas de 1 até 2' }));
     expect(await screen.findByText('Precisa do PIN de um gerente')).toBeTruthy();

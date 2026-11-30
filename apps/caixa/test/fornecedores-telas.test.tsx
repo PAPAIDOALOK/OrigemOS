@@ -313,7 +313,7 @@ describe('Fornecedores: perfil e pagar', () => {
 });
 
 describe('Fornecedores no menu do caixa', () => {
-  it('sai do Em breve, mostra R$ X a pagar e abre a lista', async () => {
+  it('fica no menu como os outros, mostra R$ X a pagar e abre a lista', async () => {
     const user = userEvent.setup();
     instalar({
       estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
@@ -326,7 +326,7 @@ describe('Fornecedores no menu do caixa', () => {
     render(<App />);
     const botao = await screen.findByRole('button', { name: 'Fornecedores' });
     expect(await within(botao).findByText('R$ 1.320,00 a pagar')).toBeTruthy();
-    expect([...document.querySelectorAll('.modulo.em-breve')].some((m) => m.textContent?.includes('Fornecedores'))).toBe(false);
+    expect(document.querySelector('.menu-secao')).toBeNull();
     await user.click(botao);
     expect(await screen.findByText('Hortifruti do Zé')).toBeTruthy();
   });

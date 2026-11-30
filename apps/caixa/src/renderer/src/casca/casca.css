@@ -1,0 +1,81 @@
+/* Menu lateral igual ao 360giro (prints dashboard, Estoque e caixa): itens de 48 px em cartão,
+   ícone num quadrado de 32 px, três fixos embaixo com uma linha em cima e o "‹" redondo na borda. */
+.menu {
+  position: relative; grid-row: 1 / -1; display: flex; flex-direction: column; width: 232px; min-height: 0;
+  background: var(--fundo); border-right: 1px solid var(--borda); transition: width 0.15s ease;
+}
+.menu-logo { height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-bottom: 1px solid var(--borda); }
+.logo { width: 120px; height: 35px; }
+.logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
+.logo-marca { fill: var(--cor); }
+.logo-cor { fill: var(--vermelho); }
+.logo-claro { fill: var(--texto); }
+
+.menu-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.menu-fixos {
+  position: relative; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px;
+  border-top: 1px solid var(--borda);
+}
+
+.modulo {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; flex-shrink: 0; padding: 7px 8px;
+  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie);
+  text-align: left; cursor: pointer;
+}
+.modulo:not(.ativo):hover { border-color: var(--borda-forte); background: var(--superficie-2); }
+.modulo.ativo {
+  background: linear-gradient(135deg, var(--cor), var(--cor-forte)); border-color: transparent; color: var(--cor-texto);
+  box-shadow: var(--brilho-cor);
+}
+.modulo-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 8px; background: var(--superficie-2); color: var(--tinta);
+}
+.modulo-icone .icone { width: 16px; height: 16px; }
+.modulo.ativo .modulo-icone { background: color-mix(in srgb, var(--cor-texto) 14%, transparent); color: var(--cor-texto); }
+.modulo-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.modulo-nome { font-weight: 700; font-size: 13.5px; }
+.modulo-sit { font-size: 11.5px; color: var(--apagado); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modulo-sit.alerta { color: var(--perigo); font-weight: 600; }
+.modulo.ativo .modulo-sit { color: color-mix(in srgb, var(--cor-texto) 72%, transparent); }
+.modulo.ativo .modulo-sit.alerta { color: color-mix(in srgb, var(--vermelho) 75%, var(--cor-texto)); }
+
+/* "‹" redondo na borda do menu, na altura de "Ajuda e tutorial" (o do meio dos fixos) */
+.menu-recolher {
+  position: absolute; z-index: 2; top: 50%; right: -12px; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--borda-forte); border-radius: 50%; background: var(--fundo); color: var(--apagado); cursor: pointer;
+}
+.menu-recolher:hover { color: var(--texto); border-color: var(--tinta); }
+.menu-recolher .icone { width: 13px; height: 13px; }
+
+/* recolhido: só os ícones */
+.menu.recolhido { width: 68px; }
+.menu.recolhido .logo { flex-shrink: 0; }
+.menu.recolhido .logo text { display: none; }
+.menu.recolhido .menu-logo { justify-content: flex-start; padding: 0 0 0 16px; overflow: hidden; }
+.menu.recolhido .modulo { justify-content: center; padding: 7px; }
+.menu.recolhido .modulo-texto { display: none; }
+
+/* página Em construção */
+.em-construcao {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  min-height: 60vh; text-align: center; color: var(--apagado);
+}
+.em-construcao h2 { margin: 6px 0 0; font-size: 22px; font-weight: 800; color: var(--texto); }
+.em-construcao p { margin: 0; }
+.em-construcao-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px;
+  border-radius: 16px; background: var(--superficie-2); color: var(--tinta);
+}
+.em-construcao-icone .icone { width: 30px; height: 30px; }
+
+@media (max-width: 900px) {
+  .menu { width: 68px; }
+  .menu .logo { flex-shrink: 0; }
+  .menu .logo text { display: none; }
+  .menu .menu-logo { justify-content: flex-start; padding: 0 0 0 16px; overflow: hidden; }
+  .menu .modulo { justify-content: center; padding: 7px; }
+  .menu .modulo-texto { display: none; }
+  .menu-recolher { display: none; }
+}
