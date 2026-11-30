@@ -52,6 +52,22 @@ describe('lerNfe', () => {
     expect(n.emitente.endereco).toBeNull();
   });
 
+  test('chave do protNFe tem prioridade sobre o Id do infNFe', () => {
+    const outra = '35261199999999999999550010000099991000099990';
+    const xml = ler('nfe-exemplo.xml').replace(
+      /<chNFe>\d{44}<\/chNFe>/,
+      `<chNFe>${outra}</chNFe>`,
+    );
+    expect(lerNfe(xml).chave).toBe(outra);
+  });
+
+  test('uma duplicata só (objeto, não lista)', () => {
+    const xml = ler('nfe-exemplo.xml').replace(/<dup><nDup>002<\/nDup>.*<\/dup>\s*/, '');
+    expect(lerNfe(xml).duplicatas).toEqual([
+      { numero: '001', vencimento: '2026-12-30', valorCentavos: 66000 },
+    ]);
+  });
+
   test('arquivo que não é NF-e', () => {
     expect(() => lerNfe('<html/>')).toThrow('Este arquivo não é uma NF-e');
     expect(() => lerNfe('lixo')).toThrow('Este arquivo não é uma NF-e');
