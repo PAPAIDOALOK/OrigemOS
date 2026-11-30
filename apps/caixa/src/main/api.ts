@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
+  acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
+  listarFornecedores, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
@@ -42,6 +44,9 @@ export interface OpcoesApi {
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
 const NOME_LOJA = 'Origem';
 
+const diaCurto = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit' });
+const diaCompleto = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 interface LinhaFila {
   id: string; papel: ItemFila['papel']; estado: ItemFila['estado']; visto: number; ja_impresso: number;
   tentativas: number; erro: string | null; impressora_id: string | null; criado_em: string; conteudo: Uint8Array;
@@ -79,6 +84,8 @@ export function criarApi(
     const gerente = gerentePin === undefined ? null : pinDeGerente(db, lojaId, limitador, chaveGerente('caixa'), gerentePin);
     return { pessoa: atual, gerente, origem: 'caixa', aparelho: ctxBase.aparelho };
   };
+  // data local (AAAA-MM-DD, America/Sao_Paulo) do mesmo relógio do contexto
+  const hoje = (): string => diaCompleto.format(new Date(ctx().agora));
   const exigirOperador = (): void => {
     if (!operadorAtivo()) throw new Error(MSG_ENTRE);
   };
@@ -254,6 +261,45 @@ export function criarApi(
         [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify(comprovante)), new Date().toISOString()],
       );
       opcoes.aoImprimir?.();
+    },
+
+    async listarFornecedores(o) { exigirOperador(); return listarFornecedores(db, lojaId, o); },
+    async salvarFornecedor(f) { exigirOperador(); salvarFornecedor(db, { ...f, lojaId }); },
+    async arquivarFornecedor(id) { exigirOperador(); arquivarFornecedor(db, lojaId, id, new Date().toISOString()); },
+    async reativarFornecedor(id) { exigirOperador(); reativarFornecedor(db, lojaId, id, new Date().toISOString()); },
+    async perfilFornecedor(id) { exigirOperador(); return perfilFornecedor(db, lojaId, id, hoje()); },
+    async aPagarPorFornecedor() { exigirOperador(); return aPagarPorFornecedor(db, lojaId, hoje()); },
+    async abrirWhatsAppFornecedor(id) {
+      exigirOperador();
+      const f = buscarFornecedorPorId(db, lojaId, id);
+      if (!f) throw new Error('Fornecedor não encontrado');
+      const numero = f.celular || f.telefone;
+      if (!numero) throw new Error('Fornecedor sem telefone');
+      if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir o WhatsApp');
+      await opcoes.abrirExterno(linkWhatsApp(numero, '').replace(/\?text=$/, ''));
+    },
+    async conferirNota(xml) {
+      exigirOperador();
+      const nota = lerNfe(xml);
+      const fornecedor = fornecedorPorCnpj(db, lojaId, nota.emitente.cnpj) ?? null;
+      const ligacoes = nota.itens.map((item) =>
+        (item.ean === null ? undefined : acharCodigo(db, lojaId, 'ean', item.ean))
+        ?? acharCodigo(db, lojaId, 'fornecedor', `${nota.emitente.cnpj}:${item.codigo}`) ?? null);
+      const anterior = listarCompras(db, lojaId).find((c) => c.situacao !== 'estornada' && c.nota?.chave === nota.chave);
+      return { nota, fornecedor, ligacoes, jaLancadaEm: anterior ? diaCurto.format(new Date(anterior.criadoEm)) : null };
+    },
+    async acharCodigoBarras(codigo) { exigirOperador(); return acharCodigo(db, lojaId, 'ean', codigo) ?? null; },
+    async lancarCompra(l) {
+      liberado();
+      const { compra, avisos } = lancarCompra(db, l, autor(), ctx());
+      return { compra, avisos };
+    },
+    async listarCompras() { exigirOperador(); return listarCompras(db, lojaId); },
+    async pagarConta(p) { liberado(); pagarConta(db, p, autor(), ctx()); },
+    async estornarCompra(compraId, motivo, gerentePin) { liberado(); return estornarCompra(db, compraId, motivo, autor(gerentePin), ctx()); },
+    async estornarPagamentoConta(pagamentoId, motivo, gerentePin) {
+      liberado();
+      estornarPagamentoConta(db, pagamentoId, motivo, autor(gerentePin), ctx());
     },
   };
 }

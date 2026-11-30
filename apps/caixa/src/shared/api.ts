@@ -1,10 +1,10 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Cliente, Comando, ComandoCaixa, CompraAPrazo, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Aviso, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
-  ConfigLoja, ConfigLojaSalva, executarComandoCaixa, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
+  CodigoInsumo, ConfigLoja, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda,
 } from '@origem/db';
 
@@ -140,6 +140,28 @@ export interface ApiCaixa {
   abrirWhatsApp(clienteId: string): Promise<void>;
   /** põe o comprovante do fiado do cliente na fila do papel do caixa */
   imprimirComprovanteFiado(clienteId: string): Promise<void>;
+
+  // ---- fornecedores, nota e compras (a loja e a data vêm do caixa) ----
+  /** padrão: só os ativos; `arquivados: true`: só os arquivados */
+  listarFornecedores(opcoes?: { arquivados?: boolean }): Promise<Fornecedor[]>;
+  salvarFornecedor(f: Fornecedor): Promise<void>;
+  arquivarFornecedor(id: string): Promise<void>;
+  reativarFornecedor(id: string): Promise<void>;
+  perfilFornecedor(id: string): Promise<PerfilFornecedor>;
+  aPagarPorFornecedor(): Promise<{ fornecedorId: string; saldoCentavos: number; vencida: boolean }[]>;
+  /** abre o WhatsApp do fornecedor (celular, senão telefone), sem texto; nada é enviado sozinho */
+  abrirWhatsAppFornecedor(id: string): Promise<void>;
+  /** lê o XML (texto) e junta o que o caixa já sabe: fornecedor, ligações por item (ean, senão 'cnpj:cProd') e se a nota já foi lançada */
+  conferirNota(xml: string): Promise<{
+    nota: NotaLida; fornecedor: Fornecedor | null; ligacoes: (CodigoInsumo | null)[]; jaLancadaEm: string | null;
+  }>;
+  acharCodigoBarras(codigo: string): Promise<CodigoInsumo | null>;
+  lancarCompra(l: LancamentoCompra): Promise<{ compra: CompraResumo; avisos: Aviso[] }>;
+  listarCompras(): Promise<CompraResumo[]>;
+  pagarConta(p: Parameters<typeof pagarConta>[1]): Promise<void>;
+  /** só com o PIN de um gerente */
+  estornarCompra(compraId: string, motivo: string, gerentePin: string): Promise<{ avisos: Aviso[] }>;
+  estornarPagamentoConta(pagamentoId: string, motivo: string, gerentePin: string): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -152,6 +174,9 @@ export const NOMES_API = [
   'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras', 'salvarImpressora', 'removerImpressora', 'imprimirTeste',
   'categoriasCozinha', 'definirCategoriasCozinha', 'lerConfigLoja', 'salvarConfigLoja', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
+  'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
+  'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
+  'estornarPagamentoConta',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista
