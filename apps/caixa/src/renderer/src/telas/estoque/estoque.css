@@ -171,3 +171,49 @@
 .tela .cfg-medida button.ativa { background: var(--cor); color: var(--cor-texto); }
 .cfg-minimo .erro { margin: 0; }
 .cfg-simular .tela { padding: 16px; }
+
+/* ---------- Precisa de atenção, Trocas e devoluções e Histórico (prints atencao, troca e devolucao, historico) ---------- */
+.est-subabas { display: flex; gap: 4px; flex-wrap: wrap; }
+.est-secao { margin: 22px 0 8px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.4px; color: var(--texto); }
+.est-secao + .est-vazio { padding: 22px 16px; }
+
+.est-atencao .est-subabas { margin-bottom: 18px; }
+.est-atencao-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.est-atencao-texto { margin: 0; font-size: 13px; }
+.est-corte {
+  height: 46px; padding: 0 14px; font-size: 15px; font-weight: 600; cursor: pointer;
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.est-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.est-resumo-cartao {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.est-resumo-cartao strong { font-size: 22px; }
+.est-resumo-rotulo, .est-resumo-un { font-size: 12.5px; color: var(--apagado); }
+.est-resumo-cartao.zerado strong { color: var(--perigo); }
+.est-resumo-cartao.abaixo strong { color: var(--aviso); }
+.est-vazio.est-ok { text-align: left; padding: 22px 20px; }
+.est-atencao-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.est-atencao-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 16px; padding: 12px 16px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.est-atencao-item.zerado { border-color: var(--perigo); }
+.est-atencao-nome { font-weight: 800; }
+.est-atencao-saldo { font-weight: 700; }
+.est-nota { margin: 16px 0 0; font-size: 12.5px; color: var(--apagado); }
+
+.est-trocas-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.est-trocas-topo .est-botoes { margin-left: 0; }
+
+.est-historico .est-barra { margin-bottom: 12px; }
+.est-periodo {
+  display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; margin-bottom: 14px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); font-weight: 700; font-size: 14px;
+}
+.est-periodo .icone { width: 16px; height: 16px; color: var(--apagado); }
+
+/* confirmação do mínimo zero (Configurações do Estoque) */
+.cfg-confirma { margin: 0; padding: 12px 14px; border-radius: var(--raio); background: var(--aviso-suave); color: var(--aviso); font-weight: 600; }
+.cfg-confirma-botoes { display: flex; gap: 10px; }

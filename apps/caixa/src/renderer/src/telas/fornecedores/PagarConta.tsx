@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { parseReais, type ContaAPagar, type FormaPagamentoCompra } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import { ErroTela } from '../comum';
-import { diaLocal } from '../Posicao';
+import { diaLocal } from '../formato';
 import '../clientes/clientes.css';
 import './fornecedores.css';
 

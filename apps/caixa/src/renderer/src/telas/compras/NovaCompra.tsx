@@ -6,7 +6,7 @@ import type { CodigoInsumo, LancamentoCompra } from '@origem/db';
 import { fmtNum, msgErro, num, reais } from '@origem/ui';
 import { MSG_RESTAURANDO } from '../../../../shared/api';
 import { FormFornecedor } from '../fornecedores/FormFornecedor';
-import { diaLocal } from '../Posicao';
+import { diaLocal } from '../formato';
 import { InsumoNovo } from './InsumoNovo';
 import { PerguntaCodigo } from './PerguntaCodigo';
 import { usePagina } from '../../casca/navegacao';

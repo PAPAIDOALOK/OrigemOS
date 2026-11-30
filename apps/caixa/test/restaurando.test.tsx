@@ -77,9 +77,11 @@ describe('restaurando dados da nuvem', () => {
     render(<App />);
     expect(await screen.findByText(/Sincronização: restaurando dados da nuvem/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Estoque' }));
-    await user.click(await screen.findByRole('tab', { name: 'Trocas e devoluções' })); // Perdas fica aqui
+    await user.click(await screen.findByRole('tab', { name: 'Trocas e devoluções' }));
+    await user.click(screen.getByRole('button', { name: 'Registrar perda' })); // Perdas fica aqui, na subpágina
     expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.registrarPerda).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
     // Simular venda (teste) fica no fim das Configurações do Estoque (engrenagem)
     await user.click(screen.getByRole('tab', { name: 'Produtos' }));
     await user.click(await screen.findByRole('button', { name: 'Configurações do Estoque' }));

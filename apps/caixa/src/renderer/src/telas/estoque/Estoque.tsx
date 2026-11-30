@@ -6,13 +6,15 @@ import { Contagem } from '../Contagem';
 import { Importar } from '../Importar';
 import { FormInsumo } from '../Insumos';
 import { Perdas } from '../Perdas';
-import { Posicao } from '../Posicao';
 import { EditarProduto, NovoProduto } from '../Produtos';
 import { LancarNota } from '../compras/LancarNota';
 import { NovaCompra } from '../compras/NovaCompra';
 import { msgErro } from '../formato';
+import { AbaAtencao } from './AbaAtencao';
+import { AbaHistorico } from './AbaHistorico';
 import { AbaInsumos } from './AbaInsumos';
 import { AbaProdutos } from './AbaProdutos';
+import { AbaTrocas } from './AbaTrocas';
 import { IconeEst, type Vista } from './BarraEstoque';
 import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
@@ -28,7 +30,7 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
 export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
-  | { tipo: 'catalogo' };
+  | { tipo: 'catalogo' } | { tipo: 'perda' };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -108,6 +110,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
             <Pagina titulo="Cadastrar / Lançar produto" voltar={voltar}>
               <CadastrarLancar aoEscolher={(o) => abrir(o === 'produto-novo' ? { tipo: 'produto', id: null } : { tipo: o })} />
             </Pagina>
+          ) : sub.tipo === 'perda' ? (
+            <Pagina titulo="Registrar perda" voltar={voltar}><Perdas restaurando={restaurando} /></Pagina>
           ) : sub.tipo === 'catalogo' ? (
             <Pagina titulo="Do catálogo Origem" voltar={voltar}><EmConstrucao nome="Do catálogo Origem" icone="estoque" /></Pagina>
           ) : sub.tipo === 'nota' ? (
@@ -151,9 +155,9 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
         <AbaProdutos key={aba} fabricacao={aba === 'Fabricação própria'} {...comuns}
           aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
       ) : aba === 'Insumos' ? <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} />
-        // provisórios até as próximas etapas: Perdas fica em Trocas e devoluções e a Posição (com o histórico) em Histórico
-        : aba === 'Trocas e devoluções' ? <Perdas restaurando={restaurando} />
-        : aba === 'Histórico' ? <Posicao />
+        : aba === 'Precisa de atenção' ? <AbaAtencao />
+        : aba === 'Trocas e devoluções' ? <AbaTrocas aoRegistrarPerda={() => abrir({ tipo: 'perda' })} aoEmConstrucao={emConstrucao} />
+        : aba === 'Histórico' ? <AbaHistorico />
         : <EmConstrucao nome={aba} icone="estoque" />}
     </div>
   );

@@ -7,7 +7,7 @@ import type { PerfilFornecedor } from '@origem/db';
 import { App } from '../src/renderer/src/App';
 import { Fornecedores } from '../src/renderer/src/telas/fornecedores/ListaFornecedores';
 import { FormFornecedor } from '../src/renderer/src/telas/fornecedores/FormFornecedor';
-import { diaLocal } from '../src/renderer/src/telas/Posicao';
+import { diaLocal } from '../src/renderer/src/telas/formato';
 import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());

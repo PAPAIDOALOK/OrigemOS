@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { parseReais, type FormaPagamentoCompra, type NovaCompra } from '@origem/core';
 import { reais } from '@origem/ui';
 import { EscolhaForma } from '../fornecedores/PagarConta';
-import { diaLocal } from '../Posicao';
+import { diaLocal } from '../formato';
 
 export interface LinhaParcela { chave: number; vencimento: string; valor: string }
 

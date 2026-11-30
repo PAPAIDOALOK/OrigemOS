@@ -8,7 +8,7 @@ import { lerNfe, type CompraResumo, type Fornecedor, type Insumo } from '@origem
 import type { CodigoInsumo, LancamentoCompra } from '@origem/db';
 import { LancarNota } from '../src/renderer/src/telas/compras/LancarNota';
 import { NovaCompra } from '../src/renderer/src/telas/compras/NovaCompra';
-import { diaLocal } from '../src/renderer/src/telas/Posicao';
+import { diaLocal } from '../src/renderer/src/telas/formato';
 import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());

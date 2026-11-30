@@ -11,6 +11,9 @@ export const TRACOS = {
   cartoes: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
   lista: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   fabricar: 'M2 20h20M4 20V9l5 3V9l5 3V5h6v15',
+  perda: 'M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5',
+  devolver: 'M9 14l-5-5 5-5M4 9h11a5 5 0 0 1 0 10h-3',
+  calendario: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',
 } as const;
 
 export function IconeEst({ nome }: { nome: keyof typeof TRACOS }) {
@@ -89,5 +92,18 @@ export function BarraEstoque(props: {
         </div>
       </div>
     </>
+  );
+}
+
+/** Sub-abas em pílula (Tudo / Produtos / Insumos…, Cliente / Fornecedor): botões com aria-pressed, para não se confundirem com as abas do Estoque. */
+export function SubAbas<T extends string>({ rotulo, opcoes, valor, aoMudar }: {
+  rotulo: string; opcoes: readonly T[]; valor: T; aoMudar: (v: T) => void;
+}) {
+  return (
+    <div className="est-subabas" role="group" aria-label={rotulo}>
+      {opcoes.map((o) => (
+        <button key={o} type="button" aria-pressed={o === valor} className={`aba${o === valor ? ' ativa' : ''}`} onClick={() => aoMudar(o)}>{o}</button>
+      ))}
+    </div>
   );
 }

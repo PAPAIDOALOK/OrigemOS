@@ -4,7 +4,7 @@ import { msgErro, reais } from '@origem/ui';
 import type { PerfilFornecedor as DadosPerfil } from '@origem/db';
 import { ErroTela, PedirDados } from '../comum';
 import { fmtTelefone } from '../clientes/FormCliente';
-import { diaLocal } from '../Posicao';
+import { diaLocal } from '../formato';
 import { NOME_FORMA_COMPRA, PagarConta } from './PagarConta';
 import { usePagina } from '../../casca/navegacao';
 import '../clientes/clientes.css';

@@ -25,6 +25,7 @@ export function ConfigEstoque({ restaurando, aoVoltar }: { restaurando: boolean;
   const [medida, setMedida] = useState<Medida>('unidades');
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [aplicando, setAplicando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false); // mínimo 0 pede confirmação antes de aplicar
   const trava = useRef(false); // dois cliques no mesmo tick não aplicam duas vezes
 
   const carregar = useCallback(async () => {
@@ -49,8 +50,14 @@ export function ConfigEstoque({ restaurando, aoVoltar }: { restaurando: boolean;
   const valido = valor.trim() !== '' && Number.isFinite(minimo) && minimo >= 0;
   const podeAplicar = aba === 'Insumos' && insumos !== null && ativos.length > 0 && valido && !restaurando && !aplicando;
 
+  // mínimo 0 tira o mínimo de quem tem (e some de Precisa de atenção): pede confirmação
+  const comMinimo = ativos.filter((i) => i.estoqueMinimo > 0).length;
+  const pedeConfirmar = minimo === 0 && comMinimo > 0;
+
   async function aplicar() {
     if (trava.current || !podeAplicar) return;
+    if (pedeConfirmar && !confirmando) { setConfirmando(true); return; }
+    setConfirmando(false);
     trava.current = true;
     setAplicando(true);
     setMsg(null);
@@ -115,11 +122,11 @@ export function ConfigEstoque({ restaurando, aoVoltar }: { restaurando: boolean;
           <div className="cfg-pilulas" role="tablist" aria-label="Aba do mínimo">
             {ABAS_MINIMO.map((a) => (
               <button key={a} type="button" role="tab" aria-selected={a === aba} className={`cfg-pilula${a === aba ? ' ativa' : ''}`}
-                onClick={() => { setAba(a); setMsg(null); }}>{a}</button>
+                onClick={() => { setAba(a); setMsg(null); setConfirmando(false); }}>{a}</button>
             ))}
           </div>
           <div className="cfg-valor">
-            <input aria-label="Valor do mínimo" inputMode="decimal" value={valor} onChange={(e) => { setValor(e.target.value); setMsg(null); }} />
+            <input aria-label="Valor do mínimo" inputMode="decimal" value={valor} onChange={(e) => { setValor(e.target.value); setMsg(null); setConfirmando(false); }} />
             <div className="cfg-medida">
               {(['unidades', 'pacotes'] as const).map((m) => (
                 <button key={m} type="button" aria-pressed={m === medida} className={m === medida ? 'ativa' : ''} onClick={() => setMedida(m)}>{m}</button>
@@ -128,11 +135,23 @@ export function ConfigEstoque({ restaurando, aoVoltar }: { restaurando: boolean;
           </div>
           {aba !== 'Insumos' && <p className="cfg-apagado" role="note">O mínimo fica nos insumos.</p>}
           {valor.trim() !== '' && !valido && <p className="erro">Estoque mínimo inválido</p>}
-          <div>
-            <button type="button" className="primario" disabled={!podeAplicar} onClick={() => void aplicar()}>
-              {restaurando ? MSG_RESTAURANDO : `Aplicar aos ${fmtNum(n)} itens de ${aba.toLowerCase()}`}
-            </button>
-          </div>
+          {confirmando ? (
+            <>
+              <p className="cfg-confirma" role="alert">
+                {`Isso tira o mínimo de ${fmtNum(comMinimo)} insumos e eles deixam de aparecer em Precisa de atenção. Aplicar mesmo assim?`}
+              </p>
+              <div className="cfg-confirma-botoes">
+                <button type="button" className="primario" disabled={!podeAplicar} onClick={() => void aplicar()}>Aplicar mesmo assim</button>
+                <button type="button" onClick={() => setConfirmando(false)}>Cancelar</button>
+              </div>
+            </>
+          ) : (
+            <div>
+              <button type="button" className="primario" disabled={!podeAplicar} onClick={() => void aplicar()}>
+                {restaurando ? MSG_RESTAURANDO : `Aplicar aos ${fmtNum(n)} itens de ${aba.toLowerCase()}`}
+              </button>
+            </div>
+          )}
           {msg && <p className={msg.ok ? 'ok' : 'erro'} role={msg.ok ? 'status' : 'alert'}>{msg.texto}</p>}
         </div>
       </section>

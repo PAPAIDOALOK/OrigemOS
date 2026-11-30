@@ -370,3 +370,43 @@ describe('Configurações do Estoque', () => {
     expect(api.salvarInsumo).not.toHaveBeenCalled();
   });
 });
+
+describe('Estoque mínimo 0 pede confirmação', () => {
+  async function digitar(user: ReturnType<typeof userEvent.setup>, valor: string) {
+    render(comTopo(<Estoque restaurando={false} />));
+    await user.click(await screen.findByRole('button', { name: 'Configurações do Estoque' }));
+    await user.click(await screen.findByRole('tab', { name: 'Insumos' }));
+    await user.type(screen.getByLabelText('Valor do mínimo'), valor);
+    await user.click(await screen.findByRole('button', { name: 'Aplicar aos 3 itens de insumos' }));
+  }
+
+  it('mínimo 0: mostra o aviso com quantos insumos perdem o mínimo e só aplica depois do "mesmo assim"', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await digitar(user, '0');
+    // gelo (1000) e vodka (2) têm mínimo; cerveja já está em 0 e o inativo não conta
+    expect(screen.getByText('Isso tira o mínimo de 2 insumos e eles deixam de aparecer em Precisa de atenção. Aplicar mesmo assim?')).toBeTruthy();
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Aplicar mesmo assim' }));
+    await waitFor(() => expect(api.salvarInsumo).toHaveBeenCalledTimes(3));
+    expect(api.salvarInsumo.mock.calls.every((c) => c[0].estoqueMinimo === 0)).toBe(true);
+  });
+
+  it('Cancelar fecha o aviso sem aplicar', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await digitar(user, '0');
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText(/Aplicar mesmo assim\?/)).toBeNull();
+    expect(botao('Aplicar aos 3 itens de insumos')).toBeTruthy();
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+  });
+
+  it('mínimo maior que 0 aplica direto, sem confirmação', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await digitar(user, '5');
+    await waitFor(() => expect(api.salvarInsumo).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/Aplicar mesmo assim\?/)).toBeNull();
+  });
+});
