@@ -31,6 +31,15 @@ export interface LancamentoCompra extends NovaCompra {
 
 const diaSaoPaulo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit' });
 
+/** Quando (dd/mm/aa, America/Sao_Paulo) a nota de chave `chave` foi lançada, ignorando compras estornadas; null se não foi. */
+export function notaJaLancadaEm(db: SqlDriver, lojaId: string, chave: string): string | null {
+  const eventos = eventosCompras(db, lojaId);
+  const estornadas = new Set(eventos.flatMap((e) => (e.tipo === 'compra_estornada' ? [e.compraId] : [])));
+  const anterior = eventos.find((e): e is CompraLancada =>
+    e.tipo === 'compra_lancada' && e.nota?.chave === chave && !estornadas.has(e.compraId));
+  return anterior ? diaSaoPaulo.format(new Date(anterior.criadoEm)) : null;
+}
+
 /** Fator da embalagem no insumo (null = unidade principal, fator 1); erros com as mensagens da Entrada. */
 function fatorDe(insumos: Map<string, Insumo>, insumoId: string, embalagem: string | null): number {
   const insumo = insumos.get(insumoId);
@@ -93,12 +102,9 @@ export function lancarCompra(
       return { compra: resumoDa(db, ctx.lojaId, l.compraId), jaExecutado: true, avisos: [] };
     }
     validarCompra(l);
-    const eventos = eventosCompras(db, ctx.lojaId);
     if (l.nota !== null) {
-      const estornadas = new Set(eventos.flatMap((e) => (e.tipo === 'compra_estornada' ? [e.compraId] : [])));
-      const anterior = eventos.find((e): e is CompraLancada =>
-        e.tipo === 'compra_lancada' && e.nota?.chave === l.nota!.chave && !estornadas.has(e.compraId));
-      if (anterior) throw new Error(`Esta nota já foi lançada em ${diaSaoPaulo.format(new Date(anterior.criadoEm))}.`);
+      const em = notaJaLancadaEm(db, ctx.lojaId, l.nota.chave);
+      if (em !== null) throw new Error(`Esta nota já foi lançada em ${em}.`);
     }
 
     const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));

@@ -5,7 +5,7 @@ import {
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
-  listarFornecedores, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
+  listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
@@ -44,7 +44,6 @@ export interface OpcoesApi {
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
 const NOME_LOJA = 'Origem';
 
-const diaCurto = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit' });
 const diaCompleto = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 interface LinhaFila {
@@ -265,8 +264,8 @@ export function criarApi(
 
     async listarFornecedores(o) { exigirOperador(); return listarFornecedores(db, lojaId, o); },
     async salvarFornecedor(f) { exigirOperador(); salvarFornecedor(db, { ...f, lojaId }); },
-    async arquivarFornecedor(id) { exigirOperador(); arquivarFornecedor(db, lojaId, id, new Date().toISOString()); },
-    async reativarFornecedor(id) { exigirOperador(); reativarFornecedor(db, lojaId, id, new Date().toISOString()); },
+    async arquivarFornecedor(id) { exigirOperador(); arquivarFornecedor(db, lojaId, id, ctx().agora); },
+    async reativarFornecedor(id) { exigirOperador(); reativarFornecedor(db, lojaId, id, ctx().agora); },
     async perfilFornecedor(id) { exigirOperador(); return perfilFornecedor(db, lojaId, id, hoje()); },
     async aPagarPorFornecedor() { exigirOperador(); return aPagarPorFornecedor(db, lojaId, hoje()); },
     async abrirWhatsAppFornecedor(id) {
@@ -285,8 +284,7 @@ export function criarApi(
       const ligacoes = nota.itens.map((item) =>
         (item.ean === null ? undefined : acharCodigo(db, lojaId, 'ean', item.ean))
         ?? acharCodigo(db, lojaId, 'fornecedor', `${nota.emitente.cnpj}:${item.codigo}`) ?? null);
-      const anterior = listarCompras(db, lojaId).find((c) => c.situacao !== 'estornada' && c.nota?.chave === nota.chave);
-      return { nota, fornecedor, ligacoes, jaLancadaEm: anterior ? diaCurto.format(new Date(anterior.criadoEm)) : null };
+      return { nota, fornecedor, ligacoes, jaLancadaEm: notaJaLancadaEm(db, lojaId, nota.chave) };
     },
     async acharCodigoBarras(codigo) { exigirOperador(); return acharCodigo(db, lojaId, 'ean', codigo) ?? null; },
     async lancarCompra(l) {
