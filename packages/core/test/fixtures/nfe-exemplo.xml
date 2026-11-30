@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35261111222333000181550010000012341000012349" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <natOp>VENDA DE MERCADORIA</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>1234</nNF>
+        <dhEmi>2026-11-28T10:15:00-03:00</dhEmi>
+      </ide>
+      <emit>
+        <CNPJ>11222333000181</CNPJ>
+        <xNome>DISTRIBUIDORA EXEMPLO LTDA</xNome>
+        <xFant>DIST EXEMPLO</xFant>
+        <enderEmit>
+          <xLgr>RUA DAS FLORES</xLgr>
+          <nro>100</nro>
+          <xCpl>GALPAO 2</xCpl>
+          <xBairro>CENTRO</xBairro>
+          <cMun>3550308</cMun>
+          <xMun>SAO PAULO</xMun>
+          <UF>SP</UF>
+          <CEP>01001000</CEP>
+          <fone>1133334444</fone>
+        </enderEmit>
+      </emit>
+      <dest>
+        <CNPJ>11444777000161</CNPJ>
+        <xNome>BAR EXEMPLO</xNome>
+      </dest>
+      <det nItem="1">
+        <prod>
+          <cProd>1001</cProd>
+          <cEAN>7894900011517</cEAN>
+          <xProd>REFRIG COCA COLA LATA 350ML CX12</xProd>
+          <uCom>CX</uCom>
+          <qCom>10.0000</qCom>
+          <vUnCom>45.0000000000</vUnCom>
+          <vProd>450.00</vProd>
+          <vDesc>10.00</vDesc>
+        </prod>
+        <imposto>
+          <ICMS><ICMS00><orig>0</orig><CST>00</CST><vICMS>0.00</vICMS></ICMS00></ICMS>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>2002</cProd>
+          <cEAN>SEM GTIN</cEAN>
+          <xProd>GELO EM CUBOS 5KG</xProd>
+          <uCom>PCT</uCom>
+          <qCom>20.0000</qCom>
+          <vUnCom>10.0000000000</vUnCom>
+          <vProd>200.00</vProd>
+        </prod>
+      </det>
+      <det nItem="3">
+        <prod>
+          <cProd>3003</cProd>
+          <cEAN>7891149103102</cEAN>
+          <xProd>CERVEJA BRAHMA 600ML CX24</xProd>
+          <uCom>CX</uCom>
+          <qCom>5.0000</qCom>
+          <vUnCom>120.0000000000</vUnCom>
+          <vProd>600.00</vProd>
+        </prod>
+        <imposto>
+          <IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vBC>600.00</vBC><pIPI>5.00</pIPI><vIPI>30.00</vIPI></IPITrib></IPI>
+        </imposto>
+      </det>
+      <total>
+        <ICMSTot>
+          <vProd>1250.00</vProd>
+          <vFrete>50.00</vFrete>
+          <vDesc>10.00</vDesc>
+          <vIPI>30.00</vIPI>
+          <vNF>1320.00</vNF>
+        </ICMSTot>
+      </total>
+      <cobr>
+        <fat><nFat>1234</nFat><vOrig>1320.00</vOrig><vLiq>1320.00</vLiq></fat>
+        <dup><nDup>001</nDup><dVenc>2026-12-30</dVenc><vDup>660.00</vDup></dup>
+        <dup><nDup>002</nDup><dVenc>2027-01-29</dVenc><vDup>660.00</vDup></dup>
+      </cobr>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00">
+    <infProt>
+      <tpAmb>1</tpAmb>
+      <chNFe>35261111222333000181550010000012341000012349</chNFe>
+      <cStat>100</cStat>
+    </infProt>
+  </protNFe>
+</nfeProc>

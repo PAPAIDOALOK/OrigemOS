@@ -1,0 +1,68 @@
+import { describe, test, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { lerNfe, eanValido } from '../src/nfe';
+
+const ler = (nome: string) =>
+  readFileSync(new URL(`./fixtures/${nome}`, import.meta.url), 'utf8');
+
+describe('lerNfe', () => {
+  test('nota completa dentro de nfeProc', () => {
+    const n = lerNfe(ler('nfe-exemplo.xml'));
+    expect(n.chave).toMatch(/^\d{44}$/);
+    expect(n.numero).toBe('1234');
+    expect(n.serie).toBe('1');
+    expect(n.emitidaEm).toBe('2026-11-28T10:15:00-03:00');
+    expect(n.emitente).toEqual({
+      cnpj: '11222333000181',
+      nome: 'DISTRIBUIDORA EXEMPLO LTDA',
+      fantasia: 'DIST EXEMPLO',
+      telefone: '1133334444',
+      endereco: {
+        cep: '01001000',
+        rua: 'RUA DAS FLORES',
+        numero: '100',
+        complemento: 'GALPAO 2',
+        bairro: 'CENTRO',
+        cidade: 'SAO PAULO',
+        uf: 'SP',
+        referencia: '',
+      },
+    });
+    expect(n.destinatarioCnpj).toBe('11444777000161');
+    expect(n.itens.map((i) => i.ean)).toEqual(['7894900011517', null, '7891149103102']);
+    expect(n.itens.map((i) => i.codigo)).toEqual(['1001', '2002', '3003']);
+    expect(n.itens[0]).toMatchObject({ numero: 1, unidade: 'CX', quantidade: 10 });
+    expect(n.itens.map((i) => i.custoCentavos)).toEqual([45800, 20800, 65400]);
+    expect(n.itens.reduce((s, i) => s + i.custoCentavos, 0)).toBe(n.totalCentavos);
+    expect(n.totalCentavos).toBe(132000);
+    expect(n.duplicatas).toEqual([
+      { numero: '001', vencimento: '2026-12-30', valorCentavos: 66000 },
+      { numero: '002', vencimento: '2027-01-29', valorCentavos: 66000 },
+    ]);
+  });
+
+  test('NFe sozinha, um item, sem cobrança', () => {
+    const n = lerNfe(ler('nfe-sem-proc.xml'));
+    expect(n.chave).toBe('35261111222333000181550010000056781000056785');
+    expect(n.itens).toHaveLength(1);
+    expect(n.itens[0]).toMatchObject({ codigo: '0042', ean: null, custoCentavos: 4000, quantidade: 8 });
+    expect(n.duplicatas).toEqual([]);
+    expect(n.destinatarioCnpj).toBeNull();
+    expect(n.emitente.fantasia).toBeNull();
+    expect(n.emitente.endereco).toBeNull();
+  });
+
+  test('arquivo que não é NF-e', () => {
+    expect(() => lerNfe('<html/>')).toThrow('Este arquivo não é uma NF-e');
+    expect(() => lerNfe('lixo')).toThrow('Este arquivo não é uma NF-e');
+  });
+});
+
+describe('eanValido', () => {
+  test('dígito verificador', () => {
+    expect(eanValido('7894900011517')).toBe(true);
+    expect(eanValido('7894900011518')).toBe(false);
+    expect(eanValido('SEM GTIN')).toBe(false);
+    expect(eanValido('12345')).toBe(false);
+  });
+});
