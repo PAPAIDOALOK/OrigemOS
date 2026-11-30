@@ -1,14 +1,8 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Pessoa } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { EstadoSync } from '../../shared/api';
-import { Insumos } from './telas/Insumos';
-import { Produtos } from './telas/Produtos';
-import { SimularVenda } from './telas/SimularVenda';
-import { Contagem } from './telas/Contagem';
-import { Perdas } from './telas/Perdas';
-import { Posicao } from './telas/Posicao';
-import { Importar } from './telas/Importar';
+import { Estoque } from './telas/estoque/Estoque';
 import { Comandas } from './telas/Comandas';
 import { Balcao } from './telas/Balcao';
 import { Caixa } from './telas/Caixa';
@@ -16,7 +10,6 @@ import { Cadastros } from './telas/Cadastros';
 import { AvisoImpressao, Cozinha } from './telas/Cozinha';
 import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
-import { Compras } from './telas/compras/Compras';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
 import { Menu } from './casca/Menu';
@@ -25,8 +18,8 @@ import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
 import { Topo } from './casca/Topo';
 
 export { TELAS } from './casca/modulos';
-/** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres, menos Compras */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores', 'Compras'];
+/** telas que precisam do operador (quem lança e recebe); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /**
@@ -154,6 +147,11 @@ function Casca() {
   const setTela = (t: Tela) => setAberto((a) => ({ ...a, tela: t }));
   const modulo = itemDo(ativo);
   const pagina = useNavegacao();
+  /** o pedido de PIN quando falta operador (ou ainda está carregando); com operador, nada */
+  const pedirOperador = (): ReactNode => (operador === undefined ? <p>Carregando…</p>
+    : !operador || trocando ? (
+      <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
+    ) : null);
 
   /**
    * Abre um módulo do menu na página principal dele, na primeira tela (sem telas: Em construção). Ele monta de novo,
@@ -200,23 +198,15 @@ function Casca() {
               </div>
             )}
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
-            {/* Clientes e Fornecedores: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || tela === 'Clientes' || tela === 'Fornecedores' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
-            {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
-              : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
-              <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
-            ) : tela === 'Caixa' ? <Caixa /> : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
+            {/* Estoque, Clientes e Fornecedores: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
+            <h2 className={modulo.telas.length > 1 || tela === 'Estoque' || tela === 'Clientes' || tela === 'Fornecedores' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            {(COM_OPERADOR.includes(tela) && pedirOperador())
+              || (tela === 'Caixa' ? <Caixa /> : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
               : tela === 'Cozinha' ? <Cozinha /> : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
-              : tela === 'Insumos' ? <Insumos /> : tela === 'Compras' ? <Compras restaurando={restaurando} />
-              : tela === 'Produtos' ? <Produtos />
-              : tela === 'Contagem' ? <Contagem restaurando={restaurando} />
-              : tela === 'Perdas' ? <Perdas restaurando={restaurando} />
-              : tela === 'Posição' ? <Posicao />
-              : tela === 'Importar' ? <Importar />
+              : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />
               : tela === 'Clientes' ? <Clientes />
-              : tela === 'Fornecedores' ? <Fornecedores />
-              : <SimularVenda restaurando={restaurando} />}
+              : <Fornecedores />)}
           </Fragment>
         )}
       </main>

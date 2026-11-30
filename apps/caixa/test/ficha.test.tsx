@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Insumo, Produto } from '@origem/core';
 import { FichaEditor } from '../src/renderer/src/telas/FichaEditor';
-import { Produtos } from '../src/renderer/src/telas/Produtos';
+import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
 import { SimularVenda } from '../src/renderer/src/telas/SimularVenda';
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
@@ -42,6 +42,7 @@ function fakeApi(extra: Record<string, unknown> = {}) {
     listarInsumos: vi.fn(async () => insumos),
     custosBase: vi.fn(async () => custos),
     listarProdutos: vi.fn(async () => [copaoPronto]),
+    saldos: vi.fn(async () => []),
     salvarProduto: vi.fn(async () => undefined),
     simularVenda: vi.fn(async () => ({ movimentos: [], avisos: [], custoTeoricoCentavos: 0 })),
     registrarVenda: vi.fn(async () => ({ avisos: [], jaRegistrada: false })),
@@ -159,13 +160,14 @@ describe('FichaEditor: ajustes', () => {
   });
 });
 
-describe('Produtos', () => {
+describe('Produtos (aba do Estoque)', () => {
   it('busca tolerante a acento e abre o editor', async () => {
     fakeApi();
     const user = userEvent.setup();
-    render(<Produtos />);
-    await screen.findByText('Drinks');
-    await user.type(screen.getByLabelText('Buscar produto'), 'copao');
+    render(<Estoque restaurando={false} />);
+    await screen.findByRole('button', { name: /Copão/ });
+    await user.type(screen.getByLabelText('Buscar'), 'copao');
+    expect(screen.getByText('1 de 1 produtos')).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: /Copão/ }));
     expect(await screen.findByRole('button', { name: 'Salvar ficha' })).toBeTruthy();
   });

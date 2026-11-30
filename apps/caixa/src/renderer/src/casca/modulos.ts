@@ -1,8 +1,7 @@
 /** Dados do menu lateral (igual ao 360giro): a ordem, os ícones e quais telas cada módulo abre. */
 
 export const TELAS = [
-  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Equipe', 'Administração', 'Insumos', 'Produtos', 'Compras', 'Contagem', 'Perdas', 'Posição', 'Importar',
-  'Simular venda', 'Clientes', 'Fornecedores',
+  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores',
 ] as const;
 export type Tela = (typeof TELAS)[number];
 
@@ -46,7 +45,7 @@ export const MENU: readonly ItemMenu[] = [
   { id: 'chat', nome: 'Chat', icone: 'chat', telas: [] },
   { id: 'pedidos', nome: 'Pedidos & Delivery', icone: 'pedidos', telas: [] },
   { id: 'loja', nome: 'Minha loja', icone: 'loja', telas: [] },
-  { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Insumos', 'Posição', 'Produtos', 'Compras', 'Contagem', 'Perdas', 'Simular venda', 'Importar'] },
+  { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Estoque'] },
   { id: 'promocoes', nome: 'Promoções', icone: 'promocao', telas: [] },
   { id: 'clientes', nome: 'Clientes', icone: 'clientes', telas: ['Clientes'] },
   { id: 'fornecedores', nome: 'Fornecedores', icone: 'fornecedor', telas: ['Fornecedores'] },

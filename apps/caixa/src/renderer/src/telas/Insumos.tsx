@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Insumo, Saldo } from '@origem/core';
-import { fmtNum, msgErro, num, textoSaldo } from './formato';
+import { useRef, useState } from 'react';
+import type { Insumo } from '@origem/core';
+import { msgErro, num } from './formato';
 import './telas.css';
 
 type Erros = Partial<Record<'nome' | 'volume' | 'minimo' | 'embalagens', string>>;
@@ -11,7 +11,8 @@ const dec = (n: number): string => String(n).replace('.', ',');
 export const AVISO_MUDANCA =
   'Este insumo já tem movimentos. Mudar o tipo ou o volume altera o estoque calculado. Confirmar?';
 
-function FormInsumo({ inicial, aoSalvar, aoCancelar }: {
+/** Cadastro de um insumo (novo ou edição): a subpágina do insumo no Estoque (aba Insumos). */
+export function FormInsumo({ inicial, aoSalvar, aoCancelar }: {
   inicial: Insumo | null;
   aoSalvar: (i: Insumo) => Promise<void>;
   aoCancelar: () => void;
@@ -178,70 +179,5 @@ function FormInsumo({ inicial, aoSalvar, aoCancelar }: {
         </div>
       )}
     </form>
-  );
-}
-
-export function Insumos() {
-  const [insumos, setInsumos] = useState<Insumo[]>([]);
-  const [saldos, setSaldos] = useState<Map<string, Saldo>>(new Map());
-  // null: formulário fechado; 'novo': cadastro; Insumo: edição
-  const [form, setForm] = useState<'novo' | Insumo | null>(null);
-  const [erro, setErro] = useState('');
-
-  const carregar = useCallback(async () => {
-    try {
-      const [is, ss] = await Promise.all([window.api.listarInsumos(), window.api.saldos()]);
-      setInsumos(is);
-      setSaldos(new Map(ss.map((s) => [s.insumoId, s])));
-      setErro('');
-    } catch (e) {
-      setErro(msgErro(e));
-    }
-  }, []);
-  useEffect(() => { void carregar(); }, [carregar]);
-
-  return (
-    <section className="tela">
-      <div className="barra">
-        <button className="primario" onClick={() => setForm('novo')}>Novo insumo</button>
-      </div>
-      {erro && <p className="erro">{erro}</p>}
-      {form !== null && (
-        <FormInsumo
-          key={form === 'novo' ? 'novo' : form.id}
-          inicial={form === 'novo' ? null : form}
-          aoCancelar={() => setForm(null)}
-          aoSalvar={async (i) => {
-            await window.api.salvarInsumo(i);
-            setForm(null);
-            await carregar();
-          }}
-        />
-      )}
-      <table className="tabela">
-        <thead>
-          <tr><th>Insumo</th><th>Saldo</th><th>Mínimo</th><th></th></tr>
-        </thead>
-        <tbody>
-          {insumos.map((i) => {
-            const s = saldos.get(i.id);
-            const abaixo = i.ativo && (s?.principal ?? 0) < i.estoqueMinimo;
-            const classe = [abaixo ? 'abaixo-minimo' : '', i.ativo ? '' : 'inativo'].filter(Boolean).join(' ');
-            return (
-              <tr key={i.id} className={classe}>
-                <td><button type="button" className="link" onClick={() => setForm(i)}>{i.nome}</button></td>
-                <td>{textoSaldo(i, s)}</td>
-                <td>{fmtNum(i.estoqueMinimo)}</td>
-                <td>
-                  {!i.ativo
-                    ? <span className="selo neutro">Inativo</span>
-                    : abaixo && <span className="selo">Abaixo do mínimo</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
   );
 }

@@ -1,0 +1,93 @@
+/* Estoque igual ao 360giro (prints Estoque, insumos, fabricação própria e balança): abas-pílula com o botão de
+   cadastrar à direita, barra com busca, chips de filtro e ações, contador com Cartões / Lista e a área tracejada do vazio.
+   Só variáveis do tema; amarelo com texto preto no lugar do rosa. */
+
+.tela.estoque button { font-size: 14px; min-height: 0; }
+
+.est-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.tela.estoque .est-topo .abas { margin: 0; }
+.tela.estoque .aba { height: 40px; padding: 0 18px; border-radius: 999px; font-size: 14.5px; }
+.est-botoes { display: flex; gap: 10px; margin-left: auto; }
+.tela.estoque .est-botoes button {
+  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border-radius: var(--raio); font-size: 14.5px; font-weight: 700;
+}
+.tela.estoque .est-botoes .est-secundario { background: var(--superficie); border-color: var(--borda-forte); }
+
+.est-aviso {
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--raio);
+  background: var(--aviso-suave); color: var(--aviso); font-weight: 600;
+}
+
+/* barra: busca larga, chips, ações em texto e a engrenagem */
+.est-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.est-busca {
+  flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.est-busca:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.est-busca .icone { color: var(--apagado); }
+.est-busca input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15px; outline: none; }
+
+.est-chip {
+  display: flex; flex-direction: column; justify-content: center; height: 48px; padding: 0 10px 0 12px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); cursor: pointer;
+}
+.est-chip:focus-within { border-color: var(--cor); }
+.est-chip-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--apagado); line-height: 1.1; }
+.est-chip select {
+  border: 0; padding: 0 2px 0 0; background: transparent; font-weight: 800; font-size: 15px; cursor: pointer; outline: none;
+}
+.est-chip select option { background: var(--superficie); color: var(--texto); }
+
+.tela.estoque .est-acao {
+  display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px;
+  border: 0; background: none; color: var(--texto); font-size: 13.5px; font-weight: 600;
+}
+.tela.estoque .est-acao .icone { width: 16px; height: 16px; color: var(--apagado); }
+.tela.estoque .est-acao:hover, .tela.estoque .est-engrenagem:hover { background: var(--superficie-2); }
+.tela.estoque .est-engrenagem {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+  border: 0; background: none; color: var(--apagado);
+}
+
+.est-linha-contador { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 10px; }
+.est-contador { font-size: 12.5px; color: var(--apagado); }
+.est-vista { display: inline-flex; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; }
+.tela.estoque .est-vista button {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border: 0; border-radius: 0; background: var(--superficie); color: var(--apagado); font-size: 13px; font-weight: 700;
+}
+.tela.estoque .est-vista button .icone { width: 14px; height: 14px; }
+.tela.estoque .est-vista button.ativa { background: var(--cor); color: var(--cor-texto); }
+
+.est-vazio {
+  padding: 40px 16px; text-align: center; color: var(--texto); font-size: 14.5px;
+  border: 1px dashed var(--borda-forte); border-radius: var(--raio);
+}
+
+/* cartões */
+.est-cartoes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.tela.estoque .est-cartao {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); text-align: left; font-weight: 400;
+}
+.tela.estoque .est-cartao:hover { border-color: var(--borda-forte); }
+.tela.estoque .est-cartao.abaixo { border-color: var(--perigo); }
+.tela.estoque .est-cartao.inativo { opacity: 0.6; }
+.est-cartao-nome { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 15px; }
+.est-cartao-saldo { font-size: 18px; font-weight: 800; }
+.est-cartao-numeros { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; margin-top: 4px; }
+.est-apagado { color: var(--apagado); font-size: 13px; }
+.est-fazer {
+  margin-top: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--sucesso-suave); color: var(--sucesso);
+}
+.est-fazer.zero { background: var(--perigo-suave); color: var(--perigo); }
+.est-selo { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--perigo-suave); color: var(--perigo); }
+.est-selo.neutro { background: var(--superficie-2); color: var(--apagado); }
+
+/* lista */
+.tela.estoque .est-tabela { font-size: 14.5px; }
+.tela.estoque .est-link { padding: 0; border: 0; background: none; color: var(--texto); font-weight: 700; text-align: left; }
+.tela.estoque .est-link:hover { color: var(--tinta); }
+.est-zero { color: var(--perigo); font-weight: 700; }

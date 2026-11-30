@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Insumo, Saldo } from '@origem/core';
-import { AVISO_MUDANCA, Insumos } from '../src/renderer/src/telas/Insumos';
+import { AVISO_MUDANCA } from '../src/renderer/src/telas/Insumos';
+import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const cerveja: Insumo = { ...base, id: 'cerveja', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [{ nome: 'fardo', fator: 12 }] };
@@ -16,12 +17,20 @@ function fakeApi(insumos: Insumo[], saldos: Saldo[]) {
     saldos: vi.fn(async () => saldos),
     salvarInsumo: vi.fn(async (_i: Insumo) => undefined),
     listarMovimentos: vi.fn(async (_f?: unknown): Promise<unknown[]> => []),
+    custosBase: vi.fn(async () => ({})),
+    listarProdutos: vi.fn(async () => []),
   };
   (window as unknown as { api: unknown }).api = api;
   return api;
 }
 
 beforeEach(() => vi.restoreAllMocks());
+
+/** o cadastro de insumos fica na aba Insumos do Estoque (cartões com o saldo; tocar abre o cadastro como subpágina) */
+async function abrirInsumos(user: ReturnType<typeof userEvent.setup>) {
+  render(<Estoque restaurando={false} />);
+  await user.click(await screen.findByRole('tab', { name: 'Insumos' }));
+}
 
 /** promessa que só resolve quando o teste mandar: deixa a gravação "em andamento" */
 function adiada<T>() {
@@ -38,20 +47,20 @@ describe('Insumos', () => {
       { insumoId: 'vodka', principal: 3, abertaMl: 420 },
       { insumoId: 'gelo', principal: 5, abertaMl: 0 },
     ]);
-    render(<Insumos />);
+    await abrirInsumos(userEvent.setup());
     expect(await screen.findByText('3 fechadas + 420 ml')).toBeTruthy();
     expect(screen.getByText('24 un')).toBeTruthy();
-    const linhaGelo = screen.getByText('Gelo').closest('tr')!;
-    expect(linhaGelo.className).toContain('abaixo-minimo');
-    expect(linhaGelo.textContent).toContain('Abaixo do mínimo');
-    expect(screen.getByText('Cerveja').closest('tr')!.textContent).not.toContain('Abaixo do mínimo');
+    const cartaoGelo = screen.getByRole('button', { name: /^Gelo/ });
+    expect(cartaoGelo.className).toContain('abaixo');
+    expect(cartaoGelo.textContent).toContain('Abaixo do mínimo');
+    expect(screen.getByRole('button', { name: /^Cerveja/ }).textContent).not.toContain('Abaixo do mínimo');
   });
 
   it('garrafa sem volume não salva e mostra a mensagem', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Gin');
     await user.selectOptions(screen.getByLabelText('Tipo'), 'garrafa');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -62,8 +71,8 @@ describe('Insumos', () => {
   it('estoque mínimo em pt-BR: "1.500" vira 1500', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Gelo');
     await user.clear(screen.getByLabelText('Estoque mínimo'));
     await user.type(screen.getByLabelText('Estoque mínimo'), '1.500');
@@ -74,8 +83,8 @@ describe('Insumos', () => {
   it('salva garrafa com volume', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Gin');
     await user.selectOptions(screen.getByLabelText('Tipo'), 'garrafa');
     await user.type(screen.getByLabelText('Volume (ml)'), '750');
@@ -91,8 +100,8 @@ describe('Insumos: embalagens e lista', () => {
   it('adiciona e remove embalagens; salva só as restantes', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Água');
     await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
     await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
@@ -110,8 +119,8 @@ describe('Insumos: embalagens e lista', () => {
   it('rejeita embalagem repetida', async () => {
     const api = fakeApi([], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Água');
     for (let k = 1; k <= 2; k++) {
       await user.click(screen.getByRole('button', { name: 'Adicionar embalagem' }));
@@ -128,11 +137,11 @@ describe('Insumos: embalagens e lista', () => {
     const gin: Insumo = { ...base, id: 'gin', nome: 'Gin', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [] };
     api.listarInsumos.mockResolvedValueOnce([]).mockResolvedValue([gin]);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Gin');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Gin')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Gin/ })).toBeTruthy(); // de volta na aba, já com o novo
   });
 });
 
@@ -142,8 +151,8 @@ describe('cliques duplos', () => {
     const g = adiada<undefined>();
     api.salvarInsumo.mockImplementation(() => g.promessa);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Novo insumo' }));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar insumo' }));
     await user.type(screen.getByLabelText('Nome'), 'Gin');
     const botao = screen.getByRole('button', { name: 'Salvar' });
     await user.dblClick(botao);
@@ -158,9 +167,9 @@ describe('Insumos: editar e desativar', () => {
   it('clicar no insumo abre o formulário preenchido; salvar mantém o id e atualiza atualizadoEm', async () => {
     const api = fakeApi([cerveja], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    expect(screen.getByText('Editar Cerveja')).toBeTruthy();
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Cerveja/ }));
+    expect(await screen.findByText('Editar Cerveja')).toBeTruthy();
     expect((screen.getByLabelText('Nome') as HTMLInputElement).value).toBe('Cerveja');
     expect((screen.getByLabelText('Nome da embalagem 1') as HTMLInputElement).value).toBe('fardo');
     expect((screen.getByLabelText('Fator da embalagem 1') as HTMLInputElement).value).toBe('12');
@@ -178,17 +187,17 @@ describe('Insumos: editar e desativar', () => {
   it('desmarcar "Ativo" desativa; inativo aparece marcado e pode ser reativado', async () => {
     const api = fakeApi([cerveja, { ...gelo, ativo: false }], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.click(screen.getByLabelText('Ativo'));
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Cerveja/ }));
+    await user.click(await screen.findByLabelText('Ativo'));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(api.salvarInsumo).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'cerveja', ativo: false }));
 
-    const linhaGelo = (await screen.findByRole('button', { name: 'Gelo' })).closest('tr')!;
-    expect(linhaGelo.textContent).toContain('Inativo');
-    expect(linhaGelo.textContent).not.toContain('Abaixo do mínimo');
-    await user.click(screen.getByRole('button', { name: 'Gelo' }));
-    expect((screen.getByLabelText('Ativo') as HTMLInputElement).checked).toBe(false);
+    const cartaoGelo = await screen.findByRole('button', { name: /^Gelo/ }); // salvar volta para a aba
+    expect(cartaoGelo.textContent).toContain('Inativo');
+    expect(cartaoGelo.textContent).not.toContain('Abaixo do mínimo');
+    await user.click(screen.getByRole('button', { name: /^Gelo/ }));
+    expect((await screen.findByLabelText('Ativo') as HTMLInputElement).checked).toBe(false);
     await user.click(screen.getByLabelText('Ativo'));
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(api.salvarInsumo).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gelo', ativo: true }));
@@ -198,9 +207,9 @@ describe('Insumos: editar e desativar', () => {
     const api = fakeApi([vodka], []);
     api.listarMovimentos.mockResolvedValue([{ id: 'm1' }]);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Vodka' }));
-    expect((screen.getByLabelText('Volume (ml)') as HTMLInputElement).value).toBe('1000');
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Vodka/ }));
+    expect((await screen.findByLabelText('Volume (ml)') as HTMLInputElement).value).toBe('1000');
     await user.clear(screen.getByLabelText('Volume (ml)'));
     await user.type(screen.getByLabelText('Volume (ml)'), '750');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
@@ -222,9 +231,9 @@ describe('Insumos: editar e desativar', () => {
   it('mudar o tipo de insumo sem movimentos salva direto', async () => {
     const api = fakeApi([cerveja], []);
     const user = userEvent.setup();
-    render(<Insumos />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.selectOptions(screen.getByLabelText('Tipo'), 'garrafa');
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Cerveja/ }));
+    await user.selectOptions(await screen.findByLabelText('Tipo'), 'garrafa');
     await user.type(screen.getByLabelText('Volume (ml)'), '600');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(api.salvarInsumo).toHaveBeenCalledWith(expect.objectContaining({ id: 'cerveja', tipo: 'garrafa', volumeMl: 600 })));

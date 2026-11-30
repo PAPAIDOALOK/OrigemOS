@@ -46,6 +46,7 @@ describe('aviso da impressão em todas as telas', () => {
       operadorAtual: vi.fn(async () => null),
       filaImpressao,
       listarInsumos: vi.fn(async () => []), saldos: vi.fn(async () => []),
+      listarProdutos: vi.fn(async () => []), custosBase: vi.fn(async () => ({})),
     };
     render(<App />);
     const aviso = await screen.findByRole('button', { name: /2 pedidos da cozinha sem imprimir/ });
