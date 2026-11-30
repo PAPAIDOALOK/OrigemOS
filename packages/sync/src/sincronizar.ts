@@ -1,6 +1,7 @@
 import {
-  clienteAtualizadoEm, clientesAlteradosDesde, configsLojaAlteradasDesde, lerConfigLoja, marcarClientesSincronizados,
-  receberCliente, receberConfigLoja, repo, type SqlDriver,
+  clienteAtualizadoEm, clientesAlteradosDesde, codigoAtualizadoEm, codigosAlteradosDesde, configsLojaAlteradasDesde,
+  fornecedorAtualizadoEm, fornecedoresAlteradosDesde, lerConfigLoja, marcarClientesSincronizados, marcarCodigosSincronizados,
+  marcarFornecedoresSincronizados, receberCliente, receberCodigo, receberConfigLoja, receberFornecedor, repo, type SqlDriver,
 } from '@origem/db';
 import { PAGINA_EVENTOS, PAGINA_MOVIMENTOS, type Remoto } from './remoto';
 
@@ -23,7 +24,7 @@ function gravarEstado(db: SqlDriver, chave: string, valor: string): void {
 const mensagem = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**
- * Aplica os cadastros remotos (insumos, produtos, regras Leve N, config da loja e clientes) desde o último recebimento
+ * Aplica os cadastros remotos (insumos, produtos, regras Leve N, config da loja, clientes, fornecedores e códigos) desde o último recebimento
  * (última edição vence). Devolve quantos gravou. Regra ou config inválida da nuvem é gravada sem lançar erro.
  */
 export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<number> {
@@ -62,6 +63,19 @@ export async function receberCadastros(db: SqlDriver, remoto: Remoto): Promise<n
     const local = clienteAtualizadoEm(db, c.lojaId, c.id);
     if (local === undefined || c.atualizadoEm > local) {
       if (receberCliente(db, c)) recebidos++;
+    }
+  }
+  for (const f of remotos.fornecedores) {
+    const local = fornecedorAtualizadoEm(db, f.lojaId, f.id);
+    if (local === undefined || f.atualizadoEm > local) {
+      if (receberFornecedor(db, f)) recebidos++;
+    }
+  }
+  for (const c of remotos.codigosInsumo) {
+    // pelo id local; se a nuvem tem o mesmo código com outro id, `receberCodigo` casa pela chave (tipo, código) e decide pela data
+    const local = codigoAtualizadoEm(db, c.lojaId, c.id);
+    if (local === undefined || c.atualizadoEm > local) {
+      if (receberCodigo(db, c)) recebidos++;
     }
   }
   if (remotos.cursor !== desde) gravarEstado(db, CHAVE_RECEBIMENTO, remotos.cursor);
@@ -133,13 +147,17 @@ export async function sincronizar(
       regrasLeveN: repo.regrasLeveNAlteradasDesde(db, desde),
       configsLoja: configsLojaAlteradasDesde(db, desde),
       clientes: clientesAlteradosDesde(db, desde),
+      fornecedores: fornecedoresAlteradosDesde(db, desde),
+      codigosInsumo: codigosAlteradosDesde(db, desde),
     };
     const total = alterados.insumos.length + alterados.produtos.length + alterados.regrasLeveN.length
-      + alterados.configsLoja.length + alterados.clientes.length;
+      + alterados.configsLoja.length + alterados.clientes.length + alterados.fornecedores.length + alterados.codigosInsumo.length;
     if (total > 0) {
       await remoto.enviarCadastros(alterados);
       repo.marcarRegrasLeveNSincronizadas(db, alterados.regrasLeveN);
       marcarClientesSincronizados(db, alterados.clientes);
+      marcarFornecedoresSincronizados(db, alterados.fornecedores);
+      marcarCodigosSincronizados(db, alterados.codigosInsumo);
     }
     gravarEstado(db, CHAVE_ENVIO, agora);
 

@@ -55,7 +55,7 @@ class RemotoFalso implements Remoto {
     const maior = [...pro, ...reg, ...cfg].map(([k]) => this.recebido.get(k)!).reduce((x, y) => (y > x ? y : x), cursor);
     return {
       insumos: [] as Insumo[], produtos: pro.map(([, v]) => structuredClone(v)), regrasLeveN: reg.map(([, v]) => structuredClone(v)),
-      configsLoja: cfg.map(([, v]) => structuredClone(v)), clientes: [], cursor: maior,
+      configsLoja: cfg.map(([, v]) => structuredClone(v)), clientes: [], fornecedores: [], codigosInsumo: [], cursor: maior,
     };
   }
   async buscarMovimentos(): Promise<Movimento[]> { return []; }

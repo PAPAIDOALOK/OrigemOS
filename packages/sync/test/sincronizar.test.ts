@@ -71,7 +71,7 @@ class RemotoFalso implements Remoto {
     const ins = novos(this.insumos);
     const pro = novos(this.produtos);
     const maior = [...ins, ...pro].map(([k]) => this.recebido.get(k)!).reduce((x, y) => (y > x ? y : x), cursor);
-    return { insumos: ins.map(([, v]) => v), produtos: pro.map(([, v]) => v), regrasLeveN: [], configsLoja: [], clientes: [], cursor: maior };
+    return { insumos: ins.map(([, v]) => v), produtos: pro.map(([, v]) => v), regrasLeveN: [], configsLoja: [], clientes: [], fornecedores: [], codigosInsumo: [], cursor: maior };
   }
 }
 

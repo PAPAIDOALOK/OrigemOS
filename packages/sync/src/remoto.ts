@@ -1,10 +1,12 @@
-import type { ConfigLojaSalva, LinhaEvento } from '@origem/db';
-import type { Cliente, Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
+import type { CodigoInsumo, ConfigLojaSalva, LinhaEvento } from '@origem/db';
+import type { Cliente, Fornecedor, Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
 
 export type { ConfigLojaSalva };
 
 /** Cadastros que sobem e descem por "última edição vence" (`atualizadoEm`). */
-export interface Cadastros { insumos: Insumo[]; produtos: Produto[]; regrasLeveN: RegraLeveN[]; configsLoja: ConfigLojaSalva[]; clientes: Cliente[] }
+export interface Cadastros { insumos: Insumo[]; produtos: Produto[]; regrasLeveN: RegraLeveN[]; configsLoja: ConfigLojaSalva[]; clientes: Cliente[];
+  fornecedores: Fornecedor[]; codigosInsumo: CodigoInsumo[];
+}
 
 export interface Remoto {
   enviarMovimentos(ms: Movimento[]): Promise<void>; // upsert por id

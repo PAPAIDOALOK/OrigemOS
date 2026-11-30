@@ -86,6 +86,10 @@ da cozinha, onde dá para imprimir depois ou marcar como visto.
 > caixa novo. O caixa novo envia os clientes junto com os cadastros; sem a tabela `clientes` na nuvem o envio falha e
 > **toda** a sincronização de cadastros para (produtos, insumos, pessoas, mesas…) até a migração ser aplicada.
 
+> **Antes de atualizar o caixa para a versão com Fornecedores e compras (com sincronização ligada):** aplique
+> `supabase/migrations/0005_fornecedores.sql` no Supabase (depois da 0004) **antes** de abrir o caixa novo. Sem as tabelas
+> `fornecedores` e `codigos_insumo` na nuvem o envio dos cadastros falha e **toda** a sincronização de cadastros para.
+
 - **Cadastrar:** menu **Clientes** > **+**. Nome e telefone são obrigatórios; o CEP preenche o endereço (ViaCEP, só o CEP
   vai na consulta; sem internet é só digitar à mão). Cliente que não vai mais comprar é **arquivado** (nunca apagado) e
   volta pela aba **Arquivados**. Quem ainda deve não pode ser arquivado nem anonimizado: receba antes.

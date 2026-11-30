@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  ATACADO_PADRAO, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Insumo, type Movimento,
+  ATACADO_PADRAO, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
   type Produto, type PromocaoProduto, type RegraLeveN, type TipoMovimento, type Unidade,
 } from '@origem/core';
-import type { LinhaEvento } from '@origem/db';
+import type { CodigoInsumo, LinhaEvento } from '@origem/db';
 import { PAGINA_MOVIMENTOS, type ConfigLojaSalva, type Remoto } from './remoto';
 
 export interface LinhaInsumo {
@@ -25,6 +25,14 @@ export interface LinhaCliente {
   aniversario_mes: number | null; tipo_documento: Cliente['tipoDocumento']; documento: string | null; razao_social: string | null;
   inscricao_estadual: string | null; endereco: Endereco | null; observacoes: string; atacado_liberado: boolean; arquivado: boolean;
   anonimizado: boolean; atualizado_em: string;
+}
+export interface LinhaFornecedor {
+  id: string; loja_id: string; nome: string; cnpj: string | null; telefone: string; celular: string; email: string | null;
+  endereco: Endereco | null; observacoes: string; arquivado: boolean; atualizado_em: string;
+}
+export interface LinhaCodigo {
+  id: string; loja_id: string; tipo: CodigoInsumo['tipo']; codigo: string; insumo_id: string | null; embalagem: string | null;
+  atualizado_em: string;
 }
 export interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: 'principal' | 'aberta'; quantidade: number; tipo: TipoMovimento;
@@ -77,6 +85,21 @@ export const linhaParaCliente = (l: LinhaCliente): Cliente => ({
   inscricaoEstadual: l.inscricao_estadual, endereco: l.endereco, observacoes: l.observacoes, atacadoLiberado: l.atacado_liberado,
   arquivado: l.arquivado, anonimizado: l.anonimizado, atualizadoEm: l.atualizado_em,
 });
+export const fornecedorParaLinha = (f: Fornecedor): LinhaFornecedor => ({
+  id: f.id, loja_id: f.lojaId, nome: f.nome, cnpj: f.cnpj, telefone: f.telefone, celular: f.celular, email: f.email,
+  endereco: f.endereco, observacoes: f.observacoes, arquivado: f.arquivado, atualizado_em: f.atualizadoEm,
+});
+// sem validar aqui: isso é do `receberFornecedor`, que grava o que a nuvem mandar
+export const linhaParaFornecedor = (l: LinhaFornecedor): Fornecedor => ({
+  id: l.id, lojaId: l.loja_id, nome: l.nome, cnpj: l.cnpj, telefone: l.telefone, celular: l.celular, email: l.email,
+  endereco: l.endereco, observacoes: l.observacoes, arquivado: l.arquivado, atualizadoEm: l.atualizado_em,
+});
+export const codigoParaLinha = (c: CodigoInsumo): LinhaCodigo => ({
+  id: c.id, loja_id: c.lojaId, tipo: c.tipo, codigo: c.codigo, insumo_id: c.insumoId, embalagem: c.embalagem, atualizado_em: c.atualizadoEm,
+});
+export const linhaParaCodigo = (l: LinhaCodigo): CodigoInsumo => ({
+  id: l.id, lojaId: l.loja_id, tipo: l.tipo, codigo: l.codigo, insumoId: l.insumo_id, embalagem: l.embalagem, atualizadoEm: l.atualizado_em,
+});
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,
   custo_unitario_centavos: m.custoUnitarioCentavos, custo_total_centavos: m.custoTotalCentavos,
@@ -103,7 +126,7 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
   };
   // pagina por recebido_em (cursor do servidor) até uma página curta; PostgREST limita 1000 linhas por resposta
   async function buscarTabela<L extends { recebido_em: string }>(
-    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja' | 'clientes', cursor: string,
+    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja' | 'clientes' | 'fornecedores' | 'codigos_insumo', cursor: string,
   ): Promise<L[]> {
     const todas: L[] = [];
     for (let de = 0; ; de += PAGINA) {
@@ -146,6 +169,16 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
         const { error } = await cliente.from('clientes').upsert(c.clientes.map(clienteParaLinha), { onConflict: 'loja_id,id' });
         conferir(error);
       }
+      if (c.fornecedores.length > 0) {
+        const { error } = await cliente.from('fornecedores').upsert(c.fornecedores.map(fornecedorParaLinha), { onConflict: 'loja_id,id' });
+        conferir(error);
+      }
+      if (c.codigosInsumo.length > 0) {
+        // o mesmo código aprendido offline em dois aparelhos tem ids diferentes: conflita pela chave natural, não pelo id
+        // (0005: o trigger mantém o id da nuvem e a edição mais nova)
+        const { error } = await cliente.from('codigos_insumo').upsert(c.codigosInsumo.map(codigoParaLinha), { onConflict: 'loja_id,tipo,codigo' });
+        conferir(error);
+      }
     },
     async buscarMovimentos(desde, pagina) {
       let q = cliente.from('movimentos').select('*');
@@ -181,12 +214,15 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
       const reg = await buscarTabela<LinhaRegra & { recebido_em: string }>('regras_leve_n', cursor);
       const cfg = await buscarTabela<LinhaConfig & { recebido_em: string }>('config_loja', cursor);
       const cli = await buscarTabela<LinhaCliente & { recebido_em: string }>('clientes', cursor);
+      const forn = await buscarTabela<LinhaFornecedor & { recebido_em: string }>('fornecedores', cursor);
+      const cod = await buscarTabela<LinhaCodigo & { recebido_em: string }>('codigos_insumo', cursor);
       let maior = cursor; // nunca anda para trás
-      for (const l of [...ins, ...pro, ...reg, ...cfg, ...cli]) if (l.recebido_em > maior) maior = l.recebido_em;
+      for (const l of [...ins, ...pro, ...reg, ...cfg, ...cli, ...forn, ...cod]) if (l.recebido_em > maior) maior = l.recebido_em;
       return {
         insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto),
         regrasLeveN: reg.map(linhaParaRegra), configsLoja: cfg.map(linhaParaConfig),
-        clientes: cli.map(linhaParaCliente), cursor: maior,
+        clientes: cli.map(linhaParaCliente), fornecedores: forn.map(linhaParaFornecedor),
+        codigosInsumo: cod.map(linhaParaCodigo), cursor: maior,
       };
     },
   };

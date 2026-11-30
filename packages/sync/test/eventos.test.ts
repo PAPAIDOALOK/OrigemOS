@@ -19,7 +19,7 @@ class RemotoFalso implements Remoto {
   falhar: Error | null = null;
   async enviarMovimentos(ms: Movimento[]) { for (const m of ms) this.movimentos.set(`${m.lojaId}:${m.id}`, m); }
   async enviarCadastros(_c: Cadastros) {}
-  async buscarCadastrosDesde(cursor: string) { return { insumos: [], produtos: [], regrasLeveN: [], configsLoja: [], clientes: [], cursor }; }
+  async buscarCadastrosDesde(cursor: string) { return { insumos: [], produtos: [], regrasLeveN: [], configsLoja: [], clientes: [], fornecedores: [], codigosInsumo: [], cursor }; }
   async buscarMovimentos(desde: string | null, pagina: number) {
     return pagina === 0 ? [...this.movimentos.values()].filter((m) => desde === null || m.criadoEm > desde) : [];
   }
