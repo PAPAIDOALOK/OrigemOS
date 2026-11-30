@@ -18,7 +18,7 @@ function instalar(operador: unknown, entrar: unknown = vi.fn(async () => ana)) {
 }
 
 describe('operador do caixa', () => {
-  it('sem operador pede o PIN, mostra o erro e depois o nome com Trocar operador', async () => {
+  it('sem operador pede o PIN, mostra o erro e depois o nome no avatar com Trocar operador', async () => {
     const user = userEvent.setup();
     const entrar = vi.fn()
       .mockRejectedValueOnce(new Error('Muitas tentativas. Tente de novo em 5 minutos'))
@@ -26,22 +26,23 @@ describe('operador do caixa', () => {
     instalar(null, entrar);
     render(<App />);
     expect(await screen.findByText('Entre com seu PIN')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Trocar operador' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ana' })).toBeNull();
     await user.type(screen.getByLabelText('PIN'), '1111');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Muitas tentativas. Tente de novo em 5 minutos');
     await user.clear(screen.getByLabelText('PIN'));
     await user.type(screen.getByLabelText('PIN'), '1234');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(await screen.findByText('Operador: Ana')).toBeTruthy();
+    const avatar = await screen.findByRole('button', { name: 'Ana' });
     expect(entrar).toHaveBeenLastCalledWith('1234');
-    expect(screen.getByRole('button', { name: 'Trocar operador' })).toBeTruthy();
+    await user.click(avatar);
+    expect(screen.getByRole('menuitem', { name: 'Trocar operador' })).toBeTruthy();
     expect(screen.queryByText('Entre com seu PIN')).toBeNull();
   });
 
   it('com operador já logado mostra o nome direto', async () => {
     instalar(ana);
     render(<App />);
-    expect(await screen.findByText('Operador: Ana')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Ana' })).toBeTruthy();
   });
 });

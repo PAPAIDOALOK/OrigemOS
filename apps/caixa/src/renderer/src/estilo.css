@@ -69,32 +69,8 @@ h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.2px; }
 .icone { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
 /* ---------- casca ---------- */
-/* o menu lateral fica em casca/casca.css; a coluna dele segue a largura do menu (aberto ou recolhido) */
+/* o menu lateral e o topo ficam em casca/casca.css; a coluna do menu segue a largura dele (aberto ou recolhido) */
 .app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
-
-.topo {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px;
-  background: var(--fundo); border-bottom: 1px solid var(--borda);
-}
-.topo-titulo { margin: 0; font-size: 19px; font-weight: 800; }
-.topo-acoes { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
-.sync {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
-  border: 1px solid var(--borda); border-radius: 999px; color: var(--apagado);
-}
-.sync .icone { width: 14px; height: 14px; color: var(--sucesso); }
-.sync.erro { color: var(--perigo); border-color: var(--perigo); }
-.sync.erro .icone { color: var(--perigo); }
-.botao-icone {
-  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; padding: 0;
-  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); cursor: pointer;
-}
-.quem { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.avatar {
-  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
-  border-radius: 50%; background: var(--cor); color: var(--cor-texto); font-size: 12px; font-weight: 800;
-}
-.botao-texto { border: 0; background: none; padding: 6px 4px; color: var(--tinta); font-weight: 600; cursor: pointer; }
 
 .conteudo { min-width: 0; overflow: auto; padding: 22px 28px 40px; }
 .abas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
@@ -113,6 +89,3 @@ h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.2px; }
   background: var(--perigo-forte); color: #fff; font-weight: 600; cursor: pointer;
 }
 
-@media (max-width: 900px) {
-  .sync { display: none; }
-}

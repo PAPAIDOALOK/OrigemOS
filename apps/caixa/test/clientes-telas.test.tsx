@@ -7,6 +7,7 @@ import type { PerfilCliente } from '../src/shared/api';
 import { App } from '../src/renderer/src/App';
 import { Clientes } from '../src/renderer/src/telas/clientes/ListaClientes';
 import { FormCliente } from '../src/renderer/src/telas/clientes/FormCliente';
+import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());
 
@@ -157,13 +158,31 @@ describe('Clientes: lista', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Já existe um cliente com esse telefone: Maria Souza');
   });
 
-  it('o + abre Novo cliente', async () => {
+  it('o + abre Novo cliente, com o título e o "‹" no topo', async () => {
     const user = userEvent.setup();
     instalar();
-    render(<Clientes />);
+    render(comTopo(<Clientes />));
     await user.click(await screen.findByRole('button', { name: 'Novo cliente' }));
-    expect(screen.getByRole('heading', { name: 'Novo cliente' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Novo cliente' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cadastrar' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Página principal' })).toBeTruthy();
+  });
+
+  it('perfil põe o nome no topo; Editar cliente volta para o perfil e o perfil volta para a lista', async () => {
+    const user = userEvent.setup();
+    instalar();
+    render(comTopo(<Clientes />));
+    await user.click(await screen.findByRole('button', { name: /^Maria Souza/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Maria Souza' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Editar cliente' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Maria Souza' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull();
   });
 });
 

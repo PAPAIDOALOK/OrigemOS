@@ -4,6 +4,7 @@ import { msgErro, reais } from '@origem/ui';
 import { ErroTela } from '../comum';
 import { FormCliente, fmtTelefone } from './FormCliente';
 import { PerfilCliente } from './PerfilCliente';
+import { Pagina } from '../../casca/navegacao';
 import './clientes.css';
 
 /** Endereço principal numa linha: "Rua, número - bairro"; sem rua, `Sem endereço.` */
@@ -168,7 +169,7 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
 
 type Vista = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'editar'; cliente: Cliente } | { tipo: 'perfil'; id: string };
 
-/** Módulo Clientes: lista → novo/editar → perfil, com o "‹" de voltar como no 360giro. */
+/** Módulo Clientes: lista → novo/editar → perfil; o título e o "‹" de cada subpágina ficam no topo (como no 360giro). */
 export function Clientes() {
   const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
   const lista = () => setVista({ tipo: 'lista' });
@@ -181,20 +182,20 @@ export function Clientes() {
       </div>
     );
   }
-  const titulo = vista.tipo === 'novo' ? 'Novo cliente' : vista.tipo === 'editar' ? 'Editar cliente' : null;
-  return (
-    <div className="tela clientes">
-      <div className="cli-voltar">
-        <button type="button" className="cli-voltar-botao" aria-label="Voltar para Clientes"
-          onClick={vista.tipo === 'editar' ? () => perfil(vista.cliente.id) : lista}>‹</button>
-        {titulo && <h3>{titulo}</h3>}
-      </div>
-      {vista.tipo === 'perfil' ? (
+  if (vista.tipo === 'perfil') {
+    return (
+      <div className="tela clientes">
         <PerfilCliente key={vista.id} id={vista.id} aoEditar={(c) => setVista({ tipo: 'editar', cliente: c })} aoVoltar={lista} />
-      ) : (
+      </div>
+    );
+  }
+  const voltar = vista.tipo === 'editar' ? () => perfil(vista.cliente.id) : lista;
+  return (
+    <Pagina titulo={vista.tipo === 'novo' ? 'Novo cliente' : 'Editar cliente'} voltar={voltar}>
+      <div className="tela clientes">
         <FormCliente key={vista.tipo === 'editar' ? vista.cliente.id : 'novo'} cliente={vista.tipo === 'editar' ? vista.cliente : undefined}
-          aoSalvar={(c) => perfil(c.id)} aoCancelar={vista.tipo === 'editar' ? () => perfil(vista.cliente.id) : lista} aoAbrirCliente={perfil} />
-      )}
-    </div>
+          aoSalvar={(c) => perfil(c.id)} aoCancelar={voltar} aoAbrirCliente={perfil} />
+      </div>
+    </Pagina>
   );
 }

@@ -30,10 +30,6 @@
 
 /* ---------- nova compra / conferência ---------- */
 .cmp-nova { display: flex; flex-direction: column; gap: 16px; max-width: 976px; margin: 0 auto; }
-.cmp-voltar { display: flex; align-items: center; gap: 10px; font: 800 17px var(--fonte-titulo); }
-.tela.compras button.cmp-voltar-botao {
-  min-height: 36px; width: 36px; padding: 0; border: 0; background: transparent; color: var(--tinta); font-size: 26px; line-height: 1; box-shadow: none;
-}
 .cmp-titulo h3 { margin: 0; font: 800 22px var(--fonte-titulo); }
 .cmp-titulo p { margin: 2px 0 0; color: var(--apagado); }
 .cmp-cartao {

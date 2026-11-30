@@ -313,8 +313,10 @@ function AtacadoParaTodos({ executar }: { executar: (f: () => Promise<void>, ok?
   );
 }
 
-/** Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro. */
-/** `equipe`: as pessoas e o PIN; `administracao`: o resto (mesas, aparelhos, impressoras, categorias da cozinha, atacado). */
+/**
+ * Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro.
+ * `equipe`: as pessoas e o PIN; `administracao`: o resto (mesas, aparelhos, impressoras, categorias da cozinha, atacado).
+ */
 export function Cadastros({ parte }: { parte: 'equipe' | 'administracao' }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);

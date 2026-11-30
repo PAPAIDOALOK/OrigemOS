@@ -9,6 +9,7 @@ import { FormFornecedor } from '../fornecedores/FormFornecedor';
 import { diaLocal } from '../Posicao';
 import { InsumoNovo } from './InsumoNovo';
 import { PerguntaCodigo } from './PerguntaCodigo';
+import { usePagina } from '../../casca/navegacao';
 import { BlocoPagamento, pagamentoDaNota, pagamentoInicial, paraCompra, type EstadoPagamento } from './BlocoPagamento';
 import './compras.css';
 
@@ -82,6 +83,7 @@ function valoresDaLinha(l: Linha): { quantidade: number; custoCentavos: number }
 export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
   nota?: Conferencia; restaurando?: boolean; aoLancar: (avisos: Aviso[]) => void; aoVoltar: () => void;
 }) {
+  usePagina(nota ? 'Conferir a nota' : 'Nova compra sem nota', aoVoltar);
   const [insumos, setInsumos] = useState<Insumo[] | null>(null);
   const [fornecedores, setFornecedores] = useState<Fornecedor[] | null>(null);
   const [fornecedorId, setFornecedorId] = useState(nota?.fornecedor?.id ?? '');
@@ -246,14 +248,8 @@ export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
     }
   }
 
-  const titulo = nota ? 'Lançar nota' : 'Nova compra sem nota';
   return (
     <div className="cmp-nova">
-      <div className="cmp-voltar">
-        <button type="button" className="cmp-voltar-botao" aria-label="Voltar" onClick={aoVoltar}>‹</button>
-        <span>{titulo}</span>
-      </div>
-
       {nota ? (
         <header className="cmp-titulo">
           <h3>Conferir a nota</h3>

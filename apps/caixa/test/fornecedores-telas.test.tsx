@@ -8,6 +8,7 @@ import { App } from '../src/renderer/src/App';
 import { Fornecedores } from '../src/renderer/src/telas/fornecedores/ListaFornecedores';
 import { FormFornecedor } from '../src/renderer/src/telas/fornecedores/FormFornecedor';
 import { diaLocal } from '../src/renderer/src/telas/Posicao';
+import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());
 
@@ -229,6 +230,17 @@ describe('Fornecedores: perfil e pagar', () => {
     return { user, api };
   }
 
+  it('o nome do fornecedor vai para o topo e o "‹" volta para a lista', async () => {
+    const user = userEvent.setup();
+    instalar();
+    render(comTopo(<Fornecedores />));
+    await user.click(await screen.findByText('Ambev Distribuidora'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ambev Distribuidora' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByText('Hortifruti do Zé')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Página principal' })).toBeTruthy();
+  });
+
   it('mostra números, contas a pagar com Vencida, histórico e produtos', async () => {
     const { user, api } = await abrirPerfil();
     expect(screen.getByText('Total comprado').nextSibling?.textContent).toBe('R$ 1.370,00');
@@ -326,7 +338,7 @@ describe('Fornecedores no menu do caixa', () => {
     render(<App />);
     const botao = await screen.findByRole('button', { name: 'Fornecedores' });
     expect(await within(botao).findByText('R$ 1.320,00 a pagar')).toBeTruthy();
-    expect(document.querySelector('.menu-secao')).toBeNull();
+    expect(screen.queryByText('Em breve')).toBeNull(); // sem a antiga seção "Em breve" no menu
     await user.click(botao);
     expect(await screen.findByText('Hortifruti do Zé')).toBeTruthy();
   });

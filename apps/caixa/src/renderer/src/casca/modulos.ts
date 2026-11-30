@@ -28,6 +28,9 @@ export const ICONES = {
   sol: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   lua: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z',
   ok: 'M20 6 9 17l-5-5',
+  telaCheia: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
+  sairTelaCheia: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
+  sino: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',
 } as const;
 export type NomeIcone = keyof typeof ICONES;
 

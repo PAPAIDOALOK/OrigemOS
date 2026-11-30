@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import type { Aviso } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import { NovaCompra, type Conferencia } from './NovaCompra';
+import { usePagina } from '../../casca/navegacao';
 import './compras.css';
 
 /** Lê o arquivo como texto (FileReader: funciona no Electron e nos testes). */
@@ -25,6 +26,7 @@ export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
   const [erro, setErro] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
+  usePagina('Lançar nota', aoVoltar); // a conferência (NovaCompra) entra por cima com o título dela
 
   async function escolher(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -47,10 +49,6 @@ export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
 
   return (
     <div className="cmp-nova">
-      <div className="cmp-voltar">
-        <button type="button" className="cmp-voltar-botao" aria-label="Voltar" onClick={aoVoltar}>‹</button>
-        <span>Lançar nota</span>
-      </div>
       <section className="cmp-cartao cmp-enviar">
         <span className="cmp-enviar-icone" aria-hidden="true">
           <svg className="icone" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></svg>

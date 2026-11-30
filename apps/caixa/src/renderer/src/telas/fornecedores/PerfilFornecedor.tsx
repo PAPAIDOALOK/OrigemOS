@@ -6,6 +6,7 @@ import { ErroTela, PedirDados } from '../comum';
 import { fmtTelefone } from '../clientes/FormCliente';
 import { diaLocal } from '../Posicao';
 import { NOME_FORMA_COMPRA, PagarConta } from './PagarConta';
+import { usePagina } from '../../casca/navegacao';
 import '../clientes/clientes.css';
 import './fornecedores.css';
 
@@ -38,6 +39,8 @@ export function PerfilFornecedor({ id, versao, aoEditar, aoVoltar }: {
   const [erroEstorno, setErroEstorno] = useState<string | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // no topo: o nome do fornecedor (enquanto carrega, o do módulo) e o "‹" de volta para a lista
+  usePagina(perfil?.fornecedor.nome ?? 'Fornecedores', aoVoltar);
 
   const carregar = useCallback(async () => {
     try {

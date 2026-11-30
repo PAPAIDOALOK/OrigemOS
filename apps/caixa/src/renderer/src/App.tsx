@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import type { Pessoa } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
-import { MSG_RESTAURANDO, type EstadoSync } from '../../shared/api';
+import type { EstadoSync } from '../../shared/api';
 import { Insumos } from './telas/Insumos';
 import { Produtos } from './telas/Produtos';
 import { SimularVenda } from './telas/SimularVenda';
@@ -19,16 +19,20 @@ import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
 import { Compras } from './telas/compras/Compras';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
-import { Icone, Menu } from './casca/Menu';
+import { Menu } from './casca/Menu';
 import { EmConstrucao } from './casca/EmConstrucao';
+import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
+import { Topo } from './casca/Topo';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres, menos Compras */
 const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores', 'Compras'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-/** Situação de cada módulo para o subtítulo do item do menu (relida a cada 15 s; o que falhar fica sem texto). */
-/** `chave`: muda quando o operador entra ou troca, para reler na hora (devedores só vêm com operador). */
+/**
+ * Situação de cada módulo para o subtítulo do item do menu (relida a cada 15 s; o que falhar fica sem texto).
+ * `chave`: muda quando o operador entra ou troca, para reler na hora (devedores só vêm com operador).
+ */
 function useSituacao(chave: unknown): Situacao {
   const [s, setS] = useState<Situacao>({});
   useEffect(() => {
@@ -106,20 +110,17 @@ function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => voi
   );
 }
 
-function textoSync(s: EstadoSync | null): string {
-  if (!s || !s.ativo) return 'Sincronização: desligada';
-  if (s.restaurando) return `Sincronização: ${MSG_RESTAURANDO.toLowerCase()}${s.erro ? ` (erro: ${s.erro})` : ''}`;
-  if (s.erro) return `Sincronização: erro: ${s.erro}`;
-  if (s.ultimo) {
-    const hora = new Date(s.ultimo).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return `Sincronização: ok às ${hora}`;
-  }
-  return 'Sincronização: aguardando';
+export function App() {
+  return <NavegacaoProvider><Casca /></NavegacaoProvider>;
 }
 
-export function App() {
-  const [ativo, setAtivo] = useState<IdModulo>('caixa');
-  const [tela, setTela] = useState<Tela>('Caixa');
+/** Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal). */
+interface Aberto { id: IdModulo; tela: Tela; vez: number }
+
+function Casca() {
+  const [aberto, setAberto] = useState<Aberto>({ id: 'caixa', tela: 'Caixa', vez: 0 });
+  /** módulos visitados antes do aberto, para o "‹" voltar */
+  const [historico, setHistorico] = useState<readonly Aberto[]>([]);
   const [operador, setOperador] = useState<Pessoa | null | undefined>(undefined); // undefined: ainda perguntando ao main
   const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
@@ -148,40 +149,43 @@ export function App() {
 
   const situacao = useSituacao(operador?.id);
   const [escuro, trocarTema] = useTema();
+  const { id: ativo, tela } = aberto;
+  const setTela = (t: Tela) => setAberto((a) => ({ ...a, tela: t }));
   const modulo = itemDo(ativo);
-  /** abre um módulo do menu na primeira tela dele (sem telas: Em construção) */
+  const pagina = useNavegacao();
+
+  /**
+   * Abre um módulo do menu na página principal dele, na primeira tela (sem telas: Em construção). Ele monta de novo,
+   * então a subpágina que estava aberta sai do topo. Trocar de módulo guarda o anterior no histórico do "‹".
+   */
   function abrir(id: IdModulo, t?: Tela) {
-    setAtivo(id);
-    const primeira = t ?? itemDo(id).telas[0];
-    if (primeira) setTela(primeira);
+    const primeira = t ?? itemDo(id).telas[0] ?? tela;
+    if (id !== aberto.id) setHistorico((h) => [...h, aberto]);
+    setAberto({ id, tela: primeira, vez: aberto.vez + 1 });
   }
-  const iniciais = operador ? operador.nome.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase() : '';
+  /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
+  function voltar() {
+    if (pagina.voltar) { pagina.voltar(); return; }
+    const anterior = historico[historico.length - 1];
+    if (!anterior) return;
+    setHistorico((h) => h.slice(0, -1));
+    setAberto({ ...anterior, vez: aberto.vez + 1 });
+  }
 
   return (
     <div className="app">
       <Menu ativo={ativo} situacao={situacao} aoAbrir={(id) => abrir(id)} />
 
-      <header className="topo">
-        <h1 className="topo-titulo">{modulo.nome}</h1>
-        <div className="topo-acoes">
-          <span className={`sync${sync?.erro ? ' erro' : ''}`}><Icone nome="ok" />{textoSync(sync)}</span>
-          <button type="button" className="botao-icone" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} onClick={trocarTema}>
-            <Icone nome={escuro ? 'sol' : 'lua'} />
-          </button>
-          {operador && (
-            <div className="quem">
-              <span className="avatar" aria-hidden="true">{iniciais}</span>
-              <span>Operador: {operador.nome}</span>
-              <button type="button" className="botao-texto" onClick={() => { abrir('caixa', 'Comandas'); setTrocando(true); }}>Trocar operador</button>
-            </div>
-          )}
-        </div>
-      </header>
+      <Topo
+        titulo={pagina.titulo ?? modulo.nome} podeVoltar={pagina.voltar !== null || historico.length > 0} aoVoltar={voltar}
+        sync={sync} escuro={escuro} aoTrocarTema={trocarTema}
+        operador={operador ?? null} aoTrocarOperador={() => { abrir('caixa', 'Comandas'); setTrocando(true); }}
+      />
 
       <main className="conteudo">
         <AvisoImpressao aoAbrir={() => abrir('caixa', 'Cozinha')} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
-          <>
+          <Fragment key={aberto.vez}>
             {modulo.telas.length > 1 && (
               <div className="abas" role="tablist" aria-label={modulo.nome}>
                 {modulo.telas.map((t) => (
@@ -207,7 +211,7 @@ export function App() {
               : tela === 'Clientes' ? <Clientes />
               : tela === 'Fornecedores' ? <Fornecedores />
               : <SimularVenda restaurando={restaurando} />}
-          </>
+          </Fragment>
         )}
       </main>
     </div>

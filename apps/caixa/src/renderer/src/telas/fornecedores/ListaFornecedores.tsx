@@ -170,7 +170,7 @@ export function ListaFornecedores({ versao, aoNovo, aoAbrir, aoEditar }: {
 type Janela = { tipo: 'novo' } | { tipo: 'editar'; fornecedor: Fornecedor } | null;
 
 /**
- * Módulo Fornecedores: lista → perfil, com o "‹" de voltar; Novo/Editar fornecedor abrem como janela por cima.
+ * Módulo Fornecedores: lista → perfil (o nome e o "‹" ficam no topo); Novo/Editar fornecedor abrem como janela por cima.
  * As classes visuais são as de Clientes (`.tela.clientes`), para as duas telas ficarem iguais.
  */
 export function Fornecedores() {
@@ -184,12 +184,7 @@ export function Fornecedores() {
       {perfil === null ? (
         <ListaFornecedores versao={versao} aoNovo={() => setJanela({ tipo: 'novo' })} aoAbrir={setPerfil} aoEditar={editar} />
       ) : (
-        <>
-          <div className="cli-voltar">
-            <button type="button" className="cli-voltar-botao" aria-label="Voltar para Fornecedores" onClick={() => setPerfil(null)}>‹</button>
-          </div>
-          <PerfilFornecedor key={perfil} id={perfil} versao={versao} aoEditar={editar} aoVoltar={() => setPerfil(null)} />
-        </>
+        <PerfilFornecedor key={perfil} id={perfil} versao={versao} aoEditar={editar} aoVoltar={() => setPerfil(null)} />
       )}
       {janela && (
         <FormFornecedor key={janela.tipo === 'editar' ? janela.fornecedor.id : 'novo'}

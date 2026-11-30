@@ -67,10 +67,6 @@
 }
 .cli-confirmacao p { margin: 0; font-weight: 600; }
 
-/* ---------- voltar + título da tela interna ---------- */
-.cli-voltar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.cli-voltar h3 { margin: 0; font-size: 19px; font-weight: 800; }
-.tela.clientes .cli-voltar-botao { min-height: 36px; width: 36px; padding: 0; border: 0; background: transparent; color: var(--tinta); font-size: 26px; line-height: 1; }
 
 /* ---------- novo / editar ---------- */
 .cli-form { max-width: 620px; margin: 0 auto; padding: 16px 0 8px; display: flex; flex-direction: column; gap: 26px; }

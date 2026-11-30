@@ -10,6 +10,7 @@
 .logo-marca { fill: var(--cor); }
 .logo-cor { fill: var(--vermelho); }
 .logo-claro { fill: var(--texto); }
+.logo-furo { fill: none; stroke: var(--cor-texto); stroke-width: 6; }
 
 .menu-lista { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px; display: flex; flex-direction: column; gap: 6px; }
 .menu-fixos {
@@ -57,6 +58,55 @@
 .menu.recolhido .modulo { justify-content: center; padding: 7px; }
 .menu.recolhido .modulo-texto { display: none; }
 
+/* Barra do topo igual ao 360giro (prints suppliers e compras-sem-nota_nova): 56 px, "‹" e título à esquerda;
+   selo em pílula com contorno amarelo, tela cheia, tema, sino e avatar à direita. */
+.topo {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 0 20px 0 16px;
+  background: var(--fundo); border-bottom: 1px solid var(--borda);
+}
+.topo-esquerda { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.topo-voltar {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex-shrink: 0;
+  border: 0; border-radius: 8px; background: none; color: var(--tinta); cursor: pointer;
+}
+.topo-voltar:hover { background: var(--superficie-2); }
+.topo-voltar .icone { width: 16px; height: 16px; stroke-width: 2.2; }
+.topo-titulo { margin: 0 0 0 4px; font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-acoes { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 13.5px; }
+.topo-selo {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; margin-right: 8px; padding: 0 12px;
+  border: 1px solid var(--cor); border-radius: var(--raio); background: var(--cor-suave); color: var(--aviso); font-weight: 700; white-space: nowrap;
+}
+.topo-selo .icone { width: 15px; height: 15px; }
+.topo-selo.erro { border-color: var(--perigo); background: var(--perigo-suave); color: var(--perigo); }
+.topo-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: var(--raio); background: none; color: var(--apagado); cursor: pointer;
+}
+.topo-icone:hover, .topo-icone[aria-expanded='true'] { background: var(--superficie-2); color: var(--texto); }
+.topo-janelinha-ancora { position: relative; }
+.topo-quem {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; margin-left: 6px; padding: 0 6px 0 4px;
+  border: 0; border-radius: var(--raio); background: none; font-weight: 700; cursor: pointer;
+}
+.topo-quem:hover, .topo-quem[aria-expanded='true'] { background: var(--superficie-2); }
+.topo-avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 50%; background: var(--cor); color: var(--cor-texto); font-size: 11.5px; font-weight: 800;
+}
+.topo-nome { font-size: 14.5px; white-space: nowrap; }
+.topo-janelinha {
+  position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; min-width: 200px; padding: 12px 14px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
+  color: var(--apagado); white-space: nowrap;
+}
+.topo-janelinha[role='menu'] { padding: 6px; }
+.topo-janelinha [role='menuitem'] {
+  display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none;
+  color: var(--texto); font-weight: 600; text-align: left; cursor: pointer;
+}
+.topo-janelinha [role='menuitem']:hover { background: var(--superficie-2); }
+
 /* página Em construção */
 .em-construcao {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -78,4 +128,5 @@
   .menu .modulo { justify-content: center; padding: 7px; }
   .menu .modulo-texto { display: none; }
   .menu-recolher { display: none; }
+  .topo-selo, .topo-nome { display: none; }
 }

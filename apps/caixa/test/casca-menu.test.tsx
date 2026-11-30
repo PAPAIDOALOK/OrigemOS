@@ -36,7 +36,7 @@ const nomes = (el: HTMLElement): string[] => within(el).getAllByRole('button').m
 describe('menu lateral igual ao 360giro', () => {
   it('mostra os módulos na ordem exata, com os 3 fixos num grupo separado embaixo', () => {
     render(<Menu ativo="caixa" situacao={{}} aoAbrir={() => {}} />);
-    const lista = screen.getByRole('group', { name: 'Módulos' });
+    const lista = screen.getByRole('group', { name: 'Lista de módulos' });
     const fixos = screen.getByRole('group', { name: 'Fixos' });
     expect(nomes(lista)).toEqual(ORDEM);
     expect(nomes(fixos)).toEqual(FIXOS);
@@ -72,7 +72,7 @@ describe('menu lateral igual ao 360giro', () => {
     await user.click(await screen.findByRole('button', { name: 'Chat' }));
     expect(screen.getByText('Este módulo está sendo construído. Em breve ele aparece aqui.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Chat', level: 2 })).toBeTruthy();
-    expect(screen.queryByText('Em breve', { selector: '.menu-secao' })).toBeNull();
+    expect(screen.queryByText('Em breve')).toBeNull(); // sem a antiga seção "Em breve" no menu
   });
 
   it('Equipe abre só Pessoas e Administração abre o resto', async () => {

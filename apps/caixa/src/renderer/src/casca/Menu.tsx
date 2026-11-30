@@ -12,7 +12,7 @@ export function Logo() {
   return (
     <svg className="logo" viewBox="0 0 220 64" role="img" aria-label="Origem">
       <circle cx="32" cy="32" r="27" className="logo-marca" />
-      <circle cx="32" cy="32" r="12" fill="none" stroke="#0a0a0a" strokeWidth="6" />
+      <circle cx="32" cy="32" r="12" className="logo-furo" />
       <text x="68" y="44"><tspan className="logo-claro">orig</tspan><tspan className="logo-cor">em</tspan></text>
     </svg>
   );
@@ -56,7 +56,7 @@ export function Menu({ ativo, situacao, aoAbrir }: PropsMenu) {
   return (
     <nav className={`menu${recolhido ? ' recolhido' : ''}`} aria-label="Módulos">
       <div className="menu-logo"><Logo /></div>
-      <div className="menu-lista" role="group" aria-label="Módulos">
+      <div className="menu-lista" role="group" aria-label="Lista de módulos">
         {MENU.filter((m) => !m.fixo).map(item)}
       </div>
       <div className="menu-fixos" role="group" aria-label="Fixos">

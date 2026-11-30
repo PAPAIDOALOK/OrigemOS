@@ -5,6 +5,7 @@ import type { PerfilCliente as DadosPerfil } from '../../../../shared/api';
 import { ErroTela, EVENTO_OPERADOR, PedirDados, useExecutor } from '../comum';
 import { fmtTelefone } from './FormCliente';
 import { ReceberFiado } from './ReceberFiado';
+import { usePagina } from '../../casca/navegacao';
 import './clientes.css';
 
 const data = (iso: string): string => new Date(iso).toLocaleDateString('pt-BR');
@@ -47,6 +48,8 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
   const [aberta, setAberta] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [estornar, setEstornar] = useState<string | null>(null);
+  // no topo: o nome do cliente (enquanto carrega, o do módulo) e o "‹" de volta para a lista
+  usePagina(perfil?.cliente.nome ?? 'Clientes', aoVoltar);
 
   const carregar = useCallback(async () => {
     try {

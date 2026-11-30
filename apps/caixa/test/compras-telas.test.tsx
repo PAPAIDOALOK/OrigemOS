@@ -9,6 +9,7 @@ import type { CodigoInsumo, LancamentoCompra } from '@origem/db';
 import { Compras } from '../src/renderer/src/telas/compras/Compras';
 import { NovaCompra } from '../src/renderer/src/telas/compras/NovaCompra';
 import { diaLocal } from '../src/renderer/src/telas/Posicao';
+import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());
 
@@ -405,6 +406,32 @@ describe('Lançar nota', () => {
         { tipo: 'ean', codigo: '7891149103102', insumoId: null, embalagem: null },
       ],
     });
+  });
+
+  it('o topo mostra Lançar nota, depois Conferir a nota; o "‹" volta um passo de cada vez', async () => {
+    instalar();
+    const user = userEvent.setup();
+    render(comTopo(<Compras />));
+    await user.click(await screen.findByRole('button', { name: 'Lançar nota' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Lançar nota' })).toBeTruthy();
+    await user.upload(screen.getByLabelText('Arquivo da nota'), new File([XML], 'nota.xml', { type: 'text/xml' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Conferir a nota' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lançar nota' })).toBeTruthy();
+    expect(botao('Enviar a nota')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('heading', { name: 'Histórico' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Página principal' })).toBeTruthy();
+  });
+
+  it('Compra sem nota: o título vai para o topo e o "‹" volta para o histórico', async () => {
+    instalar();
+    const user = userEvent.setup();
+    render(comTopo(<Compras />));
+    await user.click(await screen.findByRole('button', { name: 'Compra sem nota' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Nova compra sem nota' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('heading', { name: 'Histórico' })).toBeTruthy();
   });
 
   it('nota já lançada mostra o erro e não deixa lançar', async () => {
