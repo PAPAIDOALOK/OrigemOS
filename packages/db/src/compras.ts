@@ -1,10 +1,10 @@
 import {
-  comprasDoLivro, contasAPagar, contaVencida, exigirGerente, exigirMotivo, montarEvento, parcelasDe, totalDaCompra, validarCompra,
+  comprasDoLivro, contasAPagar, contaVencida, dataValida, exigirGerente, exigirMotivo, montarEvento, parcelasDe, totalDaCompra, validarCompra,
   type Autor, type Aviso, type CompraResumo, type ContaAPagar, type Contexto, type EmitenteNota, type Evento,
   type FormaPagamentoCompra, type Fornecedor, type Insumo, type Movimento, type NovaCompra,
 } from '@origem/core';
 import { salvarCodigo } from './codigos';
-import { executarComandoCaixa, gravarEventos, paraEvento, sessaoAberta } from './comandas';
+import { executarComandoCaixa, gravarEventos, jaExecutado, paraEvento, sessaoAberta } from './comandas';
 import type { SqlDriver } from './driver';
 import { buscarFornecedorPorId, fornecedorPorCnpj, salvarFornecedor } from './fornecedores';
 import { repo } from './repo';
@@ -29,25 +29,7 @@ export interface LancamentoCompra extends NovaCompra {
   aprender: { tipo: 'ean' | 'fornecedor'; codigo: string; insumoId: string | null; embalagem: string | null }[];
 }
 
-/**
- * Idempotência: true se a chave já foi executada nesta loja; senão a registra na transação (some junto se falhar).
- * Mesma tabela e regra dos comandos de comanda e caixa.
- */
-function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string): boolean {
-  if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [ctx.lojaId, chave])) return true;
-  db.run('INSERT INTO comandos_executados (loja_id, id, criado_em) VALUES (?, ?, ?)', [ctx.lojaId, chave, ctx.agora]);
-  return false;
-}
-
 const diaSaoPaulo = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit' });
-
-function dataValida(d: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-  if (!m) return false;
-  const [ano, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const t = new Date(Date.UTC(ano, mes - 1, dia));
-  return t.getUTCFullYear() === ano && t.getUTCMonth() === mes - 1 && t.getUTCDate() === dia;
-}
 
 /** Fator da embalagem no insumo (null = unidade principal, fator 1); erros com as mensagens da Entrada. */
 function fatorDe(insumos: Map<string, Insumo>, insumoId: string, embalagem: string | null): number {

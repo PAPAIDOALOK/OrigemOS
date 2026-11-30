@@ -178,7 +178,7 @@ export function executarComandoCaixa(
  * Idempotência: true se a chave já foi executada nesta loja; senão a registra (na transação do comando,
  * então some junto se o comando falhar). Sem chave, nunca é repetido.
  */
-function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string | null): boolean {
+export function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string | null): boolean {
   if (chave === null) return false;
   if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [ctx.lojaId, chave])) return true;
   db.run('INSERT INTO comandos_executados (loja_id, id, criado_em) VALUES (?, ?, ?)', [ctx.lojaId, chave, ctx.agora]);

@@ -31,7 +31,8 @@ export function parcelasDe(c: NovaCompra): Parcela[] {
   return c.pagamento.parcelas;
 }
 
-function dataValida(d: string): boolean {
+/** Data AAAA-MM-DD que existe no calendário. */
+export function dataValida(d: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
   if (!m) return false;
   const [ano, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];

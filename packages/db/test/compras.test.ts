@@ -211,6 +211,20 @@ describe('dinheiro do caixa', () => {
     expect(saldo('coca')).toBe(12);
   });
 
+  it('erro dentro da sangria (aparelho que não é o caixa) desfaz a compra inteira', () => {
+    abrirCaixa();
+    const celular: Autor = { ...caixa, origem: 'celular', aparelho: 'cel-1' };
+    expect(() => lancarCompra(db, daNota('c1', { pagamento: { tipo: 'pago', forma: 'dinheiro_caixa', pagoEm: '2026-11-28' } }), celular, ctx()))
+      .toThrow('Só o caixa pode fazer isso');
+    expect(eventosCompras(db, 'L1')).toEqual([]);
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'compra:c1' })).toEqual([]);
+    expect(listarFornecedores(db, 'L1')).toEqual([]);
+    expect(acharCodigo(db, 'L1', 'ean', '7894900011517')).toBeUndefined();
+    expect(sessaoAberta(db, 'L1')!.esperadoDinheiroCentavos).toBe(200000);
+    // a chave de idempotência também sumiu: o caixa consegue lançar a mesma compra
+    expect(lancarCompra(db, daNota('c1', { pagamento: { tipo: 'pago', forma: 'dinheiro_caixa', pagoEm: '2026-11-28' } }), caixa, ctx()).jaExecutado).toBe(false);
+  });
+
   it('pago no lançamento: sangria; o estorno da compra estorna o pagamento e devolve com suprimento', () => {
     abrirCaixa();
     salvarFornecedor(db, fornecedorF1());
