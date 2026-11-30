@@ -46,6 +46,19 @@ describe('validarCompra / parcelasDe', () => {
     expect(() => validarCompra(base({ pagamento: { tipo: 'a_prazo', parcelas: [{ numero: 1, vencimento: '2026-13-01', valorCentavos: 65000 }] } })))
       .toThrow('Vencimento inválido');
   });
+  it('parcelas inválidas: sem parcelas, valor não inteiro ou ≤ 0, números fora de 1..n ou repetidos', () => {
+    const aPrazo = (parcelas: { numero: number; vencimento: string; valorCentavos: number }[]) =>
+      base({ pagamento: { tipo: 'a_prazo', parcelas } });
+    const p = (numero: number, valorCentavos: number) => ({ numero, vencimento: '2026-12-10', valorCentavos });
+    expect(() => validarCompra(aPrazo([]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(1, 65000), p(2, 0)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(1, 75000), p(2, -10000)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(1, 32500.5), p(2, 32499.5)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(1, 30000), p(1, 35000)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(1, 30000), p(3, 35000)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(0, 30000), p(1, 35000)]))).toThrow('Parcelas inválidas');
+    expect(() => validarCompra(aPrazo([p(2, 30000), p(1, 35000)]))).not.toThrow();
+  });
 });
 
 describe('contasAPagar', () => {

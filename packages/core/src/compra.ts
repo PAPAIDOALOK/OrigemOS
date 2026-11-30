@@ -53,6 +53,12 @@ export function validarCompra(c: NovaCompra): void {
     return;
   }
   const parcelas = c.pagamento.parcelas;
+  const numeros = new Set(parcelas.map((p) => p.numero));
+  if (parcelas.length === 0 || numeros.size !== parcelas.length
+    || parcelas.some((p) => !Number.isInteger(p.numero) || p.numero < 1 || p.numero > parcelas.length
+      || !Number.isInteger(p.valorCentavos) || p.valorCentavos <= 0)) {
+    throw new Error('Parcelas inválidas');
+  }
   for (const p of parcelas) {
     if (!dataValida(p.vencimento)) throw new Error('Vencimento inválido');
   }
