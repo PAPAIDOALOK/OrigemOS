@@ -15,12 +15,12 @@ interface LinhaEvento {
   dados: string; pessoa_id: string; aparelho: string; criado_em: string;
 }
 
-const paraEvento = (r: LinhaEvento): Evento => ({
+export const paraEvento = (r: LinhaEvento): Evento => ({
   ...JSON.parse(r.dados), id: r.id, lojaId: r.loja_id, comandaId: r.comanda_id, sessaoId: r.sessao_id,
   pessoaId: r.pessoa_id, aparelho: r.aparelho, criadoEm: r.criado_em, tipo: r.tipo,
 }) as Evento;
 
-function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
+export function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
   if (eventos.length > 0) repo.marcarBancoEmUso(db);
   for (const e of eventos) {
     const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;

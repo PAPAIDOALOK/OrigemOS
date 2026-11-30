@@ -78,8 +78,7 @@ describe('migração v5', () => {
     );
 
     migrar(v4);
-    expect(VERSAO_SCHEMA).toBe(5);
-    expect(v4.get<{ user_version: number }>('PRAGMA user_version')!.user_version).toBe(5);
+    expect(v4.get<{ user_version: number }>('PRAGMA user_version')!.user_version).toBe(VERSAO_SCHEMA);
     expect(repo.listarProdutos(v4, 'L1').map((p) => [p.id, p.precoCentavos])).toEqual([['p1', 800]]);
     expect(lerConfigLoja(v4, 'L1')).toEqual({
       lojaId: 'L1', descontoMaximoPercentual: 15, atacado: { modo: 'horario', inicio: '10:00', fim: '12:00', fuso: 'America/Sao_Paulo' },

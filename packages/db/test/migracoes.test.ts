@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { driverNodeSqlite, migrar, MIGRACOES, repo, SCHEMA, VERSAO_SCHEMA } from '../src';
+import {
+  acharCodigo, driverNodeSqlite, listarClientes, listarFornecedores, migrar, MIGRACOES, repo, SCHEMA, VERSAO_SCHEMA,
+} from '../src';
 
 const versao = (db: ReturnType<typeof driverNodeSqlite>) => db.get<{ user_version: number }>('PRAGMA user_version')!.user_version;
 
@@ -53,5 +55,22 @@ describe('migrar (PRAGMA user_version)', () => {
     migrar(db);
     expect(versao(db)).toBe(VERSAO_SCHEMA);
     expect(repo.listarMovimentos(db, { lojaId: 'L1' })[0]?.custoTotalCentavos).toBe(30);
+  });
+});
+
+describe('migração v6', () => {
+  it('banco na v5 com cliente migra para a v6 e mantém os dados', () => {
+    const v5 = driverNodeSqlite(':memory:');
+    for (const m of MIGRACOES.slice(0, 5)) v5.exec(m);
+    v5.exec('PRAGMA user_version = 5');
+    v5.run(
+      `INSERT INTO clientes (id, loja_id, nome, telefone, atualizado_em) VALUES ('k1', 'L1', 'João', '11988881111', '2026-11-29T20:00:00Z')`,
+    );
+    migrar(v5);
+    expect(VERSAO_SCHEMA).toBe(6);
+    expect(versao(v5)).toBe(6);
+    expect(listarClientes(v5, 'L1').map((c) => c.nome)).toEqual(['João']);
+    expect(listarFornecedores(v5, 'L1')).toEqual([]);
+    expect(acharCodigo(v5, 'L1', 'ean', '789')).toBeUndefined();
   });
 });

@@ -231,6 +231,39 @@ CREATE INDEX idx_clientes_atualizado ON clientes (atualizado_em);
 
 ALTER TABLE config_loja ADD COLUMN atacado_para_todos INTEGER NOT NULL DEFAULT 1;
 `,
+  // v6: fornecedores (cnpj só dígitos, único entre os não arquivados da loja, conferido no repo; endereco em JSON) e os
+  // códigos que a loja aprende nas notas (EAN ou 'cnpj:cProd' do fornecedor -> insumo). Só acrescenta.
+  `
+CREATE TABLE fornecedores (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  cnpj TEXT,
+  telefone TEXT NOT NULL DEFAULT '',
+  celular TEXT NOT NULL DEFAULT '',
+  email TEXT,
+  endereco TEXT,
+  observacoes TEXT NOT NULL DEFAULT '',
+  arquivado INTEGER NOT NULL DEFAULT 0,
+  atualizado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_fornecedores_loja_cnpj ON fornecedores (loja_id, cnpj);
+CREATE INDEX idx_fornecedores_atualizado ON fornecedores (atualizado_em);
+
+CREATE TABLE codigos_insumo (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  insumo_id TEXT,
+  embalagem TEXT,
+  atualizado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (loja_id, tipo, codigo)
+);
+CREATE INDEX idx_codigos_insumo_atualizado ON codigos_insumo (atualizado_em);
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;
