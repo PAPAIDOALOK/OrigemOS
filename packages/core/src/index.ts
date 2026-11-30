@@ -14,3 +14,4 @@ export * from './promocao';
 export * from './vitrine';
 export * from './cliente';
 export * from './fiado';
+export * from './fornecedor';
