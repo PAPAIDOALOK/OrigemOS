@@ -39,8 +39,10 @@ function baixarCsv(nome: string, texto: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = nome;
+  document.body.appendChild(a); // fora do documento, alguns navegadores ignoram o clique
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // revogar na hora pode cortar o download
 }
 
 interface Item { produto: Produto; custo: number; fazer: number | null }

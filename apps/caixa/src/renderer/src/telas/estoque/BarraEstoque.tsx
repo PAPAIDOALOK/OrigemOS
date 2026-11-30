@@ -43,11 +43,11 @@ const CUSTOS = [
 /**
  * Barra das abas Produtos / Insumos / Fabricação própria (prints do Estoque): busca, filtros Categoria e Custo,
  * ações (cada aba mostra as suas), engrenagem e, embaixo, o contador e a escolha Cartões / Lista.
- * Uma ação sem função (`undefined`) não aparece; `custo` nulo esconde o filtro de custo.
+ * Uma ação sem função (`undefined`) não aparece; `categorias` ou `custo` nulos escondem o filtro.
  */
 export function BarraEstoque(props: {
   busca: string; aoBuscar: (t: string) => void;
-  categorias: readonly string[]; categoria: string; aoCategoria: (c: string) => void;
+  categorias: readonly string[] | null; categoria: string; aoCategoria: (c: string) => void;
   custo: FiltroCusto | null; aoCusto: (c: FiltroCusto) => void;
   aoExportar?: () => void; aoContagem?: () => void; aoEtiquetas?: () => void; aoConfig: () => void;
   contador: string; vista: Vista; aoVista: (v: Vista) => void;
@@ -63,8 +63,10 @@ export function BarraEstoque(props: {
           <input type="search" aria-label="Buscar" placeholder="Nome, código da unidade ou do pacote" value={props.busca}
             onChange={(e) => props.aoBuscar(e.target.value)} />
         </label>
-        <Chip rotulo="Categoria" valor={props.categoria} aoMudar={props.aoCategoria}
-          opcoes={[{ valor: '', texto: 'Todas' }, ...props.categorias.map((c) => ({ valor: c, texto: c }))]} />
+        {props.categorias !== null && (
+          <Chip rotulo="Categoria" valor={props.categoria} aoMudar={props.aoCategoria}
+            opcoes={[{ valor: '', texto: 'Todas' }, ...props.categorias.map((c) => ({ valor: c, texto: c }))]} />
+        )}
         {props.custo !== null && (
           <Chip rotulo="Custo" valor={props.custo} opcoes={CUSTOS} aoMudar={(v) => props.aoCusto(v as FiltroCusto)} />
         )}

@@ -16,7 +16,7 @@ interface Item { insumo: Insumo; saldo: Saldo | undefined; custo: number }
 
 /**
  * Aba Insumos: o cadastro de insumos com o saldo de hoje (o que ficava em Posição), o mínimo e o custo médio.
- * Abaixo do mínimo ganha o selo, como na lista antiga.
+ * Abaixo do mínimo ganha o selo, como na lista antiga. Sem filtro de categoria: insumo não tem categoria.
  */
 export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
   vista: Vista; aoVista: (v: Vista) => void; aoAbrir: (id: string) => void; aoContagem: () => void; aoConfig: () => void;
@@ -24,7 +24,6 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
-  const [categoria, setCategoria] = useState('');
   const [custo, setCusto] = useState<FiltroCusto>('todos');
 
   useEffect(() => {
@@ -52,7 +51,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
   return (
     <>
       <BarraEstoque
-        busca={busca} aoBuscar={setBusca} categorias={[]} categoria={categoria} aoCategoria={setCategoria}
+        busca={busca} aoBuscar={setBusca} categorias={null} categoria="" aoCategoria={() => undefined}
         custo={custo} aoCusto={setCusto} aoContagem={aoContagem} aoConfig={aoConfig}
         contador={`${visiveis.length} de ${todos.length} insumos`} vista={vista} aoVista={aoVista}
       />

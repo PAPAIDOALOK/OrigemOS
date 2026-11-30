@@ -170,6 +170,54 @@ describe('Estoque — abas do 360giro', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Vodka');
   });
 
+  it('uma linha só: abas e botão no mesmo topo; busca, filtros, ações e engrenagem na mesma barra', async () => {
+    fakeApi();
+    const user = userEvent.setup();
+    render(<Estoque restaurando={false} />);
+    await screen.findByRole('button', { name: /Long neck/ });
+    const topo = screen.getByRole('tablist').parentElement!;
+    expect(topo.contains(screen.getByRole('button', { name: 'Cadastrar / Lançar produto' }))).toBe(true);
+    const barra = screen.getByLabelText('Buscar').closest('label')!.parentElement!;
+    const filhos = [...barra.children];
+    for (const el of [
+      screen.getByLabelText('Categoria').closest('label')!, screen.getByLabelText('Custo').closest('label')!,
+      screen.getByRole('button', { name: 'Exportar' }), screen.getByRole('button', { name: 'Contagem' }),
+      screen.getByRole('button', { name: 'Etiquetas de preço' }), screen.getByRole('button', { name: 'Configurações do Estoque' }),
+    ]) expect(filhos).toContain(el);
+    // Insumos não tem categoria: o chip some (como o Custo some em Fabricação própria)
+    await user.click(screen.getByRole('tab', { name: 'Insumos' }));
+    await screen.findByRole('button', { name: /Vodka/ });
+    expect(screen.queryByLabelText('Categoria')).toBeNull();
+    expect(screen.getByLabelText('Custo')).toBeTruthy();
+  });
+
+  it('Exportar baixa o CSV por um link no documento e só revoga a URL depois', async () => {
+    fakeApi();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const criar = vi.fn(() => 'blob:csv');
+    const revogar = vi.fn();
+    Object.assign(URL, { createObjectURL: criar, revokeObjectURL: revogar });
+    let noDocumento = false;
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      noDocumento = document.body.contains(this);
+    });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<Estoque restaurando={false} />);
+      await screen.findByRole('button', { name: /Long neck/ });
+      await user.click(screen.getByRole('button', { name: 'Exportar' }));
+      expect(criar).toHaveBeenCalledTimes(1);
+      expect(clique).toHaveBeenCalledTimes(1);
+      expect(noDocumento).toBe(true);
+      expect(revogar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(revogar).toHaveBeenCalledWith('blob:csv');
+    } finally {
+      clique.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('Balança fica em construção', async () => {
     fakeApi();
     const user = userEvent.setup();

@@ -4,12 +4,14 @@
 
 .tela.estoque button { font-size: 14px; min-height: 0; }
 
-.est-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-.tela.estoque .est-topo .abas { margin: 0; }
-.tela.estoque .aba { height: 40px; padding: 0 18px; border-radius: 999px; font-size: 14.5px; }
-.est-botoes { display: flex; gap: 10px; margin-left: auto; }
+/* uma linha só, como no print: as abas à esquerda (rolam de lado se faltar espaço, nunca quebram) e o botão à direita */
+.est-topo { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-bottom: 16px; }
+.tela.estoque .est-topo .abas { flex: 0 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tela.estoque .est-topo .abas::-webkit-scrollbar { display: none; }
+.tela.estoque .aba { flex-shrink: 0; height: 38px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
+.est-botoes { display: flex; gap: 10px; margin-left: auto; flex-shrink: 0; }
 .tela.estoque .est-botoes button {
-  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border-radius: var(--raio); font-size: 14.5px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: var(--raio); font-size: 13.5px; font-weight: 700; white-space: nowrap;
 }
 .tela.estoque .est-botoes .est-secundario { background: var(--superficie); border-color: var(--borda-forte); }
 
@@ -18,10 +20,12 @@
   background: var(--aviso-suave); color: var(--aviso); font-weight: 600;
 }
 
-/* barra: busca larga, chips, ações em texto e a engrenagem */
-.est-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* barra numa linha só: busca larga (flex: 1), chips, ações em texto e a engrenagem */
+.est-barra { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.est-barra > * { flex-shrink: 0; }
+.tela.estoque .est-barra > .est-busca { flex-shrink: 1; }
 .est-busca {
-  flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
+  flex: 1 1 auto; min-width: 180px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
   background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio);
 }
 .est-busca:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
@@ -35,13 +39,14 @@
 .est-chip:focus-within { border-color: var(--cor); }
 .est-chip-rotulo { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--apagado); line-height: 1.1; }
 .est-chip select {
-  border: 0; padding: 0 2px 0 0; background: transparent; font-weight: 800; font-size: 15px; cursor: pointer; outline: none;
+  max-width: 130px; border: 0; padding: 0 2px 0 0; background: transparent; font-weight: 800; font-size: 15px; cursor: pointer; outline: none;
+  text-overflow: ellipsis;
 }
 .est-chip select option { background: var(--superficie); color: var(--texto); }
 
 .tela.estoque .est-acao {
   display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px;
-  border: 0; background: none; color: var(--texto); font-size: 13.5px; font-weight: 600;
+  border: 0; background: none; color: var(--texto); font-size: 13.5px; font-weight: 600; white-space: nowrap;
 }
 .tela.estoque .est-acao .icone { width: 16px; height: 16px; color: var(--apagado); }
 .tela.estoque .est-acao:hover, .tela.estoque .est-engrenagem:hover { background: var(--superficie-2); }
