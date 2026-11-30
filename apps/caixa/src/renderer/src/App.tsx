@@ -3,7 +3,6 @@ import type { Pessoa } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import { MSG_RESTAURANDO, type EstadoSync } from '../../shared/api';
 import { Insumos } from './telas/Insumos';
-import { Entrada } from './telas/Entrada';
 import { Produtos } from './telas/Produtos';
 import { SimularVenda } from './telas/SimularVenda';
 import { Contagem } from './telas/Contagem';
@@ -17,14 +16,15 @@ import { Cadastros } from './telas/Cadastros';
 import { AvisoImpressao, Cozinha } from './telas/Cozinha';
 import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
+import { Compras } from './telas/compras/Compras';
 import { EVENTO_OPERADOR } from './telas/comum';
 
 export const TELAS = [
-  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda', 'Clientes', 'Fornecedores',
+  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Compras', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda', 'Clientes', 'Fornecedores',
 ] as const;
 type Tela = (typeof TELAS)[number];
-/** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores'];
+/** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres, menos Compras */
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores', 'Compras'];
 
 const ICONES = {
   caixa: 'M3 6h18v12H3zM3 10h18M7 15h3',
@@ -47,7 +47,7 @@ type NomeIcone = keyof typeof ICONES;
 interface Modulo { id: string; nome: string; icone: NomeIcone; telas: readonly Tela[] }
 export const MODULOS: readonly Modulo[] = [
   { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa', 'Balcão', 'Comandas', 'Cozinha'] },
-  { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Insumos', 'Posição', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Simular venda', 'Importar'] },
+  { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Insumos', 'Posição', 'Produtos', 'Compras', 'Contagem', 'Perdas', 'Simular venda', 'Importar'] },
   { id: 'clientes', nome: 'Clientes', icone: 'clientes', telas: ['Clientes'] },
   { id: 'fornecedores', nome: 'Fornecedores', icone: 'fornecedor', telas: ['Fornecedores'] },
   { id: 'cadastros', nome: 'Equipe e loja', icone: 'equipe', telas: ['Cadastros'] },
@@ -264,7 +264,7 @@ export function App() {
           <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
         ) : tela === 'Caixa' ? <Caixa /> : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
           : tela === 'Cozinha' ? <Cozinha /> : tela === 'Cadastros' ? <Cadastros />
-          : tela === 'Insumos' ? <Insumos /> : tela === 'Entrada' ? <Entrada restaurando={restaurando} />
+          : tela === 'Insumos' ? <Insumos /> : tela === 'Compras' ? <Compras restaurando={restaurando} />
           : tela === 'Produtos' ? <Produtos />
           : tela === 'Contagem' ? <Contagem restaurando={restaurando} />
           : tela === 'Perdas' ? <Perdas restaurando={restaurando} />

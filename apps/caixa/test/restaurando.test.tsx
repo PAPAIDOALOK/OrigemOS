@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { Insumo, Produto } from '@origem/core';
 import { App } from '../src/renderer/src/App';
 import { Contagem } from '../src/renderer/src/telas/Contagem';
-import { Entrada } from '../src/renderer/src/telas/Entrada';
+import { NovaCompra } from '../src/renderer/src/telas/compras/NovaCompra';
 import { Perdas } from '../src/renderer/src/telas/Perdas';
 import { SimularVenda } from '../src/renderer/src/telas/SimularVenda';
 import { MSG_RESTAURANDO } from '../src/shared/api';
@@ -28,7 +28,8 @@ function fakeApi(restaurando: boolean) {
     saldos: vi.fn(async () => []),
     custosBase: vi.fn(async () => ({})),
     simularVenda: vi.fn(async () => ({ movimentos: [], avisos: [], custoTeoricoCentavos: 0 })),
-    registrarEntrada: vi.fn(async () => ({})),
+    listarFornecedores: vi.fn(async () => []),
+    sessaoAberta: vi.fn(async () => null),
     registrarPerda: vi.fn(async () => ({})),
     registrarContagem: vi.fn(async () => []),
     registrarVenda: vi.fn(async () => ({ avisos: [], jaRegistrada: false })),
@@ -42,13 +43,12 @@ const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HT
 afterEach(() => cleanup());
 
 describe('restaurando dados da nuvem', () => {
-  it('Entrada, Perdas, Contagem e Simular venda desabilitam o registrar com o aviso', async () => {
+  it('Compra sem nota, Perdas, Contagem e Simular venda desabilitam o registrar com o aviso', async () => {
     fakeApi(true);
     const user = userEvent.setup();
 
-    render(<Entrada restaurando />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    expect(botao(MSG_RESTAURANDO).disabled).toBe(true);
+    render(<NovaCompra restaurando aoLancar={() => {}} aoVoltar={() => {}} />);
+    expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
 
     render(<Perdas restaurando />);

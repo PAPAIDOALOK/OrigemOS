@@ -4,7 +4,6 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Insumo, Saldo } from '@origem/core';
 import { AVISO_MUDANCA, Insumos } from '../src/renderer/src/telas/Insumos';
-import { Entrada } from '../src/renderer/src/telas/Entrada';
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const cerveja: Insumo = { ...base, id: 'cerveja', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [{ nome: 'fardo', fator: 12 }] };
@@ -16,7 +15,6 @@ function fakeApi(insumos: Insumo[], saldos: Saldo[]) {
     listarInsumos: vi.fn(async () => insumos),
     saldos: vi.fn(async () => saldos),
     salvarInsumo: vi.fn(async (_i: Insumo) => undefined),
-    registrarEntrada: vi.fn(async (_e: unknown) => ({})),
     listarMovimentos: vi.fn(async (_f?: unknown): Promise<unknown[]> => []),
   };
   (window as unknown as { api: unknown }).api = api;
@@ -89,45 +87,6 @@ describe('Insumos', () => {
   });
 });
 
-describe('Entrada', () => {
-  it('mostra o custo unitário antes de confirmar e registra', async () => {
-    const api = fakeApi([cerveja, vodka], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.selectOptions(screen.getByLabelText('Embalagem'), 'fardo');
-    await user.clear(screen.getByLabelText('Quantidade'));
-    await user.type(screen.getByLabelText('Quantidade'), '2');
-    await user.type(screen.getByLabelText('Custo total'), '60,00');
-    expect(screen.getByText('R$ 2,50 por un')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(api.registrarEntrada).toHaveBeenCalledWith({ insumoId: 'cerveja', embalagem: 'fardo', quantidade: 2, custoTotalCentavos: 6000 });
-    expect(await screen.findByText('Entrada registrada')).toBeTruthy();
-  });
-
-  it('custo inválido mostra Valor inválido', async () => {
-    const api = fakeApi([cerveja], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.type(screen.getByLabelText('Custo total'), 'abc');
-    expect(screen.getByText('Valor inválido')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(api.registrarEntrada).not.toHaveBeenCalled();
-  });
-
-  it('mostra o erro da api', async () => {
-    const api = fakeApi([cerveja], []);
-    api.registrarEntrada.mockRejectedValueOnce(new Error('falhou'));
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.type(screen.getByLabelText('Custo total'), '10,00');
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(await screen.findByText('falhou')).toBeTruthy();
-  });
-});
-
 describe('Insumos: embalagens e lista', () => {
   it('adiciona e remove embalagens; salva só as restantes', async () => {
     const api = fakeApi([], []);
@@ -177,93 +136,7 @@ describe('Insumos: embalagens e lista', () => {
   });
 });
 
-describe('Entrada: validações e rótulos', () => {
-  it('unitário fracionário não vira zero: 5.000 g por R$ 20,00 = R$ 0,004 por g', async () => {
-    const geloKg: Insumo = { ...gelo, embalagens: [{ nome: 'saco', fator: 5000 }] };
-    fakeApi([geloKg], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Gelo' }));
-    await user.selectOptions(screen.getByLabelText('Embalagem'), 'saco');
-    await user.type(screen.getByLabelText('Custo total'), '20,00');
-    expect(screen.getByText('R$ 0,004 por g')).toBeTruthy();
-  });
-
-  it('quantidade em pt-BR: "1.000" é mil, não 1', async () => {
-    const api = fakeApi([gelo], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Gelo' }));
-    await user.clear(screen.getByLabelText('Quantidade'));
-    await user.type(screen.getByLabelText('Quantidade'), '1.000');
-    await user.type(screen.getByLabelText('Custo total'), '10,00');
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(api.registrarEntrada).toHaveBeenCalledWith(expect.objectContaining({ quantidade: 1000 }));
-  });
-
-  it('garrafa mostra "por garrafa"', async () => {
-    fakeApi([vodka], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Vodka' }));
-    await user.clear(screen.getByLabelText('Quantidade'));
-    await user.type(screen.getByLabelText('Quantidade'), '4');
-    await user.type(screen.getByLabelText('Custo total'), '200,00');
-    expect(screen.getByText('R$ 50,00 por garrafa')).toBeTruthy();
-  });
-
-  it('custo vazio bloqueia e mostra a mensagem uma vez', async () => {
-    const api = fakeApi([cerveja], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(api.registrarEntrada).not.toHaveBeenCalled();
-    expect(screen.getAllByText('Informe o custo total')).toHaveLength(1);
-  });
-
-  it('quantidade inválida bloqueia e mostra a mensagem uma vez', async () => {
-    const api = fakeApi([cerveja], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.clear(screen.getByLabelText('Quantidade'));
-    await user.type(screen.getByLabelText('Quantidade'), '0');
-    await user.type(screen.getByLabelText('Custo total'), '10,00');
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(api.registrarEntrada).not.toHaveBeenCalled();
-    expect(screen.getAllByText('Quantidade inválida')).toHaveLength(1);
-  });
-
-  it('custo inválido mostra "Valor inválido" uma só vez após confirmar', async () => {
-    fakeApi([cerveja], []);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.type(screen.getByLabelText('Custo total'), 'abc');
-    await user.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
-    expect(screen.getAllByText('Valor inválido')).toHaveLength(1);
-  });
-});
-
 describe('cliques duplos', () => {
-  it('Entrada: dois cliques em Confirmar registram uma vez só', async () => {
-    const api = fakeApi([cerveja], []);
-    const g = adiada<object>();
-    api.registrarEntrada.mockImplementation(() => g.promessa);
-    const user = userEvent.setup();
-    render(<Entrada />);
-    await user.click(await screen.findByRole('button', { name: 'Cerveja' }));
-    await user.type(screen.getByLabelText('Custo total'), '10,00');
-    const botao = screen.getByRole('button', { name: 'Confirmar entrada' });
-    await user.dblClick(botao);
-    expect(api.registrarEntrada).toHaveBeenCalledTimes(1);
-    expect((botao as HTMLButtonElement).disabled).toBe(true);
-    g.resolver({});
-    expect(await screen.findByText('Entrada registrada')).toBeTruthy();
-    expect((botao as HTMLButtonElement).disabled).toBe(false);
-  });
-
   it('Novo insumo: dois cliques em Salvar gravam uma vez só', async () => {
     const api = fakeApi([], []);
     const g = adiada<undefined>();
