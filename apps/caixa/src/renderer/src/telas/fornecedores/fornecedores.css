@@ -1,0 +1,71 @@
+/* Fornecedores: a lista e o perfil usam as classes de Clientes (clientes.css); aqui ficam a janela Novo/Editar
+   fornecedor (print suppliers do 360giro: duas colunas, rótulo em cima, bandeira +55) e os detalhes de contas a pagar.
+   A janela não depende de .tela.clientes, porque a compra (Estoque › Compras) também abre ela. Só variáveis do tema. */
+
+/* ---------- janela Novo / Editar fornecedor ---------- */
+.forn-fundo {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
+  padding: 40px 16px; overflow-y: auto; background: rgba(0, 0, 0, 0.6);
+}
+.forn-janela {
+  width: min(512px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 24px;
+  background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: 14px; box-shadow: var(--sombra); color: var(--texto);
+}
+.forn-janela-cabeca { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
+.forn-janela-cabeca h3 { margin: 0; font: 800 19px var(--fonte-titulo); }
+.forn-janela button.forn-fechar {
+  width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--apagado);
+  font-size: 22px; line-height: 1; box-shadow: none;
+}
+.forn-janela button.forn-fechar:hover { color: var(--texto); }
+.forn-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.forn-campo { display: flex; flex-direction: column; min-width: 0; }
+.forn-rotulo { margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+.forn-janela input, .forn-janela textarea {
+  width: 100%; min-height: 40px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
+  background: var(--controle); color: var(--texto);
+}
+.forn-janela input:focus, .forn-janela textarea:focus { outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.forn-janela input::placeholder, .forn-janela textarea::placeholder { color: var(--apagado); }
+.forn-janela textarea { min-height: 80px; resize: vertical; }
+.forn-mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: 0.02em; }
+.forn-aviso { margin: 0; color: var(--apagado); font-size: 12.5px; line-height: 1.45; }
+.forn-janela .erro { color: var(--perigo); margin: 6px 0 0; font-size: 13.5px; font-weight: 600; }
+.forn-erro-campo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.forn-janela button.forn-link {
+  min-height: 0; padding: 4px 0; border: 0; background: none; box-shadow: none; color: var(--tinta);
+  text-decoration: underline; font-size: 13.5px;
+}
+
+/* telefone com a bandeira e o +55 dentro da caixa, como no print */
+.forn-telefone { display: flex; align-items: center; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); }
+.forn-telefone:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.forn-ddi { display: inline-flex; align-items: center; align-self: stretch; padding: 0 10px 0 12px; border-right: 1px solid var(--borda); }
+.forn-prefixo { padding-left: 12px; font-size: 15px; }
+.forn-janela .forn-telefone input { border: 0; background: transparent; box-shadow: none; padding-left: 6px; }
+
+.forn-janela-rodape { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 6px; }
+.forn-janela-rodape button { min-width: 120px; }
+
+/* ---------- lista ---------- */
+.forn-selos { align-self: center; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cli-selo.forn-vencida { background: transparent; box-shadow: inset 0 0 0 1px var(--perigo); color: var(--perigo); }
+
+/* ---------- perfil ---------- */
+.forn-vence { min-width: 120px; }
+.tela.fornecedores .cli-recebimento button.primario { min-height: 36px; padding: 6px 16px; }
+.tela.fornecedores button.forn-recolher {
+  align-self: flex-start; min-height: 36px; padding: 6px 14px; background: transparent; color: var(--apagado); font-weight: 700;
+}
+.tela.fornecedores .cli-compra .forn-situacao-paga { background: var(--sucesso-suave); color: var(--sucesso); }
+.tela.fornecedores .cli-compra .forn-situacao-estornada { background: var(--superficie-2); color: var(--apagado); }
+.forn-item { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.forn-produto-custo { display: inline-flex; align-items: baseline; gap: 10px; }
+.tela.fornecedores .cli-dialogo input.forn-data {
+  width: 100%; min-height: 40px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
+  background: var(--controle);
+}
+
+@media (max-width: 600px) {
+  .forn-linha { grid-template-columns: 1fr; }
+}

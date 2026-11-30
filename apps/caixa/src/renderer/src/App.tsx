@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Pessoa } from '@origem/core';
-import { msgErro } from '@origem/ui';
+import { msgErro, reais } from '@origem/ui';
 import { MSG_RESTAURANDO, type EstadoSync } from '../../shared/api';
 import { Insumos } from './telas/Insumos';
 import { Entrada } from './telas/Entrada';
@@ -16,14 +16,15 @@ import { Caixa } from './telas/Caixa';
 import { Cadastros } from './telas/Cadastros';
 import { AvisoImpressao, Cozinha } from './telas/Cozinha';
 import { Clientes } from './telas/clientes/ListaClientes';
+import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
 import { EVENTO_OPERADOR } from './telas/comum';
 
 export const TELAS = [
-  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda', 'Clientes',
+  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Cadastros', 'Insumos', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Posição', 'Importar', 'Simular venda', 'Clientes', 'Fornecedores',
 ] as const;
 type Tela = (typeof TELAS)[number];
 /** telas que precisam do operador (quem lança e recebe); as de estoque seguem livres */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores'];
 
 const ICONES = {
   caixa: 'M3 6h18v12H3zM3 10h18M7 15h3',
@@ -48,11 +49,12 @@ export const MODULOS: readonly Modulo[] = [
   { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa', 'Balcão', 'Comandas', 'Cozinha'] },
   { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Insumos', 'Posição', 'Produtos', 'Entrada', 'Contagem', 'Perdas', 'Simular venda', 'Importar'] },
   { id: 'clientes', nome: 'Clientes', icone: 'clientes', telas: ['Clientes'] },
+  { id: 'fornecedores', nome: 'Fornecedores', icone: 'fornecedor', telas: ['Fornecedores'] },
   { id: 'cadastros', nome: 'Equipe e loja', icone: 'equipe', telas: ['Cadastros'] },
 ];
 /** módulos do mapa (docs/telas/MAPA-360giro.md) que ainda vão ser construídos */
 const EM_BREVE: readonly { nome: string; icone: NomeIcone }[] = [
-  { nome: 'Promoções', icone: 'promocao' }, { nome: 'Fornecedores', icone: 'fornecedor' },
+  { nome: 'Promoções', icone: 'promocao' },
   { nome: 'Financeiro', icone: 'financeiro' }, { nome: 'Pedidos & Delivery', icone: 'pedidos' }, { nome: 'Minha loja', icone: 'loja' },
   { nome: 'Relatórios', icone: 'relatorio' },
 ];
@@ -97,6 +99,10 @@ function useSituacao(chave: unknown): Situacao {
         const devendo = (await window.api.devedores()).filter((d) => d.devidoCentavos > 0).length;
         nova['clientes'] = devendo === 0 ? { texto: 'em dia' } : { texto: `${devendo} devendo`, alerta: true };
       } catch { /* sem dado (sem operador, a lista de devedores não vem) */ }
+      try {
+        const aPagar = (await window.api.aPagarPorFornecedor()).reduce((t, f) => t + f.saldoCentavos, 0);
+        nova['fornecedores'] = aPagar === 0 ? { texto: 'nada a pagar' } : { texto: `${reais(aPagar)} a pagar`, alerta: true };
+      } catch { /* sem dado (sem operador, as contas não vêm) */ }
       if (vivo) setS(nova);
     };
     void ler();
@@ -251,8 +257,8 @@ export function App() {
           </div>
         )}
         {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
-        {/* Clientes: o topo já diz "Clientes" e as telas internas têm o próprio título (como no 360giro) */}
-        <h2 className={modulo.telas.length > 1 || tela === 'Clientes' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+        {/* Clientes e Fornecedores: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
+        <h2 className={modulo.telas.length > 1 || tela === 'Clientes' || tela === 'Fornecedores' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
         {COM_OPERADOR.includes(tela) && operador === undefined ? <p>Carregando…</p>
           : COM_OPERADOR.includes(tela) && (!operador || trocando) ? (
           <EntrarOperador aoEntrar={(p) => { setOperador(p); setTrocando(false); }} aoCancelar={operador ? () => setTrocando(false) : null} />
@@ -265,6 +271,7 @@ export function App() {
           : tela === 'Posição' ? <Posicao />
           : tela === 'Importar' ? <Importar />
           : tela === 'Clientes' ? <Clientes />
+          : tela === 'Fornecedores' ? <Fornecedores />
           : <SimularVenda restaurando={restaurando} />}
       </main>
     </div>

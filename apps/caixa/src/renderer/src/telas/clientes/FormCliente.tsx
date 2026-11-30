@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { normalizarTelefone, validarCliente, type Cliente, type Endereco } from '@origem/core';
+import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { normalizarTelefone, validarCliente, type Cliente } from '@origem/core';
 import { msgErro } from '@origem/ui';
+import { useEnderecoComCep } from '../endereco';
 import './clientes.css';
 
 const soDigitos = (t: string): string => t.replace(/\D/g, '');
@@ -13,16 +14,10 @@ export function fmtTelefone(telefone: string): string {
   return telefone;
 }
 
-const fmtCep = (cep: string): string => {
-  const d = soDigitos(cep).slice(0, 8);
-  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
-};
-
 export const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
-const ENDERECO_VAZIO: Endereco = { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', referencia: '' };
 const PREFIXO_DUPLICADO = 'Já existe um cliente com esse telefone';
 
 type CampoErro = 'nome' | 'telefone' | 'email' | 'aniversario' | 'documento' | 'geral';
@@ -80,47 +75,16 @@ export function FormCliente({ cliente, aoSalvar, aoCancelar, aoAbrirCliente }: {
   const [documento, setDocumento] = useState(cliente?.documento ?? '');
   const [ie, setIe] = useState(cliente?.inscricaoEstadual ?? '');
   const [razao, setRazao] = useState(cliente?.razaoSocial ?? '');
-  const [end, setEnd] = useState<Endereco>(() => {
-    const e = { ...ENDERECO_VAZIO, ...(cliente?.endereco ?? {}) };
-    return { ...e, cep: fmtCep(e.cep) };
-  });
+  const { end, mudarEnd, mudarCep, avisoCep, montar: montarEndereco } = useEnderecoComCep(cliente?.endereco);
   const [obs, setObs] = useState(cliente?.observacoes ?? '');
   const [erro, setErro] = useState<string | null>(null);
   const [duplicado, setDuplicado] = useState<Cliente | null>(null);
-  const [avisoCep, setAvisoCep] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const cepPedido = useRef('');
-
-  const mudarEnd = (campo: keyof Endereco, valor: string) => setEnd((e) => ({ ...e, [campo]: valor }));
-
-  async function mudarCep(valor: string) {
-    const cep = fmtCep(valor);
-    mudarEnd('cep', cep);
-    setAvisoCep(null);
-    const d = soDigitos(cep);
-    if (d.length !== 8 || d === cepPedido.current) return;
-    cepPedido.current = d;
-    try {
-      const achado = await window.api.buscarCep(d);
-      if (cepPedido.current !== d) return; // já digitaram outro CEP
-      setEnd((e) => ({
-        ...e,
-        rua: achado.rua || e.rua, bairro: achado.bairro || e.bairro, cidade: achado.cidade || e.cidade, uf: achado.uf || e.uf,
-      }));
-    } catch (err) {
-      if (cepPedido.current === d) { setAvisoCep(msgErro(err)); cepPedido.current = ''; }
-    }
-  }
 
   function montar(): Cliente {
     const tel = normalizarTelefone(telefone);
     const doc = soDigitos(documento);
     const t = (s: string): string => s.trim();
-    const endereco: Endereco = {
-      cep: soDigitos(end.cep), rua: t(end.rua), numero: t(end.numero), complemento: t(end.complemento), bairro: t(end.bairro),
-      cidade: t(end.cidade), uf: t(end.uf).toUpperCase(), referencia: t(end.referencia),
-    };
-    const temEndereco = Object.values(endereco).some((v) => v !== '');
     return {
       id: cliente?.id ?? crypto.randomUUID(),
       lojaId: cliente?.lojaId ?? '', // o caixa grava com a loja dele
@@ -133,7 +97,7 @@ export function FormCliente({ cliente, aoSalvar, aoCancelar, aoAbrirCliente }: {
       documento: doc || null,
       razaoSocial: empresa ? t(razao) || null : null,
       inscricaoEstadual: empresa ? t(ie) || null : null,
-      endereco: temEndereco ? endereco : null,
+      endereco: montarEndereco(),
       observacoes: t(obs),
       atacadoLiberado: cliente?.atacadoLiberado ?? false,
       arquivado: cliente?.arquivado ?? false,
