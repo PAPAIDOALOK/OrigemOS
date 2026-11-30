@@ -353,7 +353,7 @@ export function Cadastros({ parte }: { parte: 'equipe' | 'administracao' }) {
   const semGerente = dados !== null && !dados.pessoas.some((p) => p.ativo && p.gerente);
   return (
     <section className="tela cadastros">
-      {semGerente && <p className="nota">Cadastre o primeiro gerente</p>}
+      {semGerente && parte === 'equipe' && <p className="nota">Cadastre o primeiro gerente</p>}
       <ErroTela erro={erro} />
       {ok && <p className="ok" role="status">{ok}</p>}
       {dados && parte === 'equipe' && <Pessoas pessoas={dados.pessoas} executar={executar} />}

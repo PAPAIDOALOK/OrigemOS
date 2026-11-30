@@ -149,6 +149,13 @@ describe('Cadastros', () => {
     expect(await screen.findByText('Cadastre o primeiro gerente')).toBeTruthy();
   });
 
+  it('sem gerente, Administração não mostra o aviso (cadastrar gerente é em Equipe)', async () => {
+    instalar({ listarPessoas: vi.fn(async () => []) });
+    render(<Cadastros parte="administracao" />);
+    expect(await screen.findByText('Impressoras')).toBeTruthy();
+    expect(screen.queryByText('Cadastre o primeiro gerente')).toBeNull();
+  });
+
   it('com gerente não mostra o aviso', async () => {
     instalar();
     render(<Cadastros parte="equipe" />);

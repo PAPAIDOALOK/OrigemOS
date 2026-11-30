@@ -56,6 +56,7 @@ describe('menu lateral igual ao 360giro', () => {
     const { unmount } = render(<Menu ativo="caixa" situacao={{}} aoAbrir={() => {}} />);
     await user.click(screen.getByRole('button', { name: 'Recolher menu' }));
     expect(screen.getByRole('navigation', { name: 'Módulos' }).classList.contains('recolhido')).toBe(true);
+    expect(localStorage.getItem('origem.caixa.menu')).toBe('1');
     unmount();
     const segundo = render(<Menu ativo="caixa" situacao={{}} aoAbrir={() => {}} />);
     expect(screen.getByRole('navigation', { name: 'Módulos' }).classList.contains('recolhido')).toBe(true);

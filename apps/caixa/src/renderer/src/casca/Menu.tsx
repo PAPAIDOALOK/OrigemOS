@@ -18,7 +18,7 @@ export function Logo() {
   );
 }
 
-const CHAVE_RECOLHIDO = 'origem.caixa.menuRecolhido';
+const CHAVE_RECOLHIDO = 'origem.caixa.menu';
 
 /** Menu recolhido (só ícones): a escolha fica guardada. */
 function useRecolhido(): [boolean, () => void] {

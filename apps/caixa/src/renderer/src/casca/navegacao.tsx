@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
  * Navegação por páginas (como no 360giro): uma subpágina avisa o topo do título dela e do que fazer no "‹".
  * Guarda uma pilha: a última subpágina montada é a que vale (ex.: Lançar nota → Conferir a nota), e ao
  * desmontar ela sai e a de baixo volta a valer.
+ * Atenção: pai e filho que registram subpágina não podem montar no mesmo commit (o efeito do filho roda antes, e o pai fica por cima com o título e o "‹" errados).
  */
 interface Pagina { id: string; titulo: string; voltar: { current: () => void } }
 interface Registro {
