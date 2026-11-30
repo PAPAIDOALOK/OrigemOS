@@ -6,6 +6,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as XLSX from 'xlsx';
 import { Importar } from '../src/renderer/src/telas/Importar';
+import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
+import { comTopo } from './topo-de-teste';
 
 function fakeApi() {
   const api = {
@@ -69,5 +71,21 @@ describe('Importar', () => {
     await user.click(screen.getByRole('button', { name: 'Confirmar importação' }));
     await screen.findByText('Importação concluída');
     expect((api.salvarProduto.mock.calls[0] as unknown as [{ precoCentavos: number }])[0].precoCentavos).toBe(2990);
+  });
+
+  it('abre pelo Estoque: Cadastrar / Lançar produto → Importar lista de outro sistema, e importa igual', async () => {
+    const api = Object.assign(fakeApi(), {
+      listarInsumos: vi.fn(async () => []), saldos: vi.fn(async () => []), custosBase: vi.fn(async () => ({})),
+    });
+    const user = userEvent.setup();
+    render(comTopo(<Estoque restaurando={false} />));
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' }));
+    await user.click(screen.getByRole('button', { name: 'Importar lista de outro sistema' }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Importar lista de outro sistema');
+    await user.upload(screen.getByLabelText('Planilha do cardápio'), csv());
+    expect(await screen.findByText('4 novos, 0 atualizados, 1 ignorada')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Confirmar importação' }));
+    expect(await screen.findByText('Importação concluída')).toBeTruthy();
+    expect(api.salvarProduto).toHaveBeenCalledTimes(4);
   });
 });

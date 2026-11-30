@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { lerNfe, type CompraResumo, type Fornecedor, type Insumo } from '@origem/core';
 import type { CodigoInsumo, LancamentoCompra } from '@origem/db';
-import { Compras } from '../src/renderer/src/telas/compras/Compras';
+import { LancarNota } from '../src/renderer/src/telas/compras/LancarNota';
 import { NovaCompra } from '../src/renderer/src/telas/compras/NovaCompra';
 import { diaLocal } from '../src/renderer/src/telas/Posicao';
 import { comTopo } from './topo-de-teste';
@@ -65,19 +65,22 @@ const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HT
 const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 const busca = () => screen.getByPlaceholderText('Bipe o produto ou pesquise pelo nome');
 
-describe('Compras: histórico', () => {
-  it('vazio mostra o convite e os dois botões do topo', async () => {
+/** O histórico de compras fica na página Lançar nota, embaixo do cartão "Enviar a nota" (print inventory_notas). */
+const paginaNota = () => <LancarNota aoVoltar={() => {}} />;
+
+describe('Lançar nota: histórico', () => {
+  it('vazio mostra o convite do print embaixo do cartão Enviar a nota', async () => {
     instalar();
-    render(<Compras />);
-    expect(await screen.findByText('As compras e notas que você lançar aparecem aqui, com o fornecedor, os produtos e o que entrou no estoque.')).toBeTruthy();
-    expect(botao('Lançar nota')).toBeTruthy();
-    expect(botao('Compra sem nota')).toBeTruthy();
+    render(paginaNota());
+    expect(await screen.findByText('As notas que você enviar aparecem aqui, com o fornecedor, os produtos e o que entrou no estoque.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Histórico' })).toBeTruthy();
+    expect(botao('Enviar a nota')).toBeTruthy();
   });
 
   it('uma linha por compra; tocar abre os detalhes e Estornar compra pede motivo e PIN do gerente', async () => {
     const api = instalar({ listarCompras: vi.fn(async () => [compraNota, compraPedido]) });
     const user = userEvent.setup();
-    render(<Compras />);
+    render(paginaNota());
     const nota = await screen.findByRole('button', { name: /NF 1234/ });
     expect(nota.textContent).toContain('Ambev Distribuidora');
     expect(nota.textContent).toContain('01/11/2026');
@@ -104,7 +107,7 @@ describe('Compras: histórico', () => {
       estornarCompra: vi.fn(async () => { throw new Error('Estorne os pagamentos antes.'); }),
     });
     const user = userEvent.setup();
-    render(<Compras />);
+    render(paginaNota());
     await user.click(await screen.findByRole('button', { name: /NF 1234/ }));
     await user.click(botao('Estornar compra'));
     await user.type(screen.getByLabelText('Motivo'), 'x');
@@ -116,7 +119,7 @@ describe('Compras: histórico', () => {
   it('compra estornada não oferece estornar de novo', async () => {
     instalar({ listarCompras: vi.fn(async () => [{ ...compraNota, situacao: 'estornada' }]) });
     const user = userEvent.setup();
-    render(<Compras />);
+    render(paginaNota());
     const nota = await screen.findByRole('button', { name: /NF 1234/ });
     expect(nota.textContent).toContain('Estornada');
     await user.click(nota);
@@ -128,8 +131,8 @@ describe('Compra sem nota', () => {
   it('duas linhas pagas em Pix: mostra o unitário e lança com os valores', async () => {
     const api = instalar();
     const user = userEvent.setup();
-    render(<Compras />);
-    await user.click(await screen.findByRole('button', { name: 'Compra sem nota' }));
+    const aoLancar = vi.fn();
+    render(<NovaCompra aoLancar={aoLancar} aoVoltar={() => {}} />);
     expect(await screen.findByRole('heading', { name: 'Nova compra sem nota' })).toBeTruthy();
     expect(screen.getByText('Dá entrada no estoque dos produtos que você já tem.')).toBeTruthy();
     expect(screen.getByText('Bipe ou pesquise os produtos da compra.')).toBeTruthy();
@@ -173,8 +176,8 @@ describe('Compra sem nota', () => {
       ],
       pagamento: { tipo: 'pago', forma: 'pix', pagoEm: diaLocal() },
     });
-    // volta ao histórico, relido
-    await waitFor(() => expect(api.listarCompras).toHaveBeenCalledTimes(2));
+    // devolve os avisos para quem abriu (o Estoque leva ao histórico, em Lançar nota)
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledWith([]));
   });
 
   it('bipar código conhecido adiciona a linha com a embalagem; desconhecido pergunta o insumo e aprende', async () => {
@@ -352,8 +355,7 @@ describe('Compra sem nota', () => {
 
 describe('Lançar nota', () => {
   async function enviarNota(user: ReturnType<typeof userEvent.setup>) {
-    render(<Compras />);
-    await user.click(await screen.findByRole('button', { name: 'Lançar nota' }));
+    render(paginaNota());
     expect(screen.getByText('O XML da nota do fornecedor. O sistema lê os produtos, você confere e lança. O arquivo não fica guardado.')).toBeTruthy();
     expect(screen.getByText('Foto e PDF: em breve. Por enquanto, envie o XML.')).toBeTruthy();
     expect(botao('Enviar a nota')).toBeTruthy();
@@ -411,27 +413,44 @@ describe('Lançar nota', () => {
   it('o topo mostra Lançar nota, depois Conferir a nota; o "‹" volta um passo de cada vez', async () => {
     instalar();
     const user = userEvent.setup();
-    render(comTopo(<Compras />));
-    await user.click(await screen.findByRole('button', { name: 'Lançar nota' }));
+    const aoVoltar = vi.fn();
+    render(comTopo(<LancarNota aoVoltar={aoVoltar} />));
     expect(screen.getByRole('heading', { level: 1, name: 'Lançar nota' })).toBeTruthy();
     await user.upload(screen.getByLabelText('Arquivo da nota'), new File([XML], 'nota.xml', { type: 'text/xml' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Conferir a nota' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Lançar nota' })).toBeTruthy();
     expect(botao('Enviar a nota')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Voltar' }));
     expect(await screen.findByRole('heading', { name: 'Histórico' })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: 'Página principal' })).toBeTruthy();
+    expect(aoVoltar).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(aoVoltar).toHaveBeenCalledTimes(1);
   });
 
-  it('Compra sem nota: o título vai para o topo e o "‹" volta para o histórico', async () => {
+  it('depois de lançar a nota, volta para o histórico relido, com os avisos da compra', async () => {
+    const api = instalar({
+      conferirNota: vi.fn(async () => ({ nota: NOTA, fornecedor: null, ligacoes: [codigo(NOTA.itens[0]!.ean!, 'coca', 'CX'), codigo('g', 'gelo', 'saco'), codigo('x', null, null)], jaLancadaEm: null })),
+      lancarCompra: vi.fn(async () => ({ compra: compraNota, avisos: [{ tipo: 'estoque_negativo', insumoId: 'gelo' }] })),
+    });
+    const user = userEvent.setup();
+    render(comTopo(paginaNota()));
+    await waitFor(() => expect(api.listarCompras).toHaveBeenCalledTimes(1));
+    await user.upload(screen.getByLabelText('Arquivo da nota'), new File([XML], 'nota.xml', { type: 'text/xml' }));
+    await user.click(await screen.findByRole('button', { name: 'Lançar a nota' }));
+    expect(api.lancarCompra).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Estoque de Gelo ficou negativo')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Lançar nota' })).toBeTruthy();
+    await waitFor(() => expect(api.listarCompras).toHaveBeenCalledTimes(2));
+  });
+
+  it('Compra sem nota: o título vai para o topo e o "‹" chama o voltar de quem abriu', async () => {
     instalar();
     const user = userEvent.setup();
-    render(comTopo(<Compras />));
-    await user.click(await screen.findByRole('button', { name: 'Compra sem nota' }));
+    const aoVoltar = vi.fn();
+    render(comTopo(<NovaCompra aoLancar={() => {}} aoVoltar={aoVoltar} />));
     expect(screen.getByRole('heading', { level: 1, name: 'Nova compra sem nota' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
-    expect(await screen.findByRole('heading', { name: 'Histórico' })).toBeTruthy();
+    expect(aoVoltar).toHaveBeenCalledTimes(1);
   });
 
   it('nota já lançada mostra o erro e não deixa lançar', async () => {

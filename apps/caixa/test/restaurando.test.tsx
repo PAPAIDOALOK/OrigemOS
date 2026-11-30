@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { Insumo, Produto } from '@origem/core';
 import { App } from '../src/renderer/src/App';
 import { Contagem } from '../src/renderer/src/telas/Contagem';
+import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
 import { NovaCompra } from '../src/renderer/src/telas/compras/NovaCompra';
 import { Perdas } from '../src/renderer/src/telas/Perdas';
 import { SimularVenda } from '../src/renderer/src/telas/SimularVenda';
@@ -79,6 +80,28 @@ describe('restaurando dados da nuvem', () => {
     await user.click(await screen.findByRole('tab', { name: 'Trocas e devoluções' })); // Perdas fica aqui
     expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.registrarPerda).not.toHaveBeenCalled();
+    // Simular venda (teste) fica no fim das Configurações do Estoque (engrenagem)
+    await user.click(screen.getByRole('tab', { name: 'Produtos' }));
+    await user.click(await screen.findByRole('button', { name: 'Configurações do Estoque' }));
+    await user.click(await screen.findByRole('button', { name: /Long neck/ }));
+    // dois bloqueados: o Aplicar do Estoque mínimo e o registrar do Simular venda
+    const bloqueados = screen.getAllByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement[];
+    expect(bloqueados).toHaveLength(2);
+    expect(bloqueados.every((b) => b.disabled)).toBe(true);
+    expect(api.registrarVenda).not.toHaveBeenCalled();
+  });
+
+  it('Lançar compra sem nota (Cadastrar / Lançar produto) fica bloqueada durante a restauração', async () => {
+    const api = Object.assign(fakeApi(true), { acharCodigoBarras: vi.fn(async () => null), lancarCompra: vi.fn() });
+    const user = userEvent.setup();
+    render(<Estoque restaurando />);
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' }));
+    await user.click(screen.getByRole('button', { name: 'Lançar compra sem nota' }));
+    await user.type(await screen.findByPlaceholderText('Bipe o produto ou pesquise pelo nome'), 'Cerveja{Enter}');
+    await user.type(screen.getByLabelText('Custo total'), '10,00');
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    expect(botao(MSG_RESTAURANDO).disabled).toBe(true);
+    expect(api.lancarCompra).not.toHaveBeenCalled();
   });
 
   it('sem restauração os botões seguem normais', async () => {

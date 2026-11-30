@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Aviso, CompraResumo, Insumo } from '@origem/core';
 import { fmtNum, msgErro, reais } from '@origem/ui';
 import { ErroTela, PedirDados } from '../comum';
-import { LancarNota } from './LancarNota';
-import { NovaCompra } from './NovaCompra';
 import '../clientes/clientes.css';
 import './compras.css';
 
@@ -18,11 +16,11 @@ function textoAviso(a: Aviso, insumos: Map<string, Insumo>): string {
 }
 
 /**
- * Estoque › Compras: os botões Lançar nota e Compra sem nota e o histórico (uma linha por compra; tocar abre os
- * itens e o Estornar compra, que pede motivo e PIN de gerente).
+ * Histórico de compras e notas (fica embaixo do cartão "Enviar a nota", como no print inventory_notas): uma linha por
+ * compra; tocar abre os itens e o Estornar compra, que pede motivo e PIN de gerente. `avisos`: os da compra que acabou
+ * de ser lançada (estoque negativo, insumo que sumiu), mostrados no topo.
  */
-export function Compras({ restaurando = false }: { restaurando?: boolean }) {
-  const [modo, setModo] = useState<'historico' | 'sem-nota' | 'nota'>('historico');
+export function HistoricoCompras({ avisos: avisosIniciais = [] }: { avisos?: readonly Aviso[] }) {
   const [compras, setCompras] = useState<CompraResumo[] | null>(null);
   const [nomes, setNomes] = useState<Map<string, string>>(new Map());
   const [insumos, setInsumos] = useState<Map<string, Insumo>>(new Map());
@@ -30,7 +28,7 @@ export function Compras({ restaurando = false }: { restaurando?: boolean }) {
   const [estornando, setEstornando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [erroEstorno, setErroEstorno] = useState<string | null>(null);
-  const [avisos, setAvisos] = useState<string[]>([]);
+  const [avisos, setAvisos] = useState<readonly Aviso[]>(avisosIniciais);
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -46,12 +44,7 @@ export function Compras({ restaurando = false }: { restaurando?: boolean }) {
       setErro(msgErro(e));
     }
   }, []);
-  useEffect(() => { if (modo === 'historico') void carregar(); }, [carregar, modo]);
-
-  function lancada(a: Aviso[]) {
-    setAvisos(a.map((x) => textoAviso(x, insumos)));
-    setModo('historico');
-  }
+  useEffect(() => { void carregar(); }, [carregar]);
 
   async function estornar(compraId: string, motivo: string, pin: string | undefined) {
     if (ocupado) return;
@@ -59,7 +52,7 @@ export function Compras({ restaurando = false }: { restaurando?: boolean }) {
     setErroEstorno(null);
     try {
       const r = await window.api.estornarCompra(compraId, motivo, pin ?? '');
-      setAvisos(r.avisos.map((x) => textoAviso(x, insumos)));
+      setAvisos(r.avisos);
       setEstornando(null);
       await carregar();
     } catch (e) {
@@ -69,24 +62,13 @@ export function Compras({ restaurando = false }: { restaurando?: boolean }) {
     }
   }
 
-  if (modo === 'sem-nota') {
-    return <div className="tela compras"><NovaCompra restaurando={restaurando} aoLancar={lancada} aoVoltar={() => setModo('historico')} /></div>;
-  }
-  if (modo === 'nota') {
-    return <div className="tela compras"><LancarNota restaurando={restaurando} aoLancar={lancada} aoVoltar={() => setModo('historico')} /></div>;
-  }
-
   return (
-    <div className="tela compras">
-      <div className="cmp-topo">
-        <button type="button" className="primario" onClick={() => { setAvisos([]); setModo('nota'); }}>Lançar nota</button>
-        <button type="button" onClick={() => { setAvisos([]); setModo('sem-nota'); }}>Compra sem nota</button>
-      </div>
-      {avisos.map((a) => <p key={a} className="cmp-pendencia">{a}</p>)}
+    <section className="cmp-historico-bloco">
+      {[...new Set(avisos.map((a) => textoAviso(a, insumos)))].map((a) => <p key={a} className="cmp-pendencia">{a}</p>)}
       <ErroTela erro={erro} />
       <h3 className="cmp-historico-titulo">Histórico</h3>
       {compras === null ? (erro ? null : <p>Carregando…</p>) : compras.length === 0 ? (
-        <p className="cli-vazio">As compras e notas que você lançar aparecem aqui, com o fornecedor, os produtos e o que entrou no estoque.</p>
+        <p className="cli-vazio cmp-vazio">As notas que você enviar aparecem aqui, com o fornecedor, os produtos e o que entrou no estoque.</p>
       ) : (
         <ul className="cmp-historico">
           {compras.map((c) => (
@@ -130,6 +112,6 @@ export function Compras({ restaurando = false }: { restaurando?: boolean }) {
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }

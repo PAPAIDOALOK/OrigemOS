@@ -96,3 +96,78 @@
 .tela.estoque .est-link { padding: 0; border: 0; background: none; color: var(--texto); font-weight: 700; text-align: left; }
 .tela.estoque .est-link:hover { color: var(--tinta); }
 .est-zero { color: var(--perigo); font-weight: 700; }
+
+/* ---------- Cadastrar / Lançar produto (print inventory_novo): três cartões numerados com as opções dentro ---------- */
+.cad-pagina { display: flex; flex-direction: column; gap: 20px; max-width: 1040px; margin: 24px auto 0; }
+.cad-cabeca h3 { margin: 0; font: 800 22px var(--fonte-titulo); }
+.cad-cabeca p { margin: 2px 0 0; font-size: 13.5px; color: var(--apagado); }
+/* cada cartão tem o seu tom (o rosa do print vira o amarelo da casa; o azul e o laranja viram verde e vermelho) */
+.cad-grupo { --tom: var(--cor); padding: 20px; border: 1px solid color-mix(in srgb, var(--tom) 45%, transparent); border-radius: 16px;
+  background: color-mix(in srgb, var(--tom) 5%, var(--fundo)); }
+.cad-grupo.cad-um { --tom: var(--sucesso); }
+.cad-grupo.cad-sem { --tom: var(--vermelho); }
+.cad-grupo-topo { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.cad-grupo-topo h4 { margin: 0; font: 800 19px var(--fonte-titulo); }
+.cad-grupo-topo p { margin: 2px 0 0; font-size: 13.5px; color: var(--apagado); }
+.cad-numero {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-top: 2px;
+  border-radius: 50%; background: var(--tom); color: var(--cor-texto); font-weight: 800; font-size: 14px;
+}
+.cad-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tela button.cad-opcao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 180px; padding: 20px; text-align: left;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; font-weight: 400; box-shadow: none;
+}
+.tela button.cad-opcao:not(:disabled):hover { border-color: var(--tom); }
+.cad-opcao-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-bottom: 6px;
+  border-radius: 8px; background: color-mix(in srgb, var(--tom) 14%, transparent); color: var(--tinta);
+}
+.cad-opcao-icone .icone { width: 18px; height: 18px; }
+.cad-opcao-titulo { font: 800 17px var(--fonte-titulo); color: var(--texto); }
+.cad-opcao-texto { font-size: 13.5px; line-height: 1.5; color: var(--texto); opacity: 0.85; }
+.cad-opcao-rodape { margin-top: auto; font-size: 12px; color: var(--apagado); }
+@media (max-width: 760px) { .cad-opcoes { grid-template-columns: 1fr; } }
+
+/* ---------- Configurações do Estoque (print "Config do estoque") ---------- */
+.cfg-pagina { display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 24px auto 0; }
+.cfg-cabeca { display: flex; align-items: center; gap: 14px; }
+.cfg-cabeca h3 { margin: 0; font: 800 21px var(--fonte-titulo); }
+.tela button.cfg-voltar {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 700;
+  background: var(--superficie); border-color: var(--borda);
+}
+.cfg-voltar .icone { width: 16px; height: 16px; }
+.cfg-bloco { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; }
+.cfg-bloco-topo { padding: 16px; border-bottom: 1px solid var(--borda); }
+.cfg-bloco-topo h4 { margin: 0; font: 800 17px var(--fonte-titulo); }
+.cfg-bloco-topo p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--apagado); }
+.cfg-titulo { display: flex; align-items: center; gap: 10px; }
+.cfg-selo { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--aviso-suave); color: var(--aviso); }
+.cfg-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--borda); }
+.cfg-linha:last-child { border-bottom: 0; }
+.cfg-linha > span { display: flex; flex-direction: column; font-size: 14px; }
+.cfg-apagado { color: var(--apagado); font-size: 12.5px; margin: 0; }
+/* chave liga/desliga desenhada sobre o checkbox (aqui sempre desligada) */
+.cfg-chave {
+  appearance: none; flex-shrink: 0; width: 44px; height: 24px; margin: 0; border-radius: 999px; position: relative;
+  background: var(--superficie-2); border: 1px solid var(--borda-forte); opacity: 0.7;
+}
+.cfg-chave::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--apagado);
+}
+.cfg-minimo { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px; }
+.cfg-pilulas { display: flex; flex-wrap: wrap; gap: 8px; }
+.tela button.cfg-pilula { min-height: 38px; padding: 0 14px; border-radius: 999px; font-size: 14px; background: var(--superficie); border-color: var(--borda); }
+.tela button.cfg-pilula.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+.cfg-valor { display: flex; align-items: center; gap: 12px; }
+.cfg-valor input {
+  width: 96px; height: 44px; padding: 0 12px; text-align: center; font-size: 15px;
+  background: var(--controle); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px;
+}
+.cfg-valor input:focus { outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.cfg-medida { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--borda); border-radius: 8px; }
+.tela .cfg-medida button { min-height: 36px; padding: 0 12px; font-size: 14px; border: 0; background: transparent; color: var(--apagado); }
+.tela .cfg-medida button.ativa { background: var(--cor); color: var(--cor-texto); }
+.cfg-minimo .erro { margin: 0; }
+.cfg-simular .tela { padding: 16px; }

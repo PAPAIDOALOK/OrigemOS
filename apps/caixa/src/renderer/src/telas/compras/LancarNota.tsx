@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import type { Aviso } from '@origem/core';
 import { msgErro } from '@origem/ui';
+import { HistoricoCompras } from './Compras';
 import { NovaCompra, type Conferencia } from './NovaCompra';
 import { usePagina } from '../../casca/navegacao';
 import './compras.css';
@@ -18,11 +19,14 @@ function lerTexto(arquivo: File): Promise<string> {
 /**
  * Lançar nota (print inventory_notas): o cartão "Enviar a nota" abre o seletor de .xml; o XML é lido no caixa
  * (`conferirNota`) e vira a NovaCompra preenchida para conferir e lançar. O arquivo não fica guardado.
+ * Embaixo do cartão fica o Histórico das compras e notas (com o Estornar); depois de lançar, a página volta para ele.
+ * `avisos`: os de uma compra lançada em outro lugar (ex.: a compra sem nota) que voltou para cá.
  */
-export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
-  restaurando?: boolean; aoLancar: (avisos: Aviso[]) => void; aoVoltar: () => void;
+export function LancarNota({ restaurando = false, avisos: avisosIniciais = [], aoVoltar }: {
+  restaurando?: boolean; avisos?: readonly Aviso[]; aoVoltar: () => void;
 }) {
   const [conferencia, setConferencia] = useState<Conferencia | null>(null);
+  const [avisos, setAvisos] = useState<readonly Aviso[]>(avisosIniciais);
   const [erro, setErro] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
@@ -33,6 +37,7 @@ export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
     e.target.value = ''; // o mesmo arquivo de novo também dispara
     if (!f) return;
     setErro(null);
+    setAvisos([]);
     setLendo(true);
     try {
       setConferencia(await window.api.conferirNota(await lerTexto(f)));
@@ -44,7 +49,10 @@ export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
   }
 
   if (conferencia) {
-    return <NovaCompra nota={conferencia} restaurando={restaurando} aoLancar={aoLancar} aoVoltar={() => setConferencia(null)} />;
+    return (
+      <NovaCompra nota={conferencia} restaurando={restaurando} aoVoltar={() => setConferencia(null)}
+        aoLancar={(a) => { setAvisos(a); setConferencia(null); }} />
+    );
   }
 
   return (
@@ -62,6 +70,7 @@ export function LancarNota({ restaurando = false, aoLancar, aoVoltar }: {
         <button type="button" className="primario" disabled={lendo} onClick={() => arquivo.current?.click()}>Enviar a nota</button>
         <input ref={arquivo} type="file" accept=".xml" aria-label="Arquivo da nota" className="so-leitor" onChange={(e) => void escolher(e)} />
       </section>
+      <HistoricoCompras avisos={avisos} />
     </div>
   );
 }

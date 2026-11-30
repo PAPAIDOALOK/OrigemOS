@@ -1,4 +1,4 @@
-/* Estoque › Compras: histórico, Nova compra sem nota e Lançar nota, no desenho do 360giro
+/* Estoque › compras: histórico (em Lançar nota), Nova compra sem nota e Lançar nota, no desenho do 360giro
    (prints inventory_compras-sem-nota_nova e inventory_notas). Só variáveis do tema. */
 
 .tela.compras button { font-size: 15px; min-height: 44px; padding: 10px 18px; border-radius: var(--raio); }
@@ -7,7 +7,6 @@
 .cmp-apagado { color: var(--apagado); margin: 0; font-size: 13.5px; }
 
 /* ---------- histórico ---------- */
-.cmp-topo { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .cmp-historico-titulo { margin: 8px 0 12px; font: 800 19px var(--fonte-titulo); }
 .cmp-historico {
   list-style: none; margin: 0; padding: 0 16px; max-width: 980px;
@@ -141,4 +140,12 @@
   .cmp-nota-topo { grid-template-columns: 1fr 1fr; }
   .cmp-busca-linha, .cmp-rodape, .cmp-enviar, .cmp-fornecedor { flex-direction: column; align-items: stretch; }
   .tela.compras button.cmp-compra { flex-wrap: wrap; }
+}
+
+/* histórico embaixo do cartão "Enviar a nota": vazio em área tracejada, como no print inventory_notas */
+.cmp-historico-bloco { display: flex; flex-direction: column; }
+.cmp-historico-bloco .cmp-historico { max-width: none; }
+.cli-vazio.cmp-vazio {
+  margin: 0; padding: 32px 16px; text-align: center; color: var(--texto); opacity: 0.85;
+  border: 1px dashed var(--borda-forte); border-radius: 14px;
 }

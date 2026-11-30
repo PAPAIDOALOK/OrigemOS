@@ -1,20 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Insumo, Produto } from '@origem/core';
+import type { Aviso, Insumo, Produto } from '@origem/core';
 import { EmConstrucao } from '../../casca/EmConstrucao';
-import { Pagina, usePagina } from '../../casca/navegacao';
+import { Pagina, usePagina, useTituloDoTopo } from '../../casca/navegacao';
 import { Contagem } from '../Contagem';
 import { Importar } from '../Importar';
 import { FormInsumo } from '../Insumos';
 import { Perdas } from '../Perdas';
 import { Posicao } from '../Posicao';
-import { EditarProduto } from '../Produtos';
-import { SimularVenda } from '../SimularVenda';
-import { Compras } from '../compras/Compras';
+import { EditarProduto, NovoProduto } from '../Produtos';
+import { LancarNota } from '../compras/LancarNota';
 import { NovaCompra } from '../compras/NovaCompra';
 import { msgErro } from '../formato';
 import { AbaInsumos } from './AbaInsumos';
 import { AbaProdutos } from './AbaProdutos';
 import { IconeEst, type Vista } from './BarraEstoque';
+import { CadastrarLancar } from './CadastrarLancar';
+import { ConfigEstoque } from './ConfigEstoque';
 import '../telas.css';
 import './estoque.css';
 
@@ -26,10 +27,18 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
 export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
-  | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota' } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' };
+  | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
+  | { tipo: 'catalogo' };
 
-/** As que saem de "Cadastrar / Lançar produto" voltam para ela; as outras voltam para a aba. */
-const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar'];
+/** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
+const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
+const voltaParaCadastrar = (s: SubEstoque): boolean => DE_CADASTRAR.includes(s.tipo) || (s.tipo === 'produto' && s.id === null);
+
+/** O topo mostra o nome da aba quando o print do 360giro mostra (Insumos), sem "‹". */
+function TituloDaAba({ titulo }: { titulo: string }) {
+  useTituloDoTopo(titulo);
+  return null;
+}
 
 function SubProduto({ id, voltar }: { id: string | null; voltar: () => void }) {
   const [produto, setProduto] = useState<Produto | null>(null);
@@ -44,8 +53,8 @@ function SubProduto({ id, voltar }: { id: string | null; voltar: () => void }) {
     );
     return () => { vivo = false; };
   }, [id]);
-  // o cadastro de produto em branco chega com a página Cadastrar / Lançar produto
-  if (id === null) return <EmConstrucao nome="Novo produto" icone="estoque" />;
+  // Cadastro manual: o produto em branco; depois de cadastrado, segue no editor de hoje (ficha e atacado)
+  if (id === null && !produto) return <NovoProduto aoCriar={setProduto} aoCancelar={voltar} />;
   if (erro) return <p className="erro" role="alert">{erro}</p>;
   return produto && <EditarProduto produto={produto} aoFechar={voltar} />;
 }
@@ -83,7 +92,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
   const [aviso, setAviso] = useState<string | null>(null);
 
   const abrir = (s: SubEstoque) => { setAviso(null); setSub(s); };
-  const voltar = () => setSub((s) => (s && DE_CADASTRAR.includes(s.tipo) ? { tipo: 'cadastrar' } : null));
+  const voltar = () => setSub((s) => (s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
   const emConstrucao = (nome: string) => setAviso(`${nome}: em construção.`);
 
   if (sub) {
@@ -94,26 +103,21 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
           : sub.tipo === 'insumo' ? <SubInsumo key={sub.id} id={sub.id} voltar={voltar} />
           : sub.tipo === 'contagem' ? <Pagina titulo="Contagem" voltar={voltar}><Contagem restaurando={restaurando} /></Pagina>
           : sub.tipo === 'config' ? (
-            <Pagina titulo="Configurações do Estoque" voltar={voltar}>
-              {/* por ora só o Simular venda; os blocos do print chegam na próxima etapa */}
-              <h3>Simular venda (teste)</h3>
-              <SimularVenda restaurando={restaurando} />
-            </Pagina>
+            <Pagina titulo="Configurações do Estoque" voltar={voltar}><ConfigEstoque restaurando={restaurando} aoVoltar={voltar} /></Pagina>
           ) : sub.tipo === 'cadastrar' ? (
             <Pagina titulo="Cadastrar / Lançar produto" voltar={voltar}>
-              {/* provisório: os cartões do print chegam na próxima etapa; daqui já se chega a compras, notas e importar */}
-              <div className="acoes">
-                <button type="button" onClick={() => abrir({ tipo: 'nota' })}>Lançar nota fiscal</button>
-                <button type="button" onClick={() => abrir({ tipo: 'compra-sem-nota' })}>Lançar compra sem nota</button>
-                <button type="button" onClick={() => abrir({ tipo: 'importar' })}>Importar lista de outro sistema</button>
-              </div>
+              <CadastrarLancar aoEscolher={(o) => abrir(o === 'produto-novo' ? { tipo: 'produto', id: null } : { tipo: o })} />
             </Pagina>
+          ) : sub.tipo === 'catalogo' ? (
+            <Pagina titulo="Do catálogo Origem" voltar={voltar}><EmConstrucao nome="Do catálogo Origem" icone="estoque" /></Pagina>
           ) : sub.tipo === 'nota' ? (
-            // provisório: a tela Compras de hoje (Lançar nota, Compra sem nota e o histórico com Estornar)
-            <Pagina titulo="Compras" voltar={voltar}>{pin ?? <Compras restaurando={restaurando} />}</Pagina>
+            // Lançar nota registra o próprio título (e a conferência entra por cima dela)
+            pin ? <Pagina titulo="Lançar nota" voltar={voltar}>{pin}</Pagina>
+              : <div className="tela compras"><LancarNota restaurando={restaurando} avisos={sub.avisos} aoVoltar={voltar} /></div>
           ) : sub.tipo === 'compra-sem-nota' ? (
             pin ? <Pagina titulo="Nova compra sem nota" voltar={voltar}>{pin}</Pagina>
-              : <NovaCompra restaurando={restaurando} aoLancar={voltar} aoVoltar={voltar} />
+              // depois de lançar, vai para o histórico (que fica em Lançar nota), com os avisos da compra
+              : <div className="tela compras"><NovaCompra restaurando={restaurando} aoLancar={(avisos) => abrir({ tipo: 'nota', avisos })} aoVoltar={voltar} /></div>
           ) : <Pagina titulo="Importar lista de outro sistema" voltar={voltar}><Importar /></Pagina>}
       </div>
     );
@@ -122,6 +126,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
   const comuns = { vista, aoVista: setVista, aoContagem: () => abrir({ tipo: 'contagem' }), aoConfig: () => abrir({ tipo: 'config' }) };
   return (
     <div className="tela estoque">
+      {aba === 'Insumos' && <TituloDaAba titulo="Insumos" />}
       <div className="est-topo">
         <div className="abas" role="tablist" aria-label="Estoque">
           {ABAS_ESTOQUE.map((a) => (

@@ -118,7 +118,9 @@ describe('Estoque — abas do 360giro', () => {
     expect(screen.queryAllByRole('tab')).toEqual([]);
     expect(await screen.findByRole('button', { name: 'Confirmar contagem' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Página principal');
+    // de volta à aba Insumos, que dá o título do topo (como no print), sem "‹"
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Insumos');
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Insumos' }).getAttribute('aria-selected')).toBe('true');
   });
 
