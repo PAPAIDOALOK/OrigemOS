@@ -1,12 +1,14 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  parseReais, totalDaCompra, validarCompra, type Aviso, type Fornecedor, type Insumo, type ItemCompra, type NotaLida, type Unidade,
+  parseReais, totalDaCompra, validarCompra, type Aviso, type Fornecedor, type Insumo, type ItemCompra, type NotaLida,
 } from '@origem/core';
 import type { CodigoInsumo, LancamentoCompra } from '@origem/db';
 import { fmtNum, msgErro, num, reais } from '@origem/ui';
 import { MSG_RESTAURANDO } from '../../../../shared/api';
 import { FormFornecedor } from '../fornecedores/FormFornecedor';
 import { diaLocal } from '../Posicao';
+import { InsumoNovo } from './InsumoNovo';
+import { PerguntaCodigo } from './PerguntaCodigo';
 import { BlocoPagamento, pagamentoDaNota, pagamentoInicial, paraCompra, type EstadoPagamento } from './BlocoPagamento';
 import './compras.css';
 
@@ -130,7 +132,10 @@ export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
       const igual = ls.find((l) => !l.nota && l.insumoId === i.id && l.embalagem === embalagem);
       if (igual) {
         const q = num(igual.quantidade);
-        return ls.map((l) => (l === igual ? { ...l, quantidade: Number.isFinite(q) ? String(q + 1).replace('.', ',') : l.quantidade } : l));
+        const quantidade = Number.isFinite(q) ? String(q + 1).replace('.', ',') : igual.quantidade;
+        // a linha já existia sem código: o código bipado agora (e o aprender dele) vai junto
+        const codigo = igual.ean === null && ean !== null ? { ean, aprenderEan } : {};
+        return ls.map((l) => (l === igual ? { ...l, quantidade, ...codigo } : l));
       }
       return [...ls, {
         chave: proxima++, insumoId: i.id, embalagem, quantidade: '1', custo: '', descricao: i.nome, codigoNota: null, ean, aprenderEan, nota: null,
@@ -366,7 +371,7 @@ export function NovaCompra({ nota, restaurando = false, aoLancar, aoVoltar }: {
           aoSalvar={(f) => { setFornecedores((fs) => [...(fs ?? []), f]); setFornecedorId(f.id); setNovoFornecedor(false); }} />
       )}
       {insumoNovoPara && (
-        <InsumoNovo linha={insumoNovoPara} aoFechar={() => setInsumoNovoPara(null)}
+        <InsumoNovo descricao={insumoNovoPara.descricao} unidadeNota={insumoNovoPara.nota?.unidade ?? ''} aoFechar={() => setInsumoNovoPara(null)}
           aoSalvar={(i) => {
             setInsumos((is) => [...(is ?? []), i]);
             mudarLinha(insumoNovoPara.chave, { insumoId: i.id, embalagem: i.embalagens[0]?.nome ?? '' });
@@ -458,118 +463,5 @@ function LinhaCompra({ linha: l, insumos, porId, aoMudar, aoEscolherInsumo, aoTi
       </div>
       {unitario && <p className="cmp-linha-pe"><span className="cmp-unitario">{unitario}</span></p>}
     </li>
-  );
-}
-
-/** Código bipado que o caixa não conhece: qual insumo é (a resposta é lembrada ao lançar). */
-function PerguntaCodigo({ codigo, insumos, aoEscolher, aoCancelar }: {
-  codigo: string; insumos: Insumo[]; aoEscolher: (i: Insumo, embalagem: string) => void; aoCancelar: () => void;
-}) {
-  const idInsumo = useId();
-  const idEmb = useId();
-  const [insumoId, setInsumoId] = useState('');
-  const [embalagem, setEmbalagem] = useState('');
-  const ins = insumos.find((i) => i.id === insumoId);
-  return (
-    <fieldset className="cmp-cartao cmp-pergunta">
-      <legend>{`Código ${codigo} ainda não cadastrado. Qual insumo é?`}</legend>
-      <div className="cmp-linha-campos">
-        <div className="cmp-campo cmp-campo-insumo">
-          <label className="cmp-rotulo" htmlFor={idInsumo}>Insumo</label>
-          <select id={idInsumo} value={insumoId} onChange={(e) => { setInsumoId(e.target.value); setEmbalagem(''); }}>
-            <option value="" disabled>Escolha o insumo</option>
-            {insumos.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
-          </select>
-        </div>
-        {ins && (
-          <div className="cmp-campo">
-            <label className="cmp-rotulo" htmlFor={idEmb}>Embalagem</label>
-            <select id={idEmb} value={embalagem} onChange={(e) => setEmbalagem(e.target.value)}>
-              <option value="">{ins.unidade === 'un' ? 'Unidade' : ins.unidade}</option>
-              {ins.embalagens.map((e) => <option key={e.nome} value={e.nome}>{`${e.nome} (${fmtNum(e.fator)} ${ins.unidade})`}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
-      <div className="cmp-botoes">
-        <button type="button" onClick={aoCancelar}>Cancelar</button>
-        <button type="button" className="primario" disabled={!ins} onClick={() => ins && aoEscolher(ins, embalagem)}>Adicionar</button>
-      </div>
-    </fieldset>
-  );
-}
-
-/** Cadastro curto de insumo a partir de uma linha da nota: nome, unidade e a embalagem da nota com o fator. */
-function InsumoNovo({ linha, aoSalvar, aoFechar }: { linha: Linha; aoSalvar: (i: Insumo) => void; aoFechar: () => void }) {
-  const tituloId = useId();
-  const [nome, setNome] = useState(linha.descricao);
-  const [unidade, setUnidade] = useState<Unidade>('un');
-  const [embalagem, setEmbalagem] = useState(linha.nota?.unidade ?? '');
-  const [fator, setFator] = useState('');
-  const [erro, setErro] = useState<string | null>(null);
-  const [salvando, setSalvando] = useState(false);
-  const trava = useRef(false);
-
-  async function salvar(e: FormEvent) {
-    e.preventDefault();
-    if (trava.current) return;
-    setErro(null);
-    if (!nome.trim()) { setErro('Informe o nome'); return; }
-    const f = num(fator);
-    const comEmbalagem = embalagem.trim() !== '';
-    if (comEmbalagem && (fator.trim() === '' || !Number.isFinite(f) || f <= 0)) {
-      setErro('Informe quantas unidades vêm na embalagem'); return;
-    }
-    const i: Insumo = {
-      id: crypto.randomUUID(), lojaId: '', nome: nome.trim(), unidade, tipo: 'simples', volumeMl: null,
-      embalagens: comEmbalagem ? [{ nome: embalagem.trim(), fator: f }] : [], estoqueMinimo: 0, ativo: true, atualizadoEm: new Date().toISOString(),
-    };
-    trava.current = true;
-    setSalvando(true);
-    try {
-      await window.api.salvarInsumo(i);
-      aoSalvar(i);
-    } catch (err) {
-      setErro(msgErro(err));
-    } finally {
-      trava.current = false;
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <div className="cli-fundo-dialogo">
-      <form className="cli-dialogo cmp-dialogo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onSubmit={(e) => void salvar(e)} noValidate
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); aoFechar(); } }}>
-        <h3 id={tituloId}>Insumo novo</h3>
-        <label className="cmp-campo">
-          <span className="cmp-rotulo">Nome</span>
-          <input type="text" autoFocus value={nome} onChange={(e) => setNome(e.target.value)} />
-        </label>
-        <label className="cmp-campo">
-          <span className="cmp-rotulo">Unidade</span>
-          <select value={unidade} onChange={(e) => setUnidade(e.target.value as Unidade)}>
-            <option value="un">un</option>
-            <option value="ml">ml</option>
-            <option value="g">g</option>
-          </select>
-        </label>
-        <div className="cmp-linha-campos">
-          <label className="cmp-campo">
-            <span className="cmp-rotulo">Embalagem</span>
-            <input type="text" value={embalagem} onChange={(e) => setEmbalagem(e.target.value)} />
-          </label>
-          <label className="cmp-campo">
-            <span className="cmp-rotulo">Quantas unidades vêm na embalagem</span>
-            <input type="text" inputMode="decimal" value={fator} onChange={(e) => setFator(e.target.value)} />
-          </label>
-        </div>
-        {erro && <p className="erro" role="alert">{erro}</p>}
-        <div className="cli-botoes">
-          <button type="button" onClick={aoFechar}>Cancelar</button>
-          <button type="submit" className="primario" disabled={salvando}>Salvar</button>
-        </div>
-      </form>
-    </div>
   );
 }

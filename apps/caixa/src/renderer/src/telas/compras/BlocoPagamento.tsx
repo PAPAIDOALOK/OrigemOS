@@ -1,11 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import { parseReais, type FormaPagamentoCompra, type NovaCompra } from '@origem/core';
 import { reais } from '@origem/ui';
-import { NOME_FORMA_COMPRA } from '../fornecedores/PagarConta';
+import { EscolhaForma } from '../fornecedores/PagarConta';
 import { diaLocal } from '../Posicao';
-
-/** As formas de pagar fornecedor, na ordem do print; "Dinheiro do caixa" entra no fim só com o caixa aberto. */
-const FORMAS = (Object.keys(NOME_FORMA_COMPRA) as FormaPagamentoCompra[]).filter((f) => f !== 'dinheiro_caixa');
 
 export interface LinhaParcela { chave: number; vencimento: string; valor: string }
 
@@ -69,21 +66,13 @@ function somarDias(dia: string, dias: number): string {
 
 /**
  * Pagamento da compra (print compras-sem-nota): Pago (forma e "Pago em") ou A prazo (parcelas que somam o total).
- * "Dinheiro do caixa" só aparece com o caixa aberto, como em Pagar conta.
+ * As formas são as mesmas de Pagar conta (EscolhaForma).
  */
 export function BlocoPagamento({ valor, totalCentavos, aoMudar }: {
   valor: EstadoPagamento; totalCentavos: number; aoMudar: (p: EstadoPagamento) => void;
 }) {
   const tituloId = useId();
   const formaId = useId();
-  const [caixaAberto, setCaixaAberto] = useState(false);
-  useEffect(() => {
-    let vivo = true;
-    Promise.resolve().then(() => window.api.sessaoAberta()).then((s) => { if (vivo) setCaixaAberto(s !== null); }, () => {});
-    return () => { vivo = false; };
-  }, []);
-
-  const formas = caixaAberto ? [...FORMAS, 'dinheiro_caixa' as const] : FORMAS;
   const valores = valoresDasParcelas(valor, totalCentavos);
   const mudar = (m: Partial<EstadoPagamento>) => aoMudar({ ...valor, ...m });
 
@@ -125,14 +114,7 @@ export function BlocoPagamento({ valor, totalCentavos, aoMudar }: {
         <>
           <div className="cmp-campo">
             <span className="cmp-rotulo" id={formaId}>Como pagou</span>
-            <div className="cli-formas" role="radiogroup" aria-labelledby={formaId}>
-              {formas.map((f) => (
-                <label key={f} className={`cli-forma${valor.forma === f ? ' ativo' : ''}`}>
-                  <input type="radio" name={`forma-compra-${formaId}`} value={f} checked={valor.forma === f} onChange={() => mudar({ forma: f })} />
-                  {NOME_FORMA_COMPRA[f]}
-                </label>
-              ))}
-            </div>
+            <EscolhaForma valor={valor.forma} aoMudar={(f) => mudar({ forma: f })} rotuloId={formaId} nome={`forma-compra-${formaId}`} />
           </div>
           <label className="cmp-campo">
             <span className="cmp-rotulo">Pago em</span>

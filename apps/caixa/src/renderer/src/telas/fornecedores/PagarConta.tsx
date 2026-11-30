@@ -12,6 +12,32 @@ export const NOME_FORMA_COMPRA: Record<FormaPagamentoCompra, string> = {
 };
 const FORMAS: FormaPagamentoCompra[] = ['dinheiro', 'pix', 'debito', 'credito', 'boleto', 'cheque', 'transferencia'];
 
+/**
+ * Botões de forma de pagar fornecedor (Pagar conta e a compra). "Dinheiro do caixa" entra no fim só com o caixa
+ * aberto, porque vira sangria. `rotuloId`: o texto que dá nome ao grupo; `nome`: o name dos radios.
+ */
+export function EscolhaForma({ valor, aoMudar, rotuloId, nome }: {
+  valor: FormaPagamentoCompra | null; aoMudar: (f: FormaPagamentoCompra) => void; rotuloId: string; nome: string;
+}) {
+  const [caixaAberto, setCaixaAberto] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(() => window.api.sessaoAberta()).then((s) => { if (vivo) setCaixaAberto(s !== null); }, () => {});
+    return () => { vivo = false; };
+  }, []);
+  const formas = caixaAberto ? [...FORMAS, 'dinheiro_caixa' as const] : FORMAS;
+  return (
+    <div className="cli-formas" role="radiogroup" aria-labelledby={rotuloId}>
+      {formas.map((f) => (
+        <label key={f} className={`cli-forma${valor === f ? ' ativo' : ''}`}>
+          <input type="radio" name={nome} value={f} checked={valor === f} onChange={() => aoMudar(f)} />
+          {NOME_FORMA_COMPRA[f]}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** "R$ 1.320,00" → "1.320,00": o campo começa com o saldo da parcela e pode virar um pagamento parcial. */
 const semMoeda = (centavos: number): string => reais(centavos).replace(/^R\$\s*/, '');
 
@@ -30,16 +56,9 @@ export function PagarConta({ conta, descricao, aoPagar, aoFechar }: {
   const [valor, setValor] = useState(semMoeda(conta.saldoCentavos));
   const [forma, setForma] = useState<FormaPagamentoCompra>('dinheiro');
   const [pagoEm, setPagoEm] = useState(diaLocal());
-  const [caixaAberto, setCaixaAberto] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const pagamentoId = useRef(crypto.randomUUID());
-
-  useEffect(() => {
-    let vivo = true;
-    Promise.resolve().then(() => window.api.sessaoAberta()).then((s) => { if (vivo) setCaixaAberto(s !== null); }, () => {});
-    return () => { vivo = false; };
-  }, []);
 
   async function pagar(e: FormEvent) {
     e.preventDefault();
@@ -60,7 +79,6 @@ export function PagarConta({ conta, descricao, aoPagar, aoFechar }: {
     }
   }
 
-  const formas = caixaAberto ? [...FORMAS, 'dinheiro_caixa' as const] : FORMAS;
   return (
     <div className="cli-fundo-dialogo">
       <form className="cli-dialogo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onSubmit={(e) => void pagar(e)}>
@@ -72,14 +90,7 @@ export function PagarConta({ conta, descricao, aoPagar, aoFechar }: {
         </label>
         <div className="cli-campo">
           <span className="cli-rotulo" id={formaId}>Forma</span>
-          <div className="cli-formas" role="radiogroup" aria-labelledby={formaId}>
-            {formas.map((f) => (
-              <label key={f} className={`cli-forma${forma === f ? ' ativo' : ''}`}>
-                <input type="radio" name="forma-conta" value={f} checked={forma === f} onChange={() => setForma(f)} />
-                {NOME_FORMA_COMPRA[f]}
-              </label>
-            ))}
-          </div>
+          <EscolhaForma valor={forma} aoMudar={setForma} rotuloId={formaId} nome="forma-conta" />
         </div>
         <label className="cli-campo">
           <span className="cli-rotulo">Pago em</span>

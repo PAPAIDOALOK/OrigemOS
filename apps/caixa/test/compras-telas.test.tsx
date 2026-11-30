@@ -205,6 +205,47 @@ describe('Compra sem nota', () => {
     expect(l.itens.map((i) => [i.insumoId, i.embalagem, i.ean])).toEqual([['coca', 'CX', '7894900011517'], ['cerveja', 'fardo', '7891149103102']]);
   });
 
+  it('código desconhecido respondido com insumo que já está na compra: soma na linha e ainda aprende o código', async () => {
+    const api = instalar();
+    const user = userEvent.setup();
+    render(<NovaCompra aoLancar={() => {}} aoVoltar={() => {}} />);
+    await screen.findByRole('option', { name: 'Sem fornecedor' });
+    await user.type(busca(), 'Cerveja{Enter}');
+    await user.selectOptions(within(linha('Cerveja')).getByLabelText('Embalagem'), 'fardo');
+    await user.type(busca(), '7891149103102{Enter}');
+    const pergunta = await screen.findByRole('group', { name: /7891149103102/ });
+    await user.selectOptions(within(pergunta).getByLabelText('Insumo'), 'cerveja');
+    await user.selectOptions(within(pergunta).getByLabelText('Embalagem'), 'fardo');
+    await user.click(within(pergunta).getByRole('button', { name: 'Adicionar' }));
+    const l1 = within(linha('Cerveja'));
+    expect((l1.getByLabelText('Quantidade') as HTMLInputElement).value).toBe('2');
+    await user.type(l1.getByLabelText('Custo total'), '120,00');
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    await user.click(botao('Lançar a compra'));
+    const l = api.lancarCompra.mock.calls[0]![0];
+    expect(l.itens).toHaveLength(1);
+    expect(l.itens[0]).toMatchObject({ insumoId: 'cerveja', embalagem: 'fardo', quantidade: 2, ean: '7891149103102' });
+    expect(l.aprender).toEqual([{ tipo: 'ean', codigo: '7891149103102', insumoId: 'cerveja', embalagem: 'fardo' }]);
+  });
+
+  it('custo vazio e quantidade inválida dizem o que falta e não deixam lançar', async () => {
+    instalar();
+    const user = userEvent.setup();
+    render(<NovaCompra aoLancar={() => {}} aoVoltar={() => {}} />);
+    await screen.findByRole('option', { name: 'Sem fornecedor' });
+    await user.type(busca(), 'Gelo{Enter}');
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    expect(screen.getByText('Informe o custo total')).toBeTruthy();
+    expect(botao('Lançar a compra').disabled).toBe(true);
+    const l1 = within(linha('Gelo'));
+    await user.type(l1.getByLabelText('Custo total'), '10,00');
+    expect(botao('Lançar a compra').disabled).toBe(false);
+    await user.clear(l1.getByLabelText('Quantidade'));
+    await user.type(l1.getByLabelText('Quantidade'), '0');
+    expect(screen.getByText('Quantidade inválida')).toBeTruthy();
+    expect(botao('Lançar a compra').disabled).toBe(true);
+  });
+
   it('garrafa mostra "por garrafa" e "1.000" é mil', async () => {
     const api = instalar();
     const user = userEvent.setup();

@@ -48,7 +48,13 @@ describe('restaurando dados da nuvem', () => {
     const user = userEvent.setup();
 
     render(<NovaCompra restaurando aoLancar={() => {}} aoVoltar={() => {}} />);
-    expect((await screen.findByRole('button', { name: MSG_RESTAURANDO }) as HTMLButtonElement).disabled).toBe(true);
+    // compra válida (linha com custo e forma escolhida): só a restauração segura o botão
+    await user.type(await screen.findByPlaceholderText('Bipe o produto ou pesquise pelo nome'), 'Cerveja{Enter}');
+    await user.type(screen.getByLabelText('Custo total'), '10,00');
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
+    expect(screen.queryByText('Escolha como pagou.')).toBeNull();
+    expect(screen.queryByText('Informe o custo total')).toBeNull();
+    expect(botao(MSG_RESTAURANDO).disabled).toBe(true);
     cleanup();
 
     render(<Perdas restaurando />);
