@@ -86,6 +86,43 @@ describe('barra do topo e navegação por páginas', () => {
     expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull();
   });
 
+  it('o histórico guarda cada módulo uma vez só: ir e voltar entre dois não repete no "‹"', async () => {
+    const user = userEvent.setup();
+    instalar();
+    render(<App />);
+    const menu = (nome: string) => within(screen.getByRole('navigation', { name: 'Módulos' })).getByRole('button', { name: nome });
+    await screen.findByRole('heading', { level: 1, name: 'Caixa' });
+    await user.click(menu('Fornecedores'));
+    await user.click(menu('Clientes'));
+    await user.click(menu('Fornecedores'));
+    await user.click(menu('Clientes'));
+    await user.click(voltar());
+    expect(titulo()).toBe('Fornecedores');
+    await user.click(voltar());
+    expect(titulo()).toBe('Caixa');
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull();
+  });
+
+  it('depois de Trocar operador, o "‹" volta ao módulo anterior sem mostrar o PIN de novo', async () => {
+    const user = userEvent.setup();
+    instalar();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Clientes' }));
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ana Paula' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Trocar operador' }));
+    expect(await screen.findByText('Entre com seu PIN')).toBeTruthy();
+    expect(titulo()).toBe('Caixa');
+    await user.click(voltar());
+    expect(titulo()).toBe('Clientes');
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    expect(screen.queryByText('Entre com seu PIN')).toBeNull();
+    // e abrir Caixa pelo menu também não traz o PIN de volta
+    await user.click(within(screen.getByRole('navigation', { name: 'Módulos' })).getByRole('button', { name: 'Caixa' }));
+    expect(titulo()).toBe('Caixa');
+    expect(screen.queryByText('Entre com seu PIN')).toBeNull();
+  });
+
   it('trocar de módulo com o perfil aberto deixa o título com o módulo novo', async () => {
     const user = userEvent.setup();
     instalar();

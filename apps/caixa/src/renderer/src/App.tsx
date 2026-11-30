@@ -116,6 +116,7 @@ export function App() {
 
 /** Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal). */
 interface Aberto { id: IdModulo; tela: Tela; vez: number }
+const MAX_HISTORICO = 20;
 
 function Casca() {
   const [aberto, setAberto] = useState<Aberto>({ id: 'caixa', tela: 'Caixa', vez: 0 });
@@ -160,7 +161,11 @@ function Casca() {
    */
   function abrir(id: IdModulo, t?: Tela) {
     const primeira = t ?? itemDo(id).telas[0] ?? tela;
-    if (id !== aberto.id) setHistorico((h) => [...h, aberto]);
+    if (id !== aberto.id) {
+      // cada módulo aparece uma vez só (o mais recente vale), para o "‹" não repetir A → B → A → B
+      setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), aberto].slice(-MAX_HISTORICO));
+      setTrocando(false);
+    }
     setAberto({ id, tela: primeira, vez: aberto.vez + 1 });
   }
   /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
@@ -169,6 +174,7 @@ function Casca() {
     const anterior = historico[historico.length - 1];
     if (!anterior) return;
     setHistorico((h) => h.slice(0, -1));
+    setTrocando(false); // o PIN do Trocar operador fica para trás
     setAberto({ ...anterior, vez: aberto.vez + 1 });
   }
 

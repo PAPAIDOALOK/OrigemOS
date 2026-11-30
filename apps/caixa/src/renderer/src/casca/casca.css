@@ -75,7 +75,7 @@
 .topo-acoes { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 13.5px; }
 .topo-selo {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; margin-right: 8px; padding: 0 12px;
-  border: 1px solid var(--cor); border-radius: var(--raio); background: var(--cor-suave); color: var(--aviso); font-weight: 700; white-space: nowrap;
+  border: 1px solid var(--cor); border-radius: 999px; background: var(--cor-suave); color: var(--aviso); font-weight: 700; white-space: nowrap;
 }
 .topo-selo .icone { width: 15px; height: 15px; }
 .topo-selo.erro { border-color: var(--perigo); background: var(--perigo-suave); color: var(--perigo); }
