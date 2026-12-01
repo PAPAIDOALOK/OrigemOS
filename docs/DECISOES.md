@@ -245,3 +245,14 @@ Decisões tomadas durante a construção, em português simples, cada uma com o 
 - Ruling: a página Promoções só abre com operador entrado (como Caixa, Clientes e Fornecedores); salvar combo, promoção ou regra exige gerente — cost: o dono precisa entrar antes de ver as promoções.
 - Ruling: o caixa (main) valida o `acompanha` da regra Leve N ao salvar: o produto precisa existir e não pode ser combo nem ter escolhas — cost: nenhum.
 - Ruling: os editores de combo e de preço promocional releem o produto na hora de salvar e mudam só os campos que editam (outra tela pode ter mudado código, ficha, ativo); o combo pode levar produto inativo (aparece marcado `inativo` no seletor), mas não outro combo — cost: nenhum.
+
+## Comanda por nome
+
+Print: `docs/telas/comandas-por-nome.jpg`.
+
+- Ruling: "Pediu a conta" vem de um evento novo `conta_pedida` (sem dados), gravado junto com a linha da conferência na fila de impressão, na mesma transação. Só grava com autor (sessão do garçom ou operador entrado no caixa) e fora da restauração. A cor volta ao normal quando um item é lançado depois do pedido — cost: conferência pedida no caixa sem operador imprime, mas não marca a comanda.
+- Ruling: o número `C: n` da comanda por nome é o maior `numero` já usado num `comanda_aberta` da loja + 1, lido do banco local do caixa. Continua depois de fechar; comanda sem nome não gasta número; renomear não dá número — cost: dois caixas abrindo por nome sem sincronizar podem repetir um número.
+- Ruling: o cartão de comanda por nome mostra o tempo aberta em `9d 16h24m` / `12h9m` / `35m`; os botões de mesa e de cartão continuam com `R$ x · N min` — cost: dois formatos de tempo na mesma tela.
+- Ruling: cores do mapa por classe `status-*`: Disponível (verde, `--sucesso`), Em consumo (azul, `--info`, novo), Pediu a conta (`--aviso`), Ociosa (vermelho, `--perigo`; nenhum item lançado nos últimos 30 min). No caixa ficam fundo suave e borda, não o vermelho cheio do print — cost: no tema escuro "Pediu a conta" fica amarelo, não laranja.
+- Ruling: nome repetido numa comanda aberta é recusado ao abrir, ao renomear e ao reabrir (sem diferenciar maiúscula e acento). No celular, abrir um nome que já está aberto leva à comanda existente; no caixa, a abertura é recusada com `Já existe uma comanda aberta com esse nome` — cost: o caixa e o garçom se comportam diferente com o mesmo nome.
+- Ruling: só a comanda sem mesa e sem cartão vai para "Comandas sem mesa". O cartão que ganha nome continua nos Cartões como `Cartão N · nome` — cost: nenhum.
