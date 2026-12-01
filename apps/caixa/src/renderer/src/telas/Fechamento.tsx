@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
+import { descontosDaComanda, dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
 import { reais } from '@origem/ui';
 import { BotaoGaveta, PedirDados, useExecutor } from './comum';
+import { Desconto } from './Desconto';
 import { ParaQuemFicaAConta } from './clientes/ParaQuemFicaAConta';
 import './telas.css';
 
@@ -10,11 +11,14 @@ const FORMAS: { forma: FormaPagamento; nome: string }[] = [
   { forma: 'fiado', nome: 'Fiado' },
 ];
 type Modo = 'valor' | 'dividir' | 'itens';
-type Pedido = { tipo: 'estornar'; pagamentoId: string } | { tipo: 'cancelar' } | { tipo: 'reabrir' };
+type Pedido = { tipo: 'estornar'; pagamentoId: string } | { tipo: 'cancelar' } | { tipo: 'reabrir' } | { tipo: 'remover_desconto'; descontoId: string };
 
-/** Receber (valor, dividir igual ou por itens), estornar, fechar, reabrir e cancelar a comanda. Só o caixa usa. */
-export function Fechamento({ estado, conta, produtos, recarregar }: {
-  estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; recarregar: () => void | Promise<void>;
+/**
+ * Receber (valor, dividir igual ou por itens), desconto, estornar, fechar, reabrir e cancelar a comanda. Só o caixa usa.
+ * `descontos`: lista os descontos com Remover (no PDV, onde a conta não aparece ao lado; em Mesas a ComandaView já lista).
+ */
+export function Fechamento({ estado, conta, produtos, recarregar, descontos = false }: {
+  estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; recarregar: () => void | Promise<void>; descontos?: boolean;
 }) {
   const ex = useExecutor(recarregar);
   const [forma, setForma] = useState<FormaPagamento>('dinheiro');
@@ -28,6 +32,7 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
   const [pedido, setPedido] = useState<Pedido | null>(null);
   /** Fiado escolhido: a janela "Para quem fica a conta?" fica aberta até lançar ou cancelar; guarda a forma de antes */
   const [fiadoDe, setFiadoDe] = useState<FormaPagamento | null>(null);
+  const [desconto, setDesconto] = useState(false);
 
   const restante = conta.restanteCentavos;
   const aberta = estado.situacao === 'aberta';
@@ -55,7 +60,9 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
   const escolhidos = linhasAbertas.map((l) => ({ l, q: Number(qtds[l.itemId] ?? '0') }));
   const qtdsOk = escolhidos.every(({ l, q }) => Number.isInteger(q) && q >= 0 && q <= l.quantidadeAberta);
   const itensEscolhidos = escolhidos.filter(({ q }) => q > 0);
-  const valorItens = itensEscolhidos.reduce((t, { l, q }) => t + q * l.precoUnitarioCentavos, 0);
+  // as próximas q unidades abertas, na ordem do motor (a mesma do pagar), cada uma com o seu preço já com desconto
+  const liquidoDas = (l: Conta['linhas'][number], q: number) => l.unidades.slice(0, q).reduce((t, u) => t + u.precoCentavos - u.reducaoCentavos, 0);
+  const valorItens = itensEscolhidos.reduce((t, { l, q }) => t + liquidoDas(l, q), 0);
   const ci = conferir(recebidoTxt, valorItens);
 
   const pagar = (chave: string, valorCentavos: number, recebidoCentavos: number | null, itens: { itemId: string; quantidade: number }[]) =>
@@ -121,16 +128,30 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
       ? await ex.executar(`estornar:${pedido.pagamentoId}`, () => ({ tipo: 'estornar', comandaId: estado.id, pagamentoId: pedido.pagamentoId, motivo: d.motivo }))
       : pedido.tipo === 'cancelar'
         ? await ex.executar('cancelar_comanda', () => ({ tipo: 'cancelar_comanda', comandaId: estado.id, motivo: d.motivo }), d.pin)
-        : await ex.executar('reabrir', () => ({ tipo: 'reabrir', comandaId: estado.id, motivo: d.motivo }), d.pin);
+        : pedido.tipo === 'remover_desconto'
+          ? await ex.executar(`remover_desconto:${pedido.descontoId}`,
+            () => ({ tipo: 'remover_desconto', comandaId: estado.id, descontoId: pedido.descontoId, motivo: d.motivo }))
+          : await ex.executar('reabrir', () => ({ tipo: 'reabrir', comandaId: estado.id, motivo: d.motivo }), d.pin);
     if (id) setPedido(null);
   }
 
+  if (desconto && aberta) {
+    return (
+      <div className="fechamento">
+        <Desconto estado={estado} conta={conta} produtos={produtos} recarregar={recarregar} aoFechar={() => setDesconto(false)} />
+      </div>
+    );
+  }
+
   if (pedido) {
+    const titulos: Record<Pedido['tipo'], string> = {
+      estornar: 'Estornar pagamento', cancelar: 'Cancelar a comanda inteira', reabrir: 'Reabrir a comanda', remover_desconto: 'Remover desconto',
+    };
+    const comPin = pedido.tipo === 'cancelar' || pedido.tipo === 'reabrir';
     return (
       <div className="fechamento">
         <PedirDados
-          titulo={pedido.tipo === 'estornar' ? 'Estornar pagamento' : pedido.tipo === 'cancelar' ? 'Cancelar a comanda inteira' : 'Reabrir a comanda'}
-          motivo pin={pedido.tipo !== 'estornar'} pinObrigatorio={pedido.tipo !== 'estornar'} ocupado={ex.ocupado}
+          titulo={titulos[pedido.tipo]} motivo pin={comPin} pinObrigatorio={comPin} ocupado={ex.ocupado}
           aoConfirmar={(d) => void confirmar(d)} aoVoltar={() => { setPedido(null); ex.limparErro(); }}
         />
         {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
@@ -155,6 +176,8 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
           })}
         </ul>
       )}
+
+      {descontos && <ListaDescontos estado={estado} aberta={aberta} aoRemover={(descontoId) => { ex.limparErro(); setPedido({ tipo: 'remover_desconto', descontoId }); }} />}
 
       {aberta && restante > 0 && (
         <div className="receber">
@@ -224,7 +247,7 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
           {modo === 'itens' && (
             <div className="form">
               {linhasAbertas.map((l) => (
-                <label key={l.itemId}>{nomeDe(l.itemId)} (aberto: {l.quantidadeAberta} × {reais(l.precoUnitarioCentavos)})
+                <label key={l.itemId}>{nomeDe(l.itemId)} (aberto: {l.quantidadeAberta} · {reais(liquidoDas(l, l.quantidadeAberta))})
                   <input type="number" min={0} max={l.quantidadeAberta} step={1} aria-label={`Quantidade de ${nomeDe(l.itemId)}`}
                     value={qtds[l.itemId] ?? '0'} onChange={(e) => setQtds({ ...qtds, [l.itemId]: e.target.value })} />
                 </label>
@@ -257,11 +280,30 @@ export function Fechamento({ estado, conta, produtos, recarregar }: {
           <button type="button" className="primario" disabled={restante > 0 || conta.creditoCentavos > 0 || ex.ocupado}
             onClick={() => void ex.executar('fechar', () => ({ tipo: 'fechar', comandaId: estado.id }))}>Fechar comanda</button>
         )}
+        {aberta && restante > 0 && <button type="button" onClick={() => { ex.limparErro(); setDesconto(true); }}>Desconto</button>}
         {aberta && <button type="button" onClick={() => setPedido({ tipo: 'cancelar' })}>Cancelar comanda</button>}
         {estado.situacao === 'fechada' && <button type="button" onClick={() => setPedido({ tipo: 'reabrir' })}>Reabrir</button>}
         <BotaoGaveta />
       </div>
       {ex.erro && fiadoDe === null && <p className="erro" role="alert">{ex.erro}</p>}
     </div>
+  );
+}
+
+/** Os descontos da comanda; Remover só no que ainda está em unidade aberta (quem chama pede o motivo). */
+function ListaDescontos({ estado, aberta, aoRemover }: { estado: EstadoComanda; aberta: boolean; aoRemover: (descontoId: string) => void }) {
+  const lista = descontosDaComanda(estado);
+  if (lista.length === 0) return null;
+  return (
+    <ul aria-label="Descontos">
+      {lista.map((d) => (
+        <li key={d.descontoId}>
+          Desconto: {d.motivo} −{reais(d.centavos)}
+          {aberta && d.removivel && (
+            <> <button type="button" aria-label={`Remover desconto: ${d.motivo}`} onClick={() => aoRemover(d.descontoId)}>Remover</button></>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

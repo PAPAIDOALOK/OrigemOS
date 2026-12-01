@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { normalize, type Mesa, type Pessoa } from '@origem/core';
+import { normalize, type ConfigAtacado, type Mesa, type Pessoa } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { Impressora } from '@origem/db';
 import type { AparelhoAprovado, AparelhoPendente, EnderecoServidor } from '../../../shared/api';
@@ -337,9 +337,94 @@ function AtacadoParaTodos({ executar }: { executar: (f: () => Promise<void>, ok?
   );
 }
 
+/** Quando a faixa de atacado vale: sempre, ou só das HH:MM às HH:MM (no fuso já gravado da loja). */
+function AtacadoNoHorario({ executar }: { executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [atual, setAtual] = useState<ConfigAtacado | null>(null);
+  const [modo, setModo] = useState<ConfigAtacado['modo']>('sempre');
+  const [inicio, setInicio] = useState('');
+  const [fim, setFim] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const ler = useCallback(async () => {
+    try {
+      const { atacado } = await window.api.lerConfigLoja();
+      setAtual(atacado); setModo(atacado.modo); setInicio(atacado.inicio); setFim(atacado.fim);
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }, []);
+  useEffect(() => { void ler(); }, [ler]);
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (!atual) return;
+    const atacado: ConfigAtacado = { modo, inicio: inicio.trim(), fim: fim.trim(), fuso: atual.fuso };
+    if (await executar(() => window.api.salvarConfigLoja({ atacado }), 'Horário do atacado salvo')) await ler();
+  }
+  return (
+    <form onSubmit={(e) => void salvar(e)}>
+      <fieldset>
+        <legend>Atacado no horário</legend>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {atual && (
+          <div className="form">
+            <label className="check"><input type="radio" name="atacado-modo" checked={modo === 'sempre'} onChange={() => setModo('sempre')} />Sempre</label>
+            <label className="check"><input type="radio" name="atacado-modo" checked={modo === 'horario'} onChange={() => setModo('horario')} />Só no horário</label>
+            {modo === 'horario' && (
+              <>
+                <label>Das<input type="text" inputMode="numeric" placeholder="08:00" value={inicio} onChange={(e) => setInicio(e.target.value)} /></label>
+                <label>às<input type="text" inputMode="numeric" placeholder="17:00" value={fim} onChange={(e) => setFim(e.target.value)} /></label>
+              </>
+            )}
+            <div className="acoes"><button type="submit" className="primario">Salvar horário</button></div>
+          </div>
+        )}
+        <p className="nota">Fora do horário a venda sai no varejo, mesmo com a quantidade do atacado.</p>
+      </fieldset>
+    </form>
+  );
+}
+
+/** Até este % do valor em aberto o caixa dá desconto sozinho; acima, pede o PIN de um gerente (0 = sempre pede). */
+function LimiteDesconto({ executar }: { executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
+  const [txt, setTxt] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const ler = useCallback(async () => {
+    try {
+      setTxt(String((await window.api.lerConfigLoja()).descontoMaximoPercentual));
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }, []);
+  useEffect(() => { void ler(); }, [ler]);
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (txt === null) return;
+    // vazio ou quebrado vai como NaN: o caixa recusa com "Limite de desconto inválido"
+    const n = txt.trim() === '' ? Number.NaN : Number(txt.trim().replace(',', '.'));
+    if (await executar(() => window.api.salvarConfigLoja({ descontoMaximoPercentual: n }), 'Limite de desconto salvo')) await ler();
+  }
+  return (
+    <form onSubmit={(e) => void salvar(e)}>
+      <fieldset>
+        <legend>Limite de desconto</legend>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {txt !== null && (
+          <div className="form">
+            <label>Desconto máximo sem gerente (%)
+              <input type="number" min={0} max={100} step={1} value={txt} onChange={(e) => setTxt(e.target.value)} />
+            </label>
+            <div className="acoes"><button type="submit" className="primario">Salvar limite</button></div>
+          </div>
+        )}
+        <p className="nota">Acima disso o desconto pede o PIN de um gerente. 0 = sempre pede.</p>
+      </fieldset>
+    </form>
+  );
+}
+
 /**
  * Pessoas, mesas, aparelhos, impressoras e categorias da cozinha. Sem gerente cadastrado, tudo liberado para criar o primeiro.
- * `equipe`: as pessoas e o PIN; `administracao`: o resto (mesas, aparelhos, impressoras, categorias da cozinha, atacado).
+ * `equipe`: as pessoas e o PIN; `administracao`: o resto (mesas, aparelhos, impressoras, categorias da cozinha, atacado e
+ * limite de desconto).
  */
 export function Cadastros({ parte }: { parte: 'equipe' | 'administracao' }) {
   const [dados, setDados] = useState<Dados | null>(null);
@@ -388,6 +473,8 @@ export function Cadastros({ parte }: { parte: 'equipe' | 'administracao' }) {
           <Impressoras impressoras={dados.impressoras} executar={executar} />
           <Categorias key={dados.salvas.join('|')} categorias={dados.categorias} salvas={dados.salvas} executar={executar} />
           <AtacadoParaTodos executar={executar} />
+          <AtacadoNoHorario executar={executar} />
+          <LimiteDesconto executar={executar} />
         </>
       )}
     </section>

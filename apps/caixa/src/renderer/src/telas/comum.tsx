@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Comando, ComandoCaixa, Conta, EstadoComanda, Mesa, Pessoa } from '@origem/core';
+import type { Comando, ComandoCaixa, Conta, EstadoComanda, Mesa, Pessoa, RegraLeveN } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import './telas.css';
 
@@ -46,6 +46,23 @@ export function useComanda(id: string | null) {
   }, [id]);
   useAtualizar(carregar, id);
   return { dados, erro, recarregar: carregar };
+}
+
+/**
+ * As regras Leve N da loja (para o rótulo "Leve 3 por R$ 25" nas linhas), relidas como as comandas. Sem resposta, lista
+ * vazia: a linha mostra o texto do motor.
+ */
+export function useRegrasLeveN(): RegraLeveN[] {
+  const [regras, setRegras] = useState<RegraLeveN[]>([]);
+  const carregar = useCallback(async () => {
+    try {
+      setRegras(await window.api.listarRegrasLeveN());
+    } catch {
+      // sem as regras a linha mostra o texto do motor
+    }
+  }, []);
+  useAtualizar(carregar, null);
+  return regras;
 }
 
 export const rotuloComanda = (c: EstadoComanda, mesas: Mesa[]): string => {

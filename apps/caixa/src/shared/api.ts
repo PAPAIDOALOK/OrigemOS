@@ -1,7 +1,7 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
   Aviso, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
-  Pessoa, Produto, ResumoSessao, Saldo,
+  Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
   CodigoInsumo, ConfigLoja, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
@@ -123,6 +123,14 @@ export interface ApiCaixa {
   /** muda só o que vier (o resto da config fica como está); a loja e a data vêm do caixa */
   salvarConfigLoja(mudancas: Partial<Omit<ConfigLojaSalva, 'lojaId' | 'atualizadoEm'>>): Promise<void>;
 
+  // ---- promoções (a loja vem do caixa) ----
+  /** todas as regras Leve N da loja (ativas ou não), na ordem de cadastro */
+  listarRegrasLeveN(): Promise<RegraLeveN[]>;
+  /** só o operador gerente (como os cadastros); o que vai junto não pode ter grupos de escolha nem ser combo */
+  salvarRegraLeveN(r: RegraLeveN): Promise<void>;
+  /** quantos combos dá para montar com o estoque; null = sem controle (o combo não usa insumo nenhum) */
+  daParaMontar(produtoId: string): Promise<number | null>;
+
   // ---- clientes e fiado (a loja vem do caixa) ----
   /** padrão: só os ativos; `arquivados: true`: só os arquivados */
   listarClientes(opcoes?: { arquivados?: boolean }): Promise<Cliente[]>;
@@ -178,7 +186,7 @@ export const NOMES_API = [
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
-  'estornarPagamentoConta', 'metricasEstoque',
+  'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

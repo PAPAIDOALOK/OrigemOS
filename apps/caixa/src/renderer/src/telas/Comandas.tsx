@@ -3,7 +3,7 @@ import type { Conta, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } 
 import { ComandaView, LancarItem, MapaMesas, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
 import { ClienteDaComanda } from './clientes/ParaQuemFicaAConta';
-import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor } from './comum';
+import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor, useRegrasLeveN } from './comum';
 import './telas.css';
 
 interface Cadastros { mesas: Mesa[]; produtos: Map<string, Produto>; pessoas: Map<string, Pessoa> }
@@ -12,7 +12,8 @@ const SEM_CADASTROS: Cadastros = { mesas: [], produtos: new Map(), pessoas: new 
 type Painel =
   | { tipo: 'transferir'; destinoId: string | null; juntar: boolean }
   | { tipo: 'trocar_mesa' }
-  | { tipo: 'cancelar_item'; itemId: string };
+  | { tipo: 'cancelar_item'; itemId: string }
+  | { tipo: 'remover_desconto'; descontoId: string };
 
 function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
   comandaId: string; abertas: EstadoComanda[]; cadastros: Cadastros; aoVoltar: () => void;
@@ -22,6 +23,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [qtds, setQtds] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState<string | null>(null);
+  const regras = useRegrasLeveN();
   const { mesas, produtos, pessoas } = cadastros;
 
   if (!dados) {
@@ -90,12 +92,13 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
         <h3>{nome}{!aberta && ` (${estado.situacao})`}</h3>
       </div>
       <ClienteDaComanda estado={estado} recarregar={recarregar} />
-      <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas}
+      <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas} regras={regras}
         acoes={aberta ? {
           cancelar: (itemId) => { ex.limparErro(); setPainel({ tipo: 'cancelar_item', itemId }); },
           transferir: () => { ex.limparErro(); setPainel({ tipo: 'transferir', destinoId: null, juntar: false }); },
           trocarMesa: () => { ex.limparErro(); setPainel({ tipo: 'trocar_mesa' }); },
           conferencia: () => void pedirConferencia(),
+          removerDesconto: (descontoId) => { ex.limparErro(); setPainel({ tipo: 'remover_desconto', descontoId }); },
         } : {}} />
       {aviso && <p className="ok" role="status">{aviso}</p>}
 
@@ -104,6 +107,13 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
           aoVoltar={fechar}
           aoConfirmar={(d) => void ex.executar(`cancelar_item:${painel.itemId}`,
             () => ({ tipo: 'cancelar_item', comandaId, itemId: painel.itemId, motivo: d.motivo }), d.pin).then((id) => { if (id) fechar(); })} />
+      )}
+
+      {painel?.tipo === 'remover_desconto' && (
+        <PedirDados titulo="Remover desconto" motivo ocupado={ex.ocupado}
+          aoVoltar={fechar}
+          aoConfirmar={(d) => void ex.executar(`remover_desconto:${painel.descontoId}`,
+            () => ({ tipo: 'remover_desconto', comandaId, descontoId: painel.descontoId, motivo: d.motivo })).then((id) => { if (id) fechar(); })} />
       )}
 
       {painel?.tipo === 'trocar_mesa' && (

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Comando, Conta, EstadoComanda, ItemComanda, Mesa, Pessoa, Produto } from '@origem/core';
+import type { Comando, Conta, EstadoComanda, ItemComanda, Mesa, Pessoa, Produto, RegraLeveN } from '@origem/core';
 import { App } from '../src/App';
 import { criarCliente } from '../src/cliente';
 import { criarFila, type Fila } from '../src/fila';
@@ -26,12 +26,17 @@ function servidorFalso() {
     conferencias: [] as string[],
     comandos: [] as CorpoComando[],
     produtos: [lata],
+    regras: [] as RegraLeveN[],
+    /** quando definida, as unidades abertas entram no grupo Leve N desta regra (como o motor marca) */
+    grupoDe: null as RegraLeveN | null,
   };
   const conta = (c: EstadoComanda): Conta => {
     const ativos = c.itens.filter((i) => !i.cancelado);
     const total = ativos.reduce((t, i) => t + i.quantidade * 500, 0);
     return {
-      linhas: ativos.map((i) => ({ itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: 500, unidades: Array.from({ length: i.quantidade }, () => ({ precoCentavos: 500, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: i.quantidade * 500, totalPagoPorItemCentavos: 0 })),
+      linhas: ativos.map((i) => ({ itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: 500, unidades: Array.from({ length: i.quantidade }, () => (s.grupoDe
+        ? { precoCentavos: 500, reducaoCentavos: 0, regra: `Leve N: ${s.grupoDe.nome}`, regraId: s.grupoDe.id, grupoId: 'g1' }
+        : { precoCentavos: 500, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: i.quantidade * 500, totalPagoPorItemCentavos: 0 })),
       totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0, descontoCentavos: 0, grupos: [],
     };
   };
@@ -49,7 +54,7 @@ function servidorFalso() {
     }
     if (!/^Bearer s-/.test(h.get('authorization') ?? '')) return resp(401, { erro: 'Entre com seu PIN' });
     const quem = h.get('authorization') === 'Bearer s-p2' ? bia : ana;
-    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: s.produtos, categorias: ['Bar'], pessoas: [ana, bia] });
+    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: s.produtos, categorias: ['Bar'], pessoas: [ana, bia], regras: s.regras });
     if (caminho === '/api/comandas') return resp(200, [...s.comandas.values()].filter((c) => c.situacao === 'aberta').map((c) => ({ estado: c, conta: conta(c) })));
     const m = /^\/api\/comandas\/(.+)$/.exec(caminho);
     if (m) {
@@ -153,6 +158,17 @@ afterEach(() => {
 });
 
 describe('app do garçom', () => {
+  it('com as regras de /api/dados, a linha do grupo mostra "Leve 2 por R$ 9"', async () => {
+    const regra: RegraLeveN = { id: 'r1', lojaId: 'origem', nome: 'Latas', categorias: ['Bar'], produtos: [], n: 2, precoGrupoCentavos: 900,
+      acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-11-28T00:00:00Z' };
+    comandaImpressa();
+    srv.s.grupoDe = regra;
+    srv.s.regras = [regra];
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    expect(await screen.findByText('Leve 2 por R$ 9')).toBeTruthy();
+  });
+
   it('sem acesso aprovado: pede acesso e mostra para pedir ao caixa', async () => {
     montar();
     await userEvent.type(await screen.findByLabelText('Nome deste celular'), 'Celular da Ana');

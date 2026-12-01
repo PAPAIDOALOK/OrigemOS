@@ -434,7 +434,7 @@ function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMuda
       {situacao === 'nao_chegou' && <p>{esperandoAbrir ? 'Comanda ainda não chegou no caixa' : 'Comanda não encontrada'}</p>}
       {atual && !aberta && <p>Comanda {atual.estado.situacao}</p>}
       {atual && (
-        <ComandaView estado={atual.estado} conta={atual.conta} produtos={produtos} pessoas={pessoas}
+        <ComandaView estado={atual.estado} conta={atual.conta} produtos={produtos} pessoas={pessoas} regras={dados.regras}
           acoes={aberta ? {
             cancelar: (itemId) => setCancelando(itemId),
             transferir: () => ir({ nome: 'transferir', id }),

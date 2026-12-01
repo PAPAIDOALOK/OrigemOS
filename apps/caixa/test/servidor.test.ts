@@ -151,6 +151,15 @@ describe('comandas pelo celular', () => {
     expect(r.json.categorias.sort()).toEqual(['Bar', 'Combos']);
   });
 
+  it('dados: as regras Leve N ativas vão junto (as inativas não)', async () => {
+    const regra = { id: 'r1', lojaId: 'origem', nome: 'Latas', categorias: ['Bar'], produtos: [], n: 3, precoGrupoCentavos: 2500,
+      acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+    repo.salvarRegraLeveN(db, regra);
+    repo.salvarRegraLeveN(db, { ...regra, id: 'r2', ativa: false });
+    const r = await chamar('GET', '/api/dados', undefined, await logado());
+    expect(r.json.regras).toEqual([expect.objectContaining({ id: 'r1', n: 3, precoGrupoCentavos: 2500 })]);
+  });
+
   it('lançar com o mesmo loteId duas vezes dá um item só', async () => {
     const cab = await logado();
     expect((await chamar('POST', '/api/comando', { comando: abrir }, cab)).status).toBe(200);

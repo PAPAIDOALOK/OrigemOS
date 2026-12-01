@@ -374,6 +374,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
         produtos,
         categorias: [...new Set(ativos.map((p) => p.categoria))],
         pessoas: listarPessoas(db, lojaId).filter((p) => p.ativo),
+        // as regras Leve N ativas, para o celular mostrar "Leve 3 por R$ 25" nas linhas
+        regras: repo.listarRegrasLeveN(db, lojaId).filter((r) => r.ativa),
       };
     }
     if (rota === 'painel') {

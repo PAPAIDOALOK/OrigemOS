@@ -1,6 +1,6 @@
 // Conversa com o servidor da loja (apps/caixa/src/main/servidor.ts): HTTP + WebSocket em /ws.
 // Credenciais do aparelho e a sessão ficam no Storage do celular; o PIN nunca é guardado.
-import type { Comando, Conta, EstadoComanda, Mesa, Pessoa, Produto } from '@origem/core';
+import type { Comando, Conta, EstadoComanda, Mesa, Pessoa, Produto, RegraLeveN } from '@origem/core';
 
 export const MSG_SEM_CONEXAO = 'Sem conexão com o caixa';
 export const MSG_ENTRE = 'Entre com seu PIN';
@@ -21,8 +21,11 @@ export class ErroHttp extends Error {
   }
 }
 
-/** `produtos`: os ativos e os inativos que vão dentro de um combo ativo (com `ativo: false`; não entram no cardápio) */
-export interface Dados { mesas: Mesa[]; produtos: Produto[]; categorias: string[]; pessoas: Pessoa[] }
+/**
+ * `produtos`: os ativos e os inativos que vão dentro de um combo ativo (com `ativo: false`; não entram no cardápio).
+ * `regras`: as regras Leve N ativas, para o rótulo "Leve 3 por R$ 25" nas linhas (caixa antigo não manda).
+ */
+export interface Dados { mesas: Mesa[]; produtos: Produto[]; categorias: string[]; pessoas: Pessoa[]; regras?: RegraLeveN[] }
 export interface ComandaComConta { estado: EstadoComanda; conta: Conta }
 /** sem_aparelho: nunca pediu acesso (ou foi recusado); pendente: falta aprovar no caixa; aprovado: falta o PIN. */
 export type Acesso = 'sem_aparelho' | 'pendente' | 'aprovado' | 'logado';

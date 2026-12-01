@@ -146,6 +146,11 @@ describe('regras Leve N e config da loja', () => {
     expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 2.5, atacado, atualizadoEm: AGORA })).toThrow('Limite de desconto inválido');
     expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 5, atacado: { ...atacado, modo: 'x' as 'sempre' }, atualizadoEm: AGORA }))
       .toThrow('Horário de atacado inválido');
+    for (const ruim of [{ inicio: '8:00' }, { fim: '24:00' }, { inicio: '08:60' }, { fim: 'xx' }, { fuso: 'Lua/Base' }, { fuso: '' }]) {
+      expect(() => salvarConfigLoja(db, { lojaId: 'L1', descontoMaximoPercentual: 5, atacado: { ...atacado, ...ruim }, atualizadoEm: AGORA }))
+        .toThrow('Horário de atacado inválido');
+    }
+    expect(lerConfigLoja(db, 'L1').descontoMaximoPercentual).toBe(10);
   });
 
   it('o limite de desconto da loja chega ao comando', () => {

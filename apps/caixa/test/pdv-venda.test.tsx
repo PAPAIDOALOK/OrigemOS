@@ -761,4 +761,20 @@ describe('combo e regras no PDV', () => {
     const descontos = within(carrinho()).getByRole('list', { name: 'Descontos' });
     expect(descontos.textContent).toBe('Desconto: aniversário−R$ 1,50');
   });
+
+  it('com as regras da loja, a linha do grupo Leve N mostra "Leve 3 por R$ 25"', async () => {
+    banco.set('b1', comanda('b1', [item('i1', 'chopp', 3)]));
+    const regra = { id: 'r1', lojaId: 'origem', nome: 'Chopps', categorias: [], produtos: ['chopp'], n: 3, precoGrupoCentavos: 2500,
+      acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+    instalar({
+      listarRegrasLeveN: vi.fn(async () => [regra]),
+      contaDe: vi.fn(async () => ({
+        linhas: [{ itemId: 'i1', quantidadeAberta: 3, precoUnitarioCentavos: 834, totalAbertoCentavos: 2500, totalPagoPorItemCentavos: 0,
+          unidades: [834, 833, 833].map((p) => ({ precoCentavos: p, reducaoCentavos: 0, regra: 'Leve N: Chopps', regraId: 'r1', grupoId: 'g1' })) }],
+        totalCentavos: 2500, pagoCentavos: 0, restanteCentavos: 2500, creditoCentavos: 0, descontoCentavos: 0, grupos: [{ regraId: 'r1', grupoId: 'g1' }],
+      }) as unknown as Conta),
+    });
+    await abrirPdv();
+    expect(await within(carrinho()).findByText('Leve 3 por R$ 25')).toBeTruthy();
+  });
 });

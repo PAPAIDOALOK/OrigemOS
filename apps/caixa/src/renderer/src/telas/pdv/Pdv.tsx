@@ -9,7 +9,7 @@ import { useProdutosDaVenda, useVendaBalcao, type VendaBalcao } from '../Balcao'
 import { Comandas } from '../Comandas';
 import { AvisoImpressao, Cozinha } from '../Cozinha';
 import { Fechamento } from '../Fechamento';
-import { ErroTela, PedirDados, useExecutor } from '../comum';
+import { ErroTela, PedirDados, useExecutor, useRegrasLeveN } from '../comum';
 import { RodapeAtalhos, useAtalhos, type Atalho } from './Atalhos';
 import { AreaVenda, type ModoVenda } from './AreaVenda';
 import { Carrinho, CarrinhoCaixaFechado, linhasDoCarrinho, MudarQuantidade } from './Carrinho';
@@ -42,7 +42,7 @@ function JanelaFechamento({ venda, produtos, aoFechar }: { venda: VendaBalcao; p
         <div><dt>Pago</dt><dd>{reais(conta.pagoCentavos)}</dd></div>
         <div><dt>Restante</dt><dd>{reais(conta.restanteCentavos)}</dd></div>
       </dl>
-      <Fechamento estado={estado} conta={conta} produtos={produtos} recarregar={venda.recarregar} />
+      <Fechamento estado={estado} conta={conta} produtos={produtos} recarregar={venda.recarregar} descontos />
     </JanelaPdv>
   );
 }
@@ -85,10 +85,11 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
   const [cheia, trocarTelaCheia] = useTelaCheia();
   const venda = useVendaBalcao();
   const { produtos, erro: erroProdutos } = useProdutosDaVenda();
+  const regras = useRegrasLeveN();
   const buscaRef = useRef<HTMLInputElement | null>(null);
 
   const { estado, conta } = venda;
-  const carrinho = estado && conta ? linhasDoCarrinho(estado, conta, produtos) : null;
+  const carrinho = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras) : null;
   const ultimaLinha = carrinho?.linhas.find((l) => l.chave === carrinho.ultima) ?? null;
 
   // a venda acabou (ou sumiu): as janelas dela fecham
@@ -160,7 +161,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
               </>
             )} />
         </section>
-        {caixaFechado ? <CarrinhoCaixaFechado /> : <Carrinho venda={venda} produtos={produtos} />}
+        {caixaFechado ? <CarrinhoCaixaFechado /> : <Carrinho venda={venda} produtos={produtos} regras={regras} />}
       </div>
       <RodapeAtalhos mapa={mapa} />
       {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}

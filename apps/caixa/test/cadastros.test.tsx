@@ -296,3 +296,55 @@ describe('Cadastros', () => {
     expect((screen.getByLabelText('Até a mesa') as HTMLInputElement).value).toBe('2');
   });
 });
+
+describe('Administração: atacado no horário e limite de desconto', () => {
+  it('Só no horário manda o modo, Das e às, mantendo o fuso gravado', async () => {
+    const user = userEvent.setup();
+    const api = instalar();
+    render(<Cadastros parte="administracao" />);
+    const secao = (await screen.findByText('Atacado no horário')).closest('fieldset') as HTMLElement;
+    await user.click(await within(secao).findByRole('radio', { name: 'Só no horário' }));
+    await user.clear(within(secao).getByLabelText('Das'));
+    await user.type(within(secao).getByLabelText('Das'), '10:00');
+    await user.clear(within(secao).getByLabelText('às'));
+    await user.type(within(secao).getByLabelText('às'), '18:30');
+    await user.click(within(secao).getByRole('button', { name: 'Salvar horário' }));
+    expect(api.salvarConfigLoja).toHaveBeenCalledWith({ atacado: { modo: 'horario', inicio: '10:00', fim: '18:30', fuso: 'America/Sao_Paulo' } });
+    expect(await screen.findByText('Horário do atacado salvo')).toBeTruthy();
+  });
+
+  it('Sempre manda o modo sempre; horário recusado mostra o erro do caixa', async () => {
+    const user = userEvent.setup();
+    const api = instalar({
+      lerConfigLoja: vi.fn(async () => ({ lojaId: 'origem', descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO, modo: 'horario' }, atacadoParaTodos: true, atualizadoEm: null })),
+      salvarConfigLoja: vi.fn(async () => { throw new Error('Horário de atacado inválido'); }),
+    });
+    render(<Cadastros parte="administracao" />);
+    const secao = (await screen.findByText('Atacado no horário')).closest('fieldset') as HTMLElement;
+    await user.clear(await within(secao).findByLabelText('Das'));
+    await user.type(within(secao).getByLabelText('Das'), '25:00');
+    await user.click(within(secao).getByRole('button', { name: 'Salvar horário' }));
+    expect(await screen.findByText('Horário de atacado inválido')).toBeTruthy();
+    await user.click(within(secao).getByRole('radio', { name: 'Sempre' }));
+    await user.click(within(secao).getByRole('button', { name: 'Salvar horário' }));
+    expect(api.salvarConfigLoja).toHaveBeenLastCalledWith({ atacado: { ...ATACADO_PADRAO, inicio: '25:00', modo: 'sempre' } });
+  });
+
+  it('Desconto máximo sem gerente (%) manda o número; sem gerente oferece Entrar como gerente', async () => {
+    const user = userEvent.setup();
+    const api = instalar();
+    render(<Cadastros parte="administracao" />);
+    const campo = await screen.findByLabelText('Desconto máximo sem gerente (%)');
+    expect((campo as HTMLInputElement).value).toBe('0');
+    await user.clear(campo);
+    await user.type(campo, '10');
+    await user.click(screen.getByRole('button', { name: 'Salvar limite' }));
+    expect(api.salvarConfigLoja).toHaveBeenCalledWith({ descontoMaximoPercentual: 10 });
+    expect(await screen.findByText('Limite de desconto salvo')).toBeTruthy();
+
+    api.salvarConfigLoja.mockImplementationOnce(async () => { throw new Error('Precisa do PIN de um gerente'); });
+    await user.click(screen.getByRole('button', { name: 'Salvar limite' }));
+    expect(await screen.findByText('Precisa do PIN de um gerente')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Entrar como gerente' })).toBeTruthy();
+  });
+});

@@ -192,11 +192,24 @@ function gravarConfig(
   );
 }
 
+/** HH:MM de 00:00 a 23:59. */
+const horaValida = (h: unknown): boolean => typeof h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+
+function fusoValido(fuso: unknown): boolean {
+  if (typeof fuso !== 'string' || fuso === '') return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: fuso });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function salvarConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
   const p = c.descontoMaximoPercentual;
   if (!Number.isInteger(p) || p < 0 || p > 100) throw new Error('Limite de desconto inválido');
   const a = c.atacado;
-  if ((a.modo !== 'sempre' && a.modo !== 'horario') || typeof a.inicio !== 'string' || typeof a.fim !== 'string' || typeof a.fuso !== 'string') {
+  if ((a.modo !== 'sempre' && a.modo !== 'horario') || !horaValida(a.inicio) || !horaValida(a.fim) || !fusoValido(a.fuso)) {
     throw new Error('Horário de atacado inválido');
   }
   if (c.atacadoParaTodos !== undefined && typeof c.atacadoParaTodos !== 'boolean') throw new Error('Atacado para todos inválido');

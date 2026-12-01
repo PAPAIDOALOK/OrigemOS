@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -211,6 +211,26 @@ export function criarApi(
       gerenteNoCaixa();
       const { descontoMaximoPercentual, atacado, atacadoParaTodos } = { ...lerConfigLoja(db, lojaId), ...mudancas };
       salvarConfigLoja(db, { lojaId, descontoMaximoPercentual, atacado, atacadoParaTodos, atualizadoEm: new Date().toISOString() });
+    },
+
+    async listarRegrasLeveN() { return repo.listarRegrasLeveN(db, lojaId); },
+    async salvarRegraLeveN(r) {
+      gerenteNoCaixa();
+      if (r.acompanha) {
+        const junto = repo.buscarProduto(db, lojaId, r.acompanha.produtoId);
+        if (!junto) throw new Error('Produto não encontrado');
+        if (junto.combo || junto.ficha.grupos.length > 0) throw new Error('O que vai junto não pode ter escolhas nem ser combo');
+      }
+      repo.salvarRegraLeveN(db, { ...r, lojaId });
+    },
+    async daParaMontar(produtoId) {
+      const combo = repo.buscarProduto(db, lojaId, produtoId);
+      if (!combo) throw new Error('Produto não encontrado');
+      if (!combo.combo) throw new Error('Produto não é combo');
+      const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+      const insumos = new Map(repo.listarInsumos(db, lojaId).map((i) => [i.id, i]));
+      const n = daParaMontar(combo.combo, produtos, insumos, repo.saldos(db, lojaId));
+      return Number.isFinite(n) ? n : null;
     },
 
     async listarClientes(o) { exigirOperador(); return listarClientes(db, lojaId, o); },

@@ -184,3 +184,46 @@ describe('Comandas: correções da revisão', () => {
 });
 
 // os testes da venda de balcão (retomar a aberta, lançar e receber) agora passam pelo PDV: pdv-venda.test.tsx
+
+describe('Comandas: regras e descontos', () => {
+  const regra = { id: 'r1', lojaId: 'origem', nome: 'Latas', categorias: ['Bar'], produtos: [], n: 3, precoGrupoCentavos: 2500,
+    acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+
+  it('com as regras da loja, a linha do grupo mostra "Leve 3 por R$ 25"', async () => {
+    const user = userEvent.setup();
+    comandas = [aberta('c1', 'm1', null, [item('c1-i', 3)])];
+    instalar({
+      listarRegrasLeveN: vi.fn(async () => [regra]),
+      contaDe: vi.fn(async () => ({
+        ...contaDe(comandas[0]!),
+        linhas: [{ itemId: 'c1-i', quantidadeAberta: 3, precoUnitarioCentavos: 833, totalAbertoCentavos: 2500, totalPagoPorItemCentavos: 0,
+          unidades: [834, 833, 833].map((p) => ({ precoCentavos: p, reducaoCentavos: 0, regra: 'Leve N: Latas', regraId: 'r1', grupoId: 'g1' })) }],
+      })),
+    });
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    expect(await screen.findByText('Leve 3 por R$ 25')).toBeTruthy();
+  });
+
+  it('Remover desconto pede o motivo e manda remover_desconto', async () => {
+    const user = userEvent.setup();
+    const comDesconto: EstadoComanda['itens'][number] = { ...item('c1-i', 2), reducoes: [[{ descontoId: 'd1', centavos: 100 }], []] };
+    comandas = [{ ...aberta('c1', 'm1', null), itens: [comDesconto],
+      descontos: [{ id: 'd1', alvo: 'conta', itemId: null, motivo: 'cliente fiel' }] }];
+    instalar();
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Remover desconto: cliente fiel' }));
+    await user.type(screen.getByLabelText('Motivo'), 'errado');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(cmds()).toEqual([{ tipo: 'remover_desconto', comandaId: 'c1', descontoId: 'd1', motivo: 'errado' }]);
+  });
+
+  it('o fechamento da comanda tem o botão Desconto', async () => {
+    const user = userEvent.setup();
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    await user.click(await screen.findByRole('button', { name: 'Desconto' }));
+    expect(screen.getByRole('radio', { name: 'Num item' })).toBeTruthy();
+  });
+});
