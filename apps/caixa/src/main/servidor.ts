@@ -11,7 +11,8 @@ import {
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  comandasAbertas, contaComanda, executarComando, lerComanda, listarMesas, listarPessoas, repo, type SqlDriver,
+  comandasAbertas, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta,
+  type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
 import { MSG_RESTAURANDO } from '../shared/api';
@@ -45,8 +46,11 @@ function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {
 /**
  * Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). As linhas
  * vão com o valor bruto e os descontos numa linha `Desconto`: Σ linhas − desconto = total, como na tela.
+ * Com `quem` e a comanda aberta, grava também `conta_pedida` (o mapa mostra "Pediu a conta"); devolve se gravou.
  */
-export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string): void {
+export function pedirConferencia(
+  db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string, quem?: { pessoaId: string; aparelho: string },
+): boolean {
   const produtos = mapaProdutos(db, lojaId);
   const { estado, conta } = comandaComConta(db, lojaId, comandaId, produtos);
   const ativos = new Map(estado.itens.filter((i) => !i.cancelado).map((i) => [i.id, i]));
@@ -68,6 +72,12 @@ export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: strin
     "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
     [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify({ tipo: 'conferencia', ...conferencia })), agoraIso],
   );
+  if (!quem || estado.situacao !== 'aberta') return false;
+  gravarEventos(db, [{
+    id: randomUUID(), lojaId, comandaId, sessaoId: sessaoAberta(db, lojaId)?.sessaoId ?? null,
+    pessoaId: quem.pessoaId, aparelho: quem.aparelho, criadoEm: agoraIso, tipo: 'conta_pedida',
+  }]);
+  return true;
 }
 
 // ---------- validação mínima do comando que vem da rede ----------
@@ -79,7 +89,12 @@ const textoOuNulo = (x: unknown): boolean => x === null || ehTexto(x);
 const listaDe = (x: unknown, ok: (i: Record<string, unknown>) => boolean): boolean => Array.isArray(x) && x.every((i) => ehObjeto(i) && ok(i));
 
 const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string, unknown>) => boolean }> = {
-  abrir: { textos: [], ok: (c) => textoOuNulo(c['mesaId']) && (c['cartao'] === null || ehNumero(c['cartao'])) },
+  abrir: {
+    textos: [],
+    ok: (c) => textoOuNulo(c['mesaId']) && (c['cartao'] === null || ehNumero(c['cartao']))
+      && (c['nome'] === undefined || textoOuNulo(c['nome'])),
+  },
+  renomear: { textos: ['nome'] },
   lancar: {
     textos: ['loteId'],
     ok: (c) => listaDe(c['itens'], (i) => ehTexto(i['id']) && ehTexto(i['produtoId']) && ehNumero(i['quantidade'])
@@ -393,8 +408,12 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     }
     if (rota === 'comanda') return achar(() => comandaComConta(db, lojaId, decodificar(comanda![1]!)));
     if (rota === 'conferencia') {
-      achar(() => pedirConferencia(db, lojaId, decodificar(conferencia![1]!), agoraIso()));
+      const id = decodificar(conferencia![1]!);
+      // em restauração não grava evento: só a impressão
+      const quem = o.restaurando?.() ? undefined : { pessoaId: g.pessoa.id, aparelho: g.aparelhoId };
+      const gravou = achar(() => pedirConferencia(db, lojaId, id, agoraIso(), quem));
       o.aoImprimir?.();
+      if (gravou) avisar([id]);
       return { ok: true };
     }
     if (o.restaurando?.()) throw new ErroAcesso(503, MSG_RESTAURANDO);

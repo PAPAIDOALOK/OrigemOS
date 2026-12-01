@@ -453,3 +453,32 @@ describe('revisão: limites e restauração', () => {
     expect(r).toEqual({ status: 404, json: { erro: 'Comanda não encontrada' } });
   });
 });
+
+describe('comanda por nome pelo celular', () => {
+  const porNome = (comandaId: string, nome: string) => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, nome });
+
+  it('abre por nome, renomeia e a conferência sai com o nome e marca que pediu a conta', async () => {
+    const cab = await logado();
+    expect((await chamar('POST', '/api/comando', { comando: porNome('n1', 'walter') }, cab)).status).toBe(200);
+    const r = await chamar('POST', '/api/comando', { comando: { tipo: 'renomear', comandaId: 'n1', nome: 'walter cavalo' }, comandoId: 'ren1' }, cab);
+    expect(r.status).toBe(200);
+    expect(r.json.comandasAlteradas).toEqual(['n1']);
+    const lida = await chamar('GET', '/api/comandas/n1', undefined, cab);
+    expect(lida.json.estado).toMatchObject({ nome: 'walter cavalo', numeroNome: 1, mesaId: null, contaPedidaEm: null });
+    await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'n1', loteId: 'l1', itens: [item('i1')] } }, cab);
+    expect((await chamar('POST', '/api/conferencia/n1', {}, cab)).status).toBe(200);
+    const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    expect(JSON.parse(new TextDecoder().decode(linha!.conteudo))).toMatchObject({ tipo: 'conferencia', comanda: 'walter cavalo' });
+    const depois = await chamar('GET', '/api/comandas/n1', undefined, cab);
+    expect(depois.json.estado.contaPedidaEm).toBe(new Date(agora).toISOString());
+  });
+
+  it('nome repetido: 422 com a mensagem; nome que não é texto: 400', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: porNome('n1', 'Ana') }, cab);
+    expect(await chamar('POST', '/api/comando', { comando: porNome('n2', 'aná') }, cab))
+      .toEqual({ status: 422, json: { erro: 'Já existe uma comanda aberta com esse nome' } });
+    expect((await chamar('POST', '/api/comando', { comando: { ...porNome('n3', 'x'), nome: 12 } }, cab)).status).toBe(400);
+    expect((await chamar('POST', '/api/comando', { comando: { tipo: 'renomear', comandaId: 'n1' } }, cab)).status).toBe(400);
+  });
+});

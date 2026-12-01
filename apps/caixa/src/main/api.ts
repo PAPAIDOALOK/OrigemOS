@@ -164,8 +164,13 @@ export function criarApi(
     async contaDe(id) { return comandaComConta(db, lojaId, id).conta; },
     async sessaoAberta() { return sessaoAberta(db, lojaId); },
     async pedirConferencia(id) {
-      pedirConferencia(db, lojaId, id, new Date().toISOString());
-      opcoes.aoImprimir?.();
+      // com operador (e fora da restauração) fica gravado que a comanda pediu a conta
+      const atual = lerEstadoSync().restaurando ? undefined : operadorAtivo();
+      const gravou = pedirConferencia(db, lojaId, id, new Date().toISOString(),
+        atual ? { pessoaId: atual.id, aparelho: ctxBase.aparelho } : undefined);
+      // aoMudar já roda a fila de impressão
+      if (gravou) opcoes.aoMudar?.([id]);
+      else opcoes.aoImprimir?.();
     },
 
     async aparelhosPendentes() { return aparelhosPendentes(db, lojaId); },
