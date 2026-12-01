@@ -14,7 +14,7 @@ const item = (id: string, quantidade: number) => ({
   cancelado: false, origemIds: [], pagas: [] as EstadoComanda['itens'][number]['pagas'],
 });
 const aberta = (id: string, mesaId: string | null, cartao: number | null, itens = [item(`${id}-i`, 2)]): EstadoComanda => ({
-  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [],
+  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [],
 });
 const contaDe = (c: EstadoComanda): Conta => {
   const total = c.itens.reduce((t, i) => t + i.quantidade * 500, 0);
@@ -225,5 +225,34 @@ describe('Comandas: regras e descontos', () => {
     await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
     await user.click(await screen.findByRole('button', { name: 'Desconto' }));
     expect(screen.getByRole('radio', { name: 'Num item' })).toBeTruthy();
+  });
+});
+
+describe('Comandas: comanda por nome', () => {
+  it('abre comanda pelo nome e ela aparece em "Comandas sem mesa" com o número', async () => {
+    const user = userEvent.setup();
+    comandas = [...comandas, { ...aberta('n1', null, null), nome: 'walter cavalo', numeroNome: 24, contaPedidaEm: null }];
+    render(<Comandas />);
+    const card = await screen.findByRole('button', { name: /walter cavalo/ });
+    expect(card.textContent).toContain('(C: 24)');
+    expect(card.textContent).toContain('R$ 10,00');
+    await user.type(screen.getByPlaceholderText('Comanda'), 'Marcelo Jr.');
+    await user.click(screen.getByRole('button', { name: 'Abrir comanda' }));
+    expect(cmds()).toEqual([expect.objectContaining({ tipo: 'abrir', mesaId: null, cartao: null, nome: 'Marcelo Jr.' })]);
+  });
+
+  it('dentro da comanda o nome é o título; Renomear manda o nome novo', async () => {
+    const user = userEvent.setup();
+    comandas = [{ ...aberta('n1', null, null), nome: 'walter', numeroNome: 3, contaPedidaEm: null }];
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /walter/ }));
+    expect((await screen.findByRole('heading', { name: /walter/ })).textContent).toBe('walter (C: 3)');
+    await user.click(screen.getByRole('button', { name: 'Renomear' }));
+    const campo = screen.getByLabelText('Nome da comanda');
+    expect((campo as HTMLInputElement).value).toBe('walter');
+    await user.clear(campo);
+    await user.type(campo, 'walter cavalo');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(cmds()).toEqual([{ tipo: 'renomear', comandaId: 'n1', nome: 'walter cavalo' }]);
   });
 });

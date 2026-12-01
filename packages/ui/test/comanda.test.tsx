@@ -20,7 +20,7 @@ const item = (id: string, quantidade: number, o: Partial<ItemComanda> = {}): Ite
 });
 const comanda = (itens: ItemComanda[], o: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id: 'c1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '2026-12-01T19:30:00Z', abertaPor: 'p1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...o,
+  fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...o,
 });
 const un = (precoCentavos: number, regra: string, o: Partial<UnidadeAberta> = {}): UnidadeAberta => ({ precoCentavos, reducaoCentavos: 0, regra, ...o });
 const linha = (itemId: string, unidades: UnidadeAberta[]): LinhaConta => {

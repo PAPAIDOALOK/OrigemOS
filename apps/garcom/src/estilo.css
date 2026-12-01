@@ -11,3 +11,22 @@ input, select { display: block; width: 100%; padding: 8px; }
 .cancelado { color: #888; }
 ul { padding-left: 0; list-style: none; }
 li { margin: 6px 0; }
+
+/* mapa: cor de cada mesa/comanda pela classe status-* (verde, azul, laranja e vermelho) */
+.mapa-mesas .status-disponivel { --status: #2e7d32; --status-suave: #e8f5e9; }
+.mapa-mesas .status-em-consumo { --status: #1565c0; --status-suave: #e3f2fd; }
+.mapa-mesas .status-pediu-conta { --status: #ef6c00; --status-suave: #fff3e0; }
+.mapa-mesas .status-ociosa { --status: #b71c1c; --status-suave: #ffebee; }
+.mapa-mesas button[class*='status-'] { background: var(--status-suave); border: 2px solid var(--status); color: #111; border-radius: 6px; }
+.mapa-topo { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.abrir-nome { display: flex; gap: 8px; }
+.abrir-nome input { flex: 1; min-width: 0; }
+.legenda { display: grid; grid-template-columns: auto auto; gap: 2px 12px; font-size: 13px; margin: 0; }
+.legenda li { display: flex; align-items: center; gap: 6px; margin: 0; }
+.legenda li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--status); }
+.comandas-nome { display: flex; flex-wrap: wrap; gap: 8px; }
+.comandas-nome li { margin: 0; flex: 1 1 150px; }
+.comanda-nome { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; text-align: left; }
+.comanda-nome .titulo { text-align: center; font-size: 17px; }
+.comanda-nome .titulo small { font-size: 11px; font-weight: 600; }
+.comanda-nome .tempo, .comanda-nome .total { font-size: 13px; }

@@ -30,7 +30,7 @@ const item = (id: string, produtoId: string, quantidade: number, escolhas: Recor
   reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z', cancelado: false, origemIds: [], pagas: [],
 });
 const comanda = (id: string, itens: Item[] = [], abertaEm = '2026-01-01T10:00:00Z'): EstadoComanda => ({
-  id, mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm, abertaPor: 'g1', fechadaNaSessao: null, clienteId: null,
+  id, mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm, abertaPor: 'g1', fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null,
   itens, pagamentos: [], final: null, descontos: [],
 });
 const contaDe = (c: EstadoComanda): Conta => {

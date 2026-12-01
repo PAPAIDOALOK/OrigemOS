@@ -12,6 +12,7 @@ const SEM_CADASTROS: Cadastros = { mesas: [], produtos: new Map(), pessoas: new 
 type Painel =
   | { tipo: 'transferir'; destinoId: string | null; juntar: boolean }
   | { tipo: 'trocar_mesa' }
+  | { tipo: 'renomear'; nome: string }
   | { tipo: 'cancelar_item'; itemId: string }
   | { tipo: 'remover_desconto'; descontoId: string };
 
@@ -89,8 +90,27 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
     <div className="comanda-detalhe">
       <div className="barra">
         <button type="button" onClick={aoVoltar}>Voltar ao mapa</button>
-        <h3>{nome}{!aberta && ` (${estado.situacao})`}</h3>
+        <h3>{nome}{estado.numeroNome != null && ` (C: ${estado.numeroNome})`}{!aberta && ` (${estado.situacao})`}</h3>
+        {aberta && (
+          <button type="button" onClick={() => { ex.limparErro(); setPainel({ tipo: 'renomear', nome: estado.nome ?? '' }); }}>Renomear</button>
+        )}
       </div>
+      {painel?.tipo === 'renomear' && (
+        <form className="painel form" onSubmit={(e) => {
+          e.preventDefault();
+          const novo = painel.nome.trim();
+          if (!novo) return;
+          void ex.executar(`renomear:${novo}`, () => ({ tipo: 'renomear', comandaId, nome: novo })).then((id) => { if (id) fechar(); });
+        }}>
+          <label>Nome da comanda
+            <input value={painel.nome} maxLength={40} autoFocus onChange={(e) => setPainel({ tipo: 'renomear', nome: e.target.value })} />
+          </label>
+          <div className="acoes">
+            <button type="submit" className="primario" disabled={!painel.nome.trim() || ex.ocupado}>Salvar</button>
+            <button type="button" onClick={fechar}>Voltar</button>
+          </div>
+        </form>
+      )}
       <ClienteDaComanda estado={estado} recarregar={recarregar} />
       <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas} regras={regras}
         acoes={aberta ? {
@@ -203,7 +223,7 @@ function ListaComandas({ titulo, comandas, contas, mesas, aoVer }: {
   );
 }
 
-/** Mapa de mesas e cartões; tocar abre ou mostra a comanda com lançar, transferir, conferência e fechamento. */
+/** Mapa de mesas, comandas por nome e cartões; tocar abre ou mostra a comanda com lançar, transferir, conferência e fechamento. */
 export function Comandas() {
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [abertas, setAbertas] = useState<EstadoComanda[]>([]);
@@ -235,8 +255,8 @@ export function Comandas() {
   useAtualizar(carregar, null);
   const ex = useExecutor(carregar);
 
-  async function abrir(chave: string, mesaId: string | null, cartao: number | null) {
-    const id = await ex.executar(chave, (comandaId) => ({ tipo: 'abrir', comandaId, mesaId, cartao }));
+  async function abrir(chave: string, mesaId: string | null, cartao: number | null, nome?: string) {
+    const id = await ex.executar(chave, (comandaId) => ({ tipo: 'abrir', comandaId, mesaId, cartao, ...(nome ? { nome } : {}) }));
     if (id) setSelecionada(id);
   }
 
@@ -250,6 +270,7 @@ export function Comandas() {
           <MapaMesas mesas={mesas} abertas={abertas.filter((c) => !c.balcao)} contas={contas} agora={agora}
             aoAbrirMesa={(mesaId) => void abrir(`abrir:mesa:${mesaId}`, mesaId, null)}
             aoAbrirCartao={(n) => void abrir(`abrir:cartao:${n}`, null, n)}
+            aoAbrirNome={(nome) => void abrir(`abrir:nome:${nome}`, null, null, nome)}
             aoVerComanda={setSelecionada} />
           {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
           <ListaComandas titulo="Vendas de balcão em aberto" comandas={abertas.filter((c) => c.balcao)} contas={contas} mesas={mesas} aoVer={setSelecionada} />

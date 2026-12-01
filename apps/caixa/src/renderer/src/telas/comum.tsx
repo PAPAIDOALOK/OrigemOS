@@ -71,11 +71,13 @@ export function nomeDoItem(estado: EstadoComanda, produtos: Map<string, Produto>
   return produtos.get(it?.produtoId ?? '')?.nome ?? it?.produtoId ?? itemId;
 }
 
+/** "Mesa 3", "Varanda", "Cartão 7", "walter cavalo", "Mesa 3 · walter" ou "Balcão". */
 export const rotuloComanda = (c: EstadoComanda, mesas: Mesa[]): string => {
   if (c.balcao) return 'Balcão';
   const m = c.mesaId ? mesas.find((x) => x.id === c.mesaId) : undefined;
-  if (m) return m.nome ?? `Mesa ${m.numero}`;
-  return c.cartao !== null ? `Cartão ${c.cartao}` : 'Comanda';
+  const lugar = m ? (m.nome ?? `Mesa ${m.numero}`) : c.cartao !== null ? `Cartão ${c.cartao}` : null;
+  if (c.nome) return lugar ? `${lugar} · ${c.nome}` : c.nome;
+  return lugar ?? 'Comanda';
 };
 
 /**

@@ -17,7 +17,7 @@ const item = (id: string, produtoId: string, quantidade: number, reducoes: Estad
 });
 const comanda = (itens: EstadoComanda['itens'], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id: 'c1', mesaId: 'm1', cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-01-01T10:00:00Z', abertaPor: 'g1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
+  fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
 });
 const conta: Conta = {
   linhas: [

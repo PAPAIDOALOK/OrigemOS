@@ -73,7 +73,12 @@ function servidorFalso() {
         s.comandas.set(cmd.comandaId, {
           id: cmd.comandaId, mesaId: cmd.mesaId, cartao: cmd.cartao, balcao: false, situacao: 'aberta',
           abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [],
+          nome: cmd.nome ?? null, numeroNome: cmd.nome ? s.comandas.size + 1 : null, contaPedidaEm: null,
         });
+      } else if (cmd.tipo === 'renomear') {
+        const c = s.comandas.get(cmd.comandaId);
+        if (!c) return resp(422, { erro: 'Comanda não encontrada' });
+        c.nome = cmd.nome;
       } else if (cmd.tipo === 'lancar') {
         const c = s.comandas.get(cmd.comandaId);
         if (!c) return resp(422, { erro: 'Comanda não encontrada' });
@@ -134,7 +139,7 @@ async function entrar(pin = '1234') {
 function comandaImpressa() {
   srv.s.comandas.set('c5', {
     id: 'c5', mesaId: 'm5', cartao: null, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'p1',
-    fechadaNaSessao: null, clienteId: null, pagamentos: [], final: null, descontos: [],
+    fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, pagamentos: [], final: null, descontos: [],
     itens: [{ id: 'i5', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: [[], []], pessoaId: 'p1', lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] }],
   });
   srv.s.impressos.add('i5');
@@ -252,6 +257,33 @@ describe('app do garçom', () => {
     expect(tentativas[1]).toMatchObject({ gerentePin: '9999', comando: { itemId: 'i5', motivo: 'cliente desistiu' } });
     expect(tentativas[1]!.comandoId).toBe(tentativas[0]!.comandoId);
     await waitFor(() => expect(screen.queryByLabelText('PIN do gerente')).toBeNull());
+  });
+
+  it('abre comanda pelo nome (sem mesa), lança e renomeia', async () => {
+    await entrar();
+    await userEvent.type(screen.getByPlaceholderText('Comanda'), 'walter');
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir comanda' }));
+    expect(await screen.findByRole('heading', { name: 'walter' })).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Lata' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(within(screen.getByTestId('comanda')).getByText(/1x Lata/)).toBeTruthy());
+    expect(srv.s.comandos[0]!.comando).toMatchObject({ tipo: 'abrir', mesaId: null, cartao: null, nome: 'walter' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Renomear' }));
+    const campo = screen.getByLabelText('Nome da comanda');
+    expect((campo as HTMLInputElement).value).toBe('walter');
+    await userEvent.clear(campo);
+    await userEvent.type(campo, 'walter cavalo');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(srv.s.comandos.some((c) => c.comando.tipo === 'renomear')).toBe(true));
+    expect(srv.s.comandos.find((c) => c.comando.tipo === 'renomear')!.comando).toEqual({ tipo: 'renomear', comandaId: srv.s.comandos[0]!.comando.comandaId, nome: 'walter cavalo' });
+    expect(await screen.findByRole('heading', { name: /walter cavalo/ })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mapa' }));
+    const card = await screen.findByRole('button', { name: /walter cavalo/ });
+    expect(card.textContent).toContain('(C: 1)');
+    expect(card.className).toContain('status-em-consumo');
   });
 
   it('"Pedir conferência" chama /api/conferencia/:id', async () => {

@@ -1,8 +1,8 @@
 // App do garçom: acesso do aparelho → PIN → mapa → comanda. Navegação em memória (o servidor não tem fallback de SPA).
-// O celular abre comanda (mesa ou cartão), lança, vê, pede conferência, cancela item, transfere e troca de mesa.
+// O celular abre comanda (mesa, cartão ou nome), lança, vê, pede conferência, cancela item, transfere e troca de mesa.
 // Receber, estornar, fechar, juntar, reabrir e cancelar comanda ficam só no caixa.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Comando, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } from '@origem/core';
+import { chaveNomeComanda, type Comando, type EstadoComanda, type ItemLancadoEntrada, type Mesa, type Pessoa, type Produto } from '@origem/core';
 import { ComandaView, LancarItem, MapaMesas, msgErro } from '@origem/ui';
 import { ErroHttp, MSG_GERENTE, type Acesso, type Cliente, type ComandaComConta, type Dados } from './cliente';
 import { FALHAS_PARA_DESCARTAR, type EstadoFila, type FalhaFila, type Fila } from './fila';
@@ -148,11 +148,12 @@ type Tela =
   | { nome: 'transferir'; id: string }
   | { nome: 'trocar'; id: string };
 
-function nomeComanda(c: { mesaId: string | null; cartao: number | null }, mesas: Mesa[]): string {
+function nomeComanda(c: { mesaId: string | null; cartao: number | null; nome?: string | null }, mesas: Mesa[]): string {
   const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
   const partes: string[] = [];
   if (mesa) partes.push(mesa.nome ? `${mesa.nome} (mesa ${mesa.numero})` : `Mesa ${mesa.numero}`);
   if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (c.nome) partes.push(c.nome);
   return partes.join(' · ') || 'Comanda';
 }
 
@@ -169,7 +170,7 @@ const textoItens = (itens: ItemLancadoEntrada[], produtos: Produto[]): string =>
 
 interface Recusa { texto: string; itens?: string }
 /** itens que não chegaram ao caixa; `comandaId` quando o lançamento recusado era de uma comanda que existe */
-interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; itens: ItemLancadoEntrada[] }
+interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; nome?: string | null; itens: ItemLancadoEntrada[] }
 
 function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa: Pessoa }) {
   const [tela, setTela] = useState<Tela>({ nome: 'mapa' });
@@ -235,7 +236,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
           texto: `${m}. Os itens não foram enviados: abra a comanda de novo.`,
           ...(itens.length > 0 ? { itens: textoItens(itens, produtosRef.current) } : {}),
         }]);
-        if (itens.length > 0 && c.tipo === 'abrir') setRecuperados((r) => [...r, { mesaId: c.mesaId, cartao: c.cartao, itens }]);
+        if (itens.length > 0 && c.tipo === 'abrir') setRecuperados((r) => [...r, { mesaId: c.mesaId, cartao: c.cartao, nome: c.nome ?? null, itens }]);
       }
       // a comanda que estava abrindo não existe: sai da tela dela
       if (c.tipo === 'abrir') setTela((t) => ('id' in t && t.id === c.comandaId ? { nome: 'mapa' } : t));
@@ -249,15 +250,17 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   const confirmando = podeDescartar && descartando === falha.comandoId;
   const abertas = comandas.map((c) => c.estado).filter((c) => c.situacao === 'aberta' && !c.balcao);
 
-  function abrirComanda(mesaId: string | null, cartao: number | null) {
-    // já tem abertura esperando na fila para a mesma mesa/cartão: vai para ela em vez de abrir outra
+  function abrirComanda(mesaId: string | null, cartao: number | null, nome: string | null = null) {
+    const chave = nome === null ? null : chaveNomeComanda(nome);
+    const mesmoNome = (n: string | null | undefined) => (n ? chaveNomeComanda(n) : null) === chave;
+    // já tem abertura esperando na fila para a mesma mesa/cartão/nome: vai para ela em vez de abrir outra
     const naFila = pendentes.find((c): c is Extract<Comando, { tipo: 'abrir' }> => c.tipo === 'abrir'
-      && (mesaId !== null ? c.mesaId === mesaId : c.mesaId === null && c.cartao === cartao));
+      && (mesaId !== null ? c.mesaId === mesaId : c.mesaId === null && c.cartao === cartao && mesmoNome(c.nome)));
     if (naFila) return setTela({ nome: 'comanda', id: naFila.comandaId });
     const comandaId = novoId();
-    fila.adicionar({ tipo: 'abrir', comandaId, mesaId, cartao });
-    // mesma mesa/cartão da abertura recusada: os itens dela voltam ao carrinho, com ids novos (lançamento novo)
-    const mesmo = (r: Recuperado) => r.comandaId === undefined && r.mesaId === mesaId && r.cartao === cartao;
+    fila.adicionar({ tipo: 'abrir', comandaId, mesaId, cartao, ...(nome !== null ? { nome } : {}) });
+    // mesma mesa/cartão/nome da abertura recusada: os itens dela voltam ao carrinho, com ids novos (lançamento novo)
+    const mesmo = (r: Recuperado) => r.comandaId === undefined && r.mesaId === mesaId && r.cartao === cartao && mesmoNome(r.nome);
     const inicial = recuperados.filter(mesmo).flatMap((r) => r.itens).map((i) => ({ ...i, id: novoId() }));
     if (inicial.length > 0) setRecuperados(recuperados.filter((r) => !mesmo(r)));
     setTela({ nome: 'lancar', id: comandaId, ...(inicial.length > 0 ? { inicial } : {}) });
@@ -285,6 +288,12 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
           if (ja) setTela({ nome: 'comanda', id: ja.id });
           else abrirComanda(null, n);
         }}
+        aoAbrirNome={(nome) => {
+          // já tem comanda aberta com esse nome: vai para ela
+          const ja = abertas.find((c) => c.nome && chaveNomeComanda(c.nome) === chaveNomeComanda(nome));
+          if (ja) setTela({ nome: 'comanda', id: ja.id });
+          else abrirComanda(null, null, nome);
+        }}
         aoVerComanda={(id) => setTela({ nome: 'comanda', id })} />
     );
   } else {
@@ -305,7 +314,8 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     } else if (tela.nome === 'comanda') {
       conteudo = (
         <ComandaTela key={tela.id} id={tela.id} titulo={titulo} cliente={cliente} dados={dados} versao={versao}
-          pendentes={pendentes} ir={ir} aoMudar={() => setVersao((v) => v + 1)} />
+          pendentes={pendentes} ir={ir} aoMudar={() => setVersao((v) => v + 1)}
+          aoRenomear={(nome) => fila.adicionar({ tipo: 'renomear', comandaId: tela.id, nome })} />
       );
     } else if (tela.nome === 'transferir') {
       const origem = comandas.find((c) => c.estado.id === tela.id);
@@ -383,10 +393,11 @@ function tituloDe(id: string, comandas: ComandaComConta[], pendentes: Comando[],
 
 // ---------- comanda ----------
 
-function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMudar }: {
+function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMudar, aoRenomear }: {
   id: string; titulo: string; cliente: Cliente; dados: Dados; versao: number; pendentes: Comando[];
-  ir: (t: Tela) => void; aoMudar: () => void;
+  ir: (t: Tela) => void; aoMudar: () => void; aoRenomear: (nome: string) => void;
 }) {
+  const [renomeando, setRenomeando] = useState<string | null>(null);
   const [atual, setAtual] = useState<ComandaComConta | null>(null);
   const [situacao, setSituacao] = useState<'carregando' | 'ok' | 'nao_chegou' | 'erro'>('carregando');
   const [erro, setErro] = useState<string | null>(null);
@@ -429,7 +440,22 @@ function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMuda
 
   return (
     <div data-testid="comanda">
-      <h2>{titulo}</h2>
+      <h2>{titulo}{atual?.estado.numeroNome != null && ` (C: ${atual.estado.numeroNome})`}</h2>
+      {renomeando !== null && (
+        <form aria-label="Renomear comanda" onSubmit={(e) => {
+          e.preventDefault();
+          const novo = renomeando.trim();
+          if (!novo) return;
+          aoRenomear(novo);
+          setRenomeando(null);
+        }}>
+          <label>Nome da comanda
+            <input style={BOTAO} value={renomeando} maxLength={40} onChange={(e) => setRenomeando(e.target.value)} />
+          </label>
+          <button type="submit" style={BOTAO} className="primario" disabled={!renomeando.trim()}>Salvar</button>
+          <button type="button" style={BOTAO} onClick={() => setRenomeando(null)}>Voltar</button>
+        </form>
+      )}
       {situacao === 'carregando' && <p>Carregando…</p>}
       {situacao === 'nao_chegou' && <p>{esperandoAbrir ? 'Comanda ainda não chegou no caixa' : 'Comanda não encontrada'}</p>}
       {atual && !aberta && <p>Comanda {atual.estado.situacao}</p>}
@@ -459,6 +485,9 @@ function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMuda
           <button type="button" style={BOTAO} className="primario" onClick={() => ir({ nome: 'lancar', id })}>Lançar</button>
         )}
         {aberta && <button type="button" style={BOTAO} onClick={() => void conferencia()}>Pedir conferência</button>}
+        {aberta && renomeando === null && (
+          <button type="button" style={BOTAO} onClick={() => setRenomeando(atual?.estado.nome ?? '')}>Renomear</button>
+        )}
       </div>
       {aviso && <p role="status">{aviso}</p>}
       {erro && <p role="alert">{erro}</p>}

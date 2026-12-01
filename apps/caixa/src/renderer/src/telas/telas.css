@@ -82,6 +82,21 @@
 .tela .resumo-caixa { padding: 8px 16px; border: 1px solid var(--borda); }
 .tela .resumo-caixa li:last-child { border-bottom: 0; }
 .tela .mapa-mesas .mesas button { min-width: 72px; }
-/* mesas (componente do @origem/ui traz cores claras inline para o celular): no caixa seguem o tema */
-.tela button.mesa.livre { background: var(--sucesso-suave) !important; border: 1px solid var(--sucesso) !important; color: var(--texto); }
-.tela button.mesa.ocupada { background: var(--cor-suave) !important; border: 2px solid var(--cor-forte) !important; color: var(--texto); }
+/* mapa (componente do @origem/ui): cor de cada mesa/comanda pela classe status-*, no tema do caixa */
+.tela .mapa-mesas { --status: var(--sucesso); --status-suave: var(--sucesso-suave); }
+.tela .mapa-mesas .status-disponivel { --status: var(--sucesso); --status-suave: var(--sucesso-suave); }
+.tela .mapa-mesas .status-em-consumo { --status: var(--info); --status-suave: var(--info-suave); }
+.tela .mapa-mesas .status-pediu-conta { --status: var(--aviso); --status-suave: var(--aviso-suave); }
+.tela .mapa-mesas .status-ociosa { --status: var(--perigo); --status-suave: var(--perigo-suave); }
+.tela .mapa-mesas button[class*='status-'] { background: var(--status-suave); border: 2px solid var(--status); color: var(--texto); }
+.tela .mapa-mesas .mapa-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.tela .mapa-mesas .abrir-nome { display: flex; gap: 8px; flex: 1 1 320px; max-width: 640px; }
+.tela .mapa-mesas .abrir-nome input { flex: 1; min-width: 0; }
+.tela .mapa-mesas .legenda { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: auto auto; gap: 2px 16px; font-size: 13px; color: var(--apagado); }
+.tela .mapa-mesas .legenda li { display: flex; align-items: center; gap: 6px; }
+.tela .mapa-mesas .legenda li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--status); }
+.tela .mapa-mesas .comandas-nome { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.tela .mapa-mesas .comanda-nome { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 200px; padding: 6px 8px; text-align: left; border-radius: 6px; }
+.tela .mapa-mesas .comanda-nome .titulo { text-align: center; font-size: 17px; }
+.tela .mapa-mesas .comanda-nome .titulo small { font-size: 11px; font-weight: 600; }
+.tela .mapa-mesas .comanda-nome .tempo, .tela .mapa-mesas .comanda-nome .total { font-size: 13px; }

@@ -28,7 +28,7 @@ const joao = cliente('c2', 'João Lima', { telefone: '1134567890', email: 'joao@
 function comanda(extra: Partial<EstadoComanda> = {}): EstadoComanda {
   return {
     id: 'k1', mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm: '2026-01-01T10:00:00Z', abertaPor: 'ana',
-    fechadaNaSessao: null, clienteId: null, pagamentos: [], final: null, descontos: [],
+    fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, pagamentos: [], final: null, descontos: [],
     itens: [{
       id: 'i1', produtoId: 'pic', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null,
       retrato: { precoBaseCentavos: 10000, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: [[]], pessoaId: 'ana',
