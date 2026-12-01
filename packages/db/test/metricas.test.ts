@@ -48,6 +48,16 @@ describe('metricasEstoque', () => {
     expect(m.porCategoria).toEqual([{ categoria: 'Porções', faturamentoCentavos: 8000 }, { categoria: 'Bar', faturamentoCentavos: 2000 }]);
   });
 
+  it('empate de faturamento: ordem pelo nome, mesma resposta a cada consulta e os dois empatados ficam em A', () => {
+    gravarEventos(db, [...fechada('c1', 'b', [500]), ...fechada('c2', 'c', [500])]);
+    const m = metricasEstoque(db, 'L1', DE, ATE);
+    expect(m.produtos.map((p) => p.nome)).toEqual(['Balinha', 'Cerveja']);
+    expect(metricasEstoque(db, 'L1', DE, ATE)).toEqual(m);
+    // o acumulado antes do segundo é 50% (< 80%): os dois ficam em A
+    expect(m.classes.map((c) => c.produtos)).toEqual([2, 0, 0]);
+    expect(m.classes.reduce((t, c) => t + c.faturamentoCentavos, 0)).toBe(1000);
+  });
+
   it('sem vendas: listas vazias e classes zeradas', () => {
     const m = metricasEstoque(db, 'L1', DE, ATE);
     expect(m.produtos).toEqual([]);

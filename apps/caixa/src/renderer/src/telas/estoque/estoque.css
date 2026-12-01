@@ -239,3 +239,15 @@
 .est-abc-cartao.classe-a strong { color: var(--sucesso); }
 .est-abc-cartao.classe-b strong { color: var(--aviso); }
 .est-abc-cartao.classe-c strong { color: var(--perigo); }
+
+/* chip de período com menu (Histórico e Métricas) */
+.est-periodo-seletor { position: relative; }
+.est-periodo-seletor .est-periodo { width: 100%; padding: 0 16px; color: var(--texto); font-family: inherit; cursor: pointer; }
+.est-periodo-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.est-periodo-menu > button { height: 36px; padding: 0 12px; border: 0; background: none; color: var(--texto); font-weight: 600; text-align: left; }
+.est-periodo-menu > button:hover, .est-periodo-menu > button.ativa { background: var(--cor-suave); }
+.est-periodo-datas { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 6px; font-size: 13px; font-weight: 600; }
+.est-periodo-datas label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

@@ -128,6 +128,14 @@ describe('imprimirTeste e idempotência do caixa', () => {
     await expect(api.imprimirTeste('i-cozinha')).rejects.toThrow('Impressora não encontrada');
   });
 
+  it('metricasEstoque exige operador entrado', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: 'x' }, '1234');
+    await expect(api.metricasEstoque('2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')).rejects.toThrow('Entre com seu PIN');
+    await api.entrarOperador('1234');
+    expect((await api.metricasEstoque('2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')).produtos).toEqual([]);
+  });
+
   it('abrir gaveta: exige operador e manda ESC p 0 25 250 para a impressora do caixa com gaveta', async () => {
     const enviados: { id: string; bytes: Uint8Array }[] = [];
     const transportes = (id: string): Transporte => ({ async enviar(bytes) { enviados.push({ id, bytes }); } });

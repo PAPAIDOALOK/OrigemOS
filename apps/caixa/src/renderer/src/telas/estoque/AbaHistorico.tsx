@@ -3,6 +3,7 @@ import type { Insumo, Movimento, TipoMovimento } from '@origem/core';
 import { ehVendaDeTeste, normalize } from '@origem/core';
 import { fmtDif, msgErro } from '../formato';
 import { IconeEst } from './BarraEstoque';
+import { ESTE_MES, intervaloDoPeriodo, SeletorPeriodo, type PeriodoEscolhido } from './Periodo';
 
 const TIPOS: { valor: TipoMovimento; rotulo: string }[] = [
   { valor: 'entrada', rotulo: 'Entrada' },
@@ -26,29 +27,43 @@ function textoMovimento(m: Movimento, i: Insumo | undefined): string {
 }
 
 /**
- * Aba Histórico: uma linha por movimento de estoque, do dia 1 do mês até agora (`Este mês`).
+ * Aba Histórico: uma linha por movimento de estoque no período (padrão `Este mês`: do dia 1 até agora, sem limite superior).
  * O módulo é Insumos: os movimentos de venda guardam o insumo gasto e a venda (não o produto), então não há
  * como listar por produto sem mudar a regra de negócio.
  */
 export function AbaHistorico() {
   const [todos, setTodos] = useState<Insumo[]>([]);
   const [movimentos, setMovimentos] = useState<Movimento[] | null>(null);
+  const [periodo, setPeriodo] = useState<PeriodoEscolhido>(ESTE_MES);
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState('');
   const [temMais, setTemMais] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // este mês: do dia 1 (hora local) em diante, sem limite superior (o que for lançado com a aba aberta aparece)
-  const periodo = useMemo(() => {
-    const agora = new Date();
-    return { de: new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString() };
-  }, []);
+  // Este mês e Últimos 90 dias não têm limite superior (o que for lançado com a aba aberta aparece); o `ate` do servidor
+  // é inclusivo, então o fim exclusivo recua 1 ms. Datas incompletas ou invertidas não consultam.
+  const intervalo = useMemo(() => {
+    const i = intervaloDoPeriodo(periodo, new Date(), true);
+    if (!i) return null;
+    return i.ate === undefined ? { de: i.de } : { de: i.de, ate: new Date(new Date(i.ate).getTime() - 1).toISOString() };
+  }, [periodo]);
+
+  // busca que acha um insumo só: o servidor já traz só os movimentos dele (não depende da página carregada)
+  const termo = normalize(busca.trim());
+  const insumoUnico = useMemo(() => {
+    if (termo === '') return undefined;
+    const achados = todos.filter((i) => normalize(i.nome).includes(termo));
+    return achados.length === 1 ? achados[0]!.id : undefined;
+  }, [todos, termo]);
+
   const filtro = useMemo(() => {
-    const f: { tipo?: TipoMovimento; de: string } = { ...periodo };
+    if (!intervalo) return null;
+    const f: { tipo?: TipoMovimento; insumoId?: string; de: string; ate?: string } = { ...intervalo };
     if (tipo) f.tipo = tipo as TipoMovimento;
+    if (insumoUnico) f.insumoId = insumoUnico;
     return f;
-  }, [periodo, tipo]);
+  }, [intervalo, tipo, insumoUnico]);
 
   useEffect(() => {
     window.api.listarInsumos().then(setTodos, (e: unknown) => setErro(msgErro(e)));
@@ -56,6 +71,7 @@ export function AbaHistorico() {
 
   // primeira página a cada mudança de filtro (mais recentes primeiro)
   useEffect(() => {
+    if (!filtro) return;
     setErro(null);
     let vivo = true;
     window.api.listarMovimentos({ ...filtro, limite: POR_PAGINA, offset: 0 }).then(
@@ -66,7 +82,7 @@ export function AbaHistorico() {
   }, [filtro]);
 
   async function carregarMais() {
-    if (carregando || movimentos === null) return;
+    if (carregando || movimentos === null || !filtro) return;
     setCarregando(true);
     try {
       const l = await window.api.listarMovimentos({ ...filtro, limite: POR_PAGINA, offset: movimentos.length });
@@ -80,7 +96,6 @@ export function AbaHistorico() {
   }
 
   const porId = new Map(todos.map((i) => [i.id, i]));
-  const termo = normalize(busca.trim());
   const nomeDe = (m: Movimento) => porId.get(m.insumoId)?.nome ?? m.insumoId;
   const visiveis = (movimentos ?? []).filter((m) => termo === '' || normalize(nomeDe(m)).includes(termo));
 
@@ -105,7 +120,7 @@ export function AbaHistorico() {
           </select>
         </label>
       </div>
-      <div className="est-periodo"><IconeEst nome="calendario" />Este mês</div>
+      <SeletorPeriodo valor={periodo} aoMudar={setPeriodo} />
       {erro && <p className="erro" role="alert">{erro}</p>}
       {movimentos === null ? null : visiveis.length === 0 ? (
         <div className="est-vazio">Nenhuma movimentação com estes filtros. Amplie o período ou troque o módulo.</div>

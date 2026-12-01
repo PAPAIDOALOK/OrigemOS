@@ -35,6 +35,7 @@ function fakeApi() {
     registrarContagem: vi.fn(async () => []),
     salvarInsumo: vi.fn(async () => undefined),
     listarMovimentos: vi.fn(async () => []),
+    metricasEstoque: vi.fn(async () => ({ porCategoria: [], produtos: [], classes: [] })),
   };
   (window as unknown as { api: unknown }).api = api;
   return api;
@@ -62,6 +63,46 @@ describe('Estoque — abas do 360giro', () => {
     expect(screen.getByRole('button', { name: 'Cadastrar insumo' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Fabricar insumo' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Cadastrar / Lançar produto' })).toBeNull();
+  });
+
+  it('o botão do canto só existe em Produtos e Insumos', async () => {
+    fakeApi();
+    const user = userEvent.setup();
+    render(<Estoque restaurando={false} />);
+    await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' });
+    for (const aba of ['Fabricação própria', 'Balança', 'Precisa de atenção', 'Trocas e devoluções', 'Métricas', 'Histórico']) {
+      await user.click(screen.getByRole('tab', { name: aba }));
+      expect(screen.queryByRole('button', { name: 'Cadastrar / Lançar produto' }), aba).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cadastrar insumo' }), aba).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Fabricar insumo' }), aba).toBeNull();
+    }
+    await user.click(screen.getByRole('tab', { name: 'Produtos' }));
+    expect(screen.getByRole('button', { name: 'Cadastrar / Lançar produto' })).toBeTruthy();
+  });
+
+  it('produto inativo não aparece em Produtos nem em Fabricação própria, e o contador só conta os ativos', async () => {
+    const api = fakeApi();
+    api.listarProdutos.mockImplementation(async () => [longNeck, caipirinha, { ...caipirinha, id: 'velho', nome: 'Caipirinha velha', ativo: false }]);
+    const user = userEvent.setup();
+    render(<Estoque restaurando={false} />);
+    await screen.findByRole('button', { name: /Long neck/ });
+    expect(screen.queryByRole('button', { name: /Caipirinha velha/ })).toBeNull();
+    expect(screen.getByText('2 de 2 produtos')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'Fabricação própria' }));
+    await screen.findByRole('button', { name: /Caipirinha/ });
+    expect(screen.queryByRole('button', { name: /Caipirinha velha/ })).toBeNull();
+    expect(screen.getByText('1 de 1 fabricados')).toBeTruthy();
+  });
+
+  it('Insumos: o saldo negativo vale zero no Valor em estoque e a busca procura nome do insumo ou da embalagem', async () => {
+    const api = fakeApi();
+    api.saldos.mockImplementation(async () => [{ insumoId: 'cerveja', principal: -5, abertaMl: 0 }, { insumoId: 'limao', principal: 10, abertaMl: 0 }]);
+    const user = userEvent.setup();
+    render(<Estoque restaurando={false} />);
+    await user.click(await screen.findByRole('tab', { name: 'Insumos' }));
+    // só o limão: 10 x 50 = 500 centavos (a cerveja em −5 não desconta)
+    expect(await screen.findByText(/^3 de 3 insumos · Valor em estoque R\$\s5,00$/)).toBeTruthy();
+    expect(screen.getByPlaceholderText('Nome do insumo ou da embalagem')).toBeTruthy();
   });
 
   it('o cartão de produto mostra categoria, preço, custo e "dá para fazer N" pelo saldo da ficha', async () => {

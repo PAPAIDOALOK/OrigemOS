@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MetricasEstoque } from '@origem/db';
 import { EmConstrucao } from '../../casca/EmConstrucao';
 import { msgErro, reais } from '../formato';
-import { IconeEst, SubAbas } from './BarraEstoque';
+import { SubAbas } from './BarraEstoque';
+import { ESTE_MES, intervaloDoPeriodo, SeletorPeriodo, type PeriodoEscolhido } from './Periodo';
 
 const SUBABAS = ['Produtos', 'Insumos', 'Fabricação própria', 'Balança'] as const;
 type SubAba = (typeof SUBABAS)[number];
@@ -14,26 +15,25 @@ const CARTOES = [
   { classe: 'C', parte: '5% do faturamento', texto: 'Muito item para pouco dinheiro. Candidatos a corte.' },
 ] as const;
 
-/** Este mês: do dia 1 (hora local) ao dia 1 do mês seguinte, de modo que o que acontece depois de abrir a aba entra. */
-function esteMes(agora = new Date()): { de: string; ate: string } {
-  return { de: new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString(), ate: new Date(agora.getFullYear(), agora.getMonth() + 1, 1).toISOString() };
-}
-
 /** Aba Métricas: faturamento por categoria, curva ABC e unidades vendidas das comandas fechadas no período (só Produtos). */
 export function AbaMetricas() {
   const [subaba, setSubaba] = useState<SubAba>('Produtos');
   const [m, setM] = useState<MetricasEstoque | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const periodo = useMemo(() => esteMes(), []);
+  const [periodo, setPeriodo] = useState<PeriodoEscolhido>(ESTE_MES);
+  // [de, ate): Este mês vai do dia 1 ao dia 1 do seguinte, para o que acontece depois de abrir a aba entrar; datas incompletas não consultam
+  const intervalo = useMemo(() => intervaloDoPeriodo(periodo, new Date(), false), [periodo]);
 
   useEffect(() => {
+    if (!intervalo?.ate) return;
+    setErro(null);
     let vivo = true;
-    window.api.metricasEstoque(periodo.de, periodo.ate).then(
+    window.api.metricasEstoque(intervalo.de, intervalo.ate).then(
       (r) => { if (vivo) setM(r); },
       (e: unknown) => { if (vivo) setErro(msgErro(e)); },
     );
     return () => { vivo = false; };
-  }, [periodo]);
+  }, [intervalo]);
 
   const total = m?.produtos.reduce((t, p) => t + p.faturamentoCentavos, 0) ?? 0;
   const pct = (centavos: number) => `${total > 0 ? Math.round((centavos * 100) / total) : 0}%`;
@@ -44,7 +44,7 @@ export function AbaMetricas() {
     <div className="est-metricas">
       <div className="est-metricas-topo">
         <SubAbas rotulo="Itens" opcoes={SUBABAS} valor={subaba} aoMudar={setSubaba} />
-        <div className="est-periodo est-periodo-botao"><IconeEst nome="calendario" />Este mês</div>
+        <SeletorPeriodo valor={periodo} aoMudar={setPeriodo} compacto />
       </div>
       {subaba !== 'Produtos' ? <EmConstrucao nome={subaba} icone="estoque" /> : (
         <>

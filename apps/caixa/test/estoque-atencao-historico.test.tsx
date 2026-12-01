@@ -60,6 +60,18 @@ describe('Precisa de atenção', () => {
     expect(screen.queryByText('Velho')).toBeNull();
   });
 
+  it('1,9999999999 contra mínimo 2 conta como No mínimo (folga de ponto flutuante), e 1,99 continua abaixo', async () => {
+    fakeApi({
+      listarInsumos: vi.fn(async () => [insumo('a', 'Alfa', 2), insumo('b', 'Beta', 2)]),
+      saldos: vi.fn(async () => [sal('a', 1.9999999999), sal('b', 1.99)]),
+    });
+    await abrirAba(userEvent.setup(), 'Precisa de atenção');
+    await screen.findByText('Alfa');
+    expect(numeroDo('No mínimo')).toBe('1');
+    expect(numeroDo('Abaixo do mínimo')).toBe('1');
+    expect(numeroDo('Zerado')).toBe('0');
+  });
+
   it('lista na ordem: zerados, depois abaixo do mínimo, depois no mínimo', async () => {
     fakeApi();
     await abrirAba(userEvent.setup(), 'Precisa de atenção');
@@ -168,6 +180,71 @@ describe('Histórico', () => {
     const f = api.listarMovimentos.mock.calls[0]![0] as Record<string, unknown>;
     expect(f.de).toBe(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString());
     expect(f).not.toHaveProperty('ate');
+  });
+
+  const mesAtras = (n: number) => new Date(new Date().getFullYear(), new Date().getMonth() - n, 1);
+  it('o chip Este mês abre o menu com as quatro opções', async () => {
+    fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user, 'Histórico');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    expect(within(screen.getByRole('menu', { name: 'Período' })).getAllByRole('menuitemradio').map((b) => b.textContent))
+      .toEqual(['Este mês', 'Mês passado', 'Últimos 90 dias', 'Escolher datas']);
+  });
+
+  it('Mês passado consulta do dia 1 do mês passado até o último instante daquele mês', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user, 'Histórico');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Mês passado' }));
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenCalledTimes(2));
+    const f = api.listarMovimentos.mock.calls[1]![0] as { de: string; ate: string };
+    expect(f.de).toBe(mesAtras(1).toISOString());
+    expect(f.ate).toBe(new Date(mesAtras(0).getTime() - 1).toISOString());
+    expect(screen.getByRole('button', { name: 'Mês passado' })).toBeTruthy();
+  });
+
+  it('Últimos 90 dias começa 90 dias atrás e fica sem limite superior', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user, 'Histórico');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Últimos 90 dias' }));
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenCalledTimes(2));
+    const f = api.listarMovimentos.mock.calls[1]![0] as Record<string, unknown>;
+    const h = new Date();
+    expect(f.de).toBe(new Date(h.getFullYear(), h.getMonth(), h.getDate() - 90).toISOString());
+    expect(f).not.toHaveProperty('ate');
+  });
+
+  it('Escolher datas só consulta com De e Até válidos e inclui o dia inteiro do Até', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user, 'Histórico');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Escolher datas' }));
+    await user.type(screen.getByLabelText('De'), '2026-10-05');
+    expect(api.listarMovimentos).toHaveBeenCalledTimes(1); // só a consulta inicial
+    await user.type(screen.getByLabelText('Até'), '2026-10-20');
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenCalledTimes(2));
+    const f = api.listarMovimentos.mock.calls[1]![0] as { de: string; ate: string };
+    expect(f.de).toBe(new Date(2026, 9, 5).toISOString());
+    expect(f.ate).toBe(new Date(new Date(2026, 9, 21).getTime() - 1).toISOString());
+    expect(screen.getByRole('button', { name: '05/10/2026 a 20/10/2026' })).toBeTruthy();
+  });
+
+  it('busca que acha um insumo só manda o insumoId ao servidor; com vários, só filtra no cliente', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user, 'Histórico');
+    const busca = screen.getByPlaceholderText('Buscar pelo nome do produto');
+    await user.type(busca, 'gel');
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenLastCalledWith(expect.objectContaining({ insumoId: 'gelo' })));
+    await user.clear(busca);
+    await user.type(busca, 'a'); // vários insumos casam
+    const ultima = api.listarMovimentos.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(ultima).not.toHaveProperty('insumoId');
   });
 
   it('os rótulos do filtro Tipo estão na ordem do print', async () => {

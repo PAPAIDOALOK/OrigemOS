@@ -48,7 +48,7 @@ function baixarCsv(nome: string, texto: string): void {
 interface Item { produto: Produto; custo: number; fazer: number | null }
 
 /**
- * Aba Produtos (e Fabricação própria, com `fabricacao`: só os produtos com 2 ou mais insumos na ficha fixa).
+ * Aba Produtos (só os ativos, como a contagem das Configurações; e Fabricação própria, com `fabricacao`: só os produtos com 2 ou mais insumos na ficha fixa).
  * O cartão mostra nome, categoria, preço, custo teórico e quanto dá para fazer com o saldo de hoje.
  */
 export function AbaProdutos({ fabricacao = false, vista, aoVista, aoAbrir, aoContagem, aoEtiquetas, aoConfig }: {
@@ -71,7 +71,7 @@ export function AbaProdutos({ fabricacao = false, vista, aoVista, aoAbrir, aoCon
       const saldos = new Map(ss.map((s) => [s.insumoId, s]));
       const custos = new Map(Object.entries(cs));
       const lista = ps
-        .filter((p) => !fabricacao || p.ficha.fixos.length >= 2)
+        .filter((p) => p.ativo && (!fabricacao || p.ficha.fixos.length >= 2))
         .map((p): Item => {
           // como na ficha: o custo conta a primeira opção de cada grupo
           const escolhas: Record<string, string[]> = {};

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MetricasEstoque } from '@origem/db';
 import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
@@ -68,6 +68,42 @@ describe('Métricas', () => {
     expect(categorias.map((l) => l.textContent?.replace(/\s/g, ' '))).toEqual(['PorçõesR$ 80,00', 'BarR$ 20,00']);
     const un = within(screen.getByRole('list', { name: 'Unidades vendidas' })).getAllByRole('listitem').map((l) => l.textContent);
     expect(un).toEqual(['Cerveja30 un', 'Balinha5 un', 'Picanha2 un']);
+  });
+
+  it('sem operador, a aba mostra o pedido de PIN e não consulta as métricas', async () => {
+    const api = fakeApi(cheias);
+    const user = userEvent.setup();
+    render(comTopo(<Estoque restaurando={false} exigirOperador={() => <p>Entre com seu PIN</p>} />));
+    await user.click(await screen.findByRole('tab', { name: 'Métricas' }));
+    expect(screen.getByText('Entre com seu PIN')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Classe A' })).toBeNull();
+    expect(api.metricasEstoque).not.toHaveBeenCalled();
+  });
+
+  it('Mês passado consulta [dia 1 do mês passado, dia 1 deste mês)', async () => {
+    const api = fakeApi(cheias);
+    const user = userEvent.setup();
+    await abrir(user);
+    await screen.findAllByText('Picanha');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Mês passado' }));
+    await waitFor(() => expect(api.metricasEstoque).toHaveBeenCalledTimes(2));
+    const h = new Date();
+    expect(api.metricasEstoque.mock.calls[1]).toEqual([new Date(h.getFullYear(), h.getMonth() - 1, 1).toISOString(), new Date(h.getFullYear(), h.getMonth(), 1).toISOString()]);
+  });
+
+  it('Escolher datas consulta [De, dia seguinte ao Até) só quando as duas datas estão preenchidas', async () => {
+    const api = fakeApi(cheias);
+    const user = userEvent.setup();
+    await abrir(user);
+    await screen.findAllByText('Picanha');
+    await user.click(screen.getByRole('button', { name: 'Este mês' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Escolher datas' }));
+    await user.type(screen.getByLabelText('De'), '2026-10-05');
+    expect(api.metricasEstoque).toHaveBeenCalledTimes(1);
+    await user.type(screen.getByLabelText('Até'), '2026-10-20');
+    await waitFor(() => expect(api.metricasEstoque).toHaveBeenCalledTimes(2));
+    expect(api.metricasEstoque.mock.calls[1]).toEqual([new Date(2026, 9, 5).toISOString(), new Date(2026, 9, 21).toISOString()]);
   });
 
   it('as outras sub-abas mostram Em construção', async () => {

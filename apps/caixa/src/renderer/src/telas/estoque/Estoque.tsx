@@ -139,16 +139,19 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
               onClick={() => { setAba(a); setAviso(null); }}>{a}</button>
           ))}
         </div>
-        <div className="est-botoes">
-          {aba === 'Insumos' ? (
-            <>
-              <button type="button" className="est-secundario" onClick={() => emConstrucao('Fabricar insumo')}><IconeEst nome="fabricar" />Fabricar insumo</button>
-              <button type="button" className="primario" onClick={() => abrir({ tipo: 'insumo', id: null })}><IconeEst nome="mais" />Cadastrar insumo</button>
-            </>
-          ) : (
-            <button type="button" className="primario" onClick={() => abrir({ tipo: 'cadastrar' })}><IconeEst nome="mais" />Cadastrar / Lançar produto</button>
-          )}
-        </div>
+        {/* o botão do canto só existe em Produtos e Insumos, como nos prints */}
+        {(aba === 'Produtos' || aba === 'Insumos') && (
+          <div className="est-botoes">
+            {aba === 'Insumos' ? (
+              <>
+                <button type="button" className="est-secundario" onClick={() => emConstrucao('Fabricar insumo')}><IconeEst nome="fabricar" />Fabricar insumo</button>
+                <button type="button" className="primario" onClick={() => abrir({ tipo: 'insumo', id: null })}><IconeEst nome="mais" />Cadastrar insumo</button>
+              </>
+            ) : (
+              <button type="button" className="primario" onClick={() => abrir({ tipo: 'cadastrar' })}><IconeEst nome="mais" />Cadastrar / Lançar produto</button>
+            )}
+          </div>
+        )}
       </div>
       {aviso && <p className="est-aviso" role="status">{aviso}</p>}
 

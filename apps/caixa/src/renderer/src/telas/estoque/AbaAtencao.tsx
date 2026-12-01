@@ -6,20 +6,23 @@ import { SubAbas } from './BarraEstoque';
 const SUBABAS = ['Tudo', 'Produtos', 'Insumos', 'Fabricação própria', 'Balança'] as const;
 type SubAba = (typeof SUBABAS)[number];
 
+const EPSILON = 1e-9;
+
 export type Situacao = 'zerado' | 'abaixo' | 'no-minimo';
 const ORDEM: Record<Situacao, number> = { zerado: 0, abaixo: 1, 'no-minimo': 2 };
 const ROTULO: Record<Situacao, string> = { zerado: 'Zerado', abaixo: 'Abaixo do mínimo', 'no-minimo': 'No mínimo' };
 
 /**
  * Situação do insumo frente ao mínimo do cadastro. Só entra quem está ativo e tem mínimo (> 0):
- * zerado = saldo ≤ 0; abaixo = 0 < saldo < mínimo; no mínimo = saldo = mínimo. Garrafa conta as fechadas, como o mínimo do cadastro.
+ * zerado = saldo ≤ 0; abaixo = 0 < saldo < mínimo; no mínimo = saldo = mínimo (com folga de 1e-9). Garrafa conta as fechadas, como o mínimo do cadastro.
  */
 export function situacaoDoInsumo(i: Insumo, s: Saldo | undefined): Situacao | null {
   if (!i.ativo || !(i.estoqueMinimo > 0)) return null;
   const saldo = s?.principal ?? 0;
   if (saldo <= 0) return 'zerado';
-  if (saldo < i.estoqueMinimo) return 'abaixo';
-  return saldo === i.estoqueMinimo ? 'no-minimo' : null;
+  // fração de ponto flutuante (1,9999999999 contra 2) conta como igual
+  if (Math.abs(saldo - i.estoqueMinimo) <= EPSILON) return 'no-minimo';
+  return saldo < i.estoqueMinimo ? 'abaixo' : null;
 }
 
 interface Item { insumo: Insumo; saldo: Saldo | undefined; situacao: Situacao }

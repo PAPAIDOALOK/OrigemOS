@@ -53,7 +53,7 @@ export function BarraEstoque(props: {
   categorias: readonly string[] | null; categoria: string; aoCategoria: (c: string) => void;
   custo: FiltroCusto | null; aoCusto: (c: FiltroCusto) => void;
   aoExportar?: () => void; aoContagem?: () => void; aoEtiquetas?: () => void; aoConfig: () => void;
-  contador: string; vista: Vista; aoVista: (v: Vista) => void;
+  contador: string; vista: Vista; aoVista: (v: Vista) => void; placeholder?: string;
 }) {
   const acao = (rotulo: string, icone: keyof typeof TRACOS, fazer: (() => void) | undefined): ReactNode => fazer && (
     <button type="button" className="est-acao" onClick={fazer}><IconeEst nome={icone} />{rotulo}</button>
@@ -63,7 +63,7 @@ export function BarraEstoque(props: {
       <div className="est-barra">
         <label className="est-busca">
           <IconeEst nome="busca" />
-          <input type="search" aria-label="Buscar" placeholder="Nome, código da unidade ou do pacote" value={props.busca}
+          <input type="search" aria-label="Buscar" placeholder={props.placeholder ?? 'Nome, código da unidade ou do pacote'} value={props.busca}
             onChange={(e) => props.aoBuscar(e.target.value)} />
         </label>
         {props.categorias !== null && (
