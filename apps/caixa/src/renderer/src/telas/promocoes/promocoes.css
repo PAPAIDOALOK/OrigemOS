@@ -1,0 +1,163 @@
+/* Promoções (prints `promocoes combos e kits.PNG` e `loja.360giro.com.br_promocoes_combo_novo*.png` do 360giro), com a
+   paleta da Origem: amarelo (--cor) no lugar do rosa. Só variáveis do tema. */
+
+.tela.promocoes { display: flex; flex-direction: column; gap: 14px; max-width: 1600px; }
+.promo-cabeca { display: flex; flex-direction: column; gap: 4px; }
+.promo-titulo { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 26px var(--fonte-titulo); }
+.promo-titulo .icone { width: 24px; height: 24px; color: var(--tinta); }
+.promo-subtitulo { margin: 0; color: var(--apagado); }
+.tela.promocoes .abas { margin-bottom: 4px; }
+
+.promo-cartao {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px 20px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px;
+}
+.promo-cartao h3, .promo-cartao h4 { margin: 0; }
+.promo-cartao-titulo { font: 800 17px var(--fonte-titulo); }
+.promo-como-cabeca { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.promo-como-cabeca h3 { font: 700 17px var(--fonte-titulo); }
+.tela.promocoes button.promo-recolher {
+  min-height: 0; padding: 4px 6px; border: 0; background: none; box-shadow: none; color: var(--apagado); font-size: 13px;
+}
+.promo-chamada { font: 800 21px var(--fonte-titulo); }
+.promo-texto { margin: 0; max-width: 660px; color: var(--apagado); line-height: 1.6; }
+.promo-apagado { color: var(--apagado); font-size: 13.5px; }
+.promo-rotulo { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--apagado); }
+.promo-tinta { color: var(--tinta); }
+
+.promo-exemplos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.promo-exemplo {
+  display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--borda); border-radius: 10px;
+  background: var(--superficie-2);
+}
+.promo-banner {
+  display: flex; align-items: center; gap: 18px; padding: 14px; border: 1px solid var(--borda); border-radius: 10px;
+  background: var(--superficie-2);
+}
+.promo-banner > div:last-child { display: flex; flex-direction: column; gap: 6px; }
+.promo-banner .promo-texto { max-width: none; }
+.promo-banner-arte {
+  flex-shrink: 0; display: flex; align-items: flex-end; gap: 6px; width: 176px; height: 96px; padding: 14px 24px;
+  border-radius: 8px; background: #fff;
+}
+.promo-banner-arte span { flex: 1; border-radius: 6px; background: var(--cor-suave); }
+.promo-banner-arte span:nth-child(1) { height: 90%; }
+.promo-banner-arte span:nth-child(2) { height: 60%; }
+.promo-banner-arte span:nth-child(3) { height: 45%; }
+.promo-em-construcao {
+  margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--aviso-suave); color: var(--aviso); font-size: 13.5px; font-weight: 600;
+}
+.promo-rodape {
+  display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border: 1px solid var(--cor-suave);
+  border-radius: 10px; background: var(--cor-suave);
+}
+.promo-rodape .icone { color: var(--tinta); }
+.tela.promocoes button.promo-criar { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; }
+
+.promo-aviso { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--aviso-suave); color: var(--aviso); font-weight: 600; }
+
+/* ---------- lista de combos ---------- */
+.promo-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tela.promocoes button.promo-item {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px;
+  text-align: left; background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; font-weight: 400;
+}
+.promo-item-corpo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.promo-item-nome { font-weight: 700; }
+.promo-item-lado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.promo-selo {
+  padding: 3px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--apagado); font-size: 13px; font-weight: 600;
+  white-space: nowrap;
+}
+.promo-selo.promo-economia { background: var(--sucesso-suave); color: var(--sucesso); }
+.promo-selo.promo-esgotado { background: var(--perigo-suave); color: var(--perigo); }
+
+/* ---------- Novo / Editar combo ---------- */
+.promo-editor { display: flex; flex-direction: column; gap: 26px; max-width: 1000px; margin: 0 auto; padding-top: 18px; width: 100%; }
+.promo-passos { display: flex; align-items: center; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.promo-passo { display: flex; align-items: center; gap: 8px; color: var(--apagado); white-space: nowrap; }
+.promo-passo:not(:last-child)::after { content: ''; flex: 1; min-width: 40px; height: 1px; margin-left: 12px; background: var(--borda-forte); }
+.promo-passo:not(:last-child) { flex: 1; }
+.promo-passo-numero {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--superficie-2);
+  font-size: 11px; font-weight: 700;
+}
+.promo-passo-rotulo { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid transparent; border-radius: 999px; }
+.promo-passo-atual .promo-passo-rotulo { border-color: var(--cor); color: var(--tinta); font-weight: 700; }
+.promo-passo-atual .promo-passo-numero { background: var(--cor); color: var(--cor-texto); }
+.promo-passo-feito .promo-passo-numero { color: var(--tinta); }
+.promo-passo-feito::after, .promo-passo-atual::after { background: var(--cor-forte) !important; }
+
+.promo-editor-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 22px; align-items: start; }
+.promo-editor-principal { display: flex; flex-direction: column; gap: 14px; }
+.promo-vazio { margin: 0; padding: 14px; text-align: center; border: 1px dashed var(--borda-forte); border-radius: 10px; color: var(--apagado); }
+.tela.promocoes button.promo-adicionar {
+  width: 100%; min-height: 40px; padding: 8px 12px; text-align: left; border: 1px dashed var(--cor); background: var(--cor-suave);
+  color: var(--tinta); font-size: 15px;
+}
+.tela.promocoes button.promo-adicionar-pequeno { text-align: center; font-size: 13.5px; min-height: 32px; }
+.promo-utensilios { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--borda); }
+.promo-utensilios p { margin: 0; }
+
+.promo-linhas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.promo-linha {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 10px;
+  background: var(--superficie-2);
+}
+.promo-linha-nome { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.promo-qtd { display: inline-flex; align-items: center; gap: 8px; }
+.promo-qtd > span { min-width: 22px; text-align: center; font-weight: 700; }
+.tela.promocoes .promo-qtd button, .tela.promocoes button.promo-remover {
+  min-height: 32px; width: 32px; padding: 0; border-radius: 8px; font-size: 18px; line-height: 1;
+}
+.tela.promocoes button.promo-remover { background: transparent; border-color: transparent; color: var(--apagado); }
+
+.promo-campo {
+  width: 100%; min-height: 40px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
+  background: var(--controle); color: var(--texto);
+}
+.promo-campo:focus { outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.promo-campo-curto { max-width: 180px; }
+[data-theme='dark'] .promo-campo { color-scheme: dark; }
+.promo-rotulo-campo { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; }
+.promo-comparacao { margin: 0; color: var(--apagado); }
+.promo-marcar { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.promo-marcar input { width: 18px; height: 18px; accent-color: var(--cor); }
+.promo-promocao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+.promo-editor-rodape {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--borda);
+}
+.promo-botoes { display: flex; gap: 8px; }
+
+.promo-previa { display: flex; flex-direction: column; gap: 8px; }
+.promo-card { overflow: hidden; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie); }
+.promo-card-foto { display: grid; place-items: center; height: 160px; background: var(--superficie-2); color: var(--apagado); }
+.promo-card-foto .icone { width: 28px; height: 28px; }
+.promo-card-corpo { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; font-size: 13px; }
+.promo-card-preco { color: var(--tinta); font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-weight: 700; }
+.promo-esgotado-texto { color: var(--perigo); font-size: 13px; }
+.promo-nota { margin: 0; font-size: 12px; }
+
+/* ---------- janela de escolha ---------- */
+.promo-fundo {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center;
+  padding: 40px 16px; overflow-y: auto; background: var(--fundo-dialogo);
+}
+.promo-janela {
+  width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 20px;
+  background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: 14px; box-shadow: var(--sombra);
+}
+.promo-janela .abas { margin: 0; }
+.promo-janela-cabeca { display: flex; align-items: center; justify-content: space-between; }
+.promo-janela-cabeca h3 { margin: 0; font: 800 18px var(--fonte-titulo); }
+.tela.promocoes button.promo-fechar { width: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; font-size: 22px; color: var(--apagado); }
+.promo-escolhas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+.tela.promocoes button.promo-escolha {
+  width: 100%; min-height: 44px; display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; text-align: left; font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .promo-exemplos, .promo-promocao { grid-template-columns: 1fr; }
+  .promo-editor-corpo { grid-template-columns: 1fr; }
+}

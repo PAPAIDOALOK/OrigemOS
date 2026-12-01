@@ -10,6 +10,7 @@ import type { ResultadoFechamento } from './telas/Caixa';
 import { Pdv } from './telas/pdv/Pdv';
 import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
+import { Promocoes } from './telas/promocoes/Promocoes';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
 import { Menu } from './casca/Menu';
@@ -20,7 +21,7 @@ import { Topo } from './casca/Topo';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores', 'Promoções'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /**
@@ -235,9 +236,9 @@ function Casca() {
               </div>
             )}
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
-            {/* Estoque, Clientes e Fornecedores: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
+            {/* Estoque, Clientes, Fornecedores e Promoções: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
               || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
                 aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
@@ -245,6 +246,7 @@ function Casca() {
               : tela === 'Administração' ? <Cadastros parte="administracao" />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />
               : tela === 'Clientes' ? <Clientes perfilInicial={aberto.clienteId} />
+              : tela === 'Promoções' ? <Promocoes />
               : <Fornecedores />)}
           </Fragment>
         )}
