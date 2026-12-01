@@ -108,6 +108,39 @@ da cozinha, onde dá para imprimir depois ou marcar como visto.
 - **LGPD:** **Mais ações** no perfil tem **Exportar dados** (arquivo com tudo do cliente) e **Anonimizar** (gerente; apaga
   os dados pessoais e mantém o histórico de valores, e a nuvem não desfaz).
 
+## Preços e promoções
+
+> **Antes de atualizar o caixa para esta versão (com sincronização ligada):** aplique
+> `supabase/migrations/0003_precos.sql` no Supabase **antes** de abrir o caixa novo. Sem as colunas novas na nuvem o envio
+> dos produtos e das regras falha. O banco do caixa migra sozinho (v4) ao abrir.
+
+Tudo isto fica no menu **Promoções** (pede o PIN; salvar pede gerente). O preço de cada unidade é decidido sempre na mesma
+ordem: **grupos Leve N → atacado → preço promocional → preço normal**, e uma unidade recebe uma regra só. O que já foi
+lançado guarda o preço e a composição do momento: editar o combo ou a promoção depois não muda o que está nas comandas.
+As regras Leve N são lidas ao vivo.
+
+- **Criar um combo:** aba **Combos e kits** > **Novo combo**. Passo 1: escolha os produtos (mínimo 2, com quantidade) e os
+  **utensílios** que vão junto sem preço (sacola, guardanapo: saem do estoque, mas não aparecem na conta). Passo 2: nome
+  (já vem sugerido), categoria e **preço do combo**; a tela mostra o avulso, o preço do combo e quanto economiza. O passo 3
+  (imagem) ainda está em construção. Na venda cada item sai do estoque dele; o **disp.** é quanto dá para montar (o item
+  que menos tem manda; `sem controle` quando nenhum item tem ficha). Um combo com escolhas (sabor, base) pede as escolhas
+  **de cada unidade**, e o acréscimo de uma escolha cobra **por cima** do preço do combo. Combo não contém outro combo.
+- **Leve N por X:** aba **Leve N por X** > **Nova regra**. Escolha as categorias e/ou os produtos que entram, o N e o preço
+  do grupo (`Leve 3 por R$ 25`) e, se quiser, um produto que **acompanha** cada grupo (um copo, por exemplo, que sai do
+  estoque a cada grupo fechado; não pode ter escolhas nem ser combo) e a vigência. O grupo só fecha se economizar contra o
+  que as mesmas unidades pagariam, entram as unidades **mais caras** e o que sobra sai no preço normal. A comanda e o
+  carrinho mostram a regra em cada linha (`Leve 3 por R$ 25`).
+- **Preço promocional:** aba **Preço promocional** > **Novo preço promocional**: o produto, o preço **menor** que o normal
+  e o início e o fim (o fim não entra; passou dele, o preço volta ao normal sozinho). Vale a hora em que o item foi lançado.
+- **Atacado no horário:** em **Administração**, **Atacado no horário**: `Sempre` ou `Só no horário` (das HH:MM às HH:MM,
+  pode virar a noite). Fora da janela a venda é varejo: a unidade não recebe a faixa nem conta para formá-la.
+- **Desconto e limite:** o botão **Desconto** fica no fechamento da venda (PDV, F4, e Mesas) e só o caixa aplica, sempre com
+  **motivo**: na conta toda ou num item, em R$ ou em %. Em **Administração**, **Limite de desconto** é o % que o caixa dá
+  sozinho (padrão 0: tudo pede gerente). Acima do limite a tela pede o **PIN de um gerente**. O desconto se reparte pelas
+  unidades em aberto e não passa do valor em aberto. **Remover desconto** também pede o motivo.
+- **Conta fechada:** é lida dos valores gravados no fechamento, nunca recalculada: mudar promoção, preço ou regra depois não
+  mexe nas vendas já fechadas.
+
 ## Pendências
 
 - **Empacotamento:** o `electron-builder` ainda não está configurado, então ainda não existe instalador. Rodar pelo

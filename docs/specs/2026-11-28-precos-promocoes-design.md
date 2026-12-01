@@ -73,7 +73,7 @@ Esta é a primeira de três partes vindas do estudo do 360giro; as outras são "
     Um produto com `combo` não tem ficha técnica própria nem faixas de atacado. *(chamada minha)*
   - `promocao: { precoCentavos, inicio, fim } | null` (o preço promocional; início/fim em ISO com hora).
 - **Regra Leve N** (cadastro novo, sincroniza como produto — "última edição vence"): id, loja, nome, categorias[],
-  n, precoGrupoCentavos, acompanha `{ insumoId, quantidade } | null`, inicio/fim opcionais, ativa, atualizadoEm.
+  n, precoGrupoCentavos, acompanha `{ produtoId, quantidade } | null` (o produto que vai junto; a baixa usa a ficha dele), inicio/fim opcionais, ativa, atualizadoEm.
 - **Item da comanda** de um combo guarda as escolhas **por unidade de cada componente**: um combo com 2 copões pede
   as escolhas de cada copão separadamente. Formato: lista de `{ produtoId, escolhas }`, uma entrada por unidade de
   componente, por combo. *(chamada minha)* Itens comuns continuam com `escolhas`.
