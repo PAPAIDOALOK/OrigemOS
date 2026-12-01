@@ -6,6 +6,7 @@ import { Estoque } from './telas/estoque/Estoque';
 import { Cadastros } from './telas/Cadastros';
 import { AvisoImpressao } from './telas/Cozinha';
 import { PaginaCaixa } from './telas/pdv/PaginaCaixa';
+import type { ResultadoFechamento } from './telas/Caixa';
 import { Pdv } from './telas/pdv/Pdv';
 import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
@@ -120,6 +121,11 @@ function Casca() {
   const [sync, setSync] = useState<EstadoSync | null>(null);
   /** PDV em tela cheia (Acessar caixa): o menu e o topo da casca somem */
   const [pdv, setPdv] = useState(false);
+  /** o último fechamento, mostrado uma vez na página Caixa (sai ao trocar de módulo ou abrir o caixa de novo) */
+  const [fechamento, setFechamento] = useState<ResultadoFechamento | null>(null);
+
+  // sem operador (saiu ou trocou), o PDV desliga: depois do PIN volta para a página Caixa, não direto para o PDV
+  useEffect(() => { if (operador === null) setPdv(false); }, [operador]);
 
   useEffect(() => {
     Promise.resolve().then(() => window.api.operadorAtual()).then((p) => setOperador(p ?? null), () => setOperador(null));
@@ -168,6 +174,7 @@ function Casca() {
       setTrocando(false);
     }
     setPdv(false);
+    setFechamento(null);
     setAberto({ id, tela: primeira, vez: aberto.vez + 1 });
   }
   /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
@@ -184,7 +191,8 @@ function Casca() {
   if (pdv && operador) {
     return (
       <CascaContexto.Provider value={casca}>
-        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id) => abrir(id)} />
+        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id) => abrir(id)}
+          aoCaixaFechado={(r) => { setFechamento(r ?? null); setPdv(false); }} />
       </CascaContexto.Provider>
     );
   }
@@ -216,7 +224,7 @@ function Casca() {
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
             <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
-              || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => setPdv(true)} />
+              || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv(true); }} fechamento={fechamento} />
               : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />

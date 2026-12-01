@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { protegerNavegacao, type ConteudoJanela } from '../src/main/janela';
+import { prepararJanela, protegerNavegacao, type ConteudoJanela } from '../src/main/janela';
 
 function falso() {
   const ouvintes = new Map<string, ((e: { preventDefault(): void }) => void)[]>();
@@ -23,6 +23,17 @@ describe('protegerNavegacao', () => {
     for (const ev of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
       expect(f.disparar(ev)).toHaveBeenCalledTimes(1);
     }
+    expect(f.abrir()).toEqual({ action: 'deny' });
+  });
+});
+
+describe('prepararJanela', () => {
+  it('tira a barra de menu (o F11 fica só com o PDV) e protege a navegação', () => {
+    const f = falso();
+    const removeMenu = vi.fn();
+    prepararJanela({ removeMenu, webContents: f.wc });
+    expect(removeMenu).toHaveBeenCalledTimes(1);
+    expect(f.disparar('will-navigate')).toHaveBeenCalledTimes(1);
     expect(f.abrir()).toEqual({ action: 'deny' });
   });
 });

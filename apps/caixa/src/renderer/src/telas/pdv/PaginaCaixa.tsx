@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { reais } from '@origem/ui';
 import { useCasca } from '../../casca/contexto';
 import { Icone, Logo } from '../../casca/Menu';
-import { AbrirCaixa, tempoAberto, useSessaoCaixa } from '../Caixa';
+import { AbrirCaixa, tempoAberto, textoConferido, useSessaoCaixa, type ResultadoFechamento } from '../Caixa';
 import { ErroTela } from '../comum';
 import './pdv.css';
 
@@ -13,8 +13,11 @@ export function saudacao(hora: number, nome: string | null): string {
   return primeiro ? `${s}, ${primeiro}!` : `${s}!`;
 }
 
-/** Página do item Caixa (print `caixa.png`): logo, saudação e o caixa aberto (Acessar caixa) ou fechado (abrir com troco). */
-export function PaginaCaixa({ aoAcessar }: { aoAcessar: () => void }) {
+/**
+ * Página do item Caixa (print `caixa.png`): logo, saudação e o caixa aberto (Acessar caixa) ou fechado (abrir com troco).
+ * `fechamento`: o que se conferiu no fechamento que acabou de acontecer (uma linha, só com o caixa fechado).
+ */
+export function PaginaCaixa({ aoAcessar, fechamento = null }: { aoAcessar: () => void; fechamento?: ResultadoFechamento | null }) {
   const { operador } = useCasca();
   const { sessao, erroCarga, ex } = useSessaoCaixa();
   const [agora, setAgora] = useState(() => Date.now());
@@ -42,6 +45,10 @@ export function PaginaCaixa({ aoAcessar }: { aoAcessar: () => void }) {
         </>
       ) : (
         <>
+          {fechamento && (
+            <p className={`pagina-caixa-conferido total ${fechamento.contado < fechamento.esperado ? 'falta' : fechamento.contado > fechamento.esperado ? 'sobra' : ''}`.trim()}
+              role="status">{textoConferido(fechamento)}</p>
+          )}
           <p className="pagina-caixa-selo fechado"><span className="pdv-bolinha fechado" aria-hidden="true" />Caixa fechado</p>
           <AbrirCaixa ex={ex} />
         </>

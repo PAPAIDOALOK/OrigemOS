@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
 import { processarFila } from '@origem/impressao';
@@ -8,7 +8,7 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
-import { protegerNavegacao } from './janela';
+import { prepararJanela } from './janela';
 import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
 import { iniciarServidor, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
@@ -27,12 +27,14 @@ function criarJanela(): void {
     height: 800,
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  protegerNavegacao(win.webContents);
+  prepararJanela(win);
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
 }
 
 void app.whenReady().then(() => {
+  // sem o menu padrão (e os atalhos dele, como o F11 de tela cheia): o PDV cuida das teclas
+  Menu.setApplicationMenu(null);
   const db = driverNodeSqlite(join(app.getPath('userData'), 'origem.db'));
   migrar(db);
   semearCardapio(db, (cardapio as unknown as Omit<Produto, 'combo' | 'promocao'>[]).map((p) => ({ ...p, combo: null, promocao: null })), LOJA_ID);

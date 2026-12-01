@@ -51,6 +51,13 @@ export function useSessaoCaixa() {
 
 type Executor = ReturnType<typeof useExecutor>;
 
+/** O que o fechamento conferiu: o dinheiro contado e o esperado na gaveta (a diferença é contado − esperado). */
+export interface ResultadoFechamento { contado: number; esperado: number }
+
+/** `Caixa fechado e conferido · Diferença: R$ X (esperado R$ Y, contado R$ Z)` */
+export const textoConferido = (r: ResultadoFechamento): string =>
+  `Caixa fechado e conferido · Diferença: ${dinheiro(r.contado - r.esperado)} (esperado ${reais(r.esperado)}, contado ${reais(r.contado)})`;
+
 /** Abrir o caixa com o troco inicial. */
 export function AbrirCaixa({ ex }: { ex: Executor }) {
   const [troco, setTroco] = useState('');
@@ -129,7 +136,7 @@ export function MovimentoCaixa({ tipo, ex, aoVoltar, aoConcluir }: {
 }
 
 /** Fechar com o dinheiro contado: mostra a diferença para o esperado antes de fechar. */
-export function FecharCaixa({ sessao, ex, aoFechado }: { sessao: ResumoSessao; ex: Executor; aoFechado: () => void }) {
+export function FecharCaixa({ sessao, ex, aoFechado }: { sessao: ResumoSessao; ex: Executor; aoFechado: (r: ResultadoFechamento) => void }) {
   const [contado, setContado] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   async function fechar(e: FormEvent) {
@@ -137,7 +144,8 @@ export function FecharCaixa({ sessao, ex, aoFechado }: { sessao: ResumoSessao; e
     const c = parseReais(contado);
     setAviso(null);
     if (c === null || c < 0) { setAviso('Dinheiro contado inválido'); return; }
-    if (await ex.executar('fechar', () => ({ tipo: 'fechar_caixa', contadoDinheiroCentavos: c }))) aoFechado();
+    const esperado = sessao.esperadoDinheiroCentavos;
+    if (await ex.executar('fechar', () => ({ tipo: 'fechar_caixa', contadoDinheiroCentavos: c }))) aoFechado({ contado: c, esperado });
   }
   const contadoCentavos = contado.trim() === '' ? null : parseReais(contado);
   const dif = contadoCentavos !== null ? contadoCentavos - sessao.esperadoDinheiroCentavos : null;

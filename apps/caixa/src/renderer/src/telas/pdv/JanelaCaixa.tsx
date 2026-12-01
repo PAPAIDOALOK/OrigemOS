@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { reais } from '@origem/ui';
 import { useCasca } from '../../casca/contexto';
 import { Icone } from '../../casca/Menu';
-import { FecharCaixa, MovimentoCaixa, numerosDoCaixa, ResumoCaixa, tempoAberto, useSessaoCaixa } from '../Caixa';
+import { FecharCaixa, MovimentoCaixa, numerosDoCaixa, ResumoCaixa, tempoAberto, useSessaoCaixa, type ResultadoFechamento } from '../Caixa';
 import { ErroTela } from '../comum';
 
 type Vista = 'inicio' | 'suprimento' | 'sangria' | 'pausar' | 'fechar';
 
-/** Janela "Caixa aberto" do PDV (print `abertura e fechamento caixa`): os números da sessão, reforço, sangria e fechar. */
-export function JanelaCaixa({ aoFechar, aoCaixaFechado }: { aoFechar: () => void; aoCaixaFechado: () => void }) {
+/**
+ * Janela "Caixa aberto" do PDV (print `abertura e fechamento caixa`): os números da sessão, reforço, sangria e fechar.
+ * `aoCaixaFechado`: com o resultado depois de fechar aqui; sem ele quando o caixa já estava fechado (Abrir caixa leva à página).
+ */
+export function JanelaCaixa({ aoFechar, aoCaixaFechado }: { aoFechar: () => void; aoCaixaFechado: (r?: ResultadoFechamento) => void }) {
   const { operador } = useCasca();
   const { sessao, erroCarga, ex } = useSessaoCaixa();
   const [vista, setVista] = useState<Vista>('inicio');
@@ -29,6 +32,12 @@ export function JanelaCaixa({ aoFechar, aoCaixaFechado }: { aoFechar: () => void
         </h2>
         <ErroTela erro={erroCarga} />
         {sessao === undefined && <p>Carregando…</p>}
+        {sessao === null && (
+          <div className="pdv-janela-fechado">
+            <p>O caixa não está aberto.</p>
+            <button type="button" className="pdv-barra-botao" onClick={() => aoCaixaFechado()}>Abrir caixa</button>
+          </div>
+        )}
         {sessao && n && (
           <>
             <p className="pdv-janela-linha"><Icone nome="relogio" />

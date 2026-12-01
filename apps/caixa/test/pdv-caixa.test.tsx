@@ -151,15 +151,17 @@ describe('PDV em tela cheia', () => {
 
   it('Pedidos e Mesas trocam a área da esquerda (Cozinha e Comandas de hoje), e Esc volta para a venda', async () => {
     const user = userEvent.setup();
-    instalar();
+    instalar({ listarMesas: vi.fn(async () => [{ id: 'm7', lojaId: 'origem', numero: 7, nome: null, ativo: true, atualizadoEm: '' }]) });
     await entrarNoPdv(user);
     expect(screen.getByRole('heading', { name: 'Lançar itens' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Pedidos' }));
-    expect(await screen.findByText(/Nada na fila|Nenhum/)).toBeTruthy();
+    expect(await screen.findByText('Nada na fila.')).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('heading', { name: 'Lançar itens' }).closest('[hidden]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mesas' }));
     expect(screen.getByRole('button', { name: 'Mesas' }).getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByRole('button', { name: /^Mesa 7/ })).toBeTruthy(); // o mapa da tela Comandas
+    expect(screen.getByRole('list', { name: 'Cartões' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Lançar itens', hidden: true }).closest('[hidden]')).not.toBeNull();
   });
 });
@@ -234,6 +236,27 @@ describe('janela Caixa aberto', () => {
     expect(screen.getByRole('navigation', { name: 'Módulos' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Acessar caixa' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Abrir caixa' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Caixa fechado e conferido · Diferença: −R$ 1,00 (esperado R$ 81,00, contado R$ 80,00)');
+    // a linha aparece uma vez só: trocar de módulo e voltar não mostra de novo
+    await user.click(screen.getByRole('button', { name: 'Clientes' }));
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    await screen.findByRole('button', { name: 'Abrir caixa' });
+    expect(screen.queryByText(/Caixa fechado e conferido/)).toBeNull();
+  });
+
+  it('com o caixa já fechado, a janela mostra Caixa fechado e Abrir caixa leva para a página', async () => {
+    const user = userEvent.setup();
+    let fechado = false;
+    instalar({ sessaoAberta: vi.fn(async () => (fechado ? null : resumo())) });
+    await entrarNoPdv(user);
+    fechado = true; // fechado por outro caminho enquanto o PDV estava aberto
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    const janela = await screen.findByRole('dialog', { name: 'Caixa fechado' });
+    expect(within(janela).queryByText('VENDAS')).toBeNull();
+    await user.click(within(janela).getByRole('button', { name: 'Abrir caixa' }));
+    expect(screen.getByRole('navigation', { name: 'Módulos' })).toBeTruthy();
+    expect(await screen.findByLabelText('Troco inicial (R$)')).toBeTruthy();
+    expect(screen.queryByText(/Caixa fechado e conferido/)).toBeNull();
   });
 
   it('fechar com comanda aberta continua recusando: mostra o motivo e fica no PDV', async () => {

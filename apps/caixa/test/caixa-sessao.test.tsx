@@ -159,7 +159,8 @@ describe('Caixa (sessão)', () => {
     await user.click(screen.getByRole('button', { name: 'Fechar caixa' }));
     // volta para a página Caixa, já fechada
     await screen.findByRole('button', { name: 'Abrir caixa' });
-    expect(screen.getAllByText(/Caixa fechado/)).toHaveLength(1);
+    expect(screen.getAllByText('Caixa fechado')).toHaveLength(1); // o selo
+    expect(screen.getAllByText(/^Caixa fechado e conferido/)).toHaveLength(1); // e a linha do que se conferiu
   });
 
   it('cancelar a sangria limpa a mensagem de erro', async () => {

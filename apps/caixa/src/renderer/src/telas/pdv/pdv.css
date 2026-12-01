@@ -126,11 +126,14 @@
 .pdv-movimentos button:nth-child(1) .icone { color: var(--sucesso); }
 .pdv-movimentos button:nth-child(2) .icone { color: var(--perigo); }
 .pdv-movimentos button:nth-child(3) .icone { color: var(--aviso); }
+.pagina-caixa-conferido { margin: 0; font-weight: 600; }
+.pdv-janela-fechado { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.pdv-janela-fechado p { margin: 0; color: var(--apagado); }
 .pdv-em-construcao { margin: 10px 0 0; color: var(--apagado); font-size: 13px; }
 .pdv-janela-caixa hr { margin: 16px 0; border: 0; border-top: 1px solid var(--borda); }
 .pdv-fechar-caixa {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; border: 0; border-radius: 8px;
-  background: linear-gradient(180deg, var(--perigo), var(--perigo-forte)); color: #fff; /* branco no vermelho, como o aviso da impressão */
+  background: linear-gradient(180deg, var(--perigo), var(--perigo-forte)); color: var(--perigo-texto);
   font-weight: 700; cursor: pointer;
 }
 .pdv-fechar-caixa .icone { width: 16px; height: 16px; }

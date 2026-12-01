@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { IdModulo } from '../../casca/modulos';
+import type { ResultadoFechamento } from '../Caixa';
 import { useTelaCheia } from '../../casca/Topo';
 import { Balcao } from '../Balcao';
 import { Comandas } from '../Comandas';
@@ -16,7 +17,11 @@ type Vista = 'venda' | 'mesas' | 'pedidos';
  * PDV em tela cheia (prints `painel caixa` e `caixa_vender=1`): topo próprio, venda à esquerda, carrinho à direita e os atalhos no rodapé.
  * Por enquanto a venda é a tela Balcão de hoje, e `Pedidos`/`Mesas` mostram Cozinha/Comandas.
  */
-export function Pdv({ restaurando, aoSair, aoAbrirModulo }: { restaurando: boolean; aoSair: () => void; aoAbrirModulo: (id: IdModulo) => void }) {
+export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
+  restaurando: boolean; aoSair: () => void; aoAbrirModulo: (id: IdModulo) => void;
+  /** o caixa foi fechado na janela (com o que se conferiu) ou já estava fechado; sem ele, sai do PDV */
+  aoCaixaFechado?: (r?: ResultadoFechamento) => void;
+}) {
   const [vista, setVista] = useState<Vista>('venda');
   const [janelaCaixa, setJanelaCaixa] = useState(false);
   const [cheia, trocarTelaCheia] = useTelaCheia();
@@ -59,7 +64,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo }: { restaurando: boole
         </aside>
       </div>
       <RodapeAtalhos mapa={mapa} />
-      {janelaCaixa && <JanelaCaixa aoFechar={() => setJanelaCaixa(false)} aoCaixaFechado={aoSair} />}
+      {janelaCaixa && <JanelaCaixa aoFechar={() => setJanelaCaixa(false)} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}
     </div>
   );
 }
