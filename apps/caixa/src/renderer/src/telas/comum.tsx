@@ -195,7 +195,7 @@ export function BotaoGaveta() {
 }
 
 /** Pede o PIN e entra como operador (para quem precisa de um gerente no meio de uma tela). */
-function EntrarComoGerente() {
+export function EntrarComoGerente() {
   const [aberto, setAberto] = useState(false);
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);

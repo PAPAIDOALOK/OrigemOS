@@ -38,6 +38,36 @@ describe('Importar', () => {
     expect(nomes).toContain('Batata Frita (500g)');
   });
 
+  it('um produto recusado não para a importação: os outros gravam e a lista diz quem ficou e por quê', async () => {
+    const api = fakeApi();
+    api.salvarProduto.mockImplementation(async (p?: { nome: string }) => {
+      if (p?.nome === 'Batata Frita (500g)') throw new Error('O preço promocional precisa ser menor que o normal');
+      return undefined;
+    });
+    const user = userEvent.setup();
+    render(<Importar />);
+    await user.upload(screen.getByLabelText('Planilha do cardápio'), csv());
+    await user.click(await screen.findByRole('button', { name: 'Confirmar importação' }));
+    expect(await screen.findByText('1 produto não foi atualizado:')).toBeTruthy();
+    expect(api.salvarProduto).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole('list', { name: 'Produtos não atualizados' }).textContent)
+      .toBe('Batata Frita (500g): O preço promocional precisa ser menor que o normal');
+    expect(screen.queryByText('Importação concluída')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Entrar como gerente' })).toBeNull();
+  });
+
+  it('sem gerente: todos ficam na lista e aparece Entrar como gerente', async () => {
+    const api = fakeApi();
+    api.salvarProduto.mockRejectedValue(new Error('Precisa do PIN de um gerente'));
+    const user = userEvent.setup();
+    render(<Importar />);
+    await user.upload(screen.getByLabelText('Planilha do cardápio'), csv());
+    await user.click(await screen.findByRole('button', { name: 'Confirmar importação' }));
+    expect(await screen.findByText('4 produtos não foram atualizados:')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Produtos não atualizados' }).children).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: 'Entrar como gerente' })).toHaveLength(1);
+  });
+
   it('clique duplo em Confirmar grava uma vez', async () => {
     const api = fakeApi();
     api.salvarProduto.mockImplementation(() => new Promise((r) => setTimeout(() => r(undefined), 20)));

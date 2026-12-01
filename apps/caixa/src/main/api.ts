@@ -111,8 +111,12 @@ export function criarApi(
     async listarProdutos() { return repo.listarProdutos(db, lojaId); },
     async salvarProduto(p) {
       gerenteNoCaixa();
-      if (p.combo) validarCombo(p, new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])));
-      if (p.promocao) validarPromocao(p);
+      // só valida o que mudou: um combo ou uma promoção ruim que veio da nuvem não trava salvar outro campo
+      const antes = repo.buscarProduto(db, lojaId, p.id);
+      const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      if (p.combo && !igual(p.combo, antes?.combo)) validarCombo(p, new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])));
+      // o preço conta: o motor cobra qualquer promoção dentro da janela, então baixar o preço abaixo dela é recusado
+      if (p.promocao && (!igual(p.promocao, antes?.promocao) || p.precoCentavos !== antes?.precoCentavos)) validarPromocao(p);
       repo.salvarProduto(db, { ...p, lojaId });
     },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },

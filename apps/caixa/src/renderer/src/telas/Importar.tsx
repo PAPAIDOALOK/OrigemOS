@@ -2,7 +2,7 @@ import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { importarCardapio, importarExportSaipos, normalize, type Produto } from '@origem/core';
 import { msgErro } from './formato';
-import { ErroTela } from './comum';
+import { EntrarComoGerente, ErroTela, MSG_PRECISA_GERENTE } from './comum';
 import './telas.css';
 
 interface Previa { novos: Produto[]; atualizados: Produto[]; ignoradas: { linha: number; motivo: string }[] }
@@ -30,10 +30,12 @@ export function Importar() {
   const [previa, setPrevia] = useState<Previa | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [falhas, setFalhas] = useState<{ nome: string; motivo: string }[]>([]);
 
   async function aoEscolher(arquivo: File | undefined, entrada?: HTMLInputElement) {
     setPrevia(null);
     setMsg(null);
+    setFalhas([]);
     if (!arquivo) return;
     try {
       const linhas = await lerPlanilha(arquivo);
@@ -54,14 +56,15 @@ export function Importar() {
     const itens = [...previa.novos, ...previa.atualizados];
     setSalvando(true);
     setPrevia(null);
-    try {
-      for (const p of itens) await window.api.salvarProduto(p);
-      setMsg({ ok: true, texto: 'Importação concluída' });
-    } catch (e) {
-      setMsg({ ok: false, texto: msgErro(e) });
-    } finally {
-      setSalvando(false);
+    // um produto recusado (ex.: preço novo abaixo da promoção dele) não para os outros
+    const falhas: { nome: string; motivo: string }[] = [];
+    for (const p of itens) {
+      try { await window.api.salvarProduto(p); } catch (e) { falhas.push({ nome: p.nome, motivo: msgErro(e) }); }
     }
+    setFalhas(falhas);
+    setMsg(falhas.length === 0 ? { ok: true, texto: 'Importação concluída' }
+      : { ok: false, texto: `${falhas.length} ${falhas.length === 1 ? 'produto não foi atualizado' : 'produtos não foram atualizados'}:` });
+    setSalvando(false);
   }
 
   const k = previa?.ignoradas.length ?? 0;
@@ -82,6 +85,12 @@ export function Importar() {
         </div>
       )}
       {msg && (msg.ok ? <p className="ok" role="status">{msg.texto}</p> : <ErroTela erro={msg.texto} papel="status" />)}
+      {falhas.length > 0 && (
+        <ul className="ignoradas" aria-label="Produtos não atualizados">
+          {falhas.map((f, i) => <li key={i}>{`${f.nome}: ${f.motivo}`}</li>)}
+        </ul>
+      )}
+      {falhas.some((f) => f.motivo.includes(MSG_PRECISA_GERENTE)) && <EntrarComoGerente />}
     </section>
   );
 }

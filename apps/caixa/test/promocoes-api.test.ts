@@ -131,3 +131,34 @@ describe('salvarProduto valida combo e preço promocional no main', () => {
     expect((await api.buscarProduto('p'))?.promocao).toEqual(promo(900));
   });
 });
+
+describe('salvarProduto só valida o combo e a promoção que mudaram', () => {
+  const promo = { precoCentavos: 900, inicio: '2026-12-05T21:00:00.000Z', fim: '2026-12-08T03:00:00.000Z' };
+
+  it('promoção ruim gravada (veio da nuvem) não trava salvar só a ficha', async () => {
+    repo.salvarProduto(db, produto('p', { promocao: { ...promo, precoCentavos: 1500 } }));
+    await api.entrarOperador('9999');
+    await api.salvarProduto(produto('p', { promocao: { ...promo, precoCentavos: 1500 }, ficha: { fixos: [{ insumoId: 'x', quantidade: 1 }], grupos: [] } }));
+    expect((await api.buscarProduto('p'))?.ficha.fixos).toEqual([{ insumoId: 'x', quantidade: 1 }]);
+  });
+
+  it('combo com componente sumido: Remover promoção (promocao null) passa', async () => {
+    const combo = { componentes: [{ produtoId: 'a', quantidade: 1 }, { produtoId: 'sumiu', quantidade: 1 }], utensilios: [] };
+    repo.salvarProduto(db, produto('a'));
+    repo.salvarProduto(db, produto('kit', { combo, promocao: promo }));
+    await api.entrarOperador('9999');
+    await api.salvarProduto(produto('kit', { combo, promocao: null }));
+    expect((await api.buscarProduto('kit'))?.promocao).toBeNull();
+    // mexer no combo continua validando
+    await expect(api.salvarProduto(produto('kit', { combo: { ...combo, utensilios: [{ insumoId: 'i', quantidade: 1 }] } })))
+      .rejects.toThrow('Produto do combo não encontrado');
+  });
+
+  it('baixar o preço para baixo da promoção gravada é recusado', async () => {
+    repo.salvarProduto(db, produto('p', { promocao: promo }));
+    await api.entrarOperador('9999');
+    await expect(api.salvarProduto(produto('p', { precoCentavos: 800, promocao: promo })))
+      .rejects.toThrow('O preço promocional precisa ser menor que o normal');
+    expect((await api.buscarProduto('p'))?.precoCentavos).toBe(1000);
+  });
+});

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rotuloLeveN, type Produto, type RegraLeveN } from '@origem/core';
+import { regraVigente, rotuloLeveN, type Produto, type RegraLeveN } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import { ErroTela } from '../comum';
 import { ComoFunciona, dataCurta, TRACOS } from './pecas';
@@ -14,10 +14,9 @@ export const ROTULO_ESTADO_REGRA: Record<EstadoRegra, string> = {
 /** Situação da regra em `agora` (início inclusivo, fim exclusivo; sem data vale sempre). */
 export function estadoRegra(r: RegraLeveN, agora: string): EstadoRegra {
   if (!r.ativa) return 'desativada';
-  const t = Date.parse(agora);
-  if (r.inicio != null && t < Date.parse(r.inicio)) return 'agendada';
-  if (r.fim != null && t >= Date.parse(r.fim)) return 'encerrada';
-  return 'valendo';
+  if (regraVigente(r, agora)) return 'valendo';
+  // ativa e fora da janela: antes do início ou depois do fim
+  return r.inicio != null && Date.parse(agora) < Date.parse(r.inicio) ? 'agendada' : 'encerrada';
 }
 
 /** "Cervejas · Coca lata": as categorias e depois os produtos soltos. */
