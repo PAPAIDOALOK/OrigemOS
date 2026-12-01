@@ -65,7 +65,7 @@ export function AbaMetricas() {
               return (
                 <div key={c.classe} className={`est-abc-cartao classe-${c.classe.toLowerCase()}`} role="group" aria-label={`Classe ${c.classe}`}>
                   <div className="est-abc-topo"><span>{`Classe ${c.classe}`}</span><span className="est-apagado">{c.parte}</span></div>
-                  <strong>{`${dado?.produtos ?? 0} produtos`}</strong>
+                  <strong>{`${dado?.produtos ?? 0} ${dado?.produtos === 1 ? 'produto' : 'produtos'}`}</strong>
                   <span className="est-apagado">{reais(dado?.faturamentoCentavos ?? 0)}</span>
                   <span>{c.texto}</span>
                 </div>

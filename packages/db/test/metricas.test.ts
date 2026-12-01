@@ -86,4 +86,51 @@ describe('metricasEstoque', () => {
     gravarEventos(db, [...fechada('c1', 'a', [1000], ATE), ...fechada('c2', 'b', [500], DE)]);
     expect(metricasEstoque(db, 'L1', DE, ATE).produtos.map((p) => p.produtoId)).toEqual(['b']);
   });
+
+  const pagamentoLoja = (comandaId: string, id: string, valor: number): Evento =>
+    ({ ...base(comandaId), tipo: 'pagamento', pagamentoId: id, forma: 'fiado', valorCentavos: valor, recebidoCentavos: null, itens: [],
+      devedor: { tipo: 'loja', id: null }, gerenteId: 'g' }) as Evento;
+  /** comanda fechada com total gravado (as linhas e o total entram no mesmo fechamento) */
+  const comTotal = (evs: Evento[], total: number): Evento[] =>
+    evs.map((e) => (e.tipo === 'comanda_fechada' ? { ...e, totalCentavos: total } : e));
+
+  it('comanda toda em consumo da loja não é venda', () => {
+    const [ab, it, fe] = comTotal(fechada('c1', 'a', [1000, 1000]), 2000);
+    gravarEventos(db, [ab!, it!, pagamentoLoja('c1', 'p1', 2000), fe!]);
+    expect(metricasEstoque(db, 'L1', DE, ATE).produtos).toEqual([]);
+  });
+
+  it('metade em consumo da loja: metade do faturamento, mesma quantidade', () => {
+    const [ab, it, fe] = comTotal(fechada('c1', 'a', [1001, 1000]), 2001);
+    gravarEventos(db, [ab!, it!, pagamentoLoja('c1', 'p1', 1000), fe!]);
+    const [p] = metricasEstoque(db, 'L1', DE, ATE).produtos;
+    // 2001 x (2001 - 1000) / 2001 = 1001; o resto arredondado fica na última unidade
+    expect(p).toMatchObject({ quantidade: 2, faturamentoCentavos: 1001 });
+  });
+
+  it('consumo da loja estornado conta normalmente', () => {
+    const [ab, it, fe] = comTotal(fechada('c1', 'a', [1000, 1000]), 2000);
+    gravarEventos(db, [ab!, it!, pagamentoLoja('c1', 'p1', 2000),
+      { ...base('c1'), tipo: 'pagamento_estornado', pagamentoId: 'p1', motivo: 'x' } as Evento, fe!]);
+    expect(metricasEstoque(db, 'L1', DE, ATE).produtos).toMatchObject([{ quantidade: 2, faturamentoCentavos: 2000 }]);
+  });
+
+  it('Leve N: a unidade grátis conta na quantidade, com valor zero', () => {
+    gravarEventos(db, fechada('c1', 'a', [1000, 1000, 0]));
+    expect(metricasEstoque(db, 'L1', DE, ATE).produtos).toMatchObject([{ quantidade: 3, faturamentoCentavos: 2000 }]);
+  });
+
+  it('item transferido em parte: cada comanda conta as unidades que fechou', () => {
+    const transf = (comandaId: string): Evento => ({ ...base(comandaId), tipo: 'itens_transferidos', paraComandaId: 'c2', itens: [{
+      itemId: 'i-c1', quantidade: 1, novoItemId: 'n1',
+      item: { ...item('i-c1', 'a', 1), pessoaId: 'ana', lancadoEm: T, origemIds: [], reducoes: [[]] } }] }) as Evento;
+    const fecha = (comandaId: string, itemId: string): Evento => ({ ...base(comandaId), tipo: 'comanda_fechada', totalCentavos: 0,
+      linhasFinais: [{ itemId, unidades: [{ precoCentavos: 1000, regra: 'Normal' }] }] }) as Evento;
+    gravarEventos(db, [
+      { ...base('c1'), tipo: 'comanda_aberta', mesaId: null, cartao: 1 }, { ...base('c2'), tipo: 'comanda_aberta', mesaId: null, cartao: 2 },
+      { ...base('c1'), tipo: 'itens_lancados', loteId: 'l1', itens: [item('i-c1', 'a', 2)] },
+      transf('c1'), transf('c2'), fecha('c1', 'i-c1'), fecha('c2', 'n1'),
+    ] as Evento[]);
+    expect(metricasEstoque(db, 'L1', DE, ATE).produtos).toMatchObject([{ quantidade: 2, faturamentoCentavos: 2000 }]);
+  });
 });

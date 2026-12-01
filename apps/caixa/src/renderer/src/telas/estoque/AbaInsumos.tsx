@@ -50,7 +50,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
   const visiveis = todos.filter(({ insumo: i, custo: c }) =>
     (termo === '' || normalize(i.nome).includes(termo) || i.embalagens.some((e) => normalize(e.nome).includes(termo)))
     && (custo === 'todos' || (custo === 'com' ? c > 0 : c <= 0)));
-  const valorEmEstoque = todos.reduce((t, it) => t + Math.round(qtdBase(it.insumo, it.saldo) * it.custo), 0);
+  const valorEmEstoque = todos.reduce((t, it) => (it.insumo.ativo ? t + Math.round(qtdBase(it.insumo, it.saldo) * it.custo) : t), 0);
   const abaixo = (it: Item) => it.insumo.ativo && (it.saldo?.principal ?? 0) < it.insumo.estoqueMinimo;
   const selo = (it: Item) => (!it.insumo.ativo ? <span className="est-selo neutro">Inativo</span>
     : abaixo(it) ? <span className="est-selo">Abaixo do mínimo</span> : null);

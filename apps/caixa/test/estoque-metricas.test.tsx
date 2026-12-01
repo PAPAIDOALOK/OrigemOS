@@ -62,7 +62,7 @@ describe('Métricas', () => {
     await abrir(userEvent.setup());
     await screen.findAllByText('Picanha');
     expect(screen.queryByText(VAZIO)).toBeNull();
-    for (const c of ['A', 'B', 'C']) expect(within(screen.getByRole('group', { name: `Classe ${c}` })).getByText('1 produtos')).toBeTruthy();
+    for (const c of ['A', 'B', 'C']) expect(within(screen.getByRole('group', { name: `Classe ${c}` })).getByText('1 produto')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Classe A' })).getByText(/^R\$\s80,00$/)).toBeTruthy();
     const categorias = within(screen.getByRole('list', { name: 'Faturamento por categoria' })).getAllByRole('listitem');
     expect(categorias.map((l) => l.textContent?.replace(/\s/g, ' '))).toEqual(['PorçõesR$ 80,00', 'BarR$ 20,00']);
