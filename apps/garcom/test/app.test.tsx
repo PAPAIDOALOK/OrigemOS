@@ -25,6 +25,7 @@ function servidorFalso() {
     impressos: new Set<string>(),
     conferencias: [] as string[],
     comandos: [] as CorpoComando[],
+    produtos: [lata],
   };
   const conta = (c: EstadoComanda): Conta => {
     const ativos = c.itens.filter((i) => !i.cancelado);
@@ -48,7 +49,7 @@ function servidorFalso() {
     }
     if (!/^Bearer s-/.test(h.get('authorization') ?? '')) return resp(401, { erro: 'Entre com seu PIN' });
     const quem = h.get('authorization') === 'Bearer s-p2' ? bia : ana;
-    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: [lata], categorias: ['Bar'], pessoas: [ana, bia] });
+    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: s.produtos, categorias: ['Bar'], pessoas: [ana, bia] });
     if (caminho === '/api/comandas') return resp(200, [...s.comandas.values()].filter((c) => c.situacao === 'aberta').map((c) => ({ estado: c, conta: conta(c) })));
     const m = /^\/api\/comandas\/(.+)$/.exec(caminho);
     if (m) {
@@ -195,6 +196,26 @@ describe('app do garçom', () => {
     expect(lancar!.comando).toMatchObject({ tipo: 'lancar', comandaId: abrir!.comando.comandaId });
     expect(lancar!.comando.tipo === 'lancar' && lancar!.comando.loteId).toMatch(/^[0-9a-f-]{36}$/);
     expect(abrir!.comandoId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('combo com componente inativo: o copão não aparece no cardápio, mas o combo pede as escolhas dele', async () => {
+    const opcao = (id: string, nome: string) => ({ id, nome, componentes: [], acrescimoCentavos: 0 });
+    const copao: Produto = { ...lata, id: 'copao', nome: 'Copão', categoria: 'Drinks', ativo: false,
+      ficha: { fixos: [], grupos: [{ id: 'g1', nome: 'Álcool', min: 1, max: 1, opcoes: [opcao('o1', 'Vodka'), opcao('o2', 'Gin')] }] } };
+    const combo: Produto = { ...lata, id: 'combo', nome: 'Combo Copão', categoria: 'Combos',
+      combo: { componentes: [{ produtoId: 'copao', quantidade: 1 }], utensilios: [] } };
+    srv.s.produtos = [lata, copao, combo];
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 4/ }));
+    const botaoCombo = await screen.findByRole('button', { name: 'Combo Copão' });
+    expect(screen.queryByRole('button', { name: 'Copão' })).toBeNull(); // inativo: fora do cardápio
+    await userEvent.click(botaoCombo);
+    await userEvent.click(within(screen.getByRole('group', { name: 'Copão' })).getByRole('radio', { name: 'Gin' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(srv.s.comandos.some((c) => c.comando.tipo === 'lancar')).toBe(true));
+    const lancar = srv.s.comandos.find((c) => c.comando.tipo === 'lancar')!.comando;
+    expect(lancar).toMatchObject({ itens: [{ produtoId: 'combo', escolhasCombo: [{ produtoId: 'copao', escolhas: { g1: ['o2'] } }] }] });
   });
 
   it('cancelar item impresso pede o PIN de gerente e reenvia com ele', async () => {

@@ -21,6 +21,7 @@ export class ErroHttp extends Error {
   }
 }
 
+/** `produtos`: os ativos e os inativos que vão dentro de um combo ativo (com `ativo: false`; não entram no cardápio) */
 export interface Dados { mesas: Mesa[]; produtos: Produto[]; categorias: string[]; pessoas: Pessoa[] }
 export interface ComandaComConta { estado: EstadoComanda; conta: Conta }
 /** sem_aparelho: nunca pediu acesso (ou foi recusado); pendente: falta aprovar no caixa; aprovado: falta o PIN. */

@@ -141,6 +141,16 @@ describe('comandas pelo celular', () => {
     expect(JSON.stringify(r.json)).not.toMatch(/pin/i);
   });
 
+  it('dados: inativo que vai dentro de um combo ativo segue junto (ativo: false), sem entrar nas categorias', async () => {
+    repo.salvarProduto(db, { ...produto(), id: 'copao', nome: 'Copão', categoria: 'Drinks', ativo: false });
+    repo.salvarProduto(db, { ...produto(), id: 'combo', nome: 'Combo', categoria: 'Combos',
+      combo: { componentes: [{ produtoId: 'copao', quantidade: 2 }], utensilios: [] } });
+    const r = await chamar('GET', '/api/dados', undefined, await logado());
+    expect(r.json.produtos.map((p: { id: string; ativo: boolean }) => [p.id, p.ativo]).sort())
+      .toEqual([['combo', true], ['copao', false], ['lata', true]]);
+    expect(r.json.categorias.sort()).toEqual(['Bar', 'Combos']);
+  });
+
   it('lançar com o mesmo loteId duas vezes dá um item só', async () => {
     const cab = await logado();
     expect((await chamar('POST', '/api/comando', { comando: abrir }, cab)).status).toBe(200);

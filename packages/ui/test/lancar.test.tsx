@@ -141,7 +141,9 @@ describe('LancarItem: combo', () => {
     await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
     const copao1 = screen.getByRole('group', { name: 'Copão 1' });
     const copao2 = screen.getByRole('group', { name: 'Copão 2' });
-    expect(screen.getByRole('group', { name: 'Batata 500g' })).toBeTruthy();
+    // sem nada a escolher: só o nome, sem seção vazia
+    expect(screen.queryByRole('group', { name: 'Batata 500g' })).toBeNull();
+    expect(screen.getByText('Batata 500g')).toBeTruthy();
     const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
     expect(adicionar.disabled).toBe(true);
     await u.click(within(copao1).getByRole('radio', { name: 'Vodka' }));
@@ -196,6 +198,29 @@ describe('LancarItem: combo', () => {
     await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
     expect(aoLancar).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('group', { name: 'Copão 1' })).toBeTruthy();
+  });
+
+  it('componente inativo (fora do cardápio) vem de `componentes` e pede as escolhas dele', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    const inativo = { ...copao, ativo: false };
+    const todos = new Map([combo, inativo, batata].map((p) => [p.id, p]));
+    render(<LancarItem produtos={[combo, batata]} componentes={todos} aoLancar={aoLancar} imediato />);
+    expect(screen.queryByRole('button', { name: 'Copão' })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
+    expect(aoLancar).not.toHaveBeenCalled();
+    const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
+    expect(adicionar.disabled).toBe(true);
+    for (const nome of ['Copão 1', 'Copão 2']) {
+      await u.click(within(screen.getByRole('group', { name: nome })).getByRole('radio', { name: 'Gin' }));
+      await u.click(within(screen.getByRole('group', { name: nome })).getByRole('radio', { name: 'Monster' }));
+    }
+    await u.click(adicionar);
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]!.escolhasCombo).toEqual([
+      { produtoId: 'copao', escolhas: { g1: ['o2'], g2: ['e2'] } }, { produtoId: 'copao', escolhas: { g1: ['o2'], g2: ['e2'] } },
+      { produtoId: 'batata', escolhas: {} },
+    ]);
   });
 
   it('temEscolhas e itemSemEscolhas olham dentro do combo', () => {

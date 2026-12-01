@@ -130,12 +130,12 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
         <div className="pdv-venda" hidden={outra !== undefined}>
           {escolhendo ? (
             <div className="tela pdv-escolha">
-              <LancarItem key={escolhendo.vez} produtos={ativos} produtoInicial={escolhendo.produto} imediato aoLancar={lancarEscolhido} />
+              <LancarItem key={escolhendo.vez} produtos={ativos} componentes={produtos} produtoInicial={escolhendo.produto} imediato aoLancar={lancarEscolhido} />
               <button type="button" onClick={() => { setEscolhendo(null); focarBusca(); }}>Voltar</button>
             </div>
           ) : modo === 'catalogo' ? (
             <div className="tela pdv-catalogo">
-              <LancarItem produtos={ativos} imediato consulta={texto} aoLancar={lancarDoCatalogo} />
+              <LancarItem produtos={ativos} componentes={produtos} imediato consulta={texto} aoLancar={lancarDoCatalogo} />
             </div>
           ) : (
             <div className="pdv-bipe">

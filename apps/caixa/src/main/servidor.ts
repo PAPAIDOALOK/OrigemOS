@@ -363,11 +363,16 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     const g = garcom(req);
 
     if (rota === 'dados') {
-      const produtos = repo.listarProdutos(db, lojaId).filter((p) => p.ativo);
+      const todos = repo.listarProdutos(db, lojaId);
+      const ativos = todos.filter((p) => p.ativo);
+      // inativos que vão dentro de um combo ativo (ex.: copão vendido só no combo) seguem com ativo: false, para o
+      // celular pedir as escolhas deles; o cardápio do celular mostra só os ativos
+      const dentroDeCombo = new Set(ativos.flatMap((p) => p.combo?.componentes.map((c) => c.produtoId) ?? []));
+      const produtos = todos.filter((p) => p.ativo || dentroDeCombo.has(p.id));
       return {
         mesas: listarMesas(db, lojaId).filter((m) => m.ativo),
         produtos,
-        categorias: [...new Set(produtos.map((p) => p.categoria))],
+        categorias: [...new Set(ativos.map((p) => p.categoria))],
         pessoas: listarPessoas(db, lojaId).filter((p) => p.ativo),
       };
     }

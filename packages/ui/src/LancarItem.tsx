@@ -74,8 +74,14 @@ const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEsc
  * (sem trava: `aoLancar` deve enfileirar). Combo: uma seção por unidade de componente ("Copão 1", "Copão 2", "Batata 500g")
  * com as escolhas de cada uma; a quantidade repete o combo inteiro. Combo com alguma escolha nunca lança direto.
  */
-export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta }: {
-  produtos: Produto[]; aoLancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
+export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta }: {
+  produtos: Produto[];
+  /**
+   * todos os produtos (inativos inclusive) para achar os de dentro do combo: um produto vendido só no combo pode estar
+   * inativo no cardápio. Sem ele, só os de `produtos`.
+   */
+  componentes?: Map<string, Produto>;
+  aoLancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   /** itens que já começam no carrinho (ex.: lançamento que não chegou ao caixa e o garçom vai lançar de novo) */
   carrinhoInicial?: ItemLancadoEntrada[];
   imediato?: boolean;
@@ -95,7 +101,7 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = fal
   const [erro, setErro] = useState<string | null>(null);
   const travado = useRef(false); // fecha a janela entre dois cliques antes do React re-renderizar
 
-  const porId = new Map(produtos.map((p) => [p.id, p]));
+  const porId = componentes ?? new Map(produtos.map((p) => [p.id, p]));
   const unidades = prod ? unidadesDoCombo(prod, porId) : [];
   const faltaProprio = prod ? falta(prod.ficha.grupos, escolhas) : null;
   const faltaCombo = unidades.map((u, k) => ({ u, g: falta(u.produto?.ficha.grupos ?? [], escolhasCombo[k]) })).find((x) => x.g !== null);
@@ -162,13 +168,15 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = fal
           <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>
           <h3>{prod.nome}</h3>
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
-          {unidades.map((u, k) => (
+          {unidades.map((u, k) => ((u.produto?.ficha.grupos.length ?? 0) === 0 ? (
+            <p key={k} className="combo-unidade">{u.rotulo}</p>
+          ) : (
             <fieldset key={k} className="combo-unidade">
               <legend>{u.rotulo}</legend>
               <Grupos grupos={u.produto?.ficha.grupos ?? []} escolhas={escolhasCombo[k] ?? {}} nome={`u${k}:`}
                 aoMudar={(e) => setEscolhasCombo((atual) => { const novo = [...atual]; novo[k] = e; return novo; })} />
             </fieldset>
-          ))}
+          )))}
           <div className="quantidade">
             <button type="button" style={BOTAO} aria-label="Menos" disabled={quantidade <= 1} onClick={() => setQuantidade(quantidade - 1)}>−</button>
             <output aria-label="Quantidade">{quantidade}</output>

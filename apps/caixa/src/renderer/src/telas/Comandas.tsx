@@ -164,7 +164,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
       {aberta && (
         <section>
           <h3>Lançar itens</h3>
-          <LancarItem produtos={[...produtos.values()].filter((p) => p.ativo)} aoLancar={lancar} />
+          <LancarItem produtos={[...produtos.values()].filter((p) => p.ativo)} componentes={produtos} aoLancar={lancar} />
         </section>
       )}
       <Fechamento estado={estado} conta={conta} produtos={produtos} recarregar={recarregar} />

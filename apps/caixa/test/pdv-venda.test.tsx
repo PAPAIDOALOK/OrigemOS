@@ -717,6 +717,19 @@ describe('combo e regras no PDV', () => {
       { produtoId: 'caipi', escolhas: { fruta: ['lim'] } }, { produtoId: 'caipi', escolhas: { fruta: ['mor'] } }] }] });
   });
 
+  it('componente inativo (vendido só no combo): bipar abre a escolha dele e lança com ela', async () => {
+    const api = instalar({ listarProdutos: vi.fn(async () => [chopp, agua, { ...caipi, ativo: false }, comboCaipi]) });
+    const user = await abrirPdv();
+    await bipar(user, '333');
+    for (const [nome, fruta] of [['Caipirinha 1', 'Limão'], ['Caipirinha 2', 'Limão']] as const) {
+      await user.click(within(await screen.findByRole('group', { name: nome })).getByRole('radio', { name: fruta }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toHaveLength(1));
+    expect(cmds(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'combo', escolhasCombo: [
+      { produtoId: 'caipi', escolhas: { fruta: ['lim'] } }, { produtoId: 'caipi', escolhas: { fruta: ['lim'] } }] }] });
+  });
+
   it('no Catálogo, tocar num combo com escolhas abre a escolha (não lança)', async () => {
     const api = comCombos();
     const user = await abrirPdv();

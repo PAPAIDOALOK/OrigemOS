@@ -294,7 +294,8 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
       conteudo = (
         <>
           <h2>{titulo}</h2>
-          <LancarItem key={tela.id} produtos={dados.produtos} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancadoEntrada[]) => {
+          <LancarItem key={tela.id} produtos={dados.produtos.filter((p) => p.ativo)}
+            componentes={new Map(dados.produtos.map((p) => [p.id, p]))} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancadoEntrada[]) => {
             fila.adicionar({ tipo: 'lancar', comandaId: tela.id, loteId: novoId(), itens });
             voltar();
           }} />
