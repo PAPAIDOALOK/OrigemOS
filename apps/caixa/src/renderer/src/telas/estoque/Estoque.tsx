@@ -13,6 +13,7 @@ import { msgErro } from '../formato';
 import { AbaAtencao } from './AbaAtencao';
 import { AbaHistorico } from './AbaHistorico';
 import { AbaInsumos } from './AbaInsumos';
+import { AbaMetricas } from './AbaMetricas';
 import { AbaProdutos } from './AbaProdutos';
 import { AbaTrocas } from './AbaTrocas';
 import { IconeEst, type Vista } from './BarraEstoque';
@@ -157,6 +158,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
       ) : aba === 'Insumos' ? <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} />
         : aba === 'Precisa de atenção' ? <AbaAtencao />
         : aba === 'Trocas e devoluções' ? <AbaTrocas aoRegistrarPerda={() => abrir({ tipo: 'perda' })} aoEmConstrucao={emConstrucao} />
+        : aba === 'Métricas' ? (exigirOperador() ?? <AbaMetricas />)
         : aba === 'Histórico' ? <AbaHistorico />
         : <EmConstrucao nome={aba} icone="estoque" />}
     </div>

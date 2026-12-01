@@ -95,7 +95,8 @@ describe('Estoque — abas do 360giro', () => {
     expect(vd.textContent).toContain('3 fechadas + 420 ml');
     expect(vd.textContent).toContain('Mínimo 2');
     expect(screen.getByRole('button', { name: /Cerveja/ }).textContent).toContain('24 un');
-    expect(screen.getByText('3 de 3 insumos')).toBeTruthy();
+    // 24x400 + (3x1000+420)x5 + 10x50 = 27.200 centavos
+    expect(screen.getByText(/^3 de 3 insumos · Valor em estoque R\$\s272,00$/)).toBeTruthy();
   });
 
   it('Fabricação própria lista só produtos com 2 ou mais componentes na ficha', async () => {

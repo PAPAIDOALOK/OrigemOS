@@ -39,13 +39,13 @@ export function AbaHistorico() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // este mês: do dia 1 (hora local) até o momento em que a aba abriu
+  // este mês: do dia 1 (hora local) em diante, sem limite superior (o que for lançado com a aba aberta aparece)
   const periodo = useMemo(() => {
     const agora = new Date();
-    return { de: new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString(), ate: agora.toISOString() };
+    return { de: new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString() };
   }, []);
   const filtro = useMemo(() => {
-    const f: { tipo?: TipoMovimento; de: string; ate: string } = { ...periodo };
+    const f: { tipo?: TipoMovimento; de: string } = { ...periodo };
     if (tipo) f.tipo = tipo as TipoMovimento;
     return f;
   }, [periodo, tipo]);

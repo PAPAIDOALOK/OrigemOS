@@ -42,10 +42,10 @@ describe('Histórico de movimentos (antes Posição)', () => {
     render(<AbaHistorico />);
     expect(screen.getByText('Este mês')).toBeTruthy();
     await waitFor(() => expect(api.listarMovimentos).toHaveBeenCalled());
-    const [filtro] = api.listarMovimentos.mock.calls[0] as unknown as [{ de: string; ate: string; limite: number; offset: number; tipo?: string }];
+    const [filtro] = api.listarMovimentos.mock.calls[0] as unknown as [{ de: string; limite: number; offset: number; tipo?: string }];
     const agora = new Date();
     expect(filtro.de).toBe(new Date(agora.getFullYear(), agora.getMonth(), 1).toISOString());
-    expect(new Date(filtro.ate).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(filtro).not.toHaveProperty('ate'); // sem limite superior: o que for lançado depois de abrir aparece
     expect(filtro.tipo).toBeUndefined();
     expect(filtro.limite).toBe(200);
     await user.selectOptions(screen.getByLabelText('Tipo'), 'perda');

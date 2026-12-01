@@ -5,7 +5,7 @@ import type {
 } from '@origem/core';
 import type {
   CodigoInsumo, ConfigLoja, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
-  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda,
+  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque,
 } from '@origem/db';
 
 export interface EstadoSync {
@@ -67,6 +67,8 @@ export interface ApiCaixa {
   /** custo por unidade base (garrafa: por ml) de cada insumo, em centavos */
   custosBase(): Promise<Record<string, number>>;
   estadoSync(): Promise<EstadoSync>;
+  /** vendas por produto e curva ABC das comandas fechadas em [de, ate) (ISO); só com operador */
+  metricasEstoque(de: string, ate: string): Promise<MetricasEstoque>;
 
   // ---- comandas e caixa (origem 'caixa'; exigem o operador que entrou com PIN) ----
   /** Operador do caixa: fica na memória do main até outro PIN. 5 PINs errados em 5 min bloqueiam por 5 min. */
@@ -176,7 +178,7 @@ export const NOMES_API = [
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
-  'estornarPagamentoConta',
+  'estornarPagamentoConta', 'metricasEstoque',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

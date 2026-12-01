@@ -7,4 +7,5 @@ export * from './pessoas';
 export * from './clientes';
 export * from './compras';
 export * from './fornecedores';
+export * from './metricas';
 export * from './codigos';

@@ -12,6 +12,12 @@ function textoCusto(i: Insumo, c: number): string {
   return `${reais(Math.round(c))} / un`;
 }
 
+/** quantidade na unidade base (garrafa: fechadas x volume + a aberta em ml; simples: a unidade do insumo) */
+function qtdBase(i: Insumo, s: Saldo | undefined): number {
+  const principal = s?.principal ?? 0;
+  return i.tipo === 'garrafa' ? principal * (i.volumeMl ?? 0) + (s?.abertaMl ?? 0) : principal;
+}
+
 interface Item { insumo: Insumo; saldo: Saldo | undefined; custo: number }
 
 /**
@@ -44,6 +50,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
   const visiveis = todos.filter(({ insumo: i, custo: c }) =>
     (termo === '' || normalize(i.nome).includes(termo) || i.embalagens.some((e) => normalize(e.nome).includes(termo)))
     && (custo === 'todos' || (custo === 'com' ? c > 0 : c <= 0)));
+  const valorEmEstoque = todos.reduce((t, it) => t + Math.round(qtdBase(it.insumo, it.saldo) * it.custo), 0);
   const abaixo = (it: Item) => it.insumo.ativo && (it.saldo?.principal ?? 0) < it.insumo.estoqueMinimo;
   const selo = (it: Item) => (!it.insumo.ativo ? <span className="est-selo neutro">Inativo</span>
     : abaixo(it) ? <span className="est-selo">Abaixo do mínimo</span> : null);
@@ -53,7 +60,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
       <BarraEstoque
         busca={busca} aoBuscar={setBusca} categorias={null} categoria="" aoCategoria={() => undefined}
         custo={custo} aoCusto={setCusto} aoContagem={aoContagem} aoConfig={aoConfig}
-        contador={`${visiveis.length} de ${todos.length} insumos`} vista={vista} aoVista={aoVista}
+        contador={`${visiveis.length} de ${todos.length} insumos · Valor em estoque ${reais(valorEmEstoque)}`} vista={vista} aoVista={aoVista}
       />
       {erro && <p className="erro" role="alert">{erro}</p>}
       {itens === null ? null : visiveis.length === 0 ? (

@@ -8,7 +8,7 @@ import {
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
-  lerConfigLoja, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
@@ -115,6 +115,7 @@ export function criarApi(
       return out;
     },
     async estadoSync() { return lerEstadoSync(); },
+    async metricasEstoque(de, ate) { exigirOperador(); return metricasEstoque(db, lojaId, de, ate); },
 
     async entrarOperador(pin, opcoes) {
       const pessoa = entrarComPin(db, lojaId, limitador, chaveEntrar('caixa'), pin);

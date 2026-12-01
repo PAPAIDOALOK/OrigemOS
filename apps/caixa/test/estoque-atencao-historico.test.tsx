@@ -161,6 +161,15 @@ describe('Histórico', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3); // cabeçalho + 2
   });
 
+  it('Este mês não tem limite superior: o que é lançado com a aba aberta continua aparecendo', async () => {
+    const api = fakeApi();
+    await abrirAba(userEvent.setup(), 'Histórico');
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenCalled());
+    const f = api.listarMovimentos.mock.calls[0]![0] as Record<string, unknown>;
+    expect(f.de).toBe(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString());
+    expect(f).not.toHaveProperty('ate');
+  });
+
   it('os rótulos do filtro Tipo estão na ordem do print', async () => {
     fakeApi();
     await abrirAba(userEvent.setup(), 'Histórico');
