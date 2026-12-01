@@ -265,6 +265,8 @@
   border: 1px solid var(--borda-forte); border-radius: 8px; background: var(--superficie-2); color: var(--texto); font-weight: 600; cursor: pointer;
 }
 .tela .pdv-devedores button:hover { border-color: var(--cor); }
+.tela .pdv-devedores button:disabled { opacity: 0.6; cursor: default; }
+.tela .pdv-devedores button:disabled:hover { border-color: var(--borda-forte); }
 .pdv-devedores strong { color: var(--perigo); }
 
 .pdv-janela-devolucao { width: min(512px, 100%); }

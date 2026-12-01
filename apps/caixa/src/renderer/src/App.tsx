@@ -173,7 +173,9 @@ function Casca() {
     const primeira = t ?? itemDo(id).telas[0] ?? tela;
     if (id !== aberto.id) {
       // cada módulo aparece uma vez só (o mais recente vale), para o "‹" não repetir A → B → A → B
-      setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), aberto].slice(-MAX_HISTORICO));
+      // o perfil aberto pelo Contas a receber (clienteId) não vai junto: voltar para o módulo mostra a lista
+      const { clienteId: _perfil, ...semPerfil } = aberto;
+      setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), semPerfil].slice(-MAX_HISTORICO));
       setTrocando(false);
     }
     setPdv(false);

@@ -81,7 +81,7 @@ export function JanelaConsultarPreco({ produtos, aoFechar }: { produtos: Map<str
   );
 }
 
-interface Devendo { id: string; nome: string; devidoCentavos: number }
+interface Devendo { id: string; nome: string; devidoCentavos: number; semCadastro: boolean }
 
 /** F8: os clientes que devem (nome e valor), do que mais deve ao que menos deve; tocar abre o perfil. */
 export function JanelaContasAReceber({ aoAbrirCliente, aoFechar }: { aoAbrirCliente: (id: string) => void; aoFechar: () => void }) {
@@ -92,8 +92,9 @@ export function JanelaContasAReceber({ aoAbrirCliente, aoFechar }: { aoAbrirClie
     Promise.resolve().then(() => Promise.all([window.api.devedores(), window.api.listarClientes()])).then(([ds, cs]) => {
       if (!vivo) return;
       const nomes = new Map(cs.map((c) => [c.id, c.nome]));
-      setLista(ds.filter((d) => d.devidoCentavos > 0 && nomes.has(d.clienteId))
-        .map((d) => ({ id: d.clienteId, nome: nomes.get(d.clienteId)!, devidoCentavos: d.devidoCentavos }))
+      // quem deve mas não está na lista de clientes (arquivado, por exemplo) aparece, sem abrir perfil
+      setLista(ds.filter((d) => d.devidoCentavos > 0)
+        .map((d) => ({ id: d.clienteId, nome: nomes.get(d.clienteId) ?? '(sem cadastro)', devidoCentavos: d.devidoCentavos, semCadastro: !nomes.has(d.clienteId) }))
         .sort((a, b) => b.devidoCentavos - a.devidoCentavos));
     }, (e: unknown) => { if (vivo) { setErro(msgErro(e)); setLista([]); } });
     return () => { vivo = false; };
@@ -107,7 +108,7 @@ export function JanelaContasAReceber({ aoAbrirCliente, aoFechar }: { aoAbrirClie
         <ul className="pdv-devedores">
           {lista.map((d) => (
             <li key={d.id}>
-              <button type="button" onClick={() => aoAbrirCliente(d.id)}><span>{d.nome}</span><strong>{reais(d.devidoCentavos)}</strong></button>
+              <button type="button" disabled={d.semCadastro} onClick={() => aoAbrirCliente(d.id)}><span>{d.nome}</span><strong>{reais(d.devidoCentavos)}</strong></button>
             </li>
           ))}
         </ul>
@@ -120,6 +121,7 @@ export function JanelaContasAReceber({ aoAbrirCliente, aoFechar }: { aoAbrirClie
 export function JanelaDevolucao({ aoEscolher, aoFechar }: { aoEscolher: (tipo: 'devolucao' | 'troca') => void; aoFechar: () => void }) {
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '1' || e.key === '2') { e.preventDefault(); aoEscolher(e.key === '1' ? 'devolucao' : 'troca'); }
     };
     window.addEventListener('keydown', aoTeclar);

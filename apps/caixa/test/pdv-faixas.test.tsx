@@ -157,6 +157,40 @@ describe('F9 Devolução e troca', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('F9 com o foco na busca abre a janela (as teclas F valem dentro de um campo)', async () => {
+    const user = await entrarNoPdv();
+    const busca = screen.getByRole('textbox', { name: 'Buscar produto ou código de barras' });
+    await user.click(busca);
+    expect(document.activeElement).toBe(busca);
+    await user.keyboard('{F9}');
+    expect(screen.getByRole('dialog', { name: 'O cliente voltou com um produto. É devolução ou troca?' })).toBeTruthy();
+  });
+
+  it('1 e 2 com Ctrl, Alt ou Meta apertado não escolhem nada', async () => {
+    const user = await entrarNoPdv();
+    await user.keyboard('{F9}');
+    await user.keyboard('{Control>}1{/Control}');
+    await user.keyboard('{Alt>}2{/Alt}');
+    await user.keyboard('{Meta>}1{/Meta}');
+    expect(screen.getByRole('dialog', { name: 'O cliente voltou com um produto. É devolução ou troca?' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Qual é o número do cupom?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Troca: qual foi a venda?' })).toBeNull();
+  });
+
+  it('com a faixa Mesas e a janela F1 abertas, o Esc fecha a janela e a faixa fica; outro Esc volta à venda', async () => {
+    const user = await entrarNoPdv();
+    await user.click(screen.getByRole('button', { name: 'Mesas' }));
+    expect(faixa()).toBeTruthy();
+    await user.keyboard('{F1}');
+    expect(screen.getByRole('dialog', { name: 'Atalhos do caixa' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(faixa()).getByRole('heading', { name: 'Mesas' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: /^Faixa / })).toBeNull();
+    expect(vendaVisivel()).toBe(true);
+  });
 });
 
 describe('F6 Consultar preço', () => {
@@ -197,6 +231,42 @@ describe('F8 Contas a receber', () => {
     expect(screen.queryByRole('button', { name: 'Sair do PDV' })).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Módulos' })).toBeTruthy();
     expect(api.perfilCliente).toHaveBeenCalledWith('c1');
+  });
+
+  it('quem deve mas não está na lista de clientes aparece como (sem cadastro) e não abre', async () => {
+    const api = instalar({ devedores: vi.fn(async () => [{ clienteId: 'c1', devidoCentavos: 4500 }, { clienteId: 'c9', devidoCentavos: 800 }]) });
+    const user = await entrarNoPdv();
+    await user.keyboard('{F8}');
+    const janela = screen.getByRole('dialog', { name: 'Contas a receber' });
+    const itens = await within(janela).findAllByRole('listitem');
+    expect(itens.map((i) => i.textContent)).toEqual(['Maria SouzaR$ 45,00', '(sem cadastro)R$ 8,00']);
+    const orfao = within(janela).getByRole('button', { name: /\(sem cadastro\)/ });
+    expect((orfao as HTMLButtonElement).disabled).toBe(true);
+    await user.click(orfao);
+    expect(screen.getByRole('dialog', { name: 'Contas a receber' })).toBeTruthy();
+    expect(api.perfilCliente).not.toHaveBeenCalled();
+  });
+
+  it('o perfil aberto pelo F8: o "‹" volta para a lista de Clientes, e voltar de outro módulo também abre a lista', async () => {
+    const api = instalar();
+    const user = await entrarNoPdv();
+    await user.keyboard('{F8}');
+    await user.click(await screen.findByRole('button', { name: /Maria Souza/ }));
+    expect(api.perfilCliente).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Voltar' })); // dentro do perfil
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    expect(api.perfilCliente).toHaveBeenCalledTimes(1);
+
+    // de novo pelo F8, mas agora sai do perfil por outro módulo e volta pelo "‹" do topo
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    await user.click(await screen.findByRole('button', { name: 'Acessar caixa' }));
+    await user.keyboard('{F8}');
+    await user.click(await screen.findByRole('button', { name: /Maria Souza/ }));
+    expect(api.perfilCliente).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: 'Caixa' }));
+    await user.click(await screen.findByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('button', { name: /^Maria Souza/ })).toBeTruthy();
+    expect(api.perfilCliente).toHaveBeenCalledTimes(2);
   });
 
   it('ninguém devendo: avisa', async () => {
