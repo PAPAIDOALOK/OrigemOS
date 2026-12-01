@@ -497,15 +497,36 @@ describe('retomar a venda aberta', () => {
 });
 
 describe('barra', () => {
-  it('Orçamentos e Consignado mostram Em construção; Pedidos e Mesas continuam; Esc volta para a venda', async () => {
+  it('Orçamentos e Consignado abrem a faixa com Em construção; Esc volta para a venda', async () => {
     instalar();
     const user = await abrirPdv();
     await user.click(screen.getByRole('button', { name: 'Orçamentos' }));
     expect(screen.getByRole('heading', { name: 'Orçamentos' })).toBeTruthy();
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Consignado' }));
     expect(screen.getByRole('heading', { name: 'Consignado' })).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Consignado' })).toBeNull();
+  });
+});
+
+describe('teclas com uma janela aberta', () => {
+  it('com Finalizar venda aberto, F7, F10 e * não abrem outra janela por cima; Esc fecha', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await user.keyboard('{F4}');
+    await screen.findByRole('dialog', { name: 'Finalizar venda' });
+    sairDoCampo();
+    await user.keyboard('{F7}');
+    await user.keyboard('{F10}');
+    await user.keyboard('*');
+    expect(screen.getAllByRole('dialog').map((d) => d.getAttribute('aria-label'))).toEqual(['Finalizar venda']);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.keyboard('{F7}');
+    expect(await screen.findByRole('dialog', { name: 'Cancelar venda' })).toBeTruthy(); // sem janela, o F7 volta a valer
   });
 });

@@ -108,8 +108,11 @@ export function App() {
   return <NavegacaoProvider><Casca /></NavegacaoProvider>;
 }
 
-/** Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal). */
-interface Aberto { id: IdModulo; tela: Tela; vez: number }
+/**
+ * Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal).
+ * `clienteId`: o Clientes abre direto no perfil desse cliente (vem do Contas a receber do PDV).
+ */
+interface Aberto { id: IdModulo; tela: Tela; vez: number; clienteId?: string }
 const MAX_HISTORICO = 20;
 
 function Casca() {
@@ -166,7 +169,7 @@ function Casca() {
    * Abre um módulo do menu na página principal dele, na primeira tela (sem telas: Em construção). Ele monta de novo,
    * então a subpágina que estava aberta sai do topo. Trocar de módulo guarda o anterior no histórico do "‹".
    */
-  function abrir(id: IdModulo, t?: Tela) {
+  function abrir(id: IdModulo, t?: Tela, clienteId?: string) {
     const primeira = t ?? itemDo(id).telas[0] ?? tela;
     if (id !== aberto.id) {
       // cada módulo aparece uma vez só (o mais recente vale), para o "‹" não repetir A → B → A → B
@@ -175,7 +178,7 @@ function Casca() {
     }
     setPdv(false);
     setFechamento(null);
-    setAberto({ id, tela: primeira, vez: aberto.vez + 1 });
+    setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}) });
   }
   /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
   function voltar() {
@@ -191,7 +194,7 @@ function Casca() {
   if (pdv && operador) {
     return (
       <CascaContexto.Provider value={casca}>
-        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id) => abrir(id)}
+        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id, o) => abrir(id, undefined, o?.clienteId)}
           aoCaixaFechado={(r) => { setFechamento(r ?? null); setPdv(false); }} />
       </CascaContexto.Provider>
     );
@@ -209,6 +212,7 @@ function Casca() {
       />
 
       <main className="conteudo">
+        {/* fora do PDV, o aviso leva à página Caixa; dentro dele, abre a faixa Pedidos */}
         <AvisoImpressao aoAbrir={() => abrir('caixa')} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
           <Fragment key={aberto.vez}>
@@ -228,7 +232,7 @@ function Casca() {
               : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />
-              : tela === 'Clientes' ? <Clientes />
+              : tela === 'Clientes' ? <Clientes perfilInicial={aberto.clienteId} />
               : <Fornecedores />)}
           </Fragment>
         )}

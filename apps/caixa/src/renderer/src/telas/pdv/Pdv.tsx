@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Produto } from '@origem/core';
 import { reais } from '@origem/ui';
 import type { IdModulo } from '../../casca/modulos';
 import type { ResultadoFechamento } from '../Caixa';
 import { useTelaCheia } from '../../casca/Topo';
 import { Icone } from '../../casca/Menu';
-import { EmConstrucao } from '../../casca/EmConstrucao';
 import { useProdutosDaVenda, useVendaBalcao, type VendaBalcao } from '../Balcao';
 import { Comandas } from '../Comandas';
 import { AvisoImpressao, Cozinha } from '../Cozinha';
@@ -15,24 +14,22 @@ import { RodapeAtalhos, useAtalhos, type Atalho } from './Atalhos';
 import { AreaVenda, type ModoVenda } from './AreaVenda';
 import { Carrinho, linhasDoCarrinho, MudarQuantidade } from './Carrinho';
 import { JanelaCaixa } from './JanelaCaixa';
+import { Faixa, FaixaEmConstrucao } from './Faixa';
+import { JanelaAjuda, JanelaConsultarPreco, JanelaContasAReceber, JanelaCupom, JanelaDevolucao, JanelaPdv } from './Janelas';
 import { TopoPdv } from './TopoPdv';
 import './pdv.css';
 
-/** O que ocupa a coluna da esquerda: a venda, ou (por enquanto) as telas de hoje e as que ainda vão ser construídas. */
+/** O que ocupa a coluna da esquerda: a venda, ou uma faixa (Mesas, Pedidos, e as que ainda vão ser construídas). */
 type Vista = 'venda' | 'pedidos' | 'orcamentos' | 'consignado' | 'mesas';
-type Janela = 'caixa' | 'fechamento' | 'cancelar' | 'quantidade';
+type Janela = 'caixa' | 'fechamento' | 'cancelar' | 'quantidade' | 'ajuda' | 'preco' | 'receber' | 'devolucao' | 'cupom' | 'troca';
 
-/** Janela por cima do PDV (fecha no ×, no clique fora e no Esc, pelo PDV). */
-function JanelaPdv({ rotulo, aoFechar, children }: { rotulo: string; aoFechar: () => void; children: ReactNode }) {
-  return (
-    <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
-      <div className="pdv-janela tela" role="dialog" aria-modal="true" aria-label={rotulo}>
-        <button type="button" className="pdv-janela-x" aria-label="Fechar" onClick={aoFechar}>×</button>
-        {children}
-      </div>
-    </div>
-  );
-}
+/** Título, subtítulo e conteúdo de cada faixa. */
+const FAIXAS: Record<Exclude<Vista, 'venda'>, { titulo: string; subtitulo: string }> = {
+  mesas: { titulo: 'Mesas', subtitulo: 'Comandas abertas · atualiza sozinho' },
+  pedidos: { titulo: 'Pedidos', subtitulo: 'Fila da cozinha · atualiza sozinho' },
+  orcamentos: { titulo: 'Orçamentos', subtitulo: 'Em construção' },
+  consignado: { titulo: 'Consignado', subtitulo: 'Em construção' },
+};
 
 /** F4: o fechamento de hoje (formas, fiado, "Para quem fica a conta?") da venda aberta. */
 function JanelaFechamento({ venda, produtos, aoFechar }: { venda: VendaBalcao; produtos: Map<string, Produto>; aoFechar: () => void }) {
@@ -65,16 +62,21 @@ function JanelaCancelarVenda({ venda, aoFechar }: { venda: VendaBalcao; aoFechar
 
 /**
  * PDV em tela cheia (prints `painel caixa` e `caixa_vender=1`): topo próprio, venda à esquerda, carrinho à direita e os atalhos no rodapé.
- * Por enquanto `Pedidos`/`Mesas` mostram Cozinha/Comandas de hoje, e `Orçamentos`/`Consignado` estão em construção.
+ * `Mesas`/`Pedidos` trocam a barra pela faixa amarela e a área por Comandas/Cozinha; `Orçamentos`/`Consignado` estão em construção.
+ * Com uma janela aberta, só o `Esc` vale (fecha a janela).
  */
 export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
-  restaurando: boolean; aoSair: () => void; aoAbrirModulo: (id: IdModulo) => void;
+  restaurando: boolean; aoSair: () => void;
+  /** sai do PDV e abre o módulo; `clienteId` abre o perfil desse cliente (Contas a receber) */
+  aoAbrirModulo: (id: IdModulo, opcoes?: { clienteId?: string }) => void;
   /** o caixa foi fechado na janela (com o que se conferiu) ou já estava fechado; sem ele, sai do PDV */
   aoCaixaFechado?: (r?: ResultadoFechamento) => void;
 }) {
   const [vista, setVista] = useState<Vista>('venda');
   const [modo, setModo] = useState<ModoVenda>('bipe');
   const [janela, setJanela] = useState<Janela | null>(null);
+  /** muda para pôr o cursor na busca depois que a venda aparece de novo (F3, ou ao voltar de uma faixa) */
+  const [focarBusca, setFocarBusca] = useState(0);
   const [cheia, trocarTelaCheia] = useTelaCheia();
   const venda = useVendaBalcao();
   const { produtos, erro: erroProdutos } = useProdutosDaVenda();
@@ -90,29 +92,37 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
     if (!temVenda) setJanela((j) => (j === 'fechamento' || j === 'cancelar' || j === 'quantidade' ? null : j));
   }, [temVenda]);
 
-  const verVenda = () => setVista('venda');
-  const mapa: Partial<Record<Atalho, () => void>> = {
-    F2: () => { verVenda(); setModo((m) => (m === 'bipe' ? 'catalogo' : 'bipe')); },
-    F3: () => { verVenda(); buscaRef.current?.focus(); },
+  useEffect(() => { if (focarBusca > 0) buscaRef.current?.focus(); }, [focarBusca]);
+
+  const fechar = () => setJanela(null);
+  const verVenda = () => { setVista('venda'); setFocarBusca((n) => n + 1); };
+  const trocarModo = () => setModo((m) => (m === 'bipe' ? 'catalogo' : 'bipe'));
+  const mapa: Partial<Record<Atalho, () => void>> = janela ? { Esc: fechar } : {
+    F1: () => setJanela('ajuda'),
+    F2: () => { verVenda(); trocarModo(); },
+    F3: verVenda,
     F4: () => { if (temVenda) setJanela('fechamento'); },
+    'Shift+F4': () => setVista('orcamentos'),
+    F6: () => setJanela('preco'),
     F7: () => { if (temVenda) setJanela('cancelar'); },
+    F8: () => setJanela('receber'),
     '*': () => { if (ultimaLinha) setJanela('quantidade'); },
+    F9: () => setJanela('devolucao'),
     F10: () => setJanela('caixa'),
     F11: trocarTelaCheia,
+    ...(vista !== 'venda' ? { Esc: verVenda } : {}),
   };
-  if (janela) mapa.Esc = () => setJanela(null);
-  else if (vista !== 'venda') mapa.Esc = verVenda;
   useAtalhos(mapa);
 
   const botaoVista = (v: Exclude<Vista, 'venda'>, nome: string, icone: Parameters<typeof Icone>[0]['nome']) => (
-    <button type="button" className={`pdv-barra-botao${vista === v ? ' ativo' : ''}`} aria-pressed={vista === v}
-      onClick={() => setVista(vista === v ? 'venda' : v)}><Icone nome={icone} />{nome}</button>
+    <button type="button" className="pdv-barra-botao" onClick={() => setVista(v)}><Icone nome={icone} />{nome}</button>
   );
-  const outra = vista === 'mesas' ? <Comandas />
-    : vista === 'pedidos' ? <Cozinha />
-      : vista === 'orcamentos' ? <EmConstrucao nome="Orçamentos" icone="orcamento" />
-        : vista === 'consignado' ? <EmConstrucao nome="Consignado" icone="consignado" />
-          : undefined;
+  const outra = vista === 'venda' ? undefined : {
+    faixa: <Faixa titulo={FAIXAS[vista].titulo} subtitulo={FAIXAS[vista].subtitulo} aoVoltar={verVenda} />,
+    conteudo: vista === 'mesas' ? <Comandas />
+      : vista === 'pedidos' ? <Cozinha />
+        : <FaixaEmConstrucao icone={vista === 'orcamentos' ? 'orcamento' : 'consignado'} />,
+  };
 
   return (
     <div className="pdv">
@@ -122,11 +132,10 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
         <section className="pdv-esquerda" aria-label="Venda">
           <div className="pdv-aviso"><AvisoImpressao aoAbrir={() => setVista('pedidos')} /></div>
           {erroProdutos && <p className="erro" role="alert">{erroProdutos}</p>}
-          <AreaVenda produtos={produtos} modo={modo} aoTrocarModo={() => setModo((m) => (m === 'bipe' ? 'catalogo' : 'bipe'))}
-            lancar={venda.lancar} buscaRef={buscaRef} outra={outra}
+          <AreaVenda produtos={produtos} modo={modo} aoTrocarModo={trocarModo}
+            lancar={venda.lancar} buscaRef={buscaRef} outra={outra} aoDevolucao={() => setJanela('devolucao')}
             botoes={(
               <>
-                {vista !== 'venda' && <button type="button" className="pdv-barra-botao" onClick={verVenda}>‹ Voltar ao caixa</button>}
                 {botaoVista('pedidos', 'Pedidos', 'pedidos')}
                 {botaoVista('orcamentos', 'Orçamentos', 'orcamento')}
                 {botaoVista('consignado', 'Consignado', 'consignado')}
@@ -137,10 +146,15 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
         <Carrinho venda={venda} produtos={produtos} />
       </div>
       <RodapeAtalhos mapa={mapa} />
-      {janela === 'caixa' && <JanelaCaixa aoFechar={() => setJanela(null)} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}
-      {janela === 'fechamento' && <JanelaFechamento venda={venda} produtos={produtos} aoFechar={() => setJanela(null)} />}
-      {janela === 'cancelar' && temVenda && <JanelaCancelarVenda venda={venda} aoFechar={() => setJanela(null)} />}
-      {janela === 'quantidade' && ultimaLinha && <MudarQuantidade venda={venda} linha={ultimaLinha} aoFechar={() => setJanela(null)} />}
+      {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}
+      {janela === 'fechamento' && <JanelaFechamento venda={venda} produtos={produtos} aoFechar={fechar} />}
+      {janela === 'cancelar' && temVenda && <JanelaCancelarVenda venda={venda} aoFechar={fechar} />}
+      {janela === 'quantidade' && ultimaLinha && <MudarQuantidade venda={venda} linha={ultimaLinha} aoFechar={fechar} />}
+      {janela === 'ajuda' && <JanelaAjuda aoFechar={fechar} />}
+      {janela === 'preco' && <JanelaConsultarPreco produtos={produtos} aoFechar={fechar} />}
+      {janela === 'receber' && <JanelaContasAReceber aoFechar={fechar} aoAbrirCliente={(id) => aoAbrirModulo('clientes', { clienteId: id })} />}
+      {janela === 'devolucao' && <JanelaDevolucao aoFechar={fechar} aoEscolher={(t) => setJanela(t === 'devolucao' ? 'cupom' : 'troca')} />}
+      {(janela === 'cupom' || janela === 'troca') && <JanelaCupom key={janela} tipo={janela === 'cupom' ? 'devolucao' : 'troca'} aoFechar={fechar} />}
     </div>
   );
 }

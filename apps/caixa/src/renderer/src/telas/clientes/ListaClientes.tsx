@@ -169,9 +169,12 @@ export function ListaClientes({ aoNovo, aoAbrir, aoEditar }: {
 
 type Vista = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'editar'; cliente: Cliente } | { tipo: 'perfil'; id: string };
 
-/** Módulo Clientes: lista → novo/editar → perfil; o título e o "‹" de cada subpágina ficam no topo (como no 360giro). */
-export function Clientes() {
-  const [vista, setVista] = useState<Vista>({ tipo: 'lista' });
+/**
+ * Módulo Clientes: lista → novo/editar → perfil; o título e o "‹" de cada subpágina ficam no topo (como no 360giro).
+ * `perfilInicial`: abre direto no perfil desse cliente (Contas a receber do PDV); o "‹" volta para a lista.
+ */
+export function Clientes({ perfilInicial }: { perfilInicial?: string } = {}) {
+  const [vista, setVista] = useState<Vista>(perfilInicial ? { tipo: 'perfil', id: perfilInicial } : { tipo: 'lista' });
   const lista = () => setVista({ tipo: 'lista' });
   const perfil = (id: string) => setVista({ tipo: 'perfil', id });
 

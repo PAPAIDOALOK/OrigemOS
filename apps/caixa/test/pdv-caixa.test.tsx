@@ -148,38 +148,7 @@ describe('PDV em tela cheia', () => {
     expect(qr.getAttribute('src')).toBe('data:image/png;base64,AAAA');
     expect(screen.getByText('http://192.168.0.10:3777')).toBeTruthy();
   });
-
-  it('Pedidos e Mesas trocam a área da esquerda (Cozinha e Comandas de hoje), e Esc volta para a venda', async () => {
-    const user = userEvent.setup();
-    instalar({ listarMesas: vi.fn(async () => [{ id: 'm7', lojaId: 'origem', numero: 7, nome: null, ativo: true, atualizadoEm: '' }]) });
-    await entrarNoPdv(user);
-    expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Pedidos' }));
-    expect(await screen.findByText('Nada na fila.')).toBeTruthy();
-    await user.keyboard('{Escape}');
-    expect(screen.getByText('Bipe um produto para adicionar ao carrinho').closest('[hidden]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Mesas' }));
-    expect(screen.getByRole('button', { name: 'Mesas' }).getAttribute('aria-pressed')).toBe('true');
-    expect(await screen.findByRole('button', { name: /^Mesa 7/ })).toBeTruthy(); // o mapa da tela Comandas
-    expect(screen.getByRole('list', { name: 'Cartões' })).toBeTruthy();
-    expect(screen.getByText('Bipe um produto para adicionar ao carrinho').closest('[hidden]')).not.toBeNull();
-  });
-});
-
-describe('aviso da impressão no PDV', () => {
-  it('aparece também dentro do PDV e clicar mostra a fila em Pedidos', async () => {
-    const user = userEvent.setup();
-    const haUmMinuto = new Date(Date.now() - 60_000).toISOString();
-    instalar({ filaImpressao: vi.fn(async () => [{
-      id: 'f1', papel: 'cozinha', estado: 'erro', visto: false, jaImpresso: false, tentativas: 1, erro: 'Sem papel', impressoraId: null,
-      criadoEm: haUmMinuto,
-      conteudo: { tipo: 'pedido', comanda: 'Mesa 3', garcom: 'Ana', hora: '', itens: [{ produto: 'Pastel', quantidade: 1, escolhas: [], observacao: '' }] },
-    }]) });
-    await entrarNoPdv(user);
-    await user.click(await screen.findByRole('button', { name: /Impressora com erro: Sem papel/ }));
-    expect(screen.getByRole('button', { name: 'Pedidos' }).getAttribute('aria-pressed')).toBe('true');
-    expect(await screen.findByText('Pedido: Mesa 3')).toBeTruthy();
-  });
+  // Pedidos e Mesas (as faixas) e o aviso de impressão dentro do PDV: pdv-faixas.test.tsx
 });
 
 describe('janela Caixa aberto', () => {

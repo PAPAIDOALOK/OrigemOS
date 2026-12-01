@@ -17,12 +17,13 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
  * Coluna da esquerda do PDV (print `painel caixa`): a barra (busca, ↶, Bipe/Catálogo e os botões de `botoes`)
  * e a área. No Bipe, Enter na busca lança 1 unidade do produto com aquele código; com escolhas obrigatórias,
  * abre a escolha do `LancarItem`. No Catálogo, a grade de produtos por categoria (filtrada pela mesma busca).
- * `outra`: o que ocupa a área no lugar da venda (Pedidos, Mesas…); a venda fica montada e escondida.
+ * `outra`: a faixa que toma o lugar da barra e o que ocupa a área no lugar da venda (Pedidos, Mesas…); a barra e a venda ficam
+ * montadas e escondidas, para não perder o que estava sendo lançado.
  */
 export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao }: {
   produtos: Map<string, Produto>; modo: ModoVenda; aoTrocarModo: () => void;
   lancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
-  buscaRef: RefObject<HTMLInputElement | null>; botoes: ReactNode; outra?: ReactNode; aoDevolucao?: () => void;
+  buscaRef: RefObject<HTMLInputElement | null>; botoes: ReactNode; outra?: { faixa: ReactNode; conteudo: ReactNode }; aoDevolucao: () => void;
 }) {
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -58,7 +59,8 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
 
   return (
     <>
-      <div className="pdv-barra">
+      {outra?.faixa}
+      <div className="pdv-barra" hidden={outra !== undefined}>
         <label className="pdv-busca">
           <Icone nome="busca" />
           <input ref={buscaRef} type="text" aria-label="Buscar produto ou código de barras" placeholder="Buscar produto ou código de barras"
@@ -66,13 +68,12 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
             onChange={(e) => { setTexto(e.target.value); setErro(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void bipar(); } }} />
         </label>
-        <button type="button" className="pdv-barra-botao pdv-barra-icone" aria-label="Devolução e troca" title="Devolução e troca (F9)"
-          disabled={!aoDevolucao} onClick={aoDevolucao}><Icone nome="devolver" /></button>
+        <button type="button" className="pdv-barra-botao pdv-barra-icone" aria-label="Devolução e troca" title="Devolução e troca (F9)" onClick={aoDevolucao}><Icone nome="devolver" /></button>
         <button type="button" className="pdv-barra-botao pdv-barra-icone ativo" aria-label={modo === 'bipe' ? 'Modo Bipe' : 'Modo Catálogo'}
           title="Catálogo/Bipe (F2)" onClick={aoTrocarModo}><Icone nome={modo === 'bipe' ? 'bipe' : 'catalogo'} /></button>
         {botoes}
       </div>
-      {erro && <p className="erro pdv-erro-busca" role="alert">{erro}</p>}
+      {erro && !outra && <p className="erro pdv-erro-busca" role="alert">{erro}</p>}
       <div className="pdv-area">
         <div className="pdv-venda" hidden={outra !== undefined}>
           {escolhendo ? (
@@ -91,7 +92,7 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
             </div>
           )}
         </div>
-        {outra}
+        {outra?.conteudo}
       </div>
     </>
   );

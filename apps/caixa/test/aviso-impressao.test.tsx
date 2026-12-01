@@ -34,7 +34,7 @@ describe('resumoFila', () => {
 });
 
 describe('aviso da impressão em todas as telas', () => {
-  it('mostra os pedidos sem imprimir e o erro da impressora; clicar abre o Caixa (o PDV mostra a fila em Pedidos)', async () => {
+  it('mostra os pedidos sem imprimir e o erro da impressora; fora do PDV, clicar abre a página Caixa (dentro do PDV abre a faixa Pedidos: pdv-faixas)', async () => {
     const user = userEvent.setup();
     const haUmMinuto = () => new Date(Date.now() - 60_000).toISOString(); // o aviso usa o relógio de verdade
     const filaImpressao = vi.fn(async () => [

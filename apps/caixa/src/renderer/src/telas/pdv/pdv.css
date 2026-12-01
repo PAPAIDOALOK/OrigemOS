@@ -224,6 +224,84 @@
 .pdv-fechamento-numeros dd { margin: 2px 0 0; font: 800 18px var(--fonte-titulo); white-space: nowrap; }
 .tela.pdv-janela-corpo .form, .tela.pdv-janela-corpo .resumo-caixa { max-width: none; }
 
+/* ---------- faixa (Mesas, Pedidos, Orçamentos, Consignado), print caixa_vender=1 (4) ---------- */
+.pdv-barra[hidden] { display: none; }
+.pdv-faixa {
+  display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-radius: var(--raio);
+  background: linear-gradient(135deg, var(--cor), var(--cor-forte)); color: var(--cor-texto);
+}
+.pdv-faixa-voltar {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--cor-texto) 45%, transparent);
+  border-radius: 8px; background: color-mix(in srgb, var(--cor-texto) 6%, transparent); color: var(--cor-texto); font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.pdv-faixa-voltar:hover { background: color-mix(in srgb, var(--cor-texto) 12%, transparent); }
+.pdv-faixa-voltar kbd {
+  padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--cor-texto) 45%, transparent); border-radius: 4px; font: 700 10.5px var(--fonte);
+}
+.pdv-faixa-texto h2 { margin: 0; font-size: 17px; font-weight: 800; color: var(--cor-texto); }
+.pdv-faixa-texto p { margin: 1px 0 0; font-size: 12.5px; color: color-mix(in srgb, var(--cor-texto) 80%, transparent); }
+.pdv-area > .tela { margin: 0; }
+.pdv-area > .em-construcao { min-height: 100%; }
+
+/* ---------- janelas F1, F6, F8, F9 ---------- */
+.pdv-janela-titulo .icone { width: 18px; height: 18px; color: var(--tinta); flex-shrink: 0; }
+.pdv-janela-dica { margin: 14px 0 0; color: var(--apagado); }
+.pdv-ajuda { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.pdv-ajuda li { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.pdv-ajuda kbd, .pdv-escolha-topo kbd, .pdv-cupom-rodape kbd {
+  min-width: 58px; padding: 3px 6px; border-radius: 4px; background: var(--superficie-2); color: var(--texto); font: 700 11.5px var(--fonte); text-align: center;
+}
+.pdv-janela-busca { margin-top: 14px; }
+.pdv-precos { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.pdv-precos li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.pdv-preco-nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pdv-preco-nome small { color: var(--apagado); font-size: 12.5px; }
+.pdv-preco-nome .pdv-preco-promo { color: var(--sucesso); font-weight: 700; }
+.pdv-preco-valor { font: 800 20px var(--fonte-titulo); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdv-preco-valor.riscado { color: var(--apagado); text-decoration: line-through; font-size: 16px; }
+.pdv-devedores { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tela .pdv-devedores button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0 14px;
+  border: 1px solid var(--borda-forte); border-radius: 8px; background: var(--superficie-2); color: var(--texto); font-weight: 600; cursor: pointer;
+}
+.tela .pdv-devedores button:hover { border-color: var(--cor); }
+.pdv-devedores strong { color: var(--perigo); }
+
+.pdv-janela-devolucao { width: min(512px, 100%); }
+.pdv-janela-devolucao .pdv-janela-titulo { margin-right: 28px; font-size: 20px; line-height: 1.35; }
+.pdv-janela-sub { margin: 4px 0 0; color: var(--texto); font-size: 14px; }
+.pdv-escolhas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.tela .pdv-escolha-cartao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 148px; padding: 16px; text-align: left;
+  border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie-2); color: var(--texto); cursor: pointer;
+}
+.tela .pdv-escolha-cartao:hover { border-color: var(--cor); }
+.pdv-escolha-cartao strong { font: 800 18px var(--fonte-titulo); }
+.pdv-escolha-cartao > span:last-child { font-size: 12.5px; color: var(--apagado); font-weight: 400; line-height: 1.4; }
+.pdv-escolha-topo { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 8px; }
+.pdv-escolha-topo .icone { width: 20px; height: 20px; color: var(--tinta); }
+.pdv-escolha-topo kbd { min-width: 24px; background: var(--cor); color: var(--cor-texto); }
+
+.pdv-janela-cupom { width: min(576px, 100%); padding: 0; }
+.pdv-janela-cupom.larga { width: min(672px, 100%); }
+.pdv-cupom-topo { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--borda); }
+.pdv-cupom-topo .pdv-janela-titulo { margin: 0; }
+.pdv-cupom-topo .pdv-janela-x { position: static; }
+.pdv-cupom-corpo { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--borda); }
+.pdv-janela .pdv-busca { height: 46px; flex: none; }
+.pdv-janela .pdv-cupom-campo { height: 64px; }
+.tela .pdv-busca input, .tela .pdv-busca input:focus { padding: 0; border: 0; background: none; box-shadow: none; }
+.tela .pdv-cupom-campo input { font: 700 20px ui-monospace, monospace; text-align: center; letter-spacing: 0.04em; }
+.tela button.pdv-cupom-procurar {
+  min-height: 56px; border: 0; border-radius: 8px; background: linear-gradient(180deg, var(--cor), var(--cor-forte)); color: var(--cor-texto);
+  font-weight: 700; font-size: 16px; cursor: pointer;
+}
+.pdv-cupom-corpo .pdv-em-construcao { margin: 0; }
+.pdv-cupom-rodape { display: flex; justify-content: flex-end; padding: 16px 20px; }
+.pdv-cupom-rodape.esquerda { justify-content: flex-start; }
+.pdv-cupom-rodape button { gap: 10px; }
+.pdv-cupom-rodape kbd { min-width: 0; }
+
 @media (max-width: 1100px) {
   .pdv-corpo { grid-template-columns: 1fr 340px; }
   .pdv-selo { display: none; }
