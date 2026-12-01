@@ -289,3 +289,68 @@ describe('F1 Ajuda', () => {
     expect(itens).toHaveLength(13);
   });
 });
+
+const filaParada = () => vi.fn(async () => [{
+  id: 'f1', papel: 'cozinha', estado: 'erro', visto: false, jaImpresso: false, tentativas: 1, erro: 'Sem papel', impressoraId: null,
+  criadoEm: new Date(Date.now() - 60_000).toISOString(),
+  conteudo: { tipo: 'pedido', comanda: 'Mesa 3', garcom: 'Ana', hora: '', itens: [{ produto: 'Pastel', quantidade: 1, escolhas: [], observacao: '' }] },
+}]);
+
+describe('PDV com o caixa fechado (só mesas e pedidos)', () => {
+  it('Ver mesas e pedidos abre o PDV na faixa Mesas; o carrinho pede para abrir o caixa e a venda fica desligada', async () => {
+    const api = instalar({ sessaoAberta: vi.fn(async () => null) });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('button', { name: 'Abrir caixa' });
+    await user.click(screen.getByRole('button', { name: 'Ver mesas e pedidos' }));
+    expect(within(faixa()).getByRole('heading', { name: 'Mesas' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Mesa 7/ })).toBeTruthy();
+    const carrinho = screen.getByRole('complementary', { name: 'Carrinho' });
+    expect(within(carrinho).getByText('Abra o caixa para vender.')).toBeTruthy();
+    expect(within(carrinho).queryByText('TOTAL')).toBeNull();
+
+    await user.keyboard('{Escape}'); // de volta à área da venda, desligada
+    const busca = screen.getByRole('textbox', { name: 'Buscar produto ou código de barras' }) as HTMLInputElement;
+    expect(busca.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Modo Bipe' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard('{F2}');
+    expect(screen.getByRole('button', { name: 'Modo Bipe' })).toBeTruthy();
+    await user.keyboard('{F4}');
+    await user.keyboard('{F7}');
+    await user.keyboard('*');
+    await user.keyboard('789{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.executarComando).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Pedidos' }));
+    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
+    await user.keyboard('{F1}');
+    expect(screen.getByRole('dialog', { name: 'Atalhos do caixa' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{F10}');
+    const janela = await screen.findByRole('dialog', { name: 'Caixa fechado' });
+    await user.click(within(janela).getByRole('button', { name: 'Abrir caixa' }));
+    expect(screen.getByRole('navigation', { name: 'Módulos' })).toBeTruthy();
+    expect(await screen.findByLabelText('Troco inicial (R$)')).toBeTruthy();
+  });
+
+  it('fora do PDV, com o caixa fechado, o aviso de impressão abre o PDV na faixa Pedidos', async () => {
+    instalar({ sessaoAberta: vi.fn(async () => null), filaImpressao: filaParada() });
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('button', { name: 'Ver mesas e pedidos' });
+    await user.click(await screen.findByRole('button', { name: /Impressora com erro: Sem papel/ }));
+    expect(await screen.findByRole('button', { name: 'Sair do PDV' })).toBeTruthy();
+    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
+    expect(within(screen.getByRole('complementary', { name: 'Carrinho' })).getByText('Abra o caixa para vender.')).toBeTruthy();
+  });
+
+  it('fora do PDV, com o caixa aberto, o aviso continua levando à página Caixa', async () => {
+    instalar({ filaImpressao: filaParada() });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: /Impressora com erro: Sem papel/ }));
+    expect(await screen.findByRole('button', { name: 'Acessar caixa' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sair do PDV' })).toBeNull();
+  });
+});

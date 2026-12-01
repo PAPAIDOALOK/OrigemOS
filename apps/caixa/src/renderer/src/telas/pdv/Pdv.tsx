@@ -12,7 +12,7 @@ import { Fechamento } from '../Fechamento';
 import { ErroTela, PedirDados, useExecutor } from '../comum';
 import { RodapeAtalhos, useAtalhos, type Atalho } from './Atalhos';
 import { AreaVenda, type ModoVenda } from './AreaVenda';
-import { Carrinho, linhasDoCarrinho, MudarQuantidade } from './Carrinho';
+import { Carrinho, CarrinhoCaixaFechado, linhasDoCarrinho, MudarQuantidade } from './Carrinho';
 import { JanelaCaixa } from './JanelaCaixa';
 import { Faixa, FaixaEmConstrucao } from './Faixa';
 import { JanelaAjuda, JanelaConsultarPreco, JanelaContasAReceber, JanelaCupom, JanelaDevolucao, JanelaPdv } from './Janelas';
@@ -63,16 +63,21 @@ function JanelaCancelarVenda({ venda, aoFechar }: { venda: VendaBalcao; aoFechar
 /**
  * PDV em tela cheia (prints `painel caixa` e `caixa_vender=1`): topo próprio, venda à esquerda, carrinho à direita e os atalhos no rodapé.
  * `Mesas`/`Pedidos` trocam a barra pela faixa amarela e a área por Comandas/Cozinha; `Orçamentos`/`Consignado` estão em construção.
- * Com uma janela aberta, só o `Esc` vale (fecha a janela).
+ * Com uma janela aberta, só o `Esc` vale (fecha a janela); com uma faixa aberta, F4, F7 e `*` não valem (a venda está escondida).
+ * Ao fechar uma janela, o foco volta à busca.
+ * `caixaFechado`: só Mesas e Pedidos (e F1, F10, F11); o carrinho pede para abrir o caixa e a venda fica desligada.
  */
-export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
+export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaFechado = false, vistaInicial = 'venda' }: {
   restaurando: boolean; aoSair: () => void;
   /** sai do PDV e abre o módulo; `clienteId` abre o perfil desse cliente (Contas a receber) */
   aoAbrirModulo: (id: IdModulo, opcoes?: { clienteId?: string }) => void;
   /** o caixa foi fechado na janela (com o que se conferiu) ou já estava fechado; sem ele, sai do PDV */
   aoCaixaFechado?: (r?: ResultadoFechamento) => void;
+  /** o caixa está fechado: o PDV abre só para ver mesas e pedidos */
+  caixaFechado?: boolean;
+  vistaInicial?: 'venda' | 'mesas' | 'pedidos';
 }) {
-  const [vista, setVista] = useState<Vista>('venda');
+  const [vista, setVista] = useState<Vista>(vistaInicial);
   const [modo, setModo] = useState<ModoVenda>('bipe');
   const [janela, setJanela] = useState<Janela | null>(null);
   /** muda para pôr o cursor na busca depois que a venda aparece de novo (F3, ou ao voltar de uma faixa) */
@@ -93,29 +98,40 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
   }, [temVenda]);
 
   useEffect(() => { if (focarBusca > 0) buscaRef.current?.focus(); }, [focarBusca]);
+  // a janela fechou (×, clique fora, Esc, venda paga…): o foco volta à busca, para o próximo bipe
+  useEffect(() => { if (janela === null && vista === 'venda') buscaRef.current?.focus(); }, [janela]); // só quando a janela muda
 
   const fechar = () => setJanela(null);
   const verVenda = () => { setVista('venda'); setFocarBusca((n) => n + 1); };
   const trocarModo = () => setModo((m) => (m === 'bipe' ? 'catalogo' : 'bipe'));
+  /** o que age na venda do balcão só vale com ela à vista e o caixa aberto */
+  const vender = vista === 'venda' && !caixaFechado;
   const mapa: Partial<Record<Atalho, () => void>> = janela ? { Esc: fechar } : {
     F1: () => setJanela('ajuda'),
-    F2: () => { verVenda(); trocarModo(); },
-    F3: verVenda,
-    F4: () => { if (temVenda) setJanela('fechamento'); },
-    'Shift+F4': () => setVista('orcamentos'),
-    F6: () => setJanela('preco'),
-    F7: () => { if (temVenda) setJanela('cancelar'); },
-    F8: () => setJanela('receber'),
-    '*': () => { if (ultimaLinha) setJanela('quantidade'); },
-    F9: () => setJanela('devolucao'),
+    ...(caixaFechado ? {} : {
+      F2: () => { verVenda(); trocarModo(); },
+      F3: verVenda,
+      'Shift+F4': () => setVista('orcamentos'),
+      F6: () => setJanela('preco'),
+      F8: () => setJanela('receber'),
+      F9: () => setJanela('devolucao'),
+    }),
+    ...(vender ? {
+      F4: () => { if (temVenda) setJanela('fechamento'); },
+      F7: () => { if (temVenda) setJanela('cancelar'); },
+      '*': () => { if (ultimaLinha) setJanela('quantidade'); },
+    } : {}),
     F10: () => setJanela('caixa'),
     F11: trocarTelaCheia,
-    ...(vista !== 'venda' ? { Esc: verVenda } : {}),
+    // sem faixa, o Esc é tomado sem fazer nada (não tira o Electron da tela cheia)
+    Esc: vista !== 'venda' ? verVenda : () => {},
   };
   useAtalhos(mapa);
 
   const botaoVista = (v: Exclude<Vista, 'venda'>, nome: string, icone: Parameters<typeof Icone>[0]['nome']) => (
-    <button type="button" className="pdv-barra-botao" onClick={() => setVista(v)}><Icone nome={icone} />{nome}</button>
+    <button type="button" className="pdv-barra-botao" disabled={caixaFechado && v !== 'mesas' && v !== 'pedidos'} onClick={() => setVista(v)}>
+      <Icone nome={icone} />{nome}
+    </button>
   );
   const outra = vista === 'venda' ? undefined : {
     faixa: <Faixa titulo={FAIXAS[vista].titulo} subtitulo={FAIXAS[vista].subtitulo} aoVoltar={verVenda} />,
@@ -134,6 +150,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
           {erroProdutos && <p className="erro" role="alert">{erroProdutos}</p>}
           <AreaVenda produtos={produtos} modo={modo} aoTrocarModo={trocarModo}
             lancar={venda.lancar} buscaRef={buscaRef} outra={outra} aoDevolucao={() => setJanela('devolucao')}
+            bloqueado={janela !== null} caixaFechado={caixaFechado}
             botoes={(
               <>
                 {botaoVista('pedidos', 'Pedidos', 'pedidos')}
@@ -143,7 +160,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado }: {
               </>
             )} />
         </section>
-        <Carrinho venda={venda} produtos={produtos} />
+        {caixaFechado ? <CarrinhoCaixaFechado /> : <Carrinho venda={venda} produtos={produtos} />}
       </div>
       <RodapeAtalhos mapa={mapa} />
       {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}

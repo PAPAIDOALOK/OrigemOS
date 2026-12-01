@@ -44,7 +44,7 @@ export function TopoPdv({ restaurando, cheia, aoTelaCheia, aoAjustes, aoCaixa, a
       </p>
       <div className="pdv-topo-acoes">
         <span className={`pdv-selo${erro ? ' erro' : ''}`}>
-          <Icone nome="ok" />{restaurando ? MSG_RESTAURANDO : erro ?? 'Tudo sincronizado'}
+          <Icone nome={restaurando ? 'relogio' : erro ? 'sino' : 'ok'} />{restaurando ? MSG_RESTAURANDO : erro ?? 'Tudo sincronizado'}
         </span>
         <button type="button" className="pdv-icone" aria-label="Ajustes" title="Administração" onClick={aoAjustes}><Icone nome="ajustes" /></button>
         <button type="button" className="pdv-icone" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} onClick={trocarTema}>

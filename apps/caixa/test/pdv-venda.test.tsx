@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ConfigAtacado, Conta, EstadoComanda, Produto } from '@origem/core';
 import { App } from '../src/renderer/src/App';
 import { Pdv } from '../src/renderer/src/telas/pdv/Pdv';
@@ -528,5 +528,167 @@ describe('teclas com uma janela aberta', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.keyboard('{F7}');
     expect(await screen.findByRole('dialog', { name: 'Cancelar venda' })).toBeTruthy(); // sem janela, o F7 volta a valer
+  });
+});
+
+/** segura o primeiro `lancar` até `soltar()` (um lançamento "em andamento") */
+function segurarPrimeiroLancar() {
+  let soltar!: () => void;
+  const segura = new Promise<void>((r) => { soltar = r; });
+  let primeiro = true;
+  const executarComando = vi.fn(async (cmd: Record<string, unknown>, pin?: string) => {
+    if (cmd['tipo'] === 'lancar' && primeiro) { primeiro = false; await segura; }
+    return aplicar(cmd, pin);
+  });
+  return { executarComando, soltar: () => soltar() };
+}
+const produtosLancados = (api: ReturnType<typeof instalar>) => cmds(api).filter((c) => c['tipo'] === 'lancar')
+  .map((c) => (c['itens'] as { produtoId: string }[]).map((i) => i.produtoId).join('+'));
+
+describe('foco na busca e leitor de código de barras', () => {
+  it('depois de pagar no F4, o foco volta à busca: um código e Enter lançam', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await user.keyboard('{F4}');
+    const janela = await screen.findByRole('dialog', { name: 'Finalizar venda' });
+    await user.click(within(janela).getByRole('radio', { name: 'Pix' }));
+    await user.click(within(janela).getByRole('button', { name: 'Receber' }));
+    const fechar = await within(janela).findByRole('button', { name: 'Fechar comanda' });
+    await waitFor(() => expect((fechar as HTMLButtonElement).disabled).toBe(false));
+    await user.click(fechar);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(busca())); // a janela some antes de o PDV fechá-la (um render)
+    await user.keyboard('111{Enter}');
+    expect(await within(carrinho()).findByText('Água')).toBeTruthy();
+  });
+
+  it('fechar uma janela (×, Esc) devolve o foco à busca', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F6}');
+    const janela = await screen.findByRole('dialog', { name: 'Consultar preço' });
+    await user.click(within(janela).getByRole('button', { name: 'Fechar' }));
+    expect(document.activeElement).toBe(busca());
+    await user.keyboard('{F1}');
+    await screen.findByRole('dialog', { name: 'Atalhos do caixa' });
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(busca());
+  });
+
+  it('com o foco num botão, o que o leitor digita e o Enter vão para a busca (não clicam o botão)', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    screen.getByRole('button', { name: 'Modo Bipe' }).focus();
+    await user.keyboard('789{Enter}');
+    expect(await within(carrinho()).findByText('Chopp')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Modo Bipe' })).toBeTruthy(); // o Enter não trocou o modo
+    expect(produtosLancados(api)).toEqual(['chopp']);
+    expect(document.activeElement).toBe(busca());
+  });
+
+  it('no Catálogo, depois de tocar num produto, um código bipado lança o produto bipado (não o tocado)', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Chopp' }));
+    await within(carrinho()).findByText('Chopp');
+    await user.keyboard('111{Enter}');
+    expect(await within(carrinho()).findByText('Água')).toBeTruthy();
+    expect(produtosLancados(api)).toEqual(['chopp', 'agua']);
+  });
+
+  it('dois bipes seguidos: o segundo espera o primeiro (nada se perde nem gruda)', async () => {
+    const { executarComando, soltar } = segurarPrimeiroLancar();
+    const api = instalar({ executarComando });
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await waitFor(() => expect(produtosLancados(api)).toEqual(['chopp']));
+    await user.keyboard('111{Enter}');
+    expect(busca().value).toBe('');
+    soltar();
+    await within(carrinho()).findByText('Água');
+    expect(within(carrinho()).getByText('Chopp')).toBeTruthy();
+    expect(cmds(api).map((c) => c['tipo'])).toEqual(['abrir', 'lancar', 'lancar']);
+    expect(produtosLancados(api)).toEqual(['chopp', 'agua']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('no Catálogo, toques e bipes com um lançamento em andamento entram na fila (sem "Aguarde a ação anterior terminar")', async () => {
+    const { executarComando, soltar } = segurarPrimeiroLancar();
+    const api = instalar({ executarComando });
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Chopp' }));
+    await waitFor(() => expect(produtosLancados(api)).toEqual(['chopp']));
+    await user.click(screen.getByRole('button', { name: 'Água' }));
+    await user.keyboard('789{Enter}');
+    soltar();
+    await waitFor(() => expect(produtosLancados(api)).toEqual(['chopp', 'agua', 'chopp']));
+    expect(await within(carrinho()).findByText('3 itens')).toBeTruthy();
+    expect(screen.queryByText('Aguarde a ação anterior terminar')).toBeNull();
+  });
+
+  it('com a janela F1 aberta, o foco vai para a janela e um bipe não lança', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F1}');
+    const janela = await screen.findByRole('dialog', { name: 'Atalhos do caixa' });
+    expect(janela.contains(document.activeElement)).toBe(true);
+    await user.keyboard('789{Enter}');
+    busca().focus(); // nem com o foco forçado na busca
+    await user.keyboard('789{Enter}');
+    expect(api.executarComando).not.toHaveBeenCalled();
+    expect(within(carrinho()).getByText('0 itens')).toBeTruthy();
+  });
+
+  it('a janela com campo põe o foco no campo (F6)', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F6}');
+    expect(document.activeElement).toBe(await screen.findByRole('searchbox', { name: 'Produto ou código' }));
+  });
+});
+
+describe('teclas com uma faixa aberta e Esc', () => {
+  it('com uma faixa aberta, F4, F7 e * não valem (a venda do balcão está escondida); de volta à venda, valem', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await user.click(screen.getByRole('button', { name: 'Orçamentos' }));
+    sairDoCampo();
+    await user.keyboard('{F4}');
+    await user.keyboard('{F7}');
+    await user.keyboard('*');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{F4}');
+    expect(await screen.findByRole('dialog', { name: 'Finalizar venda' })).toBeTruthy();
+  });
+
+  it('Esc no PDV sem janela nem faixa é tomado (não tira da tela cheia)', async () => {
+    instalar();
+    await abrirPdv();
+    expect(fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+  });
+});
+
+describe('Enter no Catálogo', () => {
+  it('lança se só um produto aparece; com vários ou nenhum, não faz nada (sem "Produto não encontrado")', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.type(busca(), 'zzzz{Enter}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.clear(busca());
+    await user.keyboard('{Enter}');
+    expect(screen.getAllByRole('button', { name: /^(Chopp|Água|Caipirinha)$/ }).length).toBe(3);
+    expect(api.executarComando).not.toHaveBeenCalled();
+    await user.type(busca(), 'água{Enter}');
+    expect(await within(carrinho()).findByText('Água')).toBeTruthy();
+    expect(busca().value).toBe('');
+    expect(produtosLancados(api)).toEqual(['agua']);
   });
 });

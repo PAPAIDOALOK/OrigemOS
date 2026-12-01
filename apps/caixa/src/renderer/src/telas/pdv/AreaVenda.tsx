@@ -1,7 +1,8 @@
-import { useMemo, useState, type ReactNode, type RefObject } from 'react';
-import type { ItemLancadoEntrada, Produto } from '@origem/core';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createMenuSearch, type ItemLancadoEntrada, type Produto } from '@origem/core';
 import { LancarItem, msgErro } from '@origem/ui';
 import { Icone, Logo } from '../../casca/Menu';
+import { emCampo } from './Atalhos';
 
 export type ModoVenda = 'bipe' | 'catalogo';
 
@@ -16,46 +17,96 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
 /**
  * Coluna da esquerda do PDV (print `painel caixa`): a barra (busca, ↶, Bipe/Catálogo e os botões de `botoes`)
  * e a área. No Bipe, Enter na busca lança 1 unidade do produto com aquele código; com escolhas obrigatórias,
- * abre a escolha do `LancarItem`. No Catálogo, a grade de produtos por categoria (filtrada pela mesma busca).
+ * abre a escolha do `LancarItem`. No Catálogo, a grade de produtos por categoria (filtrada pela mesma busca), e Enter
+ * lança o produto se só um aparece. Os lançamentos vão para a fila de `lancar`: um bipe com outro em andamento espera a vez.
+ * Leitor de código: com o foco fora de um campo (num botão, na página), o que se digita e o Enter vão para a busca.
  * `outra`: a faixa que toma o lugar da barra e o que ocupa a área no lugar da venda (Pedidos, Mesas…); a barra e a venda ficam
  * montadas e escondidas, para não perder o que estava sendo lançado.
+ * `bloqueado`: uma janela está aberta por cima (nada se bipa). `caixaFechado`: a busca, o ↶ e o Bipe/Catálogo ficam desligados.
  */
-export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao }: {
+export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false }: {
   produtos: Map<string, Produto>; modo: ModoVenda; aoTrocarModo: () => void;
   lancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   buscaRef: RefObject<HTMLInputElement | null>; botoes: ReactNode; outra?: { faixa: ReactNode; conteudo: ReactNode }; aoDevolucao: () => void;
+  bloqueado?: boolean; caixaFechado?: boolean;
 }) {
   const [texto, setTexto] = useState('');
+  /** o texto da busca já, sem esperar o React (o leitor digita e manda o Enter no mesmo instante) */
+  const textoAgora = useRef('');
+  const mudarTexto = (t: string) => { textoAgora.current = t; setTexto(t); };
   const [erro, setErro] = useState<string | null>(null);
-  /** produto bipado que tem escolhas obrigatórias (e quantas vezes, para recomeçar a escolha) */
+  /** produto que tem escolhas a fazer antes de lançar (e quantas vezes, para recomeçar a escolha) */
   const [escolhendo, setEscolhendo] = useState<{ produto: Produto; vez: number } | null>(null);
-  const [bipando, setBipando] = useState(false);
   const ativos = useMemo(() => [...produtos.values()].filter((p) => p.ativo), [produtos]);
+  /** a mesma busca da grade do Catálogo (`BuscaProdutos`), para o Enter saber quantos produtos aparecem */
+  const buscaCatalogo = useMemo(() => {
+    const porCategoria = new Map<string, Produto[]>();
+    for (const p of ativos) porCategoria.set(p.categoria, [...(porCategoria.get(p.categoria) ?? []), p]);
+    return createMenuSearch([...porCategoria].map(([name, items]) => ({ name, items })), { mode: 'pdv', fields: { name: 'nome', code: 'codigo' } });
+  }, [ativos]);
+  const focarBusca = () => buscaRef.current?.focus();
 
-  async function bipar() {
-    if (bipando || texto.trim() === '') return;
-    setErro(null);
-    const p = produtoDoCodigo(ativos, texto);
-    if (!p) { setErro('Produto não encontrado'); return; }
-    setTexto('');
-    if (p.ficha.grupos.some((g) => g.min > 0)) {
+  function lancarUm(p: Produto, temEscolha: boolean) {
+    if (temEscolha) {
       setEscolhendo((e) => ({ produto: p, vez: (e?.vez ?? 0) + 1 }));
       return;
     }
-    setBipando(true);
-    try {
-      await lancar([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }]);
-    } catch (e) {
-      setErro(msgErro(e));
-    } finally {
-      setBipando(false);
+    lancar([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }])
+      .catch((e: unknown) => setErro(msgErro(e)));
+  }
+
+  function bipar() {
+    const t = textoAgora.current;
+    if (bloqueado || caixaFechado || t.trim() === '') return;
+    setErro(null);
+    if (modo === 'catalogo') {
+      const achados = buscaCatalogo.search(t).categories.flatMap((c) => c.items as Produto[]);
+      if (achados.length !== 1) return; // vários ou nenhum: a grade já mostra
+      mudarTexto('');
+      lancarUm(achados[0]!, achados[0]!.ficha.grupos.length > 0); // como tocar nele
+      return;
     }
+    const p = produtoDoCodigo(ativos, t);
+    if (!p) { setErro('Produto não encontrado'); return; }
+    mudarTexto('');
+    lancarUm(p, p.ficha.grupos.some((g) => g.min > 0));
   }
 
   async function lancarEscolhido(itens: ItemLancadoEntrada[]) {
     await lancar(itens);
     setEscolhendo(null);
+    focarBusca();
   }
+
+  /** tocar no Catálogo: lança e devolve o foco à busca (o próximo bipe não "aperta" o produto tocado) */
+  function lancarDoCatalogo(itens: ItemLancadoEntrada[]) {
+    focarBusca();
+    return lancar(itens);
+  }
+
+  // leitor de código: fora de um campo, as teclas de texto e o Enter vão para a busca (o * fica com o Mudar quantidade)
+  const leitor = useRef({ ligado: false, bipar });
+  leitor.current = { ligado: !bloqueado && !caixaFechado && outra === undefined, bipar };
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      const campo = buscaRef.current;
+      if (!campo || !leitor.current.ligado || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || emCampo(e.target)) return;
+      if (e.key === 'Enter') {
+        if (textoAgora.current.trim() === '') return; // nada digitado: o Enter é do botão em foco
+        e.preventDefault();
+        campo.focus();
+        leitor.current.bipar();
+        return;
+      }
+      if (e.key.length !== 1 || e.key === '*') return;
+      e.preventDefault();
+      campo.focus();
+      mudarTexto(textoAgora.current + e.key);
+      setErro(null);
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [buscaRef]);
 
   return (
     <>
@@ -64,13 +115,14 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
         <label className="pdv-busca">
           <Icone nome="busca" />
           <input ref={buscaRef} type="text" aria-label="Buscar produto ou código de barras" placeholder="Buscar produto ou código de barras"
-            autoFocus={modo === 'bipe'} autoComplete="off" value={texto}
-            onChange={(e) => { setTexto(e.target.value); setErro(null); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void bipar(); } }} />
+            autoFocus={modo === 'bipe' && !caixaFechado} autoComplete="off" value={texto} disabled={caixaFechado}
+            onChange={(e) => { mudarTexto(e.target.value); setErro(null); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); bipar(); } }} />
         </label>
-        <button type="button" className="pdv-barra-botao pdv-barra-icone" aria-label="Devolução e troca" title="Devolução e troca (F9)" onClick={aoDevolucao}><Icone nome="devolver" /></button>
+        <button type="button" className="pdv-barra-botao pdv-barra-icone" aria-label="Devolução e troca" title="Devolução e troca (F9)"
+          disabled={caixaFechado} onClick={aoDevolucao}><Icone nome="devolver" /></button>
         <button type="button" className="pdv-barra-botao pdv-barra-icone ativo" aria-label={modo === 'bipe' ? 'Modo Bipe' : 'Modo Catálogo'}
-          title="Catálogo/Bipe (F2)" onClick={aoTrocarModo}><Icone nome={modo === 'bipe' ? 'bipe' : 'catalogo'} /></button>
+          title="Catálogo/Bipe (F2)" disabled={caixaFechado} onClick={aoTrocarModo}><Icone nome={modo === 'bipe' ? 'bipe' : 'catalogo'} /></button>
         {botoes}
       </div>
       {erro && !outra && <p className="erro pdv-erro-busca" role="alert">{erro}</p>}
@@ -79,11 +131,11 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
           {escolhendo ? (
             <div className="tela pdv-escolha">
               <LancarItem key={escolhendo.vez} produtos={ativos} produtoInicial={escolhendo.produto} imediato aoLancar={lancarEscolhido} />
-              <button type="button" onClick={() => setEscolhendo(null)}>Voltar</button>
+              <button type="button" onClick={() => { setEscolhendo(null); focarBusca(); }}>Voltar</button>
             </div>
           ) : modo === 'catalogo' ? (
             <div className="tela pdv-catalogo">
-              <LancarItem produtos={ativos} imediato consulta={texto} aoLancar={lancar} />
+              <LancarItem produtos={ativos} imediato consulta={texto} aoLancar={lancarDoCatalogo} />
             </div>
           ) : (
             <div className="pdv-bipe">

@@ -14,13 +14,16 @@ const SO_FORA_DO_CAMPO: readonly Atalho[] = ['*'];
 
 function atalhoDe(e: KeyboardEvent): Atalho | null {
   if (e.key === 'Escape') return 'Esc';
+  // Alt+F4, Ctrl+F4…: do sistema, não do PDV (só o Shift vale, no Shift+F4)
+  if (/^F\d+$/.test(e.key) && (e.ctrlKey || e.altKey || e.metaKey)) return null;
   if (e.key === '*') return '*';
   if (e.key === 'F4' && e.shiftKey) return 'Shift+F4';
   if (/^F([1-9]|1[01])$/.test(e.key) && e.key !== 'F5') return e.key as Atalho;
   return null;
 }
 
-function emCampo(alvo: EventTarget | null): boolean {
+/** O foco está num campo que recebe texto (busca, motivo, PIN…), e não num botão ou na página. */
+export function emCampo(alvo: EventTarget | null): boolean {
   if (!(alvo instanceof HTMLElement)) return false;
   if (alvo.isContentEditable || alvo instanceof HTMLTextAreaElement || alvo instanceof HTMLSelectElement) return true;
   if (!(alvo instanceof HTMLInputElement)) return false;
@@ -46,12 +49,12 @@ export function useAtalhos(mapa: Partial<Record<Atalho, () => void>>): void {
   }, []);
 }
 
-/** Rodapé de atalhos do PDV; tocar numa tecla faz o mesmo que apertá-la. */
+/** Rodapé de atalhos do PDV; tocar numa tecla faz o mesmo que apertá-la (a que não vale agora fica apagada). */
 export function RodapeAtalhos({ mapa }: { mapa: Partial<Record<Atalho, () => void>> }) {
   return (
     <footer className="pdv-atalhos" aria-label="Atalhos">
       {ATALHOS.map(([tecla, nome]) => (
-        <button key={tecla} type="button" className="pdv-atalho" onClick={() => mapa[tecla]?.()}>
+        <button key={tecla} type="button" className="pdv-atalho" disabled={!mapa[tecla]} onClick={() => mapa[tecla]?.()}>
           <kbd>{tecla}</kbd><span>{nome}</span>
         </button>
       ))}

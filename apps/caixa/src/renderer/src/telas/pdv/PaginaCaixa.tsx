@@ -16,8 +16,11 @@ export function saudacao(hora: number, nome: string | null): string {
 /**
  * Página do item Caixa (print `caixa.png`): logo, saudação e o caixa aberto (Acessar caixa) ou fechado (abrir com troco).
  * `fechamento`: o que se conferiu no fechamento que acabou de acontecer (uma linha, só com o caixa fechado).
+ * `aoVerMesas`: com o caixa fechado, `Ver mesas e pedidos` abre o PDV só para Mesas e Pedidos.
  */
-export function PaginaCaixa({ aoAcessar, fechamento = null }: { aoAcessar: () => void; fechamento?: ResultadoFechamento | null }) {
+export function PaginaCaixa({ aoAcessar, aoVerMesas, fechamento = null }: {
+  aoAcessar: () => void; aoVerMesas: () => void; fechamento?: ResultadoFechamento | null;
+}) {
   const { operador } = useCasca();
   const { sessao, erroCarga, ex } = useSessaoCaixa();
   const [agora, setAgora] = useState(() => Date.now());
@@ -51,6 +54,7 @@ export function PaginaCaixa({ aoAcessar, fechamento = null }: { aoAcessar: () =>
           )}
           <p className="pagina-caixa-selo fechado"><span className="pdv-bolinha fechado" aria-hidden="true" />Caixa fechado</p>
           <AbrirCaixa ex={ex} />
+          <button type="button" className="pagina-caixa-mesas" onClick={aoVerMesas}>Ver mesas e pedidos</button>
         </>
       )}
     </section>

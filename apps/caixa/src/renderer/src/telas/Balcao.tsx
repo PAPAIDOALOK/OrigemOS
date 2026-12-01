@@ -11,7 +11,7 @@ export interface VendaBalcao {
   /** a venda aberta; null antes do primeiro item (a comanda só nasce no primeiro lançamento) */
   estado: EstadoComanda | null;
   conta: Conta | null;
-  /** abre a comanda de balcão se ainda não existe e lança; o erro do servidor sobe (quem chama mostra) */
+  /** abre a comanda de balcão se ainda não existe e lança, na fila (um lançamento por vez); o erro do servidor sobe (quem chama mostra) */
   lancar(itens: ItemLancadoEntrada[]): Promise<void>;
   recarregar(): void;
   novaVenda(): void;
@@ -58,8 +58,7 @@ export function useVendaBalcao(): VendaBalcao {
 
   if (daVez) existentes.current.add(comandaId);
 
-  async function lancar(itens: ItemLancadoEntrada[]) {
-    setFim(null);
+  async function lancarJa(itens: ItemLancadoEntrada[]) {
     await retomada.current;
     const id = idAtual.current;
     if (!existentes.current.has(id)) {
@@ -67,6 +66,15 @@ export function useVendaBalcao(): VendaBalcao {
       existentes.current.add(id);
     }
     await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId: id, loteId, itens }));
+  }
+
+  /** os lançamentos em fila, um depois do outro: um bipe ou toque com outro em andamento espera a vez (não falha com "Aguarde…") */
+  const fila = useRef<Promise<void>>(Promise.resolve());
+  function lancar(itens: ItemLancadoEntrada[]): Promise<void> {
+    setFim(null);
+    const vez = fila.current.then(() => lancarJa(itens));
+    fila.current = vez.catch(() => {}); // um que falhou não trava os seguintes
+    return vez;
   }
 
   const novaVenda = useCallback(() => { trocarVenda(crypto.randomUUID()); setFim(null); }, [trocarVenda]);

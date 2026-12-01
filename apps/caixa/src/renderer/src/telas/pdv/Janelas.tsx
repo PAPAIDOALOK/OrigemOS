@@ -1,15 +1,31 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createMenuSearch, promocaoVigente, type Produto } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import { ErroTela } from '../comum';
 import { ATALHOS } from './Atalhos';
 
+const CAMPOS = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+/**
+ * Ao abrir, a janela toma o foco: o primeiro campo dela, ou a própria janela (`tabIndex={-1}`). Assim o que o leitor de
+ * código digitar cai na janela, e não na busca do PDV por trás dela. Um campo com `autoFocus` já veio focado e fica.
+ */
+export function useFocoNaJanela(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const janela = ref.current;
+    if (!janela || janela.contains(document.activeElement)) return;
+    (janela.querySelector<HTMLElement>(CAMPOS) ?? janela).focus();
+  }, [ref]);
+}
+
 /** Janela por cima do PDV (fecha no ×, no clique fora e no Esc, pelo PDV). */
 export function JanelaPdv({ rotulo, aoFechar, classe, children }: { rotulo: string; aoFechar: () => void; classe?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFocoNaJanela(ref);
   return (
     <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
-      <div className={`pdv-janela tela${classe ? ` ${classe}` : ''}`} role="dialog" aria-modal="true" aria-label={rotulo}>
+      <div ref={ref} tabIndex={-1} className={`pdv-janela tela${classe ? ` ${classe}` : ''}`} role="dialog" aria-modal="true" aria-label={rotulo}>
         <button type="button" className="pdv-janela-x" aria-label="Fechar" onClick={aoFechar}>×</button>
         {children}
       </div>
@@ -156,9 +172,11 @@ export function JanelaCupom({ tipo, aoFechar }: { tipo: 'devolucao' | 'troca'; a
   const [aviso, setAviso] = useState(false);
   const devolucao = tipo === 'devolucao';
   const titulo = devolucao ? 'Qual é o número do cupom?' : 'Troca: qual foi a venda?';
+  const ref = useRef<HTMLDivElement>(null);
+  useFocoNaJanela(ref);
   return (
     <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
-      <div className={`pdv-janela tela pdv-janela-cupom${devolucao ? '' : ' larga'}`} role="dialog" aria-modal="true" aria-label={titulo}>
+      <div ref={ref} tabIndex={-1} className={`pdv-janela tela pdv-janela-cupom${devolucao ? '' : ' larga'}`} role="dialog" aria-modal="true" aria-label={titulo}>
         <header className="pdv-cupom-topo">
           <h2 className="pdv-janela-titulo"><Icone nome={devolucao ? 'devolver' : 'consignado'} />{titulo}</h2>
           <button type="button" className="pdv-janela-x" aria-label="Fechar a janela" onClick={aoFechar}>×</button>

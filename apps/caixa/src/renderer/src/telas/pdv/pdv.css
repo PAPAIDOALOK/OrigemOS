@@ -20,6 +20,8 @@
   display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 30px; border-radius: var(--raio);
   font-size: 17px; font-weight: 800; background: linear-gradient(135deg, var(--cor), var(--cor-forte));
 }
+/* com o caixa fechado: abre o PDV só para Mesas e Pedidos (secundário, abaixo de Abrir caixa) */
+.tela.pagina-caixa button.pagina-caixa-mesas { width: 280px; }
 .pdv-bolinha { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sucesso); flex-shrink: 0; }
 .pdv-bolinha.fechado { background: var(--apagado); }
 
@@ -162,7 +164,8 @@
   display: inline-flex; align-items: center; gap: 8px; padding: 2px 0; border: 0; background: none; color: var(--apagado);
   font-size: 12px; cursor: pointer;
 }
-.pdv-atalho:hover { color: var(--texto); }
+.pdv-atalho:not(:disabled):hover { color: var(--texto); }
+.pdv-atalho:disabled { opacity: 0.45; cursor: default; }
 .pdv-atalho kbd {
   min-width: 24px; padding: 3px 6px; border-radius: 4px; background: var(--superficie-2); color: var(--texto);
   font: 700 11px var(--fonte); text-align: center;
@@ -173,6 +176,7 @@
   position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
   background: var(--fundo-dialogo);
 }
+.pdv-janela:focus { outline: none; } /* a janela toma o foco ao abrir (tabIndex -1), sem moldura */
 .pdv-janela {
   position: relative; width: min(672px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px 24px;
   border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra);

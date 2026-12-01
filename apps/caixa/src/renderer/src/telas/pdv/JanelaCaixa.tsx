@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { reais } from '@origem/ui';
 import { useCasca } from '../../casca/contexto';
 import { Icone } from '../../casca/Menu';
 import { FecharCaixa, MovimentoCaixa, numerosDoCaixa, ResumoCaixa, tempoAberto, useSessaoCaixa, type ResultadoFechamento } from '../Caixa';
 import { ErroTela } from '../comum';
+import { useFocoNaJanela } from './Janelas';
 
 type Vista = 'inicio' | 'suprimento' | 'sangria' | 'pausar' | 'fechar';
 
 /**
  * Janela "Caixa aberto" do PDV (print `abertura e fechamento caixa`): os números da sessão, reforço, sangria e fechar.
+ * O clique fora fecha só no início (com Reforço, Sangria ou Fechar aberto, não).
  * `aoCaixaFechado`: com o resultado depois de fechar aqui; sem ele quando o caixa já estava fechado (Abrir caixa leva à página).
  */
 export function JanelaCaixa({ aoFechar, aoCaixaFechado }: { aoFechar: () => void; aoCaixaFechado: (r?: ResultadoFechamento) => void }) {
@@ -21,11 +23,15 @@ export function JanelaCaixa({ aoFechar, aoCaixaFechado }: { aoFechar: () => void
     return () => clearInterval(t);
   }, []);
   const voltar = () => { ex.limparErro(); setVista('inicio'); };
+  const ref = useRef<HTMLDivElement>(null);
+  useFocoNaJanela(ref);
+  /** com Reforço, Sangria ou Fechar aberto, o clique fora não fecha (não se perde o que foi digitado) */
+  const formAberto = vista === 'suprimento' || vista === 'sangria' || vista === 'fechar';
 
   const n = sessao ? numerosDoCaixa(sessao) : null;
   return (
-    <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
-      <div className="pdv-janela pdv-janela-caixa" role="dialog" aria-modal="true" aria-labelledby="janela-caixa-titulo">
+    <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget && !formAberto) aoFechar(); }}>
+      <div ref={ref} tabIndex={-1} className="pdv-janela pdv-janela-caixa" role="dialog" aria-modal="true" aria-labelledby="janela-caixa-titulo">
         <button type="button" className="pdv-janela-x" aria-label="Fechar" onClick={aoFechar}>×</button>
         <h2 id="janela-caixa-titulo" className="pdv-janela-titulo">
           <span className={`pdv-bolinha${sessao ? '' : ' fechado'}`} aria-hidden="true" />{sessao === null ? 'Caixa fechado' : 'Caixa aberto'}

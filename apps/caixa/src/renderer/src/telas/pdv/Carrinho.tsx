@@ -187,6 +187,18 @@ export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Ma
   );
 }
 
+/** O carrinho com o caixa fechado (o PDV aberto só para Mesas e Pedidos): não se vende. */
+export function CarrinhoCaixaFechado() {
+  return (
+    <aside className="pdv-carrinho" aria-label="Carrinho">
+      <div className="pdv-carrinho-topo"><h2 className="pdv-carrinho-titulo">Carrinho</h2></div>
+      <div className="pdv-carrinho-corpo">
+        <div className="pdv-carrinho-vazio"><p>Abra o caixa para vender.</p></div>
+      </div>
+    </aside>
+  );
+}
+
 function FimVenda({ fim }: { fim: FimDaVenda }) {
   return fim.situacao === 'fechada'
     ? <p className="ok" role="status">{`Venda concluída · Total ${reais(fim.totalCentavos)}`}</p>

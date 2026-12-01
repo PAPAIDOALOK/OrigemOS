@@ -122,13 +122,16 @@ function Casca() {
   const [operador, setOperador] = useState<Pessoa | null | undefined>(undefined); // undefined: ainda perguntando ao main
   const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
-  /** PDV em tela cheia (Acessar caixa): o menu e o topo da casca somem */
-  const [pdv, setPdv] = useState(false);
+  /**
+   * PDV em tela cheia (Acessar caixa): o menu e o topo da casca somem. `caixaFechado`: aberto por `Ver mesas e pedidos`
+   * (ou pelo aviso de impressão) com o caixa fechado, só para Mesas e Pedidos, começando em `vista`.
+   */
+  const [pdv, setPdv] = useState<{ caixaFechado: boolean; vista?: 'mesas' | 'pedidos' } | null>(null);
   /** o último fechamento, mostrado uma vez na página Caixa (sai ao trocar de módulo ou abrir o caixa de novo) */
   const [fechamento, setFechamento] = useState<ResultadoFechamento | null>(null);
 
   // sem operador (saiu ou trocou), o PDV desliga: depois do PIN volta para a página Caixa, não direto para o PDV
-  useEffect(() => { if (operador === null) setPdv(false); }, [operador]);
+  useEffect(() => { if (operador === null) setPdv(null); }, [operador]);
 
   useEffect(() => {
     Promise.resolve().then(() => window.api.operadorAtual()).then((p) => setOperador(p ?? null), () => setOperador(null));
@@ -178,9 +181,15 @@ function Casca() {
       setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), semPerfil].slice(-MAX_HISTORICO));
       setTrocando(false);
     }
-    setPdv(false);
+    setPdv(null);
     setFechamento(null);
     setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}) });
+  }
+  /** O aviso de impressão fora do PDV: a página Caixa; se o caixa está fechado (e há operador), o PDV na faixa Pedidos. */
+  function abrirPedidosDoAviso() {
+    abrir('caixa');
+    if (!operador) return;
+    Promise.resolve().then(() => window.api.sessaoAberta()).then((s) => { if (s === null) setPdv({ caixaFechado: true, vista: 'pedidos' }); }, () => {});
   }
   /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
   function voltar() {
@@ -196,8 +205,8 @@ function Casca() {
   if (pdv && operador) {
     return (
       <CascaContexto.Provider value={casca}>
-        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id, o) => abrir(id, undefined, o?.clienteId)}
-          aoCaixaFechado={(r) => { setFechamento(r ?? null); setPdv(false); }} />
+        <Pdv restaurando={restaurando} aoSair={() => setPdv(null)} aoAbrirModulo={(id, o) => abrir(id, undefined, o?.clienteId)}
+          aoCaixaFechado={(r) => { setFechamento(r ?? null); setPdv(null); }} caixaFechado={pdv.caixaFechado} vistaInicial={pdv.vista} />
       </CascaContexto.Provider>
     );
   }
@@ -214,8 +223,8 @@ function Casca() {
       />
 
       <main className="conteudo">
-        {/* fora do PDV, o aviso leva à página Caixa; dentro dele, abre a faixa Pedidos */}
-        <AvisoImpressao aoAbrir={() => abrir('caixa')} />
+        {/* fora do PDV, o aviso leva à página Caixa (com o caixa fechado, ao PDV só de mesas e pedidos, na faixa Pedidos); dentro dele, abre a faixa Pedidos */}
+        <AvisoImpressao aoAbrir={abrirPedidosDoAviso} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
           <Fragment key={aberto.vez}>
             {modulo.telas.length > 1 && (
@@ -230,7 +239,8 @@ function Casca() {
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
             <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
-              || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv(true); }} fechamento={fechamento} />
+              || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
+                aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
               : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />

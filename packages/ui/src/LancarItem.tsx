@@ -7,7 +7,8 @@ import { BOTAO, OPCAO, textoEscolhas } from './estilo';
 /**
  * Busca → escolhas → quantidade/observação → "Adicionar"; carrinho; "Enviar".
  * Grupo com min=1 e max=1 é um radio: um toque escolhe. Sem `window.api`: tudo por props.
- * `imediato` (PDV): sem carrinho próprio; "Adicionar" já lança, e tocar num produto sem escolhas lança 1 unidade.
+ * `imediato` (PDV): sem carrinho próprio; "Adicionar" já lança, e tocar num produto sem escolhas lança 1 unidade a cada toque
+ * (sem trava: `aoLancar` deve enfileirar).
  */
 export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta }: {
   produtos: Produto[]; aoLancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
@@ -33,7 +34,10 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = fal
 
   function escolher(p: Produto) {
     if (imediato && p.ficha.grupos.length === 0) {
-      void lancarJa([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }]);
+      // cada toque lança, sem esperar o anterior (quem recebe põe na fila): dois toques rápidos são duas unidades
+      setErro(null);
+      aoLancar([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }])
+        .catch((e: unknown) => setErro(msgErro(e)));
       return;
     }
     setProd(p); setEscolhas({}); setQuantidade(1); setObservacao(''); setErro(null);

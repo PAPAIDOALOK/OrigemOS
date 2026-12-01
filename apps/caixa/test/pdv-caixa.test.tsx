@@ -8,6 +8,7 @@ import { saudacao } from '../src/renderer/src/telas/pdv/PaginaCaixa';
 import { useAtalhos } from '../src/renderer/src/telas/pdv/Atalhos';
 import { dataDoTopo } from '../src/renderer/src/telas/pdv/TopoPdv';
 import { numerosDoCaixa, tempoAberto } from '../src/renderer/src/telas/Caixa';
+import { ICONES } from '../src/renderer/src/casca/Menu';
 
 const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana Paula', gerente: true, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 beforeEach(() => { try { localStorage.clear(); } catch { /* sem Storage */ } });
@@ -297,5 +298,48 @@ describe('useAtalhos', () => {
     expect(mapa.F4).toHaveBeenCalledTimes(1);
     expect(mapa.F10).toHaveBeenCalledTimes(1);
     expect(mapa.Esc).toHaveBeenCalledTimes(1);
+  });
+
+  it('teclas F com Ctrl, Alt ou Meta apertado não valem (Alt+F4 é do sistema); Shift+F4 vale', () => {
+    const mapa = { F4: vi.fn(), 'Shift+F4': vi.fn(), F10: vi.fn() };
+    render(<Teste mapa={mapa} />);
+    expect(fireEvent.keyDown(document.body, { key: 'F4', altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: 'F4', ctrlKey: true })).toBe(true);
+    fireEvent.keyDown(document.body, { key: 'F10', metaKey: true });
+    fireEvent.keyDown(document.body, { key: 'F4', shiftKey: true, altKey: true });
+    expect(mapa.F4).not.toHaveBeenCalled();
+    expect(mapa.F10).not.toHaveBeenCalled();
+    expect(mapa['Shift+F4']).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'F4', shiftKey: true });
+    expect(mapa['Shift+F4']).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('janela Caixa: clique fora e selo', () => {
+  it('com Reforço, Sangria ou Fechar aberto, o clique fora não fecha a janela; no início, fecha', async () => {
+    const user = userEvent.setup();
+    instalar();
+    const janela = await abrirJanela(user);
+    const fundo = janela.parentElement!;
+    for (const botao of ['Reforço', 'Sangria', 'Fechar o meu caixa']) {
+      await user.click(within(janela).getByRole('button', { name: botao }));
+      fireEvent.mouseDown(fundo);
+      expect(screen.getByRole('dialog', { name: 'Caixa aberto' })).toBeTruthy();
+      await user.click(within(janela).getAllByRole('button', { name: 'Voltar' })[0]!);
+    }
+    fireEvent.mouseDown(fundo);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('o ícone do selo de sincronização só é o "ok" quando está tudo sincronizado', async () => {
+    const user = userEvent.setup();
+    instalar({ estadoSync: vi.fn(async () => ({ ativo: true, ultimo: null, erro: 'sem rede', restaurando: false })) });
+    await entrarNoPdv(user);
+    const selo = await screen.findByText('Sincronização: erro: sem rede');
+    expect(selo.querySelector('path')?.getAttribute('d')).not.toBe(ICONES.ok);
+    cleanup();
+    instalar();
+    await entrarNoPdv(user);
+    expect(screen.getByText('Tudo sincronizado').querySelector('path')?.getAttribute('d')).toBe(ICONES.ok);
   });
 });
