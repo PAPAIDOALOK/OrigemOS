@@ -153,16 +153,16 @@ describe('PDV em tela cheia', () => {
     const user = userEvent.setup();
     instalar({ listarMesas: vi.fn(async () => [{ id: 'm7', lojaId: 'origem', numero: 7, nome: null, ativo: true, atualizadoEm: '' }]) });
     await entrarNoPdv(user);
-    expect(screen.getByRole('heading', { name: 'Lançar itens' })).toBeTruthy();
+    expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Pedidos' }));
     expect(await screen.findByText('Nada na fila.')).toBeTruthy();
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('heading', { name: 'Lançar itens' }).closest('[hidden]')).toBeNull();
+    expect(screen.getByText('Bipe um produto para adicionar ao carrinho').closest('[hidden]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Mesas' }));
     expect(screen.getByRole('button', { name: 'Mesas' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('button', { name: /^Mesa 7/ })).toBeTruthy(); // o mapa da tela Comandas
     expect(screen.getByRole('list', { name: 'Cartões' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Lançar itens', hidden: true }).closest('[hidden]')).not.toBeNull();
+    expect(screen.getByText('Bipe um produto para adicionar ao carrinho').closest('[hidden]')).not.toBeNull();
   });
 });
 
@@ -289,6 +289,8 @@ describe('janela Caixa aberto', () => {
     try {
       instalar();
       await entrarNoPdv(user);
+      // a busca do Bipe começa com o foco, e dentro de um campo o F11 fica desligado
+      (document.activeElement as HTMLElement | null)?.blur();
       await user.keyboard('{F11}');
       expect(pedir).toHaveBeenCalledTimes(1);
     } finally {

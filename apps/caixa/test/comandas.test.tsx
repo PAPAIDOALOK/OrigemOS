@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { Conta, EstadoComanda, Mesa, Pessoa, Produto } from '@origem/core';
 import { Comandas } from '../src/renderer/src/telas/Comandas';
-import { Balcao } from '../src/renderer/src/telas/Balcao';
 
 const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const lata: Produto = { ...base, id: 'lata', nome: 'Lata', categoria: 'Bar', precoCentavos: 500, codigo: null, faixasPreco: [], combo: null, promocao: null, ficha: { fixos: [], grupos: [] } };
@@ -184,56 +183,4 @@ describe('Comandas: correções da revisão', () => {
   });
 });
 
-describe('Balcão', () => {
-  it('retoma a venda de balcão aberta mais antiga em vez de criar outra', async () => {
-    comandas = [
-      { ...aberta('b2', null, null), balcao: true, abertaEm: '2026-01-02T10:00:00Z' },
-      { ...aberta('b1', null, null), balcao: true, abertaEm: '2026-01-01T10:00:00Z' },
-    ];
-    render(<Balcao />);
-    expect(await screen.findByRole('button', { name: 'Pagar por itens' })).toBeTruthy();
-    expect(window.api.lerComanda).toHaveBeenLastCalledWith('b1');
-  });
-
-  it('lança e recebe na mesma tela; a comanda de balcão fecha sem mesa nem cartão', async () => {
-    const user = userEvent.setup();
-    let atual: EstadoComanda | undefined;
-    const executar = vi.fn(async (cmd: Record<string, unknown>) => {
-      if (cmd['tipo'] === 'abrir') {
-        atual = { ...aberta(cmd['comandaId'] as string, null, null, []), balcao: true };
-      } else if (cmd['tipo'] === 'lancar' && atual) {
-        const novos = (cmd['itens'] as { id: string; quantidade: number }[]).map((i) => item(i.id, i.quantidade));
-        atual = { ...atual, itens: [...atual.itens, ...novos] };
-      } else if (cmd['tipo'] === 'pagar' && atual) {
-        atual = {
-          ...atual,
-          pagamentos: [{ id: cmd['pagamentoId'] as string, forma: 'pix', valorCentavos: cmd['valorCentavos'] as number, recebidoCentavos: null, estornado: false, sessaoId: 's1' }],
-        };
-      } else if (cmd['tipo'] === 'fechar' && atual) {
-        atual = { ...atual, situacao: 'fechada', fechadaNaSessao: 's1' };
-      }
-      return ok;
-    });
-    instalar({
-      executarComando: executar,
-      lerComanda: vi.fn(async () => atual),
-      contaDe: vi.fn(async () => contaDe(atual!)),
-    });
-    render(<Balcao />);
-    await user.click(await screen.findByRole('button', { name: /Lata/ }));
-    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
-    await user.click(screen.getByRole('button', { name: 'Enviar' }));
-    await screen.findByRole('button', { name: 'Pagar por itens' });
-    await user.click(screen.getByRole('radio', { name: 'Pix' }));
-    await user.click(screen.getByRole('button', { name: 'Receber' }));
-    const fechar = await screen.findByRole('button', { name: 'Fechar comanda' });
-    await waitFor(() => expect((fechar as HTMLButtonElement).disabled).toBe(false));
-    await user.click(fechar);
-    await waitFor(() => expect(atual?.situacao).toBe('fechada'));
-    expect(atual).toMatchObject({ cartao: null, mesaId: null, balcao: true });
-    expect(executar.mock.calls.map((c) => (c[0] as { tipo: string }).tipo)).toEqual(['abrir', 'lancar', 'pagar', 'fechar']);
-    expect(executar.mock.calls[0]![0]).toMatchObject({ tipo: 'abrir', mesaId: null, cartao: null, balcao: true });
-    expect(await screen.findByText('Venda concluída')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Nova venda' })).toBeTruthy();
-  });
-});
+// os testes da venda de balcão (retomar a aberta, lançar e receber) agora passam pelo PDV: pdv-venda.test.tsx

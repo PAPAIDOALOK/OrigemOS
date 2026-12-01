@@ -1,22 +1,34 @@
-import { useEffect, useState } from 'react';
-import type { ItemLancadoEntrada, Pessoa, Produto } from '@origem/core';
-import { ComandaView, LancarItem, msgErro, reais } from '@origem/ui';
-import { Fechamento } from './Fechamento';
-import { ClienteDaComanda } from './clientes/ParaQuemFicaAConta';
-import { PedirDados, useAtualizar, useComanda, useExecutor } from './comum';
-import './telas.css';
+import { useCallback, useEffect, useState } from 'react';
+import type { Conta, EstadoComanda, ItemLancadoEntrada, Produto } from '@origem/core';
+import { msgErro } from '@origem/ui';
+import { useAtualizar, useComanda, useExecutor } from './comum';
 
-/** Venda de balcão: lança e recebe na mesma tela. A comanda (sem mesa nem cartão) só é aberta no primeiro envio. */
-export function Balcao() {
+/** Como a última venda terminou (para o aviso do carrinho vazio). */
+export interface FimDaVenda { situacao: 'fechada' | 'cancelada'; totalCentavos: number }
+
+export interface VendaBalcao {
+  comandaId: string;
+  /** a venda aberta; null antes do primeiro item (a comanda só nasce no primeiro lançamento) */
+  estado: EstadoComanda | null;
+  conta: Conta | null;
+  /** abre a comanda de balcão se ainda não existe e lança; o erro do servidor sobe (quem chama mostra) */
+  lancar(itens: ItemLancadoEntrada[]): Promise<void>;
+  recarregar(): void;
+  novaVenda(): void;
+  /** a venda anterior acabou de fechar ou ser cancelada; some no próximo lançamento */
+  fim: FimDaVenda | null;
+}
+
+/**
+ * A venda de balcão: retoma a mais antiga aberta (em vez de deixá-la órfã), lança, e recomeça sozinha
+ * depois de fechar ou cancelar. A comanda (sem mesa nem cartão) só é aberta no primeiro lançamento.
+ */
+export function useVendaBalcao(): VendaBalcao {
   const [comandaId, setComandaId] = useState<string>(() => crypto.randomUUID());
-  const [produtos, setProdutos] = useState<Map<string, Produto>>(new Map());
-  const [pessoas, setPessoas] = useState<Map<string, Pessoa>>(new Map());
-  const [cancelando, setCancelando] = useState<string | null>(null);
-  const [erroCadastro, setErroCadastro] = useState<string | null>(null);
+  const [fim, setFim] = useState<FimDaVenda | null>(null);
   const { dados, recarregar } = useComanda(comandaId);
   const ex = useExecutor(recarregar);
 
-  // retoma a venda de balcão que ficou aberta (a mais antiga), em vez de deixá-la órfã
   useEffect(() => {
     let vivo = true;
     Promise.resolve().then(() => window.api.comandasAbertas()).then((abertas) => {
@@ -26,53 +38,42 @@ export function Balcao() {
     return () => { vivo = false; };
   }, []);
 
-  useAtualizar(async () => {
-    try {
-      const [ps, pe] = await Promise.all([window.api.listarProdutos(), window.api.listarPessoas()]);
-      setProdutos(new Map(ps.map((p) => [p.id, p])));
-      setPessoas(new Map(pe.map((p) => [p.id, p])));
-      setErroCadastro(null);
-    } catch (e) {
-      setErroCadastro(msgErro(e));
-    }
-  }, null);
+  // `dados` pode ainda ser da venda anterior logo depois de trocar o id
+  const daVez = dados && dados.estado.id === comandaId ? dados : null;
+  const situacao = daVez?.estado.situacao;
+  useEffect(() => {
+    if (!daVez || daVez.estado.situacao === 'aberta') return;
+    setFim({ situacao: daVez.estado.situacao, totalCentavos: daVez.conta.totalCentavos });
+    setComandaId(crypto.randomUUID());
+  }, [situacao, comandaId]); // só quando a situação da venda da vez muda (o resto de `daVez` muda a cada leitura)
+
+  const aberta = daVez && daVez.estado.situacao === 'aberta' ? daVez : null;
 
   async function lancar(itens: ItemLancadoEntrada[]) {
-    if (!dados) await ex.executarOuLancar('abrir', () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }));
+    setFim(null);
+    if (!daVez) await ex.executarOuLancar(`abrir:${comandaId}`, () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }));
     await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
   }
 
-  const encerrada = dados !== null && dados.estado.situacao !== 'aberta';
-  const novaVenda = () => { setComandaId(crypto.randomUUID()); setCancelando(null); ex.limparErro(); };
+  const novaVenda = useCallback(() => { setComandaId(crypto.randomUUID()); setFim(null); }, []);
 
-  return (
-    <div className="tela balcao">
-      {erroCadastro && <p className="erro" role="alert">{erroCadastro}</p>}
-      {dados && <ClienteDaComanda estado={dados.estado} recarregar={recarregar} />}
-      {dados && (
-        <ComandaView estado={dados.estado} conta={dados.conta} produtos={produtos} pessoas={pessoas}
-          acoes={dados.estado.situacao === 'aberta' ? { cancelar: (itemId) => { ex.limparErro(); setCancelando(itemId); } } : {}} />
-      )}
-      {cancelando && (
-        <PedirDados titulo="Cancelar item" motivo pin ocupado={ex.ocupado} aoVoltar={() => setCancelando(null)}
-          aoConfirmar={(d) => void ex.executar(`cancelar_item:${cancelando}`,
-            () => ({ tipo: 'cancelar_item', comandaId, itemId: cancelando, motivo: d.motivo }), d.pin).then((id) => { if (id) setCancelando(null); })} />
-      )}
-      {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
-      {!encerrada && (
-        <section>
-          <h3>Lançar itens</h3>
-          <LancarItem produtos={[...produtos.values()].filter((p) => p.ativo)} aoLancar={lancar} />
-        </section>
-      )}
-      {dados && <Fechamento estado={dados.estado} conta={dados.conta} produtos={produtos} recarregar={recarregar} />}
-      {encerrada && dados && (
-        <div className="painel">
-          <p className="ok">{dados.estado.situacao === 'fechada' ? 'Venda concluída' : 'Venda cancelada'}</p>
-          {dados.estado.situacao === 'fechada' && <p>Total {reais(dados.conta.totalCentavos)}</p>}
-          <button type="button" className="primario" onClick={novaVenda}>Nova venda</button>
-        </div>
-      )}
-    </div>
-  );
+  return {
+    comandaId, estado: aberta?.estado ?? null, conta: aberta?.conta ?? null, lancar,
+    recarregar: () => void recarregar(), novaVenda, fim,
+  };
+}
+
+/** Os produtos da loja (todos, inclusive os desativados, para mostrar o nome do que já foi lançado). */
+export function useProdutosDaVenda(): { produtos: Map<string, Produto>; erro: string | null } {
+  const [produtos, setProdutos] = useState<Map<string, Produto>>(new Map());
+  const [erro, setErro] = useState<string | null>(null);
+  useAtualizar(async () => {
+    try {
+      setProdutos(new Map((await window.api.listarProdutos()).map((p) => [p.id, p])));
+      setErro(null);
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }, null);
+  return { produtos, erro };
 }

@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import type { Cliente, Conta, EstadoComanda, Pessoa, Produto } from '@origem/core';
 import { ATACADO_PADRAO } from '@origem/core';
 import { Fechamento } from '../src/renderer/src/telas/Fechamento';
-import { Balcao } from '../src/renderer/src/telas/Balcao';
+import { Pdv } from '../src/renderer/src/telas/pdv/Pdv';
 import { Cadastros } from '../src/renderer/src/telas/Cadastros';
 import { ClienteDaComanda } from '../src/renderer/src/telas/clientes/ParaQuemFicaAConta';
 
@@ -278,7 +278,7 @@ describe('Cliente na comanda', () => {
     expect(screen.queryByRole('button', { name: 'Desvincular' })).toBeNull();
   });
 
-  it('no balcão a venda aberta mostra o botão Cliente e vincula', async () => {
+  it('no carrinho do PDV a venda aberta mostra o botão Cliente e vincula', async () => {
     const user = userEvent.setup();
     const api = instalar({
       comandasAbertas: vi.fn(async () => [comanda()]),
@@ -286,8 +286,9 @@ describe('Cliente na comanda', () => {
       contaDe: vi.fn(async () => conta()),
       listarProdutos: vi.fn(async () => [pic]),
     });
-    render(<Balcao />);
-    await user.click(await screen.findByRole('button', { name: 'Cliente' }));
+    render(<Pdv restaurando={false} aoSair={() => {}} aoAbrirModulo={() => {}} />);
+    const carrinho = screen.getByRole('complementary', { name: 'Carrinho' });
+    await user.click(await within(carrinho).findByRole('button', { name: 'Cliente' }));
     const janela = await screen.findByRole('dialog', { name: 'Vincular cliente à compra' });
     await user.click(await within(janela).findByRole('button', { name: /^Maria Souza/ }));
     expect(cmds(api).map((c) => c[0])).toContainEqual({ tipo: 'vincular_cliente', comandaId: 'k1', clienteId: 'c1' });

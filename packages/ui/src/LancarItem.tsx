@@ -7,13 +7,19 @@ import { BOTAO, OPCAO, textoEscolhas } from './estilo';
 /**
  * Busca → escolhas → quantidade/observação → "Adicionar"; carrinho; "Enviar".
  * Grupo com min=1 e max=1 é um radio: um toque escolhe. Sem `window.api`: tudo por props.
+ * `imediato` (PDV): sem carrinho próprio; "Adicionar" já lança, e tocar num produto sem escolhas lança 1 unidade.
  */
-export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
+export function LancarItem({ produtos, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta }: {
   produtos: Produto[]; aoLancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   /** itens que já começam no carrinho (ex.: lançamento que não chegou ao caixa e o garçom vai lançar de novo) */
   carrinhoInicial?: ItemLancadoEntrada[];
+  imediato?: boolean;
+  /** começa já nas escolhas deste produto (ex.: o PDV bipou um produto que tem escolhas obrigatórias) */
+  produtoInicial?: Produto | null;
+  /** texto da busca de quem tem o próprio campo (ver `BuscaProdutos`) */
+  consulta?: string;
 }) {
-  const [prod, setProd] = useState<Produto | null>(null);
+  const [prod, setProd] = useState<Produto | null>(produtoInicial);
   const [escolhas, setEscolhas] = useState<Record<string, string[]>>({});
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
@@ -26,7 +32,28 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
   const faltando = prod?.ficha.grupos.find((g) => (escolhas[g.id]?.length ?? 0) < g.min) ?? null;
 
   function escolher(p: Produto) {
+    if (imediato && p.ficha.grupos.length === 0) {
+      void lancarJa([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }]);
+      return;
+    }
     setProd(p); setEscolhas({}); setQuantidade(1); setObservacao(''); setErro(null);
+  }
+
+  /** modo imediato: lança agora, sem passar pelo carrinho; volta para a lista se deu certo */
+  async function lancarJa(itens: ItemLancadoEntrada[]) {
+    if (travado.current) return;
+    travado.current = true;
+    setEnviando(true);
+    setErro(null);
+    try {
+      await aoLancar(itens);
+      setProd(null);
+    } catch (e) {
+      setErro(msgErro(e));
+    } finally {
+      travado.current = false;
+      setEnviando(false);
+    }
   }
 
   function alternar(g: GrupoEscolha, oId: string) {
@@ -38,7 +65,9 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
 
   function adicionar() {
     if (!prod || faltando) return;
-    setCarrinho([...carrinho, { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(), escolhasCombo: null }]);
+    const item = { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(), escolhasCombo: null };
+    if (imediato) { void lancarJa([item]); return; }
+    setCarrinho([...carrinho, item]);
     setProd(null);
   }
 
@@ -91,10 +120,10 @@ export function LancarItem({ produtos, aoLancar, carrinhoInicial }: {
             <input type="text" style={BOTAO} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
           </label>
           {faltando && <p className="erro">Escolha {faltando.min} em {faltando.nome}</p>}
-          <button type="button" style={BOTAO} className="primario" disabled={faltando !== null} onClick={adicionar}>Adicionar</button>
+          <button type="button" style={BOTAO} className="primario" disabled={faltando !== null || (imediato && enviando)} onClick={adicionar}>Adicionar</button>
         </div>
       ) : (
-        <BuscaProdutos produtos={produtos} aoEscolher={escolher} />
+        <BuscaProdutos produtos={produtos} aoEscolher={escolher} consulta={consulta} />
       )}
 
       {carrinho.length > 0 && (

@@ -1,0 +1,436 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import type { ConfigAtacado, Conta, EstadoComanda, Produto } from '@origem/core';
+import { App } from '../src/renderer/src/App';
+import { Pdv } from '../src/renderer/src/telas/pdv/Pdv';
+import { paraCancelar, seloAtacado } from '../src/renderer/src/telas/pdv/Carrinho';
+
+const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana Paula', gerente: true, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+const produto = (id: string, nome: string, precoCentavos: number, extra: Partial<Produto> = {}): Produto => ({
+  ...base, id, nome, categoria: 'Bar', precoCentavos, codigo: null, faixasPreco: [], combo: null, promocao: null, ficha: { fixos: [], grupos: [] }, ...extra,
+});
+const chopp = produto('chopp', 'Chopp', 1000, { codigo: '789' });
+const agua = produto('agua', 'Água', 400, { codigo: '111' });
+const caipi = produto('caipi', 'Caipirinha', 1500, {
+  codigo: '222', categoria: 'Drinks',
+  ficha: { fixos: [], grupos: [{ id: 'fruta', nome: 'Fruta', min: 1, max: 1, opcoes: [
+    { id: 'lim', nome: 'Limão', componentes: [], acrescimoCentavos: 0 }, { id: 'mor', nome: 'Morango', componentes: [], acrescimoCentavos: 0 },
+  ] }] },
+});
+const PRODUTOS = [chopp, agua, caipi];
+const preco = new Map(PRODUTOS.map((p) => [p.id, p.precoCentavos]));
+
+type Item = EstadoComanda['itens'][number];
+const item = (id: string, produtoId: string, quantidade: number, escolhas: Record<string, string[]> = {}): Item => ({
+  id, produtoId, quantidade, escolhas, observacao: '', escolhasCombo: null,
+  retrato: { precoBaseCentavos: preco.get(produtoId) ?? 0, promocao: null, combo: null, acrescimoCentavos: 0 },
+  reducoes: Array.from({ length: quantidade }, () => []), pessoaId: 'g1', lancadoEm: '2026-01-01T10:00:00Z', cancelado: false, origemIds: [], pagas: [],
+});
+const comanda = (id: string, itens: Item[] = [], abertaEm = '2026-01-01T10:00:00Z'): EstadoComanda => ({
+  id, mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm, abertaPor: 'g1', fechadaNaSessao: null, clienteId: null,
+  itens, pagamentos: [], final: null,
+});
+const contaDe = (c: EstadoComanda): Conta => {
+  const ativos = c.itens.filter((i) => !i.cancelado);
+  const total = ativos.reduce((t, i) => t + i.quantidade * (preco.get(i.produtoId) ?? 0), 0);
+  const pago = c.pagamentos.filter((p) => !p.estornado).reduce((t, p) => t + p.valorCentavos, 0);
+  return {
+    linhas: ativos.map((i) => {
+      const u = preco.get(i.produtoId) ?? 0;
+      return { itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: u, unidades: Array.from({ length: i.quantidade }, () => ({ precoCentavos: u, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: i.quantidade * u, totalPagoPorItemCentavos: 0 };
+    }),
+    totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total), descontoCentavos: 0, grupos: [],
+  };
+};
+
+/** um "servidor" de mentira: guarda as comandas e aplica os comandos do balcão */
+let banco: Map<string, EstadoComanda>;
+const ok = { eventos: [], avisos: [], jaExecutado: false, comandasAlteradas: [] };
+function aplicar(cmd: Record<string, unknown>) {
+  const id = cmd['comandaId'] as string;
+  const c = banco.get(id);
+  switch (cmd['tipo']) {
+    case 'abrir': banco.set(id, comanda(id, [], new Date().toISOString())); break;
+    case 'lancar': {
+      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]> }[])
+        .map((i) => item(i.id, i.produtoId, i.quantidade, i.escolhas));
+      banco.set(id, { ...c!, itens: [...c!.itens, ...novos] });
+      break;
+    }
+    case 'cancelar_item': banco.set(id, { ...c!, itens: c!.itens.map((i) => (i.id === cmd['itemId'] ? { ...i, cancelado: true } : i)) }); break;
+    case 'pagar': banco.set(id, { ...c!, pagamentos: [...c!.pagamentos, { id: cmd['pagamentoId'] as string, forma: cmd['forma'] as 'pix', valorCentavos: cmd['valorCentavos'] as number, recebidoCentavos: null, estornado: false, sessaoId: 's1' }] }); break;
+    case 'fechar': banco.set(id, { ...c!, situacao: 'fechada', fechadaNaSessao: 's1' }); break;
+    case 'cancelar_comanda': banco.set(id, { ...c!, situacao: 'cancelada' }); break;
+  }
+  return ok;
+}
+
+const HORARIO: ConfigAtacado = { modo: 'horario', inicio: '08:00', fim: '17:00', fuso: 'America/Sao_Paulo' };
+const SEMPRE: ConfigAtacado = { ...HORARIO, modo: 'sempre' };
+const configLoja = (extra: Partial<{ atacado: ConfigAtacado; atacadoParaTodos: boolean }> = {}) => ({
+  lojaId: 'origem', descontoMaximoPercentual: 0, atacado: HORARIO, atacadoParaTodos: true, atualizadoEm: null, ...extra,
+});
+
+function instalar(over: Record<string, unknown> = {}) {
+  const resumo = {
+    sessaoId: 's1', abertaEm: new Date(Date.now() - 60 * 60_000).toISOString(), operadorId: 'g1', trocoCentavos: 0,
+    porForma: { dinheiro: 0, pix: 0, debito: 0, credito: 0, fiado: 0 }, recebimentosFiadoPorForma: { dinheiro: 0, pix: 0, debito: 0, credito: 0 },
+    sangriasCentavos: 0, suprimentosCentavos: 0, esperadoDinheiroCentavos: 0, contadoDinheiroCentavos: null, diferencaCentavos: null, fechada: false,
+  };
+  const api = {
+    estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+    operadorAtual: vi.fn(async () => ana), entrarOperador: vi.fn(async () => ana),
+    sessaoAberta: vi.fn(async () => resumo),
+    executarComando: vi.fn(async (cmd: Record<string, unknown>) => aplicar(cmd)),
+    comandasAbertas: vi.fn(async () => [...banco.values()].filter((c) => c.situacao === 'aberta')),
+    comandasFechadasDaSessao: vi.fn(async () => []),
+    lerComanda: vi.fn(async (id: string) => banco.get(id) ?? null),
+    contaDe: vi.fn(async (id: string) => contaDe(banco.get(id)!)),
+    listarProdutos: vi.fn(async () => PRODUTOS), listarPessoas: vi.fn(async () => [ana]), listarMesas: vi.fn(async () => []),
+    listarImpressoras: vi.fn(async () => []), filaImpressao: vi.fn(async () => []), devedores: vi.fn(async () => []),
+    listarClientes: vi.fn(async () => []), categoriasCozinha: vi.fn(async () => []),
+    aparelhosPendentes: vi.fn(async () => []), aparelhosAprovados: vi.fn(async () => []),
+    lerConfigLoja: vi.fn(async () => configLoja({ atacado: SEMPRE })),
+    ...over,
+  };
+  (window as unknown as { api: unknown }).api = api;
+  return api;
+}
+
+beforeEach(() => {
+  banco = new Map();
+  try { localStorage.clear(); } catch { /* sem Storage */ }
+});
+afterEach(() => cleanup());
+
+const cmds = (api: ReturnType<typeof instalar>) => api.executarComando.mock.calls.map((c) => c[0] as Record<string, unknown>);
+const busca = () => screen.getByRole('textbox', { name: 'Buscar produto ou código de barras' }) as HTMLInputElement;
+const carrinho = () => screen.getByRole('complementary', { name: 'Carrinho' });
+const sairDoCampo = () => (document.activeElement as HTMLElement | null)?.blur();
+
+async function abrirPdv() {
+  const user = userEvent.setup();
+  render(<Pdv restaurando={false} aoSair={() => {}} aoAbrirModulo={() => {}} />);
+  await waitFor(() => expect(window.api.listarProdutos).toHaveBeenCalled());
+  await screen.findByText('Bipe um produto para adicionar ao carrinho');
+  return user;
+}
+
+async function bipar(user: ReturnType<typeof userEvent.setup>, codigo: string) {
+  await user.click(busca());
+  await user.type(busca(), `${codigo}{Enter}`);
+}
+
+describe('venda no PDV: bipe', () => {
+  it('bipar um código lança 1 unidade do produto e limpa a busca; um código desconhecido mostra o erro', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    expect(await within(carrinho()).findByText('Chopp')).toBeTruthy();
+    expect(cmds(api).map((c) => c['tipo'])).toEqual(['abrir', 'lancar']);
+    expect(cmds(api)[0]).toMatchObject({ tipo: 'abrir', mesaId: null, cartao: null, balcao: true });
+    expect(cmds(api)[1]).toMatchObject({ itens: [{ produtoId: 'chopp', quantidade: 1, escolhas: {}, escolhasCombo: null }] });
+    expect(busca().value).toBe('');
+
+    await bipar(user, '000');
+    expect((await screen.findByRole('alert')).textContent).toBe('Produto não encontrado');
+    expect(api.executarComando).toHaveBeenCalledTimes(2);
+    expect(busca().value).toBe('000');
+  });
+
+  it('bipar um produto com escolhas obrigatórias abre a escolha e lança com ela', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '222');
+    await user.click(await screen.findByRole('radio', { name: 'Morango' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(await within(carrinho()).findByText('Caipirinha')).toBeTruthy();
+    expect(within(carrinho()).getByText('Morango')).toBeTruthy();
+    expect(cmds(api)[1]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'caipi', quantidade: 1, escolhas: { fruta: ['mor'] } }] });
+    expect(await screen.findByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
+  });
+});
+
+describe('venda no PDV: catálogo', () => {
+  it('F2 (fora da busca) troca para o Catálogo; tocar lança direto, e com escolhas lança com elas', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    sairDoCampo();
+    await user.keyboard('{F2}');
+    expect(screen.getByRole('button', { name: 'Modo Catálogo' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Drinks' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Chopp' }));
+    await within(carrinho()).findByText('Chopp');
+    await user.click(screen.getByRole('button', { name: 'Caipirinha' }));
+    await user.click(screen.getByRole('radio', { name: 'Limão' }));
+    await user.click(screen.getByRole('button', { name: 'Mais' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await within(carrinho()).findByText('Caipirinha');
+    expect(cmds(api).filter((c) => c['tipo'] === 'lancar').map((c) => c['itens'])).toEqual([
+      [expect.objectContaining({ produtoId: 'chopp', quantidade: 1, escolhas: {} })],
+      [expect.objectContaining({ produtoId: 'caipi', quantidade: 2, escolhas: { fruta: ['lim'] } })],
+    ]);
+    // a busca de cima filtra o catálogo
+    await user.type(busca(), 'agua');
+    expect(screen.getByRole('button', { name: 'Água' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Chopp' })).toBeNull();
+    // clicar no botão do modo volta para o Bipe
+    await user.click(screen.getByRole('button', { name: 'Modo Catálogo' }));
+    expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
+  });
+});
+
+describe('carrinho', () => {
+  it('vazio: 0 itens, o texto literal e TOTAL R$ 0,00', async () => {
+    instalar();
+    await abrirPdv();
+    const c = carrinho();
+    expect(within(c).getByRole('heading', { name: 'Carrinho' })).toBeTruthy();
+    expect(within(c).getByText('0 itens')).toBeTruthy();
+    expect(within(c).getByText('Selecione produtos para adicionar à venda.')).toBeTruthy();
+    expect(within(c).getByText('TOTAL')).toBeTruthy();
+    expect(within(c).getByText('R$ 0,00')).toBeTruthy();
+  });
+
+  it('mostra N itens, cada linha (lançamentos iguais somados) com quantidade e preço, e o TOTAL', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await bipar(user, '789');
+    await bipar(user, '111');
+    await within(carrinho()).findByText('Água');
+    await waitFor(() => expect(within(carrinho()).getByText('3 itens')).toBeTruthy());
+    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
+    expect(linhas.map((l) => l.textContent)).toEqual(['2xChoppR$ 20,00', '1xÁguaR$ 4,00']);
+    expect(within(carrinho()).getByText('R$ 24,00')).toBeTruthy();
+  });
+
+  it('cancelar item pede motivo (e PIN se já saiu na cozinha) e cancela o lançamento', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await user.click(await screen.findByRole('button', { name: 'Cancelar item: Chopp' }));
+    expect(screen.getByLabelText('PIN do gerente (se o item já saiu na cozinha)')).toBeTruthy();
+    await user.type(screen.getByLabelText('Motivo'), 'errado');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(within(carrinho()).getByText('0 itens')).toBeTruthy());
+    expect(cmds(api)[2]).toMatchObject({ tipo: 'cancelar_item', itemId: (cmds(api)[1]!['itens'] as { id: string }[])[0]!.id, motivo: 'errado' });
+  });
+});
+
+describe('selo de atacado', () => {
+  const agoraDentro = '2026-11-30T15:00:00Z'; // 12h em São Paulo
+  const agoraFora = '2026-11-30T23:30:00Z'; // 20h30
+  it('sempre: Atacado; no horário: Atacado até 17h; fora: Varejo · atacado volta às 8h', () => {
+    const sempre = configLoja({ atacado: SEMPRE });
+    expect(seloAtacado(sempre, agoraFora)).toEqual({ texto: 'Atacado', vale: true });
+    expect(seloAtacado(configLoja(), agoraDentro)).toEqual({ texto: 'Atacado até 17h', vale: true });
+    expect(seloAtacado(configLoja(), agoraFora)).toEqual({ texto: 'Varejo · atacado volta às 8h', vale: false });
+    expect(seloAtacado(configLoja({ atacado: { ...HORARIO, inicio: '10:30', fim: '18:00' } }), agoraFora)?.texto)
+      .toBe('Varejo · atacado volta às 10h30');
+    expect(seloAtacado(configLoja({ atacadoParaTodos: false }), agoraDentro)).toBeNull();
+  });
+
+  it('aparece no carrinho nos 3 casos, verde quando vale e amarelo fora do horário', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-30T15:00:00Z'));
+      instalar({ lerConfigLoja: vi.fn(async () => configLoja()) });
+      await abrirPdv();
+      const dentro = await within(carrinho()).findByText('Atacado até 17h');
+      expect(dentro.classList.contains('vale')).toBe(true);
+      cleanup();
+
+      vi.setSystemTime(new Date('2026-11-30T23:30:00Z'));
+      instalar({ lerConfigLoja: vi.fn(async () => configLoja()) });
+      await abrirPdv();
+      const fora = await within(carrinho()).findByText('Varejo · atacado volta às 8h');
+      expect(fora.classList.contains('vale')).toBe(false);
+      cleanup();
+
+      instalar();
+      await abrirPdv();
+      expect(await within(carrinho()).findByText('Atacado')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('F4 Finalizar', () => {
+  it('abre o fechamento numa janela (mesmo com o foco na busca); ao pagar e fechar, o carrinho zera e a próxima venda é outra', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    expect(document.activeElement).toBe(busca());
+    await user.keyboard('{F4}');
+    const janela = await screen.findByRole('dialog', { name: 'Finalizar venda' });
+    expect(within(janela).getByRole('heading', { name: 'Fechamento' })).toBeTruthy();
+    await user.click(within(janela).getByRole('radio', { name: 'Pix' }));
+    await user.click(within(janela).getByRole('button', { name: 'Receber' }));
+    const fechar = await within(janela).findByRole('button', { name: 'Fechar comanda' });
+    await waitFor(() => expect((fechar as HTMLButtonElement).disabled).toBe(false));
+    await user.click(fechar);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Finalizar venda' })).toBeNull());
+    expect(await within(carrinho()).findByText('Venda concluída · Total R$ 10,00')).toBeTruthy();
+    expect(within(carrinho()).getByText('0 itens')).toBeTruthy();
+    expect(within(carrinho()).getByText('Selecione produtos para adicionar à venda.')).toBeTruthy();
+    const primeira = cmds(api)[0]!['comandaId'];
+    expect(cmds(api).map((c) => c['tipo'])).toEqual(['abrir', 'lancar', 'pagar', 'fechar']);
+
+    await bipar(user, '111');
+    await within(carrinho()).findByText('Água');
+    const novas = cmds(api).slice(4);
+    expect(novas.map((c) => c['tipo'])).toEqual(['abrir', 'lancar']);
+    expect(novas[0]!['comandaId']).not.toBe(primeira);
+    expect(within(carrinho()).queryByText(/Venda concluída/)).toBeNull();
+  });
+
+  it('com o carrinho vazio, F4 não abre nada', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F4}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('F7 Cancelar venda', () => {
+  it('pede motivo e PIN de gerente, cancela a comanda inteira e o carrinho recomeça', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    sairDoCampo();
+    await user.keyboard('{F7}');
+    const janela = await screen.findByRole('dialog', { name: 'Cancelar venda' });
+    const confirmar = within(janela).getByRole('button', { name: 'Confirmar' }) as HTMLButtonElement;
+    await user.type(within(janela).getByLabelText('Motivo'), 'desistiu');
+    expect(confirmar.disabled).toBe(true); // o PIN do gerente é obrigatório
+    await user.type(within(janela).getByLabelText('PIN do gerente'), '1234');
+    await user.click(confirmar);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.executarComando).toHaveBeenLastCalledWith({ tipo: 'cancelar_comanda', comandaId: cmds(api)[0]!['comandaId'], motivo: 'desistiu' }, '1234', expect.any(String));
+    expect(await within(carrinho()).findByText('Venda cancelada')).toBeTruthy();
+    expect(within(carrinho()).getByText('0 itens')).toBeTruthy();
+  });
+});
+
+describe('* Mudar quantidade', () => {
+  it('na busca, * vira texto (não abre nada)', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await user.type(busca(), '12*');
+    expect(busca().value).toBe('12*');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('fora da busca, aumenta lançando as unidades que faltam e diminui cancelando lançamentos inteiros (com motivo)', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    sairDoCampo();
+    await user.keyboard('*');
+    let janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
+    const campo = within(janela).getByLabelText('Quantidade');
+    expect((campo as HTMLInputElement).value).toBe('1');
+    await user.clear(campo);
+    await user.type(campo, '3{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cmds(api)[2]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'chopp', quantidade: 2, escolhas: {} }] });
+    await waitFor(() => expect(within(carrinho()).getByText('3 itens')).toBeTruthy());
+    expect(within(carrinho()).getByText('3x')).toBeTruthy();
+
+    // 1 + 2: para deixar 1, cancela o lançamento de 2
+    sairDoCampo();
+    await user.keyboard('*');
+    janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
+    await user.clear(within(janela).getByLabelText('Quantidade'));
+    await user.type(within(janela).getByLabelText('Quantidade'), '1{Enter}');
+    expect(within(janela).getByText('Cancelar 2 unidades')).toBeTruthy();
+    await user.type(within(janela).getByLabelText('Motivo'), 'pediu menos');
+    await user.click(within(janela).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cmds(api)[3]).toMatchObject({ tipo: 'cancelar_item', itemId: (cmds(api)[2]!['itens'] as { id: string }[])[0]!.id, motivo: 'pediu menos' });
+    await waitFor(() => expect(within(carrinho()).getByText('1 item')).toBeTruthy());
+  });
+
+  it('se as unidades foram lançadas juntas, não dá para diminuir e mostra o motivo', async () => {
+    banco.set('b1', comanda('b1', [item('i1', 'chopp', 3)]));
+    const api = instalar();
+    const user = await abrirPdv();
+    await within(carrinho()).findByText('Chopp');
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
+    await user.clear(within(janela).getByLabelText('Quantidade'));
+    await user.type(within(janela).getByLabelText('Quantidade'), '2{Enter}');
+    expect(within(janela).getByRole('alert').textContent).toMatch(/^Não dá para deixar 2: as unidades foram lançadas juntas/);
+    expect(api.executarComando).not.toHaveBeenCalled();
+  });
+
+  it('paraCancelar escolhe lançamentos inteiros, dos mais recentes, sem os pagos', () => {
+    const pago = { ...item('p', 'chopp', 1), pagas: [{ quantidade: 1, precoUnitarioCentavos: 1000, pagamentoId: 'x' }] };
+    const [a, b, c] = [item('a', 'chopp', 1), item('b', 'chopp', 2), item('c', 'chopp', 1)];
+    expect(paraCancelar([a, b, c], 1)!.map((i) => i.id)).toEqual(['c']);
+    expect(paraCancelar([a, b, c], 3)!.map((i) => i.id)).toEqual(['c', 'b']);
+    expect(paraCancelar([item('x', 'chopp', 3)], 1)).toBeNull();
+    expect(paraCancelar([a, pago], 1)!.map((i) => i.id)).toEqual(['a']);
+    expect(paraCancelar([pago], 1)).toBeNull();
+  });
+});
+
+describe('retomar a venda aberta', () => {
+  it('retoma a venda de balcão aberta mais antiga em vez de criar outra', async () => {
+    banco.set('b2', comanda('b2', [item('i2', 'agua', 1)], '2026-01-02T10:00:00Z'));
+    banco.set('b1', comanda('b1', [item('i1', 'chopp', 2)], '2026-01-01T10:00:00Z'));
+    const api = instalar();
+    const user = await abrirPdv();
+    expect(await within(carrinho()).findByText('Chopp')).toBeTruthy();
+    expect(within(carrinho()).queryByText('Água')).toBeNull();
+    expect(window.api.lerComanda).toHaveBeenLastCalledWith('b1');
+    await bipar(user, '111');
+    await within(carrinho()).findByText('Água');
+    expect(cmds(api).map((c) => [c['tipo'], c['comandaId']])).toEqual([['lancar', 'b1']]);
+  });
+
+  it('sair do PDV com o fechamento aberto e voltar mantém o carrinho', async () => {
+    instalar();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Acessar caixa' }));
+    await screen.findByText('Bipe um produto para adicionar ao carrinho');
+    await waitFor(() => expect(window.api.listarProdutos).toHaveBeenCalled());
+    await bipar(user, '789');
+    await within(carrinho()).findByText('Chopp');
+    await user.keyboard('{F4}');
+    await screen.findByRole('dialog', { name: 'Finalizar venda' });
+    await user.click(screen.getByRole('button', { name: 'Sair do PDV' }));
+    await user.click(await screen.findByRole('button', { name: 'Acessar caixa' }));
+    expect(await within(carrinho()).findByText('Chopp')).toBeTruthy();
+    expect(within(carrinho()).getByText('1 item')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('barra', () => {
+  it('Orçamentos e Consignado mostram Em construção; Pedidos e Mesas continuam; Esc volta para a venda', async () => {
+    instalar();
+    const user = await abrirPdv();
+    await user.click(screen.getByRole('button', { name: 'Orçamentos' }));
+    expect(screen.getByRole('heading', { name: 'Orçamentos' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Consignado' }));
+    expect(screen.getByRole('heading', { name: 'Consignado' })).toBeTruthy();
+    sairDoCampo();
+    await user.keyboard('{Escape}');
+    expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Consignado' })).toBeNull();
+  });
+});
