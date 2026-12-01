@@ -53,7 +53,10 @@ export function montarCancelamento(p: Cancelamento, largura: Largura): Uint8Arra
 
 export interface Conferencia {
   comanda: string;
+  /** valor bruto de cada linha (antes dos descontos) */
   linhas: { quantidade: number; nome: string; totalCentavos: number }[];
+  /** soma dos descontos; sai numa linha `Desconto` (linhas − desconto = total). Ausente ou 0: sem a linha */
+  descontoCentavos?: number;
   totalCentavos: number;
   pagoCentavos: number;
   restanteCentavos: number;
@@ -68,6 +71,7 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
   m.comando(DUPLA).linhas(quebrar(tituloComanda(p.comanda), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
   m.separador(max);
   for (const l of p.linhas) m.linhas([colunaDupla(`${l.quantidade}x ${l.nome}`, reais(l.totalCentavos), max)]);
+  if (p.descontoCentavos) m.linhas([colunaDupla('Desconto', `-${reais(p.descontoCentavos)}`, max)]);
   m.separador(max);
   m.linhas([colunaDupla('Total', reais(p.totalCentavos), max), colunaDupla('Pago', reais(p.pagoCentavos), max)]);
   m.comando(NEGRITO_LIGA).linhas([colunaDupla('Restante', reais(p.restanteCentavos), max)]).comando(NEGRITO_DESLIGA);

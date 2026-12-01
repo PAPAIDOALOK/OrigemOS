@@ -40,7 +40,7 @@
 .promo-banner .promo-texto { max-width: none; }
 .promo-banner-arte {
   flex-shrink: 0; display: flex; align-items: flex-end; gap: 6px; width: 176px; height: 96px; padding: 14px 24px;
-  border-radius: 8px; background: #fff;
+  border-radius: 8px; background: var(--superficie);
 }
 .promo-banner-arte span { flex: 1; border-radius: 6px; background: var(--cor-suave); }
 .promo-banner-arte span:nth-child(1) { height: 90%; }

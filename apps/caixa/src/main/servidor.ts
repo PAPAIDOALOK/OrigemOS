@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-  ErroComando, ErroEscolha,
+  brutoDaLinha, descontosDaComanda, ErroComando, ErroEscolha,
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
@@ -42,11 +42,15 @@ function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {
   return new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
 }
 
-/** Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). */
+/**
+ * Põe a conferência da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa). As linhas
+ * vão com o valor bruto e os descontos numa linha `Desconto`: Σ linhas − desconto = total, como na tela.
+ */
 export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string): void {
   const produtos = mapaProdutos(db, lojaId);
   const { estado, conta } = comandaComConta(db, lojaId, comandaId, produtos);
   const ativos = new Map(estado.itens.filter((i) => !i.cancelado).map((i) => [i.id, i]));
+  const descontoCentavos = descontosDaComanda(estado).reduce((t, d) => t + d.centavos, 0);
   const conferencia: Conferencia = {
     comanda: nomeComanda(estado, listarMesas(db, lojaId)),
     linhas: conta.linhas.flatMap((l) => {
@@ -54,9 +58,10 @@ export function pedirConferencia(db: SqlDriver, lojaId: string, comandaId: strin
       if (!item) return [];
       return [{
         quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
-        totalCentavos: l.totalAbertoCentavos + l.totalPagoPorItemCentavos,
+        totalCentavos: brutoDaLinha(item, l),
       }];
     }),
+    ...(descontoCentavos > 0 ? { descontoCentavos } : {}),
     totalCentavos: conta.totalCentavos, pagoCentavos: conta.pagoCentavos, restanteCentavos: conta.restanteCentavos,
   };
   db.run(

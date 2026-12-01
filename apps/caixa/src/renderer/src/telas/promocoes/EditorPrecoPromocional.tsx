@@ -34,11 +34,13 @@ export function EditorPrecoPromocional({ produto, aoCancelar, aoSalvar }: {
   const promocao = escolhido ? lerPromocao(escolhido.precoCentavos, por, inicio, fim) : 'Escolha o produto';
   const falta = typeof promocao === 'string' ? promocao : null;
 
-  async function gravar(p: Produto) {
+  /** relê o produto na hora de salvar e muda só a promoção (outra tela pode ter mudado nome, preço, ficha...) */
+  async function gravar(base: Produto, novaPromocao: Produto['promocao']) {
     setSalvando(true);
     setErro(null);
     try {
-      await window.api.salvarProduto(p);
+      const atual = (await window.api.buscarProduto(base.id)) ?? base;
+      await window.api.salvarProduto({ ...atual, promocao: novaPromocao, atualizadoEm: new Date().toISOString() });
       aoSalvar();
     } catch (e) {
       setErro(msgErro(e));
@@ -47,11 +49,11 @@ export function EditorPrecoPromocional({ produto, aoCancelar, aoSalvar }: {
   }
   const salvar = () => {
     if (salvando || !escolhido || typeof promocao !== 'object') return;
-    void gravar({ ...escolhido, promocao, atualizadoEm: new Date().toISOString() });
+    void gravar(escolhido, promocao);
   };
   const remover = () => {
     if (salvando || !produto) return;
-    void gravar({ ...produto, promocao: null, atualizadoEm: new Date().toISOString() });
+    void gravar(produto, null);
   };
 
   const porCentavos = typeof promocao === 'object' ? promocao.precoCentavos : null;

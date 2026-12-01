@@ -29,6 +29,19 @@ export interface Conta {
   descontoCentavos: number;
 }
 
+/** Soma das reduções de desconto do item, em todas as unidades (pagas inclusive). */
+export function reducoesDoItem(item: ItemComanda): number {
+  return (item.reducoes ?? []).reduce((t, slot) => t + slot.reduce((u, r) => u + r.centavos, 0), 0);
+}
+
+/**
+ * Valor bruto da linha (antes dos descontos): o que ela custa hoje (abertas + pagas) mais as reduções do item.
+ * Na tela, as linhas mostram o bruto e as linhas de desconto subtraem: Σ brutos − Σ descontos = total.
+ */
+export function brutoDaLinha(item: ItemComanda, linha: LinhaConta): number {
+  return linha.totalAbertoCentavos + linha.totalPagoPorItemCentavos + reducoesDoItem(item);
+}
+
 function faixaAlcancada(produto: Produto, quantidade: number): FaixaPreco | null {
   let melhor: FaixaPreco | null = null;
   for (const f of produto.faixasPreco) {

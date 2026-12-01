@@ -50,11 +50,11 @@ describe('textoRegras', () => {
     // sem a regra (apagada ou não carregada), o texto do motor
     expect(textoRegras([leve(833), leve(833), leve(834)])).toBe('Leve N: Cervejas');
   });
-  it('regras diferentes na mesma linha: quantas unidades em cada, com o preço por unidade quando é um só', () => {
+  it('regras diferentes na mesma linha: quantas unidades em cada, com o preço bruto por unidade quando é um só', () => {
     expect(textoRegras([leve(833), leve(833), leve(834), un(1000, 'Normal')], [regra]))
       .toBe('3× Leve 3 por R$ 25 · 1× R$ 10,00 Normal');
     expect(textoRegras([un(900, 'Atacado 6+'), un(1000, 'Normal', { reducaoCentavos: 100 })]))
-      .toBe('1× R$ 9,00 Atacado 6+ · 1× R$ 9,00 Normal');
+      .toBe('1× R$ 9,00 Atacado 6+ · 1× R$ 10,00 Normal');
   });
 });
 
@@ -65,12 +65,23 @@ describe('ComandaView: regras e descontos', () => {
 
   it('mostra a regra da linha e a linha de desconto com o motivo', () => {
     render(<ComandaView estado={estado} conta={c} produtos={produtos} pessoas={pessoas} acoes={{}} regras={[regra]} />);
-    expect(screen.getByText('3× Leve 3 por R$ 25 · 1× R$ 8,00 Normal')).toBeTruthy();
+    expect(screen.getByText('3× Leve 3 por R$ 25 · 1× R$ 10,00 Normal')).toBeTruthy();
     const descontos = screen.getByRole('list', { name: 'Descontos' });
     expect(descontos.textContent).toContain('Desconto: cliente fiel');
     expect(descontos.textContent).toContain('−R$ 2,00');
     // sem a ação, não há botão de remover
     expect(within(descontos).queryByRole('button')).toBeNull();
+  });
+
+  it('a linha mostra o bruto e o desconto subtrai: Σ linhas − Σ descontos = Total', () => {
+    const { container } = render(<ComandaView estado={estado} conta={c} produtos={produtos} pessoas={pessoas} acoes={{}} regras={[regra]} />);
+    const centavos = (t: string | null) => Number((t ?? '').replace(/[^\d]/g, ''));
+    const linhas = [...container.querySelectorAll('ul:not(.descontos) .total-linha')].map((e) => centavos(e.textContent));
+    const descontos = [...container.querySelectorAll('ul.descontos .total-linha')].map((e) => centavos(e.textContent));
+    expect(linhas).toEqual([3500]); // 2500 do grupo + 1000 da avulsa, antes do desconto
+    expect(descontos).toEqual([200]);
+    expect(linhas.reduce((t, v) => t + v, 0) - descontos.reduce((t, v) => t + v, 0)).toBe(c.totalCentavos);
+    expect(screen.getByText(/^Total:/).textContent).toBe('Total: R$ 33,00');
   });
 
   it('botão remover chama removerDesconto com o id', async () => {

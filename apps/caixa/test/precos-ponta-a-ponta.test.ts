@@ -192,7 +192,7 @@ describe('preços e promoções de ponta a ponta', () => {
     await api.salvarProduto({ ...(await api.buscarProduto(LATA.id))!, promocao: { precoCentavos: 100, inicio: PASSADO, fim: FUTURO } });
     await api.salvarProduto({ ...(await api.buscarProduto(ID_COMBO))!, precoCentavos: 9900 });
     const depoisDeEditar = await api.contaDe('c-mesa9');
-    expect(linha('i-latas').unidades.length).toBe(QTD_LATAS);
+    expect(depoisDeEditar.linhas.find((l) => l.itemId === 'i-latas')!.unidades.length).toBe(QTD_LATAS);
     expect(depoisDeEditar.linhas.find((l) => l.itemId === 'i-latas')!.totalAbertoCentavos).toBe(totalLatas);
     expect(depoisDeEditar.linhas.find((l) => l.itemId === 'i-combo')!.totalAbertoCentavos).toBe(totalCombo);
     expect(depoisDeEditar.totalCentavos).toBe(totalBruto);
@@ -200,7 +200,6 @@ describe('preços e promoções de ponta a ponta', () => {
     // ---- caixa (Ana, sem ser gerente): 10% está acima do limite de 5% → pede o PIN do gerente ----
     await api.entrarOperador('1234');
     const centavosDesconto = Math.floor((totalBruto * DESCONTO_PERCENTUAL) / 100); // 7250 × 10% = 725
-    expect(centavosDesconto * 100).toBeGreaterThan(LIMITE_DESCONTO_PERCENTUAL * totalBruto);
     const desconto = {
       tipo: 'aplicar_desconto', comandaId: 'c-mesa9', descontoId: 'desc-1', alvo: 'conta', itemId: null, modo: 'percentual',
       valor: DESCONTO_PERCENTUAL, motivo: 'Cliente antigo',

@@ -331,6 +331,18 @@ describe('Administração: atacado no horário e limite de desconto', () => {
     expect(api.salvarConfigLoja).toHaveBeenLastCalledWith({ atacado: { ...ATACADO_PADRAO, modo: 'sempre' } });
   });
 
+  it('Sempre com o horário gravado inválido (veio da nuvem) manda o horário padrão', async () => {
+    const user = userEvent.setup();
+    const api = instalar({
+      lerConfigLoja: vi.fn(async () => ({ lojaId: 'origem', descontoMaximoPercentual: 0, atacado: { modo: 'horario', inicio: '25:00', fim: '', fuso: 'Lugar/Nenhum' }, atacadoParaTodos: true, atualizadoEm: null })),
+    });
+    render(<Cadastros parte="administracao" />);
+    const secao = (await screen.findByText('Atacado no horário')).closest('fieldset') as HTMLElement;
+    await user.click(await within(secao).findByRole('radio', { name: 'Sempre' }));
+    await user.click(within(secao).getByRole('button', { name: 'Salvar horário' }));
+    expect(api.salvarConfigLoja).toHaveBeenCalledWith({ atacado: { ...ATACADO_PADRAO, modo: 'sempre' } });
+  });
+
   it('Desconto máximo sem gerente (%) manda o número; sem gerente oferece Entrar como gerente', async () => {
     const user = userEvent.setup();
     const api = instalar();

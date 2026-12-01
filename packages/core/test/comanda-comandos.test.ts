@@ -563,6 +563,30 @@ describe('aplicar_desconto', () => {
     expect(erro(desconto({ valor: 1 }), s)).toBe('Precisa do PIN de um gerente');
     expect(decidir(desconto({ valor: 1 }), s, comGerente, ctx())[0]).toMatchObject({ gerenteId: 'g1' });
   });
+  it('o limite é do desconto acumulado no alvo, sobre o valor bruto: 5% e depois mais 5% pede o PIN', () => {
+    const cinco = { descontoMaximoPercentual: 5 };
+    // 2 × 1000 = 2000 bruto; 5% = 100 sem PIN
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 2, preco: 1000 }])
+      .fazer(desconto({ modo: 'percentual', valor: 5 }), cinco);
+    expect(l.conta('C1').descontoCentavos).toBe(100);
+    // mais 5% do aberto (1900) = 95; acumulado 195 > 5% de 2000
+    const segundo = desconto({ descontoId: 'D2', modo: 'percentual', valor: 5 });
+    expect(erro(segundo, l.situacao(cinco))).toBe('Precisa do PIN de um gerente');
+    expect(decidir(segundo, l.situacao(cinco), comGerente, ctx())[0]).toMatchObject({ gerenteId: 'g1', reducoes: [{ itemId: 'i1', centavosPorUnidade: [47, 48] }] });
+  });
+  it('acumulado no item conta os descontos da conta que caíram nele; o bruto inclui as pagas', () => {
+    const dez = { descontoMaximoPercentual: 10 };
+    // a: 1000, b: 1000; desconto na conta de 100 → 50 em cada
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'a', quantidade: 1, preco: 1000 }, { id: 'b', quantidade: 1, preco: 1000 }])
+      .fazer(desconto({ valor: 100 }), dez);
+    // item b: 50 já tem + 50 = 100 = 10% de 1000 → sem PIN; + 51 passa
+    expect(decidir(desconto({ descontoId: 'D2', alvo: 'item', itemId: 'b', valor: 50 }), l.situacao(dez), caixa, ctx())).toHaveLength(1);
+    expect(erro(desconto({ descontoId: 'D2', alvo: 'item', itemId: 'b', valor: 51 }), l.situacao(dez))).toBe('Precisa do PIN de um gerente');
+    // paga o item a (950): conta bruta continua 2000; já tem 100, mais 100 = 200 = 10% → sem PIN; 101 passa
+    l.fazer({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 950, recebidoCentavos: null, itens: [{ itemId: 'a', quantidade: 1 }] });
+    expect(decidir(desconto({ descontoId: 'D3', valor: 100 }), l.situacao(dez), caixa, ctx())).toHaveLength(1);
+    expect(erro(desconto({ descontoId: 'D3', valor: 101 }), l.situacao(dez))).toBe('Precisa do PIN de um gerente');
+  });
   it('sem motivo', () => {
     expect(erro(desconto({ motivo: ' ' }), situacao([comanda('C1', tres())], sem))).toBe('Informe o motivo');
   });

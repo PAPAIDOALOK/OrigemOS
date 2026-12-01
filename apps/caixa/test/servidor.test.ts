@@ -253,6 +253,25 @@ describe('comandas pelo celular', () => {
     });
     expect(impressoes).toBeGreaterThan(0);
   });
+
+  it('conferência com desconto: linhas brutas e uma linha Desconto (linhas − desconto = total)', async () => {
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1'), item('i2')] } }, cab);
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.entrarOperador('9999');
+    await api.executarComando({
+      tipo: 'aplicar_desconto', comandaId: 'c1', descontoId: 'd1', alvo: 'conta', itemId: null, modo: 'reais', valor: 300, motivo: 'cliente fiel',
+    }, '9999');
+    expect((await chamar('POST', '/api/conferencia/c1', {}, cab)).status).toBe(200);
+    const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    const conferencia = JSON.parse(new TextDecoder().decode(linha!.conteudo));
+    expect(conferencia).toEqual({
+      tipo: 'conferencia', comanda: 'Mesa 1',
+      linhas: [{ quantidade: 1, nome: 'Lata', totalCentavos: 800 }, { quantidade: 1, nome: 'Lata', totalCentavos: 800 }],
+      descontoCentavos: 300, totalCentavos: 1300, pagoCentavos: 0, restanteCentavos: 1300,
+    });
+  });
 });
 
 describe('validação', () => {

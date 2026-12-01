@@ -1,7 +1,7 @@
 import type { FormaPagamento } from './tipos';
 
 // o motor de preço mora em ./preco; a conta continua exportada daqui
-export { calcularConta, precoFaixa } from './preco';
+export { brutoDaLinha, calcularConta, precoFaixa, reducoesDoItem } from './preco';
 export type { Conta, LinhaConta, UnidadeAberta } from './preco';
 
 /** Divide em partes iguais; o resto (centavos) vai para a última parte. */

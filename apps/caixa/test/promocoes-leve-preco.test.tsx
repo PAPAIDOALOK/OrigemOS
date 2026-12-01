@@ -33,6 +33,7 @@ function instalar(over: Record<string, unknown> = {}) {
     listarRegrasLeveN: vi.fn(async () => [] as RegraLeveN[]),
     salvarRegraLeveN: vi.fn(async (_r: RegraLeveN) => {}),
     salvarProduto: vi.fn(async (_p: Produto) => {}),
+    buscarProduto: vi.fn(async (_id: string): Promise<Produto | undefined> => undefined),
     listarInsumos: vi.fn(async () => []),
     saldos: vi.fn(async () => []),
     daParaMontar: vi.fn(async () => null),
@@ -156,7 +157,7 @@ describe('aba Leve N por X', () => {
     await user.click(criar());
     expect(api.salvarRegraLeveN).toHaveBeenCalledTimes(1);
     expect(api.salvarRegraLeveN.mock.calls[0]![0]).toEqual({
-      id: expect.any(String), lojaId: 'origem', nome: 'Cervejas 3 por 25', categorias: ['Cervejas'], produtos: ['p3'], n: 3,
+      id: expect.any(String), lojaId: '', nome: 'Cervejas 3 por 25', categorias: ['Cervejas'], produtos: ['p3'], n: 3,
       precoGrupoCentavos: 2500, acompanha: { produtoId: 'p4', quantidade: 2 },
       inicio: new Date('2026-12-10T18:00').toISOString(), fim: new Date('2026-12-20T23:00').toISOString(),
       ativa: true, atualizadoEm: expect.any(String),
@@ -282,5 +283,21 @@ describe('aba Preço promocional', () => {
     await user.click(within(await screen.findByRole('list', { name: 'Preços promocionais' })).getByRole('button'));
     await user.click(screen.getByRole('button', { name: 'Remover promoção' }));
     expect(api.salvarProduto.mock.calls[1]![0]).toEqual({ ...combo, promocao: null, atualizadoEm: expect.any(String) });
+  });
+
+  it('salvar relê o produto e muda só a promoção (o que outra tela mudou fica)', async () => {
+    const emOferta = { ...lata, promocao: { precoCentavos: 800, inicio: '2026-12-05T21:00:00.000Z', fim: FUTURO } } satisfies Produto;
+    const mudadoEmOutraTela = { ...emOferta, nome: 'Cerveja lata 350', codigo: '7891', ativo: false, atualizadoEm: '2026-12-01T10:00:00.000Z' };
+    const api = instalar({ listarProdutos: vi.fn(async () => [emOferta]), buscarProduto: vi.fn(async () => mudadoEmOutraTela) });
+    const user = await abrirAba('Preço promocional');
+    await user.click(within(await screen.findByRole('list', { name: 'Preços promocionais' })).getByRole('button'));
+    const por = screen.getByRole('textbox', { name: 'Por (R$)' });
+    await user.clear(por);
+    await user.type(por, '7,50');
+    await user.click(screen.getByRole('button', { name: 'Salvar promoção' }));
+    expect(api.buscarProduto).toHaveBeenCalledWith(lata.id);
+    expect(api.salvarProduto.mock.calls[0]![0]).toEqual({
+      ...mudadoEmOutraTela, promocao: { ...emOferta.promocao, precoCentavos: 750 }, atualizadoEm: expect.any(String),
+    });
   });
 });

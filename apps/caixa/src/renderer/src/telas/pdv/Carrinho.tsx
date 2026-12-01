@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ATACADO_PADRAO, atacadoValeEm, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
+import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
 import { msgErro, reais, textoEscolhasCombo, textoRegras } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
@@ -8,7 +8,7 @@ import { PedirDados, useExecutor } from '../comum';
 
 type ItemDaComanda = EstadoComanda['itens'][number];
 
-/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas e observação) somados. */
+/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas e observação) somados; `totalCentavos` é o bruto (antes dos descontos). */
 export interface LinhaCarrinho {
   chave: string; produtoId: string; nome: string; detalhe: string; quantidade: number; totalCentavos: number;
   /** a regra de preço das unidades abertas da linha ("Leve 3 por R$ 25", "Promoção"); '' no preço normal */
@@ -49,7 +49,7 @@ export function linhasDoCarrinho(
     if (i.cancelado) continue;
     const chave = chaveDe(i);
     const l = contaDoItem.get(i.id);
-    const total = l ? l.totalAbertoCentavos + l.totalPagoPorItemCentavos : 0;
+    const total = l ? brutoDaLinha(i, l) : 0;
     unidades.set(chave, [...(unidades.get(chave) ?? []), ...(l?.unidades ?? [])]);
     const linha = porChave.get(chave);
     if (linha) {
@@ -134,7 +134,7 @@ function useCancelarLancamentos(venda: VendaBalcao) {
 
 /**
  * Coluna da direita do PDV: a venda de balcão aberta (cada linha com a regra de preço), os descontos, cancelar item e
- * o TOTAL. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
+ * o TOTAL. As linhas mostram o bruto e os descontos subtraem: Σ linhas − Σ descontos = TOTAL. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
  */
 export function Carrinho({ venda, produtos, regras }: { venda: VendaBalcao; produtos: Map<string, Produto>; regras?: RegraLeveN[] }) {
   const { estado, conta } = venda;

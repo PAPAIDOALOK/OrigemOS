@@ -757,9 +757,16 @@ describe('combo e regras no PDV', () => {
     await abrirPdv();
     await within(carrinho()).findByText('Chopp');
     const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
-    expect(linhas.map((l) => l.textContent)).toEqual(['2xChoppPromoçãoR$ 14,50', '1xÁguaR$ 4,00']);
+    // a linha mostra o bruto (2 × 8,00); o desconto subtrai
+    expect(linhas.map((l) => l.textContent)).toEqual(['2xChoppPromoçãoR$ 16,00', '1xÁguaR$ 4,00']);
     const descontos = within(carrinho()).getByRole('list', { name: 'Descontos' });
     expect(descontos.textContent).toBe('Desconto: aniversário−R$ 1,50');
+    // Σ linhas − Σ descontos = TOTAL
+    const centavos = (t: string | null) => Number((t ?? '').replace(/[^\d]/g, ''));
+    const somaLinhas = linhas.reduce((t, l) => t + centavos(l.querySelector('.pdv-item-preco')!.textContent), 0);
+    const somaDescontos = [...descontos.querySelectorAll('.pdv-item-preco')].reduce((t, e) => t + centavos(e.textContent), 0);
+    expect(somaLinhas - somaDescontos).toBe(1850);
+    expect(within(carrinho()).getByText('TOTAL').parentElement!.textContent).toBe('TOTALR$ 18,50');
   });
 
   it('com as regras da loja, a linha do grupo Leve N mostra "Leve 3 por R$ 25"', async () => {

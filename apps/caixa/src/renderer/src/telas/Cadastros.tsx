@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { normalize, type ConfigAtacado, type Mesa, type Pessoa } from '@origem/core';
+import { ATACADO_PADRAO, normalize, type ConfigAtacado, type Mesa, type Pessoa } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { Impressora } from '@origem/db';
 import type { AparelhoAprovado, AparelhoPendente, EnderecoServidor } from '../../../shared/api';
@@ -337,6 +337,23 @@ function AtacadoParaTodos({ executar }: { executar: (f: () => Promise<void>, ok?
   );
 }
 
+/** HH:MM de 00:00 a 23:59 (a mesma regra do caixa ao gravar). */
+const horaValida = (h: unknown): boolean => typeof h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+function fusoValido(fuso: unknown): boolean {
+  if (typeof fuso !== 'string' || fuso === '') return false;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: fuso }); return true; } catch { return false; }
+}
+
+/**
+ * Sempre: o horário escondido fica o gravado (o que foi digitado e não aparece não pode travar o salvar); se o
+ * gravado é inválido (ex.: veio assim da nuvem), vai o horário padrão, senão o caixa recusaria o Sempre.
+ */
+function atacadoSempre(atual: ConfigAtacado): ConfigAtacado {
+  const janela = horaValida(atual.inicio) && horaValida(atual.fim)
+    ? { inicio: atual.inicio, fim: atual.fim } : { inicio: ATACADO_PADRAO.inicio, fim: ATACADO_PADRAO.fim };
+  return { modo: 'sempre', ...janela, fuso: fusoValido(atual.fuso) ? atual.fuso : ATACADO_PADRAO.fuso };
+}
+
 /** Quando a faixa de atacado vale: sempre, ou só das HH:MM às HH:MM (no fuso já gravado da loja). */
 function AtacadoNoHorario({ executar }: { executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
   const [atual, setAtual] = useState<ConfigAtacado | null>(null);
@@ -356,10 +373,9 @@ function AtacadoNoHorario({ executar }: { executar: (f: () => Promise<void>, ok?
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (!atual) return;
-    // Sempre: o horário escondido fica o gravado (o que foi digitado e não aparece não pode travar o salvar)
     const atacado: ConfigAtacado = modo === 'horario'
       ? { modo, inicio: inicio.trim(), fim: fim.trim(), fuso: atual.fuso }
-      : { ...atual, modo };
+      : atacadoSempre(atual);
     if (await executar(() => window.api.salvarConfigLoja({ atacado }), 'Horário do atacado salvo')) await ler();
   }
   return (
@@ -386,7 +402,7 @@ function AtacadoNoHorario({ executar }: { executar: (f: () => Promise<void>, ok?
   );
 }
 
-/** Até este % do valor em aberto o caixa dá desconto sozinho; acima, pede o PIN de um gerente (0 = sempre pede). */
+/** Até este % do valor bruto do alvo (somando os descontos que ele já tem) o caixa dá desconto sozinho; acima, pede o PIN de um gerente (0 = sempre pede). */
 function LimiteDesconto({ executar }: { executar: (f: () => Promise<void>, ok?: string) => Promise<boolean> }) {
   const [txt, setTxt] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);

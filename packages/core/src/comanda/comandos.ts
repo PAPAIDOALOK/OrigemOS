@@ -1,7 +1,7 @@
 import { calcularBaixa } from '../baixa';
 import { formatarReais } from '../dinheiro';
 import type { ConfigAtacado, Contexto, Produto, RegraLeveN } from '../tipos';
-import { aplicarPagamento, calcularConta, type Conta, type LinhaConta } from './conta';
+import { aplicarPagamento, brutoDaLinha, calcularConta, reducoesDoItem, type Conta, type LinhaConta } from './conta';
 import { fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
@@ -439,8 +439,12 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       // depois de pagamentos sem itens, o desconto não pode virar crédito
       if (centavos > conta.restanteCentavos) throw new ErroComando('Desconto maior que o restante');
       if (centavos <= 0) throw new ErroComando('Valor inválido');
-      // limite por desconto, em % do valor em aberto do alvo
-      const gerenteId = centavos * 100 > s.descontoMaximoPercentual * aberto ? exigirGerente(autor).id : null;
+      // limite: o desconto acumulado no alvo (os que ele já tem + este), em % do valor bruto do alvo (conta: a comanda
+      // toda; item: aquele item), pagas inclusive; descontos em sequência não passam do limite sem o gerente
+      const itemDe = (l: LinhaConta) => c.itens.find((i) => i.id === l.itemId)!;
+      const bruto = alvo.reduce((t, l) => t + brutoDaLinha(itemDe(l), l), 0);
+      const jaTem = alvo.reduce((t, l) => t + reducoesDoItem(itemDe(l)), 0);
+      const gerenteId = (jaTem + centavos) * 100 > s.descontoMaximoPercentual * bruto ? exigirGerente(autor).id : null;
       return [evento(cmd.comandaId, {
         tipo: 'desconto_aplicado', descontoId: cmd.descontoId, alvo: cmd.alvo, itemId: cmd.alvo === 'item' ? cmd.itemId : null,
         motivo: cmd.motivo, gerenteId, reducoes: repartirDesconto(linhas, centavos),

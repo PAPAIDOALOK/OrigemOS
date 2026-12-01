@@ -37,6 +37,7 @@ function instalar(over: Record<string, unknown> = {}) {
     saldos: vi.fn(async () => [{ insumoId: 'i1', principal: 7, abertaMl: 0 }, { insumoId: 'i2', principal: 50, abertaMl: 0 }]),
     daParaMontar: vi.fn(async (id: string) => (id === 'c1' ? 3 : null)),
     salvarProduto: vi.fn(async (_p: Produto) => {}),
+    buscarProduto: vi.fn(async (_id: string): Promise<Produto | undefined> => undefined),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -188,7 +189,7 @@ describe('Novo combo em 3 passos', () => {
     expect(api.salvarProduto).toHaveBeenCalledTimes(1);
     const p = api.salvarProduto.mock.calls[0]![0];
     expect(p).toEqual({
-      id: expect.any(String), lojaId: 'origem', nome: 'Combo 2x Cerveja + Gelo', categoria: 'Combos e kits', precoCentavos: 2500,
+      id: expect.any(String), lojaId: '', nome: 'Combo 2x Cerveja + Gelo', categoria: 'Combos e kits', precoCentavos: 2500,
       codigo: null, faixasPreco: [], ficha: { fixos: [], grupos: [] },
       combo: { componentes: [{ produtoId: 'p1', quantidade: 2 }, { produtoId: 'p2', quantidade: 1 }], utensilios: [{ insumoId: 'i2', quantidade: 1 }] },
       promocao: null, ativo: true, atualizadoEm: expect.any(String),
@@ -315,6 +316,40 @@ describe('Editar combo', () => {
     await user.click(screen.getByRole('button', { name: 'Avançar →' }));
     await user.click(screen.getByRole('button', { name: 'Salvar combo' }));
     expect(api.salvarProduto.mock.calls[0]![0].categoria).toBe('Combos e kits');
+  });
+
+  it('salvar relê o combo e muda só o que o editor edita (o que outra tela mudou fica)', async () => {
+    const user = userEvent.setup();
+    const mudadoEmOutraTela = { ...comboCerveja, codigo: '789100', ativo: false, ficha: { fixos: [{ insumoId: 'i2', quantidade: 2 }], grupos: [] },
+      atualizadoEm: '2026-12-01T10:00:00.000Z' } satisfies Produto;
+    const api = instalar({ buscarProduto: vi.fn(async () => mudadoEmOutraTela) });
+    render(comTopo(<Promocoes />));
+    await user.click(within(await screen.findByRole('list', { name: 'Combos' })).getAllByRole('button')[0]!);
+    await screen.findByRole('list', { name: 'Itens do combo' });
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    const preco = screen.getByRole('textbox', { name: 'Preço do combo (R$)' });
+    await user.clear(preco);
+    await user.type(preco, '24,90');
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar combo' }));
+    expect(api.buscarProduto).toHaveBeenCalledWith('c1');
+    expect(api.salvarProduto.mock.calls[0]![0]).toEqual({ ...mudadoEmOutraTela, precoCentavos: 2490, atualizadoEm: expect.any(String) });
+  });
+
+  it('o seletor mostra produtos inativos marcados (combos não)', async () => {
+    const user = userEvent.setup();
+    const parado = produto('p9', 'Copo antigo', 'Outros', 300, { ativo: false });
+    instalar({ listarProdutos: vi.fn(async () => [cerveja, gelo, parado, comboCerveja, comboPetisco]) });
+    render(comTopo(<Promocoes />));
+    await user.click(within(await screen.findByRole('list', { name: 'Combos' })).getAllByRole('button')[0]!);
+    await screen.findByRole('list', { name: 'Itens do combo' });
+    await user.click(screen.getByRole('button', { name: '+ Adicionar item · clique para escolher' }));
+    const janela = screen.getByRole('dialog', { name: 'Escolher produto' });
+    expect(within(janela).getByRole('button', { name: /Copo antigo/ }).textContent).toBe('Copo antigoR$ 3,00 · inativo');
+    expect(within(janela).getByRole('button', { name: /^Gelo/ }).textContent).toBe('GeloR$ 6,00');
+    expect(within(janela).queryByText('Combo Petisco')).toBeNull();
+    await user.click(within(janela).getByRole('button', { name: /Copo antigo/ }));
+    expect(within(screen.getByRole('list', { name: 'Itens do combo' })).getByText('Copo antigo')).toBeTruthy();
   });
 });
 

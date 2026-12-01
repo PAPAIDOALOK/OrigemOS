@@ -53,7 +53,8 @@ export function EditorLeveN({ regra, aoCancelar, aoSalvar }: { regra: RegraLeveN
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
   const rascunho: RegraLeveN = {
-    id: regra?.id ?? 'nova', lojaId: regra?.lojaId ?? 'origem', nome: nome.trim(), categorias, produtos: escolhidos,
+    // lojaId vazio na regra nova: o main grava com a loja dele
+    id: regra?.id ?? 'nova', lojaId: regra?.lojaId ?? '', nome: nome.trim(), categorias, produtos: escolhidos,
     n: n.trim() === '' ? Number.NaN : Number(n), precoGrupoCentavos: parseReais(preco) ?? 0, acompanha,
     inicio: deCampoData(inicio), fim: deCampoData(fim), ativa, atualizadoEm: regra?.atualizadoEm ?? '',
   };

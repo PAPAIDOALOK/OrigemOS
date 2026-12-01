@@ -66,6 +66,17 @@ describe('montarConferencia', () => {
   });
 });
 
+describe('montarConferencia com desconto', () => {
+  it('linha Desconto entre os itens e o Total; sem desconto, sem a linha', () => {
+    const p = { comanda: 'Mesa 4', linhas: [{ quantidade: 2, nome: 'Cerveja', totalCentavos: 1600 }], totalCentavos: 1300, pagoCentavos: 0, restanteCentavos: 1300 };
+    const t = linhas(montarConferencia({ ...p, descontoCentavos: 300 }, 58));
+    const desconto = t.findIndex((l) => /^Desconto\s+-R\$ 3,00$/.test(l));
+    expect(desconto).toBeGreaterThan(t.findIndex((l) => l.startsWith('2x Cerveja')));
+    expect(desconto).toBeLessThan(t.findIndex((l) => l.startsWith('Total')));
+    expect(linhas(montarConferencia(p, 58)).some((l) => l.startsWith('Desconto'))).toBe(false);
+  });
+});
+
 describe('montarComprovanteFiado', () => {
   const comprovante = {
     cliente: 'João da Silva',

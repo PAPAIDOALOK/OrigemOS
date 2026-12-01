@@ -87,7 +87,8 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
   const id = combo?.id ?? 'novo';
   const precoCentavos = preco.trim() === '' ? null : parseReais(preco);
   const rascunho: Produto = {
-    id, lojaId: combo?.lojaId ?? 'origem', nome: nome.trim(), categoria: categoria.trim() || CATEGORIA_COMBO, precoCentavos: precoCentavos ?? 0,
+    // lojaId vazio no combo novo: o main grava com a loja dele
+    id, lojaId: combo?.lojaId ?? '', nome: nome.trim(), categoria: categoria.trim() || CATEGORIA_COMBO, precoCentavos: precoCentavos ?? 0,
     codigo: combo?.codigo ?? null, faixasPreco: combo?.faixasPreco ?? [], ficha: combo?.ficha ?? { fixos: [], grupos: [] },
     combo: composicao, promocao: null, ativo: combo?.ativo ?? true, atualizadoEm: combo?.atualizadoEm ?? '',
   };
@@ -122,15 +123,18 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
 
   async function salvar() {
     if (salvando || faltaPasso1 || faltaPasso2) return;
-    const p: Produto = {
-      ...rascunho,
-      id: combo?.id ?? crypto.randomUUID(),
-      promocao: typeof promocao === 'object' ? promocao : null,
-      atualizadoEm: new Date().toISOString(),
-    };
     setSalvando(true);
     setErro(null);
     try {
+      // editando: relê o combo e muda só o que este editor edita (outra tela pode ter mudado código, ficha, ativo...)
+      const atual = combo ? await window.api.buscarProduto(combo.id) : undefined;
+      const p: Produto = {
+        ...(atual ?? rascunho),
+        id: combo?.id ?? crypto.randomUUID(),
+        nome: rascunho.nome, categoria: rascunho.categoria, precoCentavos: rascunho.precoCentavos, combo: rascunho.combo,
+        promocao: typeof promocao === 'object' ? promocao : null,
+        atualizadoEm: new Date().toISOString(),
+      };
       await window.api.salvarProduto(p);
       aoSalvar();
     } catch (e) {
@@ -139,7 +143,8 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
     }
   }
 
-  const escolhiveis = produtos.filter((p) => p.ativo && !p.combo && p.id !== combo?.id);
+  // inativos também entram (um combo pode levar um item que não se vende avulso), marcados `inativo`; combo não entra
+  const escolhiveis = produtos.filter((p) => !p.combo && p.id !== combo?.id);
   return (
     <div className="promo-editor">
       <Passos passo={passo} />
@@ -264,7 +269,8 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
       </div>
 
       {seletor === 'produto' && (
-        <Seletor titulo="Escolher produto" itens={escolhiveis} categoria={(p) => p.categoria} detalhe={(p) => reais(p.precoCentavos)}
+        <Seletor titulo="Escolher produto" itens={escolhiveis} categoria={(p) => p.categoria}
+          detalhe={(p) => (p.ativo ? reais(p.precoCentavos) : `${reais(p.precoCentavos)} · inativo`)}
           aoFechar={() => setSeletor(null)}
           aoEscolher={(p) => { setComponentes((cs) => somar(cs, p.id)); setSeletor(null); }} />
       )}

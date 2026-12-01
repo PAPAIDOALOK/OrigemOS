@@ -1,4 +1,4 @@
-import { descontosDaComanda, rotuloLeveN } from '@origem/core';
+import { brutoDaLinha, descontosDaComanda, rotuloLeveN } from '@origem/core';
 import type { Conta, EstadoComanda, Pessoa, Produto, RegraLeveN, UnidadeAberta } from '@origem/core';
 import { reais } from './formato';
 import { BOTAO, textoEscolhas, textoEscolhasCombo } from './estilo';
@@ -18,7 +18,7 @@ const SEM_ROTULO = new Set(['', 'Normal', 'Combo']);
 /**
  * A regra de preço das unidades abertas de uma linha. Uma regra só: o rótulo ("Leve 3 por R$ 25", "Promoção",
  * "Atacado 6+"; nada no preço normal e no combo). Regras diferentes: "3× Leve 3 por R$ 25 · 1× R$ 10,00 Normal", com o
- * preço por unidade (já com desconto) quando todas as daquela regra custam o mesmo. Com `regras`, a unidade de um grupo
+ * preço por unidade (bruto, antes dos descontos) quando todas as daquela regra custam o mesmo. Com `regras`, a unidade de um grupo
  * Leve N mostra o rótulo da vitrine; sem ela (ou com a regra apagada), o texto do motor.
  */
 export function textoRegras(unidades: UnidadeAberta[], regras: RegraLeveN[] = []): string {
@@ -26,7 +26,7 @@ export function textoRegras(unidades: UnidadeAberta[], regras: RegraLeveN[] = []
   for (const u of unidades) {
     const r = u.regraId ? regras.find((x) => x.id === u.regraId) : undefined;
     const rotulo = r ? rotuloLeveN(r) : u.regra;
-    porRegra.set(rotulo, [...(porRegra.get(rotulo) ?? []), u.precoCentavos - u.reducaoCentavos]);
+    porRegra.set(rotulo, [...(porRegra.get(rotulo) ?? []), u.precoCentavos]);
   }
   const partes = [...porRegra];
   if (partes.length === 1) return SEM_ROTULO.has(partes[0]![0]) ? '' : partes[0]![0];
@@ -38,7 +38,7 @@ export function textoRegras(unidades: UnidadeAberta[], regras: RegraLeveN[] = []
 
 /**
  * Itens da comanda (com a regra de preço de cada linha), as linhas de desconto, total/pago/restante e só os botões
- * das ações recebidas. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
+ * das ações recebidas. As linhas mostram o valor bruto e os descontos subtraem: Σ linhas − Σ descontos = Total. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
  */
 export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras }: {
   estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; pessoas: Map<string, Pessoa>; acoes: AcoesComanda;
@@ -65,7 +65,7 @@ export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras }:
           return (
             <li key={i.id} className={i.cancelado ? 'cancelado' : undefined}>
               {i.cancelado ? <s>{texto}</s> : texto}
-              {linha && <> <span className="total-linha">{reais(linha.totalAbertoCentavos + linha.totalPagoPorItemCentavos)}</span></>}
+              {linha && <> <span className="total-linha">{reais(brutoDaLinha(i, linha))}</span></>}
               {' '}<span className="garcom">{pessoas.get(i.pessoaId)?.nome ?? ''}</span>
               {regra && <> <small className="regra">{regra}</small></>}
               {!i.cancelado && acoes.cancelar && (
