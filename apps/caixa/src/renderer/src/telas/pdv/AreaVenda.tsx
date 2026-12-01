@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createMenuSearch, type ItemLancadoEntrada, type Produto } from '@origem/core';
-import { LancarItem, msgErro } from '@origem/ui';
+import { LancarItem, itemSemEscolhas, msgErro, temEscolhas } from '@origem/ui';
 import { Icone, Logo } from '../../casca/Menu';
 import { emCampo } from './Atalhos';
 
@@ -51,8 +51,7 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
       setEscolhendo((e) => ({ produto: p, vez: (e?.vez ?? 0) + 1 }));
       return;
     }
-    lancar([{ id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }])
-      .catch((e: unknown) => setErro(msgErro(e)));
+    lancar([itemSemEscolhas(p, produtos)]).catch((e: unknown) => setErro(msgErro(e)));
   }
 
   function bipar() {
@@ -63,13 +62,14 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
       const achados = buscaCatalogo.search(t).categories.flatMap((c) => c.items as Produto[]);
       if (achados.length !== 1) return; // vários ou nenhum: a grade já mostra
       mudarTexto('');
-      lancarUm(achados[0]!, achados[0]!.ficha.grupos.length > 0); // como tocar nele
+      lancarUm(achados[0]!, temEscolhas(achados[0]!, produtos)); // como tocar nele
       return;
     }
     const p = produtoDoCodigo(ativos, t);
     if (!p) { setErro('Produto não encontrado'); return; }
     mudarTexto('');
-    lancarUm(p, p.ficha.grupos.some((g) => g.min > 0));
+    // combo com escolhas dentro sempre abre a escolha; produto comum, só com escolha obrigatória
+    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.grupos.some((g) => g.min > 0));
   }
 
   async function lancarEscolhido(itens: ItemLancadoEntrada[]) {

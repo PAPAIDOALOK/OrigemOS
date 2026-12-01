@@ -12,7 +12,7 @@ const agora = Date.parse('2026-11-28T20:00:00Z');
 const mesa = (id: string, numero: number, nome: string | null = null): Mesa => ({ id, lojaId: 'origem', numero, nome, ativo: true, atualizadoEm: '' });
 const comanda = (id: string, o: Partial<EstadoComanda>): EstadoComanda => ({
   id, mesaId: null, cartao: null, balcao: false, situacao: 'aberta', abertaEm: '2026-11-28T19:30:00Z', abertaPor: 'p1',
-  fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, ...o,
+  fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [], ...o,
 });
 const conta = (total: number): Conta => ({ grupos: [], linhas: [], totalCentavos: total, pagoCentavos: 0, restanteCentavos: total, creditoCentavos: 0, descontoCentavos: 0 });
 

@@ -23,6 +23,8 @@ export interface EstadoComanda {
   itens: ItemComanda[]; pagamentos: PagamentoComanda[];
   /** valores gravados no fechamento; null enquanto aberta */
   final: { linhas: LinhaFinal[]; totalCentavos: number } | null;
+  /** descontos dados nesta comanda (com o motivo), na ordem; os valores ficam nas `reducoes` dos itens */
+  descontos: { id: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string }[];
 }
 
 /**
@@ -56,7 +58,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
   const estado: EstadoComanda = {
     id, mesaId: abertura.mesaId, cartao: abertura.cartao, balcao: abertura.balcao ?? false,
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
-    fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null,
+    fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [],
   };
   for (const e of eventos) {
     // destino: cada cópia do evento é autossuficiente (snapshot do item de origem)
@@ -129,6 +131,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         break;
       }
       case 'desconto_aplicado':
+        estado.descontos.push({ id: e.descontoId, alvo: e.alvo, itemId: e.itemId, motivo: e.motivo });
         for (const r of e.reducoes) {
           const item = estado.itens.find((i) => i.id === r.itemId);
           if (!item) continue;
@@ -166,6 +169,37 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     }
   }
   return estado;
+}
+
+/** Um desconto como a tela mostra: quanto ele tira hoje (itens não cancelados) e se ainda está em alguma unidade aberta. */
+export interface DescontoNaComanda { descontoId: string; motivo: string; centavos: number; removivel: boolean }
+
+/**
+ * Os descontos da comanda, na ordem em que foram dados, somando as reduções de cada um nos itens não cancelados
+ * (pagas inclusive). `removivel`: alguma unidade aberta ainda tem esse desconto (`remover_desconto` só tira das
+ * abertas). Desconto que chegou por transferência não tem o motivo nesta comanda: aparece como `Desconto`.
+ */
+export function descontosDaComanda(c: EstadoComanda): DescontoNaComanda[] {
+  const porId = new Map<string, DescontoNaComanda>();
+  for (const d of c.descontos ?? []) {
+    if (!porId.has(d.id)) porId.set(d.id, { descontoId: d.id, motivo: d.motivo, centavos: 0, removivel: false });
+  }
+  for (const i of c.itens) {
+    if (i.cancelado) continue;
+    const pagas = i.pagas.reduce((t, p) => t + p.quantidade, 0);
+    (i.reducoes ?? []).forEach((slot, k) => {
+      for (const r of slot) {
+        let d = porId.get(r.descontoId);
+        if (!d) {
+          d = { descontoId: r.descontoId, motivo: 'Desconto', centavos: 0, removivel: false };
+          porId.set(r.descontoId, d);
+        }
+        d.centavos += r.centavos;
+        if (k >= pagas) d.removivel = true;
+      }
+    });
+  }
+  return [...porId.values()].filter((d) => d.centavos > 0);
 }
 
 /** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão" (painel do dono e histórico do cliente). */

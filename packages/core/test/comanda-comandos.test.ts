@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gruposLeveN, calcularConta, decidir, ErroComando, estadoComanda, formatarReais, ErroEscolha } from '../src';
+import { gruposLeveN, calcularConta, decidir, ErroComando, estadoComanda, formatarReais, ErroEscolha, descontosDaComanda } from '../src';
 import type { Autor, Comando, EstadoComanda, Evento, ItemComanda, Pessoa, Situacao } from '../src';
 import type { Contexto, Produto, RegraLeveN } from '../src/tipos';
 
@@ -29,7 +29,7 @@ const item = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}):
 });
 const comanda = (id: string, itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id, mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, ...extra,
+  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });
@@ -1027,5 +1027,33 @@ describe('atacado permitido', () => {
     expect(pagar(situacao([comanda('C1', seis)], { atacadoPermitido: false }))[0]).toMatchObject({ itens: [{ precoUnitarioCentavos: 500 }] });
     expect(erro({ tipo: 'fechar', comandaId: 'C1' }, situacao([comanda('C1', seis, { pagamentos: [pg('P0', 2700)] })], { atacadoPermitido: false })))
       .toBe(`Ainda falta ${formatarReais(300)}`);
+  });
+});
+
+describe('descontos da comanda (tela)', () => {
+  const pagar1 = (id: string): Comando =>
+    ({ tipo: 'pagar', comandaId: 'C1', pagamentoId: id, forma: 'pix', valorCentavos: 400, recebidoCentavos: null, itens: [{ itemId: 'i1', quantidade: 1 }] });
+  it('a conta aberta conta o desconto das unidades pagas, igual à fechada', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(desconto({ valor: 300 }), sem).fazer(pagar1('P1'));
+    expect(l.conta('C1')).toMatchObject({ totalCentavos: 1200, descontoCentavos: 300 });
+    l.fazer(pagar1('P2')).fazer(pagar1('P3')).fazer({ tipo: 'fechar', comandaId: 'C1' });
+    expect(l.conta('C1').descontoCentavos).toBe(300);
+  });
+  it('lista cada desconto com o motivo, o valor e se ainda dá para remover', () => {
+    const l = livro().abrir('C1').lancar('C1', [{ id: 'i1', quantidade: 3 }]).fazer(desconto({ valor: 300 }), sem);
+    expect(l.estado('C1').descontos).toEqual([{ id: 'D1', alvo: 'conta', itemId: null, motivo: 'cliente fiel' }]);
+    expect(descontosDaComanda(l.estado('C1'))).toEqual([{ descontoId: 'D1', motivo: 'cliente fiel', centavos: 300, removivel: true }]);
+    l.fazer(pagar1('P1')).fazer({ tipo: 'remover_desconto', comandaId: 'C1', descontoId: 'D1', motivo: 'errei' });
+    // a unidade paga fica com a parte dela, que não sai mais
+    expect(descontosDaComanda(l.estado('C1'))).toEqual([{ descontoId: 'D1', motivo: 'cliente fiel', centavos: 100, removivel: false }]);
+  });
+  it('item cancelado sai da lista; desconto vindo de transferência aparece como Desconto', () => {
+    const l = livro().abrir('C1').abrir('C2').lancar('C1', [{ id: 'a', quantidade: 2 }, { id: 'b', quantidade: 1 }])
+      .fazer(desconto({ alvo: 'item', itemId: 'b', valor: 100, descontoId: 'D2', motivo: 'quebrou' }), sem)
+      .fazer(desconto({ valor: 300 }), sem);
+    l.fazer({ tipo: 'transferir', comandaId: 'C1', paraComandaId: 'C2', itens: [{ itemId: 'a', quantidade: 1, novoItemId: 'n1' }] });
+    l.fazer({ tipo: 'cancelar_item', comandaId: 'C1', itemId: 'b', motivo: 'errei' });
+    expect(descontosDaComanda(l.estado('C1'))).toEqual([{ descontoId: 'D1', motivo: 'cliente fiel', centavos: 107, removivel: true }]);
+    expect(descontosDaComanda(l.estado('C2'))).toEqual([{ descontoId: 'D1', motivo: 'Desconto', centavos: 107, removivel: true }]);
   });
 });

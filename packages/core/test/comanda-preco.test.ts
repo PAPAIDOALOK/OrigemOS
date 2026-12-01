@@ -26,7 +26,7 @@ const item = (id: string, p: Produto, quantidade: number, extra: Partial<ItemCom
 };
 const comanda = (itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, ...extra,
+  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
 });
 const precos = (conta: ReturnType<typeof calcularConta>, itemId: string) =>
   conta.linhas.find((l) => l.itemId === itemId)!.unidades.map((u) => u.precoCentavos);
@@ -260,7 +260,7 @@ describe('motor de preço: descontos, final e eventos antigos', () => {
     expect(conta.linhas[0]!.unidades).toEqual([
       { precoCentavos: 500, reducaoCentavos: 120, regra: 'Normal' }, { precoCentavos: 500, reducaoCentavos: 500, regra: 'Normal' }]);
     expect(conta.linhas[0]!.totalAbertoCentavos).toBe(380);
-    expect(conta.descontoCentavos).toBe(620);
+    expect(conta.descontoCentavos).toBe(670); // a paga conta os 50 que já levou, como na conta fechada
     expect(conta.totalCentavos).toBe(830);
     expect(conta.linhas[0]!.precoUnitarioCentavos).toBe(380);
   });

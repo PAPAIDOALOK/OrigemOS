@@ -31,7 +31,7 @@ const item = (id: string, produtoId: string, quantidade: number, escolhas: Recor
 });
 const comanda = (id: string, itens: Item[] = [], abertaEm = '2026-01-01T10:00:00Z'): EstadoComanda => ({
   id, mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm, abertaPor: 'g1', fechadaNaSessao: null, clienteId: null,
-  itens, pagamentos: [], final: null,
+  itens, pagamentos: [], final: null, descontos: [],
 });
 const contaDe = (c: EstadoComanda): Conta => {
   const ativos = c.itens.filter((i) => !i.cancelado);
@@ -690,5 +690,62 @@ describe('Enter no Catálogo', () => {
     expect(await within(carrinho()).findByText('Água')).toBeTruthy();
     expect(busca().value).toBe('');
     expect(produtosLancados(api)).toEqual(['agua']);
+  });
+});
+
+describe('combo e regras no PDV', () => {
+  const comboCaipi = produto('combo', 'Combo Caipi', 2500, { codigo: '333', categoria: 'Combos',
+    combo: { componentes: [{ produtoId: 'caipi', quantidade: 2 }], utensilios: [] } });
+  const kit = produto('kit', 'Kit Água', 700, { codigo: '444', categoria: 'Combos',
+    combo: { componentes: [{ produtoId: 'agua', quantidade: 2 }], utensilios: [] } });
+  const comCombos = () => instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, comboCaipi, kit]) });
+
+  it('bipar um combo com escolhas dentro abre a escolha por unidade; sem escolhas, lança direto', async () => {
+    const api = comCombos();
+    const user = await abrirPdv();
+    await bipar(user, '444');
+    await waitFor(() => expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toHaveLength(1));
+    expect(cmds(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'kit', quantidade: 1,
+      escolhasCombo: [{ produtoId: 'agua', escolhas: {} }, { produtoId: 'agua', escolhas: {} }] }] });
+    await bipar(user, '333');
+    await user.click(within(await screen.findByRole('group', { name: 'Caipirinha 1' })).getByRole('radio', { name: 'Limão' }));
+    expect((screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(screen.getByRole('group', { name: 'Caipirinha 2' })).getByRole('radio', { name: 'Morango' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toHaveLength(2));
+    expect(cmds(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'combo', quantidade: 1, escolhasCombo: [
+      { produtoId: 'caipi', escolhas: { fruta: ['lim'] } }, { produtoId: 'caipi', escolhas: { fruta: ['mor'] } }] }] });
+  });
+
+  it('no Catálogo, tocar num combo com escolhas abre a escolha (não lança)', async () => {
+    const api = comCombos();
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Combo Caipi' }));
+    expect(screen.getByRole('group', { name: 'Caipirinha 2' })).toBeTruthy();
+    expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toHaveLength(0);
+  });
+
+  it('o carrinho mostra a regra da linha e as linhas de desconto', async () => {
+    const c = comanda('b1', [
+      { ...item('i1', 'chopp', 2), reducoes: [[], [{ descontoId: 'D1', centavos: 150 }]] },
+      item('i2', 'agua', 1),
+    ]);
+    banco.set('b1', { ...c, descontos: [{ id: 'D1', alvo: 'conta', itemId: null, motivo: 'aniversário' }] });
+    instalar({ contaDe: vi.fn(async () => ({
+      linhas: [
+        { itemId: 'i1', quantidadeAberta: 2, precoUnitarioCentavos: 800, totalAbertoCentavos: 1450, totalPagoPorItemCentavos: 0,
+          unidades: [{ precoCentavos: 800, reducaoCentavos: 0, regra: 'Promoção' }, { precoCentavos: 800, reducaoCentavos: 150, regra: 'Promoção' }] },
+        { itemId: 'i2', quantidadeAberta: 1, precoUnitarioCentavos: 400, totalAbertoCentavos: 400, totalPagoPorItemCentavos: 0,
+          unidades: [{ precoCentavos: 400, reducaoCentavos: 0, regra: 'Normal' }] },
+      ],
+      totalCentavos: 1850, pagoCentavos: 0, restanteCentavos: 1850, creditoCentavos: 0, descontoCentavos: 150, grupos: [],
+    }) as Conta) });
+    await abrirPdv();
+    await within(carrinho()).findByText('Chopp');
+    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
+    expect(linhas.map((l) => l.textContent)).toEqual(['2xChoppPromoçãoR$ 14,50', '1xÁguaR$ 4,00']);
+    const descontos = within(carrinho()).getByRole('list', { name: 'Descontos' });
+    expect(descontos.textContent).toBe('Desconto: aniversário−R$ 1,50');
   });
 });

@@ -66,7 +66,7 @@ function servidorFalso() {
       if (cmd.tipo === 'abrir') {
         s.comandas.set(cmd.comandaId, {
           id: cmd.comandaId, mesaId: cmd.mesaId, cartao: cmd.cartao, balcao: false, situacao: 'aberta',
-          abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null,
+          abertaEm: new Date().toISOString(), abertaPor: quem.id, fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [],
         });
       } else if (cmd.tipo === 'lancar') {
         const c = s.comandas.get(cmd.comandaId);
@@ -128,7 +128,7 @@ async function entrar(pin = '1234') {
 function comandaImpressa() {
   srv.s.comandas.set('c5', {
     id: 'c5', mesaId: 'm5', cartao: null, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'p1',
-    fechadaNaSessao: null, clienteId: null, pagamentos: [], final: null,
+    fechadaNaSessao: null, clienteId: null, pagamentos: [], final: null, descontos: [],
     itens: [{ id: 'i5', produtoId: 'lata', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null, retrato: { precoBaseCentavos: 500, promocao: null, combo: null, acrescimoCentavos: 0 }, reducoes: [[], []], pessoaId: 'p1', lancadoEm: new Date().toISOString(), cancelado: false, origemIds: [], pagas: [] }],
   });
   srv.s.impressos.add('i5');

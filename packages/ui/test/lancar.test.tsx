@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ItemLancadoEntrada, Produto } from '@origem/core';
-import { LancarItem } from '../src/LancarItem';
+import { LancarItem, itemSemEscolhas, temEscolhas } from '../src/LancarItem';
 
 afterEach(cleanup);
 
@@ -120,5 +120,91 @@ describe('LancarItem (alvos de toque e envio)', () => {
     const carrinho = screen.getByRole('list', { name: 'Carrinho' });
     expect(carrinho.textContent).toContain('Suco');
     expect(carrinho.textContent).not.toContain('Água');
+  });
+});
+
+const batata: Produto = { ...agua, id: 'batata', nome: 'Batata 500g', categoria: 'Cozinha', precoCentavos: 2000 };
+const combo: Produto = {
+  ...agua, id: 'combo', nome: 'Combo Copão', categoria: 'Combos', precoCentavos: 6000,
+  combo: { componentes: [{ produtoId: 'copao', quantidade: 2 }, { produtoId: 'batata', quantidade: 1 }], utensilios: [] },
+};
+const kit: Produto = {
+  ...agua, id: 'kit', nome: 'Kit Água', categoria: 'Combos', precoCentavos: 900,
+  combo: { componentes: [{ produtoId: 'agua', quantidade: 2 }], utensilios: [] },
+};
+
+describe('LancarItem: combo', () => {
+  it('uma seção por unidade de componente; 2 copões exigem 2 escolhas e saem em escolhasCombo', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[combo, copao, batata]} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
+    const copao1 = screen.getByRole('group', { name: 'Copão 1' });
+    const copao2 = screen.getByRole('group', { name: 'Copão 2' });
+    expect(screen.getByRole('group', { name: 'Batata 500g' })).toBeTruthy();
+    const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
+    expect(adicionar.disabled).toBe(true);
+    await u.click(within(copao1).getByRole('radio', { name: 'Vodka' }));
+    await u.click(within(copao1).getByRole('radio', { name: 'Red Bull' }));
+    expect(adicionar.disabled).toBe(true);
+    expect(screen.getByText('Escolha 1 em Álcool (Copão 2)')).toBeTruthy();
+    await u.click(within(copao2).getByRole('radio', { name: 'Gin' }));
+    // a escolha de um copão não muda a do outro
+    expect((within(copao1).getByRole('radio', { name: 'Vodka' }) as HTMLInputElement).checked).toBe(true);
+    await u.click(within(copao2).getByRole('radio', { name: 'Monster' }));
+    expect(adicionar.disabled).toBe(false);
+    await u.click(adicionar);
+    expect(screen.getByRole('list', { name: 'Carrinho' }).textContent).toContain('Copão (Vodka, Red Bull) · Copão (Gin, Monster)');
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({
+      produtoId: 'combo', quantidade: 1, escolhas: {},
+      escolhasCombo: [
+        { produtoId: 'copao', escolhas: { g1: ['o1'], g2: ['e1'] } },
+        { produtoId: 'copao', escolhas: { g1: ['o2'], g2: ['e2'] } },
+        { produtoId: 'batata', escolhas: {} },
+      ],
+    });
+  });
+
+  it('a quantidade do combo repete as escolhas de cada unidade', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[combo, copao, batata]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
+    for (const nome of ['Copão 1', 'Copão 2']) {
+      await u.click(within(screen.getByRole('group', { name: nome })).getByRole('radio', { name: 'Vodka' }));
+      await u.click(within(screen.getByRole('group', { name: nome })).getByRole('radio', { name: 'Red Bull' }));
+    }
+    await u.click(screen.getByRole('button', { name: 'Mais' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    const item = aoLancar.mock.calls[0]![0][0]!;
+    expect(item.quantidade).toBe(2);
+    expect(item.escolhasCombo!.map((e) => e.produtoId)).toEqual(['copao', 'copao', 'batata', 'copao', 'copao', 'batata']);
+  });
+
+  it('imediato: combo com escolhas abre a escolha; combo sem escolhas lança direto com escolhasCombo', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[combo, kit, copao, batata, agua]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Kit Água' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({
+      produtoId: 'kit', quantidade: 1, escolhasCombo: [{ produtoId: 'agua', escolhas: {} }, { produtoId: 'agua', escolhas: {} }],
+    });
+    await u.click(screen.getByRole('button', { name: 'Combo Copão' }));
+    expect(aoLancar).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('group', { name: 'Copão 1' })).toBeTruthy();
+  });
+
+  it('temEscolhas e itemSemEscolhas olham dentro do combo', () => {
+    const porId = new Map([combo, kit, copao, batata, agua].map((p) => [p.id, p]));
+    expect(temEscolhas(combo, porId)).toBe(true);
+    expect(temEscolhas(kit, porId)).toBe(false);
+    expect(temEscolhas(agua, porId)).toBe(false);
+    expect(temEscolhas(copao, porId)).toBe(true);
+    expect(itemSemEscolhas(agua, porId)).toMatchObject({ produtoId: 'agua', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null });
+    expect(itemSemEscolhas(kit, porId).escolhasCombo).toEqual([{ produtoId: 'agua', escolhas: {} }, { produtoId: 'agua', escolhas: {} }]);
   });
 });

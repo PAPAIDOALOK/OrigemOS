@@ -1,4 +1,4 @@
-import type { Produto } from '@origem/core';
+import type { EscolhaComponente, Produto } from '@origem/core';
 
 /** alvo de toque mínimo de 44 px: estes componentes rodam também no celular */
 export const BOTAO = { minHeight: 44 } as const;
@@ -12,4 +12,21 @@ export function textoEscolhas(p: Produto, escolhas: Record<string, string[]>): s
     for (const oId of escolhas[g.id] ?? []) nomes.push(g.opcoes.find((o) => o.id === oId)?.nome ?? oId);
   }
   return nomes.join(', ');
+}
+
+/**
+ * Escolhas de dentro do combo, uma por unidade de componente que tem escolha: "Copão (Vodka, Red Bull) · Copão (Gin)".
+ * Combo com quantidade > 1 e todas as unidades iguais mostra uma unidade só.
+ */
+export function textoEscolhasCombo(escolhasCombo: EscolhaComponente[] | null, quantidade: number, produtos: Map<string, Produto>): string {
+  if (!escolhasCombo || escolhasCombo.length === 0) return '';
+  const textos = escolhasCombo.map((e) => {
+    const p = produtos.get(e.produtoId);
+    const t = p ? textoEscolhas(p, e.escolhas) : '';
+    return t ? `${p!.nome} (${t})` : '';
+  });
+  const porCombo = quantidade > 0 && textos.length % quantidade === 0 ? textos.length / quantidade : textos.length;
+  const primeiro = textos.slice(0, porCombo);
+  const iguais = textos.every((t, k) => t === primeiro[k % porCombo]);
+  return (iguais ? primeiro : textos).filter((t) => t !== '').join(' · ');
 }

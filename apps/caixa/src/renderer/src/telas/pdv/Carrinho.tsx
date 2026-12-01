@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ATACADO_PADRAO, atacadoValeEm, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto } from '@origem/core';
-import { msgErro, reais } from '@origem/ui';
+import { ATACADO_PADRAO, atacadoValeEm, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
+import { msgErro, reais, textoEscolhasCombo, textoRegras } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
 import { ClienteDaComanda } from '../clientes/ParaQuemFicaAConta';
@@ -11,6 +11,8 @@ type ItemDaComanda = EstadoComanda['itens'][number];
 /** Uma linha do carrinho: os lançamentos iguais (produto, escolhas e observação) somados. */
 export interface LinhaCarrinho {
   chave: string; produtoId: string; nome: string; detalhe: string; quantidade: number; totalCentavos: number;
+  /** a regra de preço das unidades abertas da linha ("Leve 3 por R$ 25", "Promoção"); '' no preço normal */
+  regra: string;
   /** os lançamentos da linha, na ordem em que foram feitos */
   itens: ItemDaComanda[];
 }
@@ -21,25 +23,34 @@ const chaveDe = (i: ItemDaComanda): string => {
   return JSON.stringify([i.produtoId, escolhas, i.observacao]);
 };
 
-function detalheDe(p: Produto | undefined, i: ItemDaComanda): string {
+function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<string, Produto>): string {
   const nomes: string[] = [];
   for (const g of p?.ficha.grupos ?? []) {
     for (const oId of i.escolhas[g.id] ?? []) nomes.push(g.opcoes.find((o) => o.id === oId)?.nome ?? oId);
   }
+  const combo = textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos);
+  if (combo) nomes.push(combo);
   if (i.observacao) nomes.push(i.observacao);
   return nomes.join(', ');
 }
 
-/** As linhas do carrinho (sem os itens cancelados) e a chave da linha do último lançamento. */
-export function linhasDoCarrinho(estado: EstadoComanda, conta: Conta, produtos: Map<string, Produto>): { linhas: LinhaCarrinho[]; ultima: string | null } {
+/**
+ * As linhas do carrinho (sem os itens cancelados) e a chave da linha do último lançamento. `regras`: as regras Leve N,
+ * para o rótulo da vitrine ("Leve 3 por R$ 25") na linha.
+ */
+export function linhasDoCarrinho(
+  estado: EstadoComanda, conta: Conta, produtos: Map<string, Produto>, regras: RegraLeveN[] = [],
+): { linhas: LinhaCarrinho[]; ultima: string | null } {
   const contaDoItem = new Map(conta.linhas.map((l) => [l.itemId, l]));
   const porChave = new Map<string, LinhaCarrinho>();
+  const unidades = new Map<string, UnidadeAberta[]>();
   let ultima: string | null = null;
   for (const i of estado.itens) {
     if (i.cancelado) continue;
     const chave = chaveDe(i);
     const l = contaDoItem.get(i.id);
     const total = l ? l.totalAbertoCentavos + l.totalPagoPorItemCentavos : 0;
+    unidades.set(chave, [...(unidades.get(chave) ?? []), ...(l?.unidades ?? [])]);
     const linha = porChave.get(chave);
     if (linha) {
       linha.quantidade += i.quantidade;
@@ -48,11 +59,13 @@ export function linhasDoCarrinho(estado: EstadoComanda, conta: Conta, produtos: 
     } else {
       const p = produtos.get(i.produtoId);
       porChave.set(chave, {
-        chave, produtoId: i.produtoId, nome: p?.nome ?? i.produtoId, detalhe: detalheDe(p, i), quantidade: i.quantidade, totalCentavos: total, itens: [i],
+        chave, produtoId: i.produtoId, nome: p?.nome ?? i.produtoId, detalhe: detalheDe(p, i, produtos), quantidade: i.quantidade, totalCentavos: total,
+        regra: '', itens: [i],
       });
     }
     ultima = chave;
   }
+  for (const linha of porChave.values()) linha.regra = textoRegras(unidades.get(linha.chave) ?? [], regras);
   return { linhas: [...porChave.values()], ultima };
 }
 
@@ -119,13 +132,17 @@ function useCancelarLancamentos(venda: VendaBalcao) {
   return { ex, cancelarTodos };
 }
 
-/** Coluna da direita do PDV: a venda de balcão aberta, com cancelar item e o TOTAL. */
-export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Map<string, Produto> }) {
+/**
+ * Coluna da direita do PDV: a venda de balcão aberta (cada linha com a regra de preço), os descontos, cancelar item e
+ * o TOTAL. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
+ */
+export function Carrinho({ venda, produtos, regras }: { venda: VendaBalcao; produtos: Map<string, Produto>; regras?: RegraLeveN[] }) {
   const { estado, conta } = venda;
   const { ex, cancelarTodos } = useCancelarLancamentos(venda);
   const [cancelando, setCancelando] = useState<LinhaCarrinho | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const { linhas } = estado && conta ? linhasDoCarrinho(estado, conta, produtos) : { linhas: [] };
+  const { linhas } = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras) : { linhas: [] };
+  const descontos = estado ? descontosDaComanda(estado) : [];
   const quantidade = linhas.reduce((t, l) => t + l.quantidade, 0);
 
   // a linha pode sumir (outra tela cancelou ou a venda acabou)
@@ -170,11 +187,18 @@ export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Ma
             {linhas.map((l) => (
               <li key={l.chave}>
                 <span className="pdv-item-qtd">{l.quantidade}x</span>
-                <span className="pdv-item-nome">{l.nome}{l.detalhe && <small>{l.detalhe}</small>}</span>
+                <span className="pdv-item-nome">{l.nome}{l.detalhe && <small>{l.detalhe}</small>}{l.regra && <small className="pdv-item-regra">{l.regra}</small>}</span>
                 <span className="pdv-item-preco">{reais(l.totalCentavos)}</span>
                 <button type="button" className="pdv-item-cancelar" aria-label={`Cancelar item: ${l.nome}`} title="Cancelar item"
                   onClick={() => pedirCancelamento(l)}><Icone nome="lixeira" /></button>
               </li>
+            ))}
+          </ul>
+        )}
+        {linhas.length > 0 && descontos.length > 0 && (
+          <ul className="pdv-carrinho-descontos" aria-label="Descontos">
+            {descontos.map((d) => (
+              <li key={d.descontoId}><span>Desconto: {d.motivo}</span><span className="pdv-item-preco">−{reais(d.centavos)}</span></li>
             ))}
           </ul>
         )}

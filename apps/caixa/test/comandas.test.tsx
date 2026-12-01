@@ -14,7 +14,7 @@ const item = (id: string, quantidade: number) => ({
   cancelado: false, origemIds: [], pagas: [] as EstadoComanda['itens'][number]['pagas'],
 });
 const aberta = (id: string, mesaId: string | null, cartao: number | null, itens = [item(`${id}-i`, 2)]): EstadoComanda => ({
-  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null,
+  id, mesaId, cartao, balcao: false, situacao: 'aberta', abertaEm: new Date().toISOString(), abertaPor: 'g1', fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [],
 });
 const contaDe = (c: EstadoComanda): Conta => {
   const total = c.itens.reduce((t, i) => t + i.quantidade * 500, 0);

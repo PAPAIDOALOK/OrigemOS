@@ -25,7 +25,7 @@ export interface Conta {
   /** todo grupo Leve N que o motor formou, inclusive os que têm unidades pagas; na conta fechada, o gravado */
   grupos: GrupoFechado[];
   linhas: LinhaConta[]; totalCentavos: number; pagoCentavos: number; restanteCentavos: number; creditoCentavos: number;
-  /** soma das reduções de desconto das unidades abertas */
+  /** soma das reduções de desconto de todas as unidades (pagas inclusive), aberta ou fechada */
   descontoCentavos: number;
 }
 
@@ -392,7 +392,9 @@ export function calcularConta(
         ...(u.regraId !== undefined ? { regraId: u.regraId, grupoId: u.grupoId } : {}) }));
     const totalAbertoCentavos = abertas.reduce((s, u) => s + u.precoCentavos - u.reducaoCentavos, 0);
     const totalPagoPorItemCentavos = item.pagas.reduce((s, p) => s + p.quantidade * p.precoUnitarioCentavos, 0);
-    descontoCentavos += abertas.reduce((s, u) => s + u.reducaoCentavos, 0);
+    // as pagas contam a parte do desconto que já levaram, como na conta fechada
+    descontoCentavos += abertas.reduce((s, u) => s + u.reducaoCentavos, 0)
+      + porItem.get(item.id)!.reduce((s, u) => s + (u.paga !== null ? u.reducao : 0), 0);
     const pagasEmGrupo = porItem.get(item.id)!.filter((u) => u.paga !== null).map((u) => grupoDe(u) ?? null);
     linhas.push({
       itemId: item.id, quantidadeAberta: abertas.length, unidades: abertas, totalAbertoCentavos, totalPagoPorItemCentavos,
