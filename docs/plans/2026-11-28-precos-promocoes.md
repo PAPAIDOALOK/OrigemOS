@@ -266,3 +266,39 @@ Test `packages/core/test/comanda-preco.test.ts`, `promocao.test.ts`, `vitrine.te
   e o caixa mostra o selo "Varejo · atacado volta às 8h" fora da janela.
 - Telas em `apps/caixa/src/renderer/src/telas/promocoes/` e CSS no tema (`estilo.css`/`telas.css`, variáveis
   `--cor`, `--tinta`, `--vermelho`). Prints de conferência em `docs/telas/` ao fim da Task 8.
+
+---
+
+## Emenda de 01/12/2026 — retomada depois da casca igual ao 360giro
+
+O caixa mudou desde a pausa (Partes A, B e C da casca: `docs/specs/2026-11-30-casca-360giro-design.md`,
+`2026-11-30-estoque-360giro-design.md`, `2026-12-01-caixa-pdv-360giro-design.md`). As Tasks 7–9 valem com estes ajustes:
+
+- **Navegação:** Promoções é o item `promocoes` do menu (`casca/modulos.ts`, hoje Em construção) e vira uma tela só,
+  `telas/promocoes/Promocoes.tsx`, com título `Promoções`, subtítulo `Tudo que faz a loja vender mais barato o
+  conjunto: combo, leve N e preço promocional.` e as abas-pílula **Combos e kits · Leve N por X · Preço promocional ·
+  Imagens geradas** (a última e o passo **3 Imagem** do Novo combo aparecem como Em construção — precisam da chave de
+  IA, igual ao catálogo de fotos). Subpáginas (`Novo combo`, `Editar combo`, `Nova regra`, `Novo preço promocional`)
+  usam `usePagina` da casca: título no topo com "‹", sem "‹" interno.
+- **Novo combo:** 3 passos com indicador numerado (1 Os produtos · 2 Nome e preço · 3 Imagem), coluna à direita
+  `PRÉ-VISUALIZAÇÃO DO CARD` com "disp."/`Esgotado`, textos literais do print
+  `loja.360giro.com.br_promocoes_combo_novo*.png` (`O que vai no combo`, `Escolha o item nas abas e adicione. Na
+  venda, cada item sai do estoque dele.`, `Nenhum item ainda. Um combo precisa de pelo menos 2.`, `Adicionar item ·
+  clique para escolher`, `UTENSÍLIOS · VÃO JUNTO, SEM PREÇO`, `A sacola, o guardanapo, a colher: o que acompanha o
+  combo e sai do estoque quando vai.`, `Adicionar utensílio`, `Escolha pelo menos 2 produtos`, `Cancelar`,
+  `Avançar`, `O "disp." é quanto dá pra montar: o item que menos tem manda.`).
+- **Cartões "Como funciona …"** com textos e 3 exemplos copiados dos prints `promocoes combos e kits.PNG`,
+  `promocoes leve n por x.PNG`, `promocoes preco promocional.PNG` (o bloco "O BANNER É FEITO AQUI" do combo fica, com o
+  aviso de Em construção).
+- **Desconto (Task 8):** o botão `Desconto` entra no **fechamento da venda** (janela F4 do PDV, componente
+  `Fechamento`, que também serve a Mesas › comanda). Limite de desconto e **atacado no horário** (modo, início, fim)
+  ficam em **Administração** (`Cadastros` parte `administracao`), junto de "Atacado para todos". O selo de atacado do
+  PDV já existe (Parte C).
+- **Lançar combo (Task 7):** `LancarItem` (usado pelo celular do garçom, pelo Catálogo do PDV e por Mesas) ganha a
+  escolha por unidade de componente; com o prop `imediato` do PDV, combo com escolhas abre a tela de escolha (nunca
+  lança direto). `ComandaView` e o **Carrinho do PDV** mostram a regra por linha (`Leve 3 por R$ 25`) e as linhas de
+  desconto.
+- **Carries do ledger que entram:** alinhar `descontoCentavos` da conta aberta com a fechada (T3); validar datas da
+  promoção e o HH:MM do atacado ao salvar (`Horário de atacado inválido`); não aceitar como acompanhante produto com
+  grupos de escolha ou combo; nome automático só com componentes; `normalizarRegraLeveN` com categorias padrão `[]`;
+  spec (linha 76) com `acompanha` = produto (T9).
