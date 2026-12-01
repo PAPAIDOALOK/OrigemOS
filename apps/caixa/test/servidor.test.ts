@@ -466,11 +466,14 @@ describe('comanda por nome pelo celular', () => {
     const lida = await chamar('GET', '/api/comandas/n1', undefined, cab);
     expect(lida.json.estado).toMatchObject({ nome: 'walter cavalo', numeroNome: 1, mesaId: null, contaPedidaEm: null });
     await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'n1', loteId: 'l1', itens: [item('i1')] } }, cab);
+    const antes = mudou.length;
     expect((await chamar('POST', '/api/conferencia/n1', {}, cab)).status).toBe(200);
     const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
     expect(JSON.parse(new TextDecoder().decode(linha!.conteudo))).toMatchObject({ tipo: 'conferencia', comanda: 'walter cavalo' });
     const depois = await chamar('GET', '/api/comandas/n1', undefined, cab);
     expect(depois.json.estado.contaPedidaEm).toBe(new Date(agora).toISOString());
+    // o caixa fica sabendo na hora (mapa mostra "Pediu a conta")
+    expect(mudou.slice(antes)).toEqual([['n1']]);
   });
 
   it('nome repetido: 422 com a mensagem; nome que não é texto: 400', async () => {

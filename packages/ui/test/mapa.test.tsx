@@ -119,6 +119,15 @@ describe('MapaMesas: comandas sem mesa e cores', () => {
     expect(aoVerComanda).toHaveBeenCalledWith('n2');
   });
 
+  it('cartão com nome fica nos Cartões como "Cartão N · nome", não nas comandas sem mesa', () => {
+    montar([comanda('c1', { cartao: 5, nome: 'walter' }), comanda('n1', { nome: 'Ana', numeroNome: 1 })], new Map());
+    const cartoes = screen.getByRole('list', { name: 'Cartões' });
+    expect(within(cartoes).getAllByRole('button')).toHaveLength(1);
+    expect(within(cartoes).getByRole('button').textContent).toContain('Cartão 5 · walter');
+    const semMesa = screen.getByRole('list', { name: 'Comandas sem mesa' });
+    expect(within(semMesa).getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringContaining('Ana')]);
+  });
+
   it('legenda com as quatro cores', () => {
     montar([], new Map());
     const legenda = screen.getByRole('list', { name: 'Legenda' });

@@ -242,7 +242,7 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   }
   const abertasPorCartao = new Map<number, string>();
   const nomesAbertos = new Map<string, string>();
-  if (cmd.tipo === 'abrir' || cmd.tipo === 'renomear') {
+  if (cmd.tipo === 'abrir' || cmd.tipo === 'renomear' || cmd.tipo === 'reabrir') {
     for (const c of comandasAbertas(db, lojaId)) {
       if (c.cartao !== null) abertasPorCartao.set(c.cartao, c.id);
       if (c.nome) nomesAbertos.set(chaveNomeComanda(c.nome), c.id);
@@ -253,7 +253,8 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   const config = lerConfigLoja(db, lojaId);
   return {
     comandas, abertasPorCartao, nomesAbertos,
-    maiorNumeroComanda: cmd.tipo === 'abrir' ? maiorNumeroComanda(db, lojaId) : 0,
+    // só a abertura por nome gasta número
+    maiorNumeroComanda: cmd.tipo === 'abrir' && typeof cmd.nome === 'string' && cmd.nome.trim() !== '' ? maiorNumeroComanda(db, lojaId) : 0,
     mesas: new Map(listarMesas(db, lojaId).filter((m) => m.ativo).map((m) => [m.id, m])),
     produtos: new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
     sessaoAberta: sessao ? sessao.sessaoId : null,

@@ -513,3 +513,17 @@ describe('comanda por nome', () => {
     expect(conteudo(fila()[0]!.conteudo)).toMatchObject({ tipo: 'pedido', comanda: 'walter cavalo' });
   });
 });
+
+describe('comanda por nome: reabrir', () => {
+  it('reabrir com o nome já usado por outra aberta é recusado', () => {
+    const porNome = (comandaId: string, nome: string) => exec({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, nome });
+    executarComandoCaixa(db, { tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, caixa, ctx());
+    porNome('n1', 'José');
+    lancar('n1', 'l1', [{ id: 'i1' }]);
+    exec({ tipo: 'pagar', comandaId: 'n1', pagamentoId: 'pg1', forma: 'pix', valorCentavos: 800, recebidoCentavos: null, itens: [] }, caixa);
+    exec({ tipo: 'fechar', comandaId: 'n1' }, caixa, 'f1');
+    porNome('n2', 'jose');
+    expect(() => exec({ tipo: 'reabrir', comandaId: 'n1', motivo: 'erro' }, { ...caixa, gerente }, 'r1'))
+      .toThrow('Já existe uma comanda aberta com esse nome');
+  });
+});

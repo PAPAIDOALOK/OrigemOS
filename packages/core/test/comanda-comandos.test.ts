@@ -1141,3 +1141,17 @@ describe('trocar_mesa de comanda por nome', () => {
     expect(decidir({ tipo: 'trocar_mesa', comandaId: 'C1', mesaId: null }, s, caixa, ctx())[0]).toMatchObject({ tipo: 'mesa_trocada', mesaId: null });
   });
 });
+
+describe('ajustes da revisão: comanda por nome', () => {
+  it('reabrir é recusado se outra comanda aberta já tem o mesmo nome; sem conflito, reabre', () => {
+    const fechada = comanda('C1', [item('i1', 1)], { situacao: 'fechada', fechadaNaSessao: 'S1', cartao: null, nome: 'José' });
+    const reabrir: Comando = { tipo: 'reabrir', comandaId: 'C1', motivo: 'esqueci' };
+    expect(erro(reabrir, situacao([fechada], { nomesAbertos: new Map([['jose', 'C2']]) }), comGerente))
+      .toBe('Já existe uma comanda aberta com esse nome');
+    expect(decidir(reabrir, situacao([fechada], { nomesAbertos: new Map() }), comGerente, ctx())[0]).toMatchObject({ tipo: 'comanda_reaberta' });
+  });
+  it('trocar para sem mesa sem cartão nem nome: pede os três', () => {
+    const s = situacao([comanda('C1', [], { cartao: null, mesaId: 'M1' })]);
+    expect(erro({ tipo: 'trocar_mesa', comandaId: 'C1', mesaId: null }, s)).toBe('Informe a mesa, o cartão ou o nome');
+  });
+});

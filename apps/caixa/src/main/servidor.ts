@@ -68,16 +68,19 @@ export function pedirConferencia(
     ...(descontoCentavos > 0 ? { descontoCentavos } : {}),
     totalCentavos: conta.totalCentavos, pagoCentavos: conta.pagoCentavos, restanteCentavos: conta.restanteCentavos,
   };
-  db.run(
-    "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
-    [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify({ tipo: 'conferencia', ...conferencia })), agoraIso],
-  );
-  if (!quem || estado.situacao !== 'aberta') return false;
-  gravarEventos(db, [{
-    id: randomUUID(), lojaId, comandaId, sessaoId: sessaoAberta(db, lojaId)?.sessaoId ?? null,
-    pessoaId: quem.pessoaId, aparelho: quem.aparelho, criadoEm: agoraIso, tipo: 'conta_pedida',
-  }]);
-  return true;
+  // a linha da impressão e o conta_pedida entram juntos (ou nenhum)
+  return db.transaction(() => {
+    db.run(
+      "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
+      [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify({ tipo: 'conferencia', ...conferencia })), agoraIso],
+    );
+    if (!quem || estado.situacao !== 'aberta') return false;
+    gravarEventos(db, [{
+      id: randomUUID(), lojaId, comandaId, sessaoId: sessaoAberta(db, lojaId)?.sessaoId ?? null,
+      pessoaId: quem.pessoaId, aparelho: quem.aparelho, criadoEm: agoraIso, tipo: 'conta_pedida',
+    }]);
+    return true;
+  });
 }
 
 // ---------- validação mínima do comando que vem da rede ----------
@@ -413,7 +416,11 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       const quem = o.restaurando?.() ? undefined : { pessoaId: g.pessoa.id, aparelho: g.aparelhoId };
       const gravou = achar(() => pedirConferencia(db, lojaId, id, agoraIso(), quem));
       o.aoImprimir?.();
-      if (gravou) avisar([id]);
+      if (gravou) {
+        // celulares e o mapa do caixa mostram "Pediu a conta" na hora (a fila de impressão não roda duas vezes junto)
+        avisar([id]);
+        o.aoMudar([id]);
+      }
       return { ok: true };
     }
     if (o.restaurando?.()) throw new ErroAcesso(503, MSG_RESTAURANDO);

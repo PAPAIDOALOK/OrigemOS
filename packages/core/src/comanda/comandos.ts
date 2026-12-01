@@ -334,7 +334,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     case 'trocar_mesa': {
       const c = comandaAberta(s, cmd.comandaId);
       if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
-      if (cmd.mesaId == null && c.cartao == null && !c.balcao && !c.nome) throw new ErroComando('Informe a mesa ou o cartão');
+      if (cmd.mesaId == null && c.cartao == null && !c.balcao && !c.nome) throw new ErroComando('Informe a mesa, o cartão ou o nome');
       return [evento(cmd.comandaId, { tipo: 'mesa_trocada', mesaId: cmd.mesaId })];
     }
 
@@ -431,6 +431,8 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       // fechada ao juntar (os itens foram para outra comanda): reabrir daria uma comanda vazia
       if (!c.itens.some((i) => !i.cancelado)) throw new ErroComando('Comanda sem itens');
       if (c.fechadaNaSessao !== s.sessaoAberta) throw new ErroComando('O caixa em que ela fechou já foi fechado');
+      // o nome dela pode ter sido usado por outra comanda enquanto estava fechada
+      if (c.nome) nomeValido(s, c.nome, c.id);
       return [evento(cmd.comandaId, { tipo: 'comanda_reaberta', motivo: cmd.motivo, gerenteId: gerente.id })];
     }
 

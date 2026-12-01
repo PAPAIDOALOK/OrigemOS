@@ -52,8 +52,9 @@ export function MapaMesas({ mesas, abertas, contas, aoAbrirMesa, aoAbrirCartao, 
   const [nome, setNome] = useState('');
   const doMesa = new Map<string, EstadoComanda>();
   for (const c of abertas) if (c.mesaId && !c.balcao) doMesa.set(c.mesaId, c);
-  const porNome = abertas.filter((c) => c.nome && c.mesaId === null && !c.balcao);
-  const cartoes = abertas.filter((c) => c.cartao !== null && c.mesaId === null && !c.balcao && !c.nome);
+  // sem mesa e sem cartão: comanda por nome; cartão que ganhou nome continua nos cartões
+  const porNome = abertas.filter((c) => c.nome && c.mesaId === null && c.cartao === null && !c.balcao);
+  const cartoes = abertas.filter((c) => c.cartao !== null && c.mesaId === null && !c.balcao);
   const n = Number(numero);
   const numeroOk = numero.trim() !== '' && Number.isInteger(n) && n > 0;
   const nomeLimpo = nome.trim();
@@ -112,7 +113,7 @@ export function MapaMesas({ mesas, abertas, contas, aoAbrirMesa, aoAbrirCartao, 
         {cartoes.map((c) => (
           <li key={c.id}>
             <button type="button" style={BOTAO} className={`cartao status-${statusComanda(c, agora)}`} onClick={() => aoVerComanda(c.id)}>
-              Cartão {c.cartao} {resumo(c)}
+              Cartão {c.cartao}{c.nome ? ` · ${c.nome}` : ''} {resumo(c)}
             </button>
           </li>
         ))}
