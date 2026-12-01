@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { normalize, type Mesa, type Pessoa } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { Impressora } from '@origem/db';
-import type { AparelhoAprovado, AparelhoPendente } from '../../../shared/api';
+import type { AparelhoAprovado, AparelhoPendente, EnderecoServidor } from '../../../shared/api';
 import { ErroTela } from './comum';
 import './telas.css';
 
@@ -130,12 +130,36 @@ function Confirmar({ texto, rotulo, aoConfirmar, aoVoltar }: { texto: string; ro
   );
 }
 
+/** QR code para o celular do garçom entrar (no topo da seção Aparelhos). */
+function QrGarcom() {
+  const [dados, setDados] = useState<EnderecoServidor | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(() => window.api.enderecoServidor()).then(
+      (d) => { if (vivo) setDados(d); },
+      (e: unknown) => { if (vivo) setAviso(msgErro(e)); },
+    );
+    return () => { vivo = false; };
+  }, []);
+  if (aviso) return <p className="nota">{aviso}</p>;
+  if (!dados) return null;
+  return (
+    <div className="qr-garcom">
+      <p><strong>Garçom: aponte o celular para o QR code</strong></p>
+      <img src={dados.qrDataUrl} alt="QR code para o garçom" width={200} height={200} />
+      <p>{dados.endereco}</p>
+    </div>
+  );
+}
+
 function Aparelhos({ pendentes, aprovados, executar }: {
   pendentes: AparelhoPendente[]; aprovados: AparelhoAprovado[]; executar: (f: () => Promise<void>, ok?: string) => Promise<boolean>;
 }) {
   const [revogando, setRevogando] = useState<AparelhoAprovado | null>(null);
   return (
     <>
+      <QrGarcom />
       <fieldset>
         <legend>Aparelhos pendentes</legend>
         {pendentes.length === 0 ? <p>Nenhum aparelho esperando aprovação.</p> : (

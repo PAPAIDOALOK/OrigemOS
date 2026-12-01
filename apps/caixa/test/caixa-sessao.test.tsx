@@ -27,10 +27,25 @@ function instalar(over: Record<string, unknown> = {}) {
     enderecoServidor: vi.fn(async () => ({ endereco: 'http://192.168.0.10:3777', qrDataUrl: 'data:image/png;base64,AAAA' })),
     comandasAbertas: vi.fn(async () => []), listarMesas: vi.fn(async () => []), listarProdutos: vi.fn(async () => []),
     listarPessoas: vi.fn(async () => []), listarImpressoras: vi.fn(async () => []),
+    aparelhosPendentes: vi.fn(async () => []), aparelhosAprovados: vi.fn(async () => []), categoriasCozinha: vi.fn(async () => []),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
   return api;
+}
+
+/** Página Caixa → Acessar caixa → botão Caixa do topo do PDV: a janela Caixa aberto. */
+async function janelaCaixa(user: ReturnType<typeof userEvent.setup>) {
+  render(<App />);
+  await user.click(await screen.findByRole('button', { name: 'Acessar caixa' }));
+  await user.click(screen.getByRole('button', { name: 'Caixa' }));
+  return screen.findByRole('dialog', { name: 'Caixa aberto' });
+}
+/** ... e Fechar o meu caixa: o resumo por forma e o dinheiro contado. */
+async function fechamento(user: ReturnType<typeof userEvent.setup>) {
+  const janela = await janelaCaixa(user);
+  await user.click(within(janela).getByRole('button', { name: 'Fechar o meu caixa' }));
+  return janela;
 }
 
 describe('Caixa (sessão)', () => {
@@ -53,25 +68,30 @@ describe('Caixa (sessão)', () => {
     expect(id).toEqual(expect.any(String));
   });
 
-  it('com caixa aberto mostra o esperado por forma e o QR do garçom', async () => {
+  it('com caixa aberto o fechamento mostra o esperado por forma, e o QR do garçom fica em Administração', async () => {
+    const user = userEvent.setup();
     instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await fechamento(user);
     const dinheiro = await screen.findByText('Dinheiro esperado');
     expect(dinheiro.parentElement?.textContent).toContain('R$ 70,00');
     expect(screen.getByText('Pix').parentElement?.textContent).toContain('R$ 30,00');
     expect(screen.getByText('Débito').parentElement?.textContent).toContain('R$ 15,00');
     expect(screen.getByText('Crédito').parentElement?.textContent).toContain('R$ 0,00');
+    expect(screen.queryByAltText('QR code para o garçom')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Sair do PDV' }));
+    await user.click(screen.getByRole('button', { name: 'Administração' }));
     expect((await screen.findByAltText('QR code para o garçom')).getAttribute('src')).toBe('data:image/png;base64,AAAA');
     expect(screen.getByText('http://192.168.0.10:3777')).toBeTruthy();
   });
 
   it('mostra o fiado a prazo entre as vendas e o recebimento de fiado por forma, só as que têm valor', async () => {
+    const user = userEvent.setup();
     instalar({ sessaoAberta: vi.fn(async () => resumo({
       porForma: { dinheiro: 2000, pix: 3000, debito: 1500, credito: 0, fiado: 4000 },
       recebimentosFiadoPorForma: { dinheiro: 1000, pix: 500, debito: 0, credito: 0 },
       suprimentosCentavos: 300, sangriasCentavos: 200, esperadoDinheiroCentavos: 8100,
     })) });
-    render(<App />);
+    await fechamento(user);
     await screen.findByText('Dinheiro esperado');
     const linhas = [...document.querySelectorAll('.resumo-caixa li')].map((li) => li.textContent!.replace(/\s+/g, ' '));
     expect(linhas).toEqual([
@@ -83,8 +103,9 @@ describe('Caixa (sessão)', () => {
   });
 
   it('sem recebimento de fiado na sessão não mostra o bloco', async () => {
+    const user = userEvent.setup();
     instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await fechamento(user);
     await screen.findByText('Dinheiro esperado');
     expect(screen.getByText('Fiado (a prazo)').parentElement?.textContent).toContain('R$ 0,00');
     expect(screen.queryByText('Recebimento de fiado')).toBeNull();
@@ -93,7 +114,7 @@ describe('Caixa (sessão)', () => {
   it('fechar pede o dinheiro contado e mostra a diferença em vermelho', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await fechamento(user);
     await user.type(await screen.findByLabelText('Dinheiro contado (R$)'), '69');
     const dif = screen.getByText(/Diferença/);
     expect(dif.textContent).toContain('−R$ 1,00');
@@ -115,7 +136,7 @@ describe('Caixa (sessão)', () => {
   it('sangria sem motivo ou com valor inválido mostra mensagem', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await janelaCaixa(user);
     await user.click(await screen.findByRole('button', { name: 'Sangria' }));
     await user.type(screen.getByLabelText('Valor (R$)'), '10');
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -132,18 +153,19 @@ describe('Caixa (sessão)', () => {
     let fechado = false; // o menu lateral também pergunta pela sessão (situação do cartão Caixa)
     const sessaoAberta = vi.fn(async () => (fechado ? null : resumo()));
     instalar({ sessaoAberta });
-    render(<App />);
+    await fechamento(user);
     await user.type(await screen.findByLabelText('Dinheiro contado (R$)'), '69');
     fechado = true;
     await user.click(screen.getByRole('button', { name: 'Fechar caixa' }));
-    await screen.findByText(/Diferença/);
+    // volta para a página Caixa, já fechada
+    await screen.findByRole('button', { name: 'Abrir caixa' });
     expect(screen.getAllByText(/Caixa fechado/)).toHaveLength(1);
   });
 
   it('cancelar a sangria limpa a mensagem de erro', async () => {
     const user = userEvent.setup();
     instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await janelaCaixa(user);
     await user.click(await screen.findByRole('button', { name: 'Sangria' }));
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Informe um valor maior que zero');
@@ -154,7 +176,7 @@ describe('Caixa (sessão)', () => {
   it('sangria pede valor e motivo', async () => {
     const user = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => resumo()) });
-    render(<App />);
+    await janelaCaixa(user);
     await user.click(await screen.findByRole('button', { name: 'Sangria' }));
     await user.type(screen.getByLabelText('Valor (R$)'), '10');
     await user.type(screen.getByLabelText('Motivo'), 'banco');

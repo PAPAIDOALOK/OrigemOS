@@ -1,0 +1,143 @@
+/* Página Caixa e PDV em tela cheia, iguais aos prints do 360giro (caixa.png, painel caixa, abertura e fechamento caixa),
+   com a paleta Origem: amarelo no lugar do rosa. */
+
+/* ---------- página Caixa (dentro da casca) ---------- */
+.tela.pagina-caixa {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  min-height: calc(100vh - 56px - 62px); text-align: center;
+}
+.pagina-caixa-logo .logo { width: 300px; height: 88px; }
+.pagina-caixa-saudacao { margin: 0; font-size: 30px; font-weight: 800; }
+.pagina-caixa-selo {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 7px 14px; border-radius: 999px;
+  font-size: 13.5px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--apagado);
+}
+.pagina-caixa-selo.aberto { border-color: color-mix(in srgb, var(--sucesso) 45%, transparent); background: var(--sucesso-suave); color: var(--texto); }
+.pagina-caixa-selo.aberto strong { color: var(--sucesso); margin-left: 4px; }
+.tela.pagina-caixa .form { align-items: stretch; width: 280px; margin: 0; text-align: left; }
+.tela.pagina-caixa .form .acoes button { flex: 1; }
+.tela.pagina-caixa button.pagina-caixa-acessar {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 30px; border-radius: var(--raio);
+  font-size: 17px; font-weight: 800; background: linear-gradient(135deg, var(--cor), var(--cor-forte));
+}
+.pdv-bolinha { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sucesso); flex-shrink: 0; }
+.pdv-bolinha.fechado { background: var(--apagado); }
+
+/* ---------- PDV ---------- */
+.pdv { display: grid; grid-template-rows: 52px 1fr auto; height: 100vh; background: var(--fundo); }
+
+.pdv-topo {
+  position: relative; display: flex; align-items: center; gap: 16px; padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--borda); background: var(--fundo);
+}
+.pdv-topo-logo .logo { width: 120px; height: 35px; display: block; }
+.pdv-topo-meio { flex: 1; margin: 0; text-align: center; font-size: 13px; color: var(--apagado); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdv-topo-meio strong { color: var(--texto); }
+.pdv-relogio { font-variant-numeric: tabular-nums; }
+.pdv-topo-acoes { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.pdv-selo {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; margin-right: 4px;
+  border: 1px solid var(--borda-forte); border-radius: 999px; color: var(--apagado); font-size: 13px; white-space: nowrap;
+}
+.pdv-selo .icone { width: 14px; height: 14px; }
+.pdv-selo.erro { border-color: var(--perigo); background: var(--perigo-suave); color: var(--perigo); font-weight: 700; }
+.pdv-icone, .pdv-botao-caixa, .pdv-sair {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; min-width: 40px; padding: 0;
+  border: 0; border-radius: 8px; background: none; color: var(--apagado); cursor: pointer;
+}
+.pdv-icone:hover, .pdv-botao-caixa:hover { background: var(--superficie-2); color: var(--texto); }
+.pdv-botao-caixa { padding: 0 12px; color: var(--texto); font-weight: 700; font-size: 14.5px; }
+.pdv-sair { width: 44px; height: 44px; background: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
+.pdv-sair:hover { background: var(--cor-forte); }
+.pdv-dica {
+  position: absolute; z-index: 5; top: calc(100% + 8px); right: 4px; display: inline-flex; align-items: center; gap: 8px; margin: 0;
+  padding: 6px 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie); color: var(--apagado);
+  font-size: 12.5px; box-shadow: var(--sombra);
+}
+.pdv-dica .icone { width: 14px; height: 14px; }
+
+.pdv-corpo { display: grid; grid-template-columns: 1fr 440px; gap: 16px; min-height: 0; padding: 16px 8px 16px 8px; }
+.pdv-esquerda { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.pdv-aviso:empty { display: none; }
+.pdv-aviso .aviso-impressao { margin: 0; }
+.pdv-barra { display: flex; align-items: center; gap: 8px; min-height: 46px; }
+.pdv-barra-espaco { flex: 1; }
+.pdv-barra-botao {
+  height: 46px; padding: 0 16px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie);
+  font-weight: 700; cursor: pointer;
+}
+.pdv-barra-botao:hover { border-color: var(--borda-forte); }
+.pdv-barra-botao.ativo { border-color: var(--cor); background: var(--cor-suave); color: var(--tinta); }
+.pdv-area {
+  flex: 1; min-height: 0; overflow: auto; padding: 16px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie);
+}
+.pdv-carrinho {
+  display: flex; flex-direction: column; min-height: 0; padding: 16px; border: 1px solid var(--borda); border-radius: var(--raio);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cor) 7%, var(--superficie)), var(--superficie) 140px);
+}
+.pdv-carrinho-titulo { margin: 0; font-size: 19px; font-weight: 800; }
+
+/* rodapé de atalhos */
+.pdv-atalhos {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; padding: 12px 16px; border-top: 1px solid var(--borda);
+  background: var(--fundo);
+}
+.pdv-atalho {
+  display: inline-flex; align-items: center; gap: 8px; padding: 2px 0; border: 0; background: none; color: var(--apagado);
+  font-size: 12px; cursor: pointer;
+}
+.pdv-atalho:hover { color: var(--texto); }
+.pdv-atalho kbd {
+  min-width: 24px; padding: 3px 6px; border-radius: 4px; background: var(--superficie-2); color: var(--texto);
+  font: 700 11px var(--fonte); text-align: center;
+}
+
+/* ---------- janelas do PDV ---------- */
+.pdv-fundo-janela {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: var(--fundo-dialogo);
+}
+.pdv-janela {
+  position: relative; width: min(672px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px 24px;
+  border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra);
+}
+.pdv-janela-x {
+  position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none;
+  color: var(--apagado); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.pdv-janela-x:hover { background: var(--superficie-2); color: var(--texto); }
+.pdv-janela-titulo { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 19px; font-weight: 800; }
+.pdv-janela-linha { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 13px; color: var(--apagado); }
+.pdv-janela-linha .icone { width: 14px; height: 14px; }
+.pdv-janela-linha strong { color: var(--texto); }
+
+.pdv-numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 0; }
+.pdv-numeros > div { padding: 12px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie-2); }
+.pdv-numeros dt { font-size: 11px; color: var(--apagado); letter-spacing: 0.02em; }
+.pdv-numeros dd { margin: 2px 0 0; font: 800 16px var(--fonte-titulo); white-space: nowrap; }
+
+.pdv-movimentos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.pdv-movimentos button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 64px;
+  border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie-2); font-weight: 700; font-size: 13px; cursor: pointer;
+}
+.pdv-movimentos button:hover { border-color: var(--cor); }
+.pdv-movimentos button .icone { width: 16px; height: 16px; }
+.pdv-movimentos button:nth-child(1) .icone { color: var(--sucesso); }
+.pdv-movimentos button:nth-child(2) .icone { color: var(--perigo); }
+.pdv-movimentos button:nth-child(3) .icone { color: var(--aviso); }
+.pdv-em-construcao { margin: 10px 0 0; color: var(--apagado); font-size: 13px; }
+.pdv-janela-caixa hr { margin: 16px 0; border: 0; border-top: 1px solid var(--borda); }
+.pdv-fechar-caixa {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; border: 0; border-radius: 8px;
+  background: linear-gradient(180deg, var(--perigo), var(--perigo-forte)); color: #fff; /* branco no vermelho, como o aviso da impressão */
+  font-weight: 700; cursor: pointer;
+}
+.pdv-fechar-caixa .icone { width: 16px; height: 16px; }
+.tela.pdv-janela-corpo { margin-top: 16px; }
+.tela.pdv-janela-corpo .form, .tela.pdv-janela-corpo .resumo-caixa { max-width: none; }
+
+@media (max-width: 1100px) {
+  .pdv-corpo { grid-template-columns: 1fr 340px; }
+  .pdv-selo { display: none; }
+}

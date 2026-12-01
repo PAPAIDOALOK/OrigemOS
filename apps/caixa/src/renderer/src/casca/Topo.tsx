@@ -17,7 +17,7 @@ export function textoSync(s: EstadoSync | null): string {
 const iniciais = (nome: string): string => nome.split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
 /** Liga e desliga a tela cheia da janela, acompanhando também o Esc do sistema. */
-function useTelaCheia(): [boolean, () => void] {
+export function useTelaCheia(): [boolean, () => void] {
   const [cheia, setCheia] = useState(() => document.fullscreenElement != null);
   useEffect(() => {
     const aoMudar = () => setCheia(document.fullscreenElement != null);

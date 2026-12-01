@@ -65,7 +65,7 @@
 .tela .resumo-caixa { list-style: none; padding: 0; max-width: 420px; }
 .tela .resumo-caixa li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--borda); font-size: 18px; }
 .tela .resumo-caixa li.grupo { padding-top: 16px; font-size: 15px; color: var(--apagado); }
-.tela .qr-garcom { margin-top: 24px; }
+.tela .qr-garcom { margin: 0 0 16px; }
 .tela.cozinha ul, .tela.cadastros ul, .tela.atacado ul { list-style: none; padding: 0; }
 .tela.cozinha li, .tela.cadastros li, .tela.atacado li { padding: 10px 0; border-bottom: 1px solid var(--borda); }
 .tela.cozinha li.falta { color: inherit; background: var(--perigo-suave); }

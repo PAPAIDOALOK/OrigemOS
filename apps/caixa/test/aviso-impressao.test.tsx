@@ -34,7 +34,7 @@ describe('resumoFila', () => {
 });
 
 describe('aviso da impressão em todas as telas', () => {
-  it('mostra os pedidos sem imprimir e o erro da impressora; clicar abre a Cozinha', async () => {
+  it('mostra os pedidos sem imprimir e o erro da impressora; clicar abre o Caixa (o PDV mostra a fila em Pedidos)', async () => {
     const user = userEvent.setup();
     const haUmMinuto = () => new Date(Date.now() - 60_000).toISOString(); // o aviso usa o relógio de verdade
     const filaImpressao = vi.fn(async () => [
@@ -55,7 +55,8 @@ describe('aviso da impressão em todas as telas', () => {
     await user.click(screen.getByRole('tab', { name: 'Insumos' }));
     expect(screen.getByRole('button', { name: /2 pedidos da cozinha sem imprimir/ })).toBeTruthy(); // segue em outra tela
     await user.click(screen.getByRole('button', { name: /pedidos da cozinha sem imprimir/ }));
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Cozinha');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Caixa');
+    expect(await screen.findByText('Entre com seu PIN')).toBeTruthy(); // sem operador, o PIN antes do caixa
   });
 
   it('fila em dia: sem aviso', async () => {

@@ -1,8 +1,6 @@
 /** Dados do menu lateral (igual ao 360giro): a ordem, os ícones e quais telas cada módulo abre. */
 
-export const TELAS = [
-  'Caixa', 'Comandas', 'Balcão', 'Cozinha', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores',
-] as const;
+export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores'] as const;
 export type Tela = (typeof TELAS)[number];
 
 export const ICONES = {
@@ -30,6 +28,15 @@ export const ICONES = {
   telaCheia: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',
   sairTelaCheia: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
   sino: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',
+  ajustes: 'M3 7h10M17 7h4M15 5v4M3 17h4M11 17h10M9 15v4',
+  sairPdv: 'M4 4h16v16H4zM14 4v16M8 9l3 3-3 3',
+  seta: 'M5 12h14M13 6l6 6-6 6',
+  cadeado: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  relogio: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  pessoa: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  entrada: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16V8M8.5 11.5 12 8l3.5 3.5',
+  saida: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8.5 12.5 12 16l3.5-3.5',
+  pausar: 'M9 5v14M15 5v14',
 } as const;
 export type NomeIcone = keyof typeof ICONES;
 
@@ -41,7 +48,7 @@ export interface ItemMenu { id: IdModulo; nome: string; icone: NomeIcone; telas:
 
 export const MENU: readonly ItemMenu[] = [
   { id: 'dashboard', nome: 'Dashboard', icone: 'dashboard', telas: [], subtitulo: 'os números de hoje' },
-  { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa', 'Balcão', 'Comandas', 'Cozinha'] },
+  { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa'] },
   { id: 'chat', nome: 'Chat', icone: 'chat', telas: [] },
   { id: 'pedidos', nome: 'Pedidos & Delivery', icone: 'pedidos', telas: [] },
   { id: 'loja', nome: 'Minha loja', icone: 'loja', telas: [] },

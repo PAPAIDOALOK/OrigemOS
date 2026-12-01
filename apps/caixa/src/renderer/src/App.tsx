@@ -3,11 +3,10 @@ import type { Pessoa } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { EstadoSync } from '../../shared/api';
 import { Estoque } from './telas/estoque/Estoque';
-import { Comandas } from './telas/Comandas';
-import { Balcao } from './telas/Balcao';
-import { Caixa } from './telas/Caixa';
 import { Cadastros } from './telas/Cadastros';
-import { AvisoImpressao, Cozinha } from './telas/Cozinha';
+import { AvisoImpressao } from './telas/Cozinha';
+import { PaginaCaixa } from './telas/pdv/PaginaCaixa';
+import { Pdv } from './telas/pdv/Pdv';
 import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
 import { EVENTO_OPERADOR } from './telas/comum';
@@ -15,11 +14,12 @@ import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos
 import { Menu } from './casca/Menu';
 import { EmConstrucao } from './casca/EmConstrucao';
 import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
+import { CascaContexto, type DadosCasca } from './casca/contexto';
 import { Topo } from './casca/Topo';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Comandas', 'Balcão', 'Clientes', 'Fornecedores'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /**
@@ -118,6 +118,8 @@ function Casca() {
   const [operador, setOperador] = useState<Pessoa | null | undefined>(undefined); // undefined: ainda perguntando ao main
   const [trocando, setTrocando] = useState(false);
   const [sync, setSync] = useState<EstadoSync | null>(null);
+  /** PDV em tela cheia (Acessar caixa): o menu e o topo da casca somem */
+  const [pdv, setPdv] = useState(false);
 
   useEffect(() => {
     Promise.resolve().then(() => window.api.operadorAtual()).then((p) => setOperador(p ?? null), () => setOperador(null));
@@ -143,6 +145,7 @@ function Casca() {
 
   const situacao = useSituacao(operador?.id);
   const [escuro, trocarTema] = useTema();
+  const casca: DadosCasca = { operador: operador ?? null, sync, escuro, trocarTema };
   const { id: ativo, tela } = aberto;
   const setTela = (t: Tela) => setAberto((a) => ({ ...a, tela: t }));
   const modulo = itemDo(ativo);
@@ -164,6 +167,7 @@ function Casca() {
       setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), aberto].slice(-MAX_HISTORICO));
       setTrocando(false);
     }
+    setPdv(false);
     setAberto({ id, tela: primeira, vez: aberto.vez + 1 });
   }
   /** "‹": primeiro a subpágina, depois o módulo anterior (na aba em que estava). */
@@ -176,18 +180,28 @@ function Casca() {
     setAberto({ ...anterior, vez: aberto.vez + 1 });
   }
 
+  // o PDV só abre com operador (a página Caixa já pediu o PIN); se ele sair (Trocar operador), volta para a página
+  if (pdv && operador) {
+    return (
+      <CascaContexto.Provider value={casca}>
+        <Pdv restaurando={restaurando} aoSair={() => setPdv(false)} aoAbrirModulo={(id) => abrir(id)} />
+      </CascaContexto.Provider>
+    );
+  }
+
   return (
+    <CascaContexto.Provider value={casca}>
     <div className="app">
       <Menu ativo={ativo} situacao={situacao} aoAbrir={(id) => abrir(id)} />
 
       <Topo
         titulo={pagina.titulo ?? modulo.nome} podeVoltar={pagina.voltar !== null || historico.length > 0} aoVoltar={voltar}
         sync={sync} escuro={escuro} aoTrocarTema={trocarTema}
-        operador={operador ?? null} aoTrocarOperador={() => { abrir('caixa', 'Comandas'); setTrocando(true); }}
+        operador={operador ?? null} aoTrocarOperador={() => { abrir('caixa'); setTrocando(true); }}
       />
 
       <main className="conteudo">
-        <AvisoImpressao aoAbrir={() => abrir('caixa', 'Cozinha')} />
+        <AvisoImpressao aoAbrir={() => abrir('caixa')} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
           <Fragment key={aberto.vez}>
             {modulo.telas.length > 1 && (
@@ -199,10 +213,11 @@ function Casca() {
             )}
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
             {/* Estoque, Clientes e Fornecedores: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || tela === 'Estoque' || tela === 'Clientes' || tela === 'Fornecedores' ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
-              || (tela === 'Caixa' ? <Caixa /> : tela === 'Comandas' ? <Comandas /> : tela === 'Balcão' ? <Balcao />
-              : tela === 'Cozinha' ? <Cozinha /> : tela === 'Equipe' ? <Cadastros parte="equipe" />
+              || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => setPdv(true)} />
+              : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />
               : tela === 'Clientes' ? <Clientes />
@@ -211,5 +226,6 @@ function Casca() {
         )}
       </main>
     </div>
+    </CascaContexto.Provider>
   );
 }
