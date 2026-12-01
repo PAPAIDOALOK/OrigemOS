@@ -1,37 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
   daParaMontar, economiaCombo, nomeAutomaticoCombo, parseReais, precoAvulsoCombo, validarCombo,
-  type Combo, type Insumo, type Produto, type PromocaoProduto, type Saldo,
+  type Combo, type Insumo, type Produto, type Saldo,
 } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import { usePagina } from '../../casca/navegacao';
 import { ErroTela } from '../comum';
 import { textoDisponivel } from './AbaCombos';
+import { centavosParaCampo, lerPromocao, LinhaQuantidade, paraCampoData, Seletor } from './pecas';
 
 export const CATEGORIA_COMBO = 'Combos e kits';
 type Passo = 1 | 2 | 3;
 type Linha = { id: string; quantidade: number };
-
-/** ISO → valor do campo datetime-local (hora local, "2026-12-05T18:00"). */
-function paraCampoData(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-const centavosParaCampo = (c: number): string => (c / 100).toFixed(2).replace('.', ',');
-
-/** Promoção do passo 2: a promoção pronta, ou o que falta (mensagem para o rodapé). */
-export function lerPromocao(preco: number | null, texto: string, inicio: string, fim: string): PromocaoProduto | string {
-  const centavos = parseReais(texto);
-  if (texto.trim() === '' || centavos === null || centavos <= 0) return 'Preço promocional inválido';
-  if (preco !== null && centavos >= preco) return 'O preço promocional precisa ser menor que o do combo';
-  const i = new Date(inicio);
-  const f = new Date(fim);
-  if (inicio === '' || fim === '' || Number.isNaN(i.getTime()) || Number.isNaN(f.getTime())) return 'Datas da promoção inválidas';
-  if (!(i.getTime() < f.getTime())) return 'O fim deve ser depois do início';
-  return { precoCentavos: centavos, inicio: i.toISOString(), fim: f.toISOString() };
-}
 
 function Passos({ passo }: { passo: Passo }) {
   const nomes = ['Os produtos', 'Nome e preço', 'Imagem'] as const;
@@ -49,68 +29,6 @@ function Passos({ passo }: { passo: Passo }) {
         );
       })}
     </ol>
-  );
-}
-
-/** Janela de escolha por cima da página: abas de categoria (só produtos), busca e a lista. */
-function Seletor<T extends { id: string; nome: string }>({ titulo, itens, categoria, detalhe, aoEscolher, aoFechar }: {
-  titulo: string; itens: T[]; categoria?: (t: T) => string; detalhe?: (t: T) => string;
-  aoEscolher: (t: T) => void; aoFechar: () => void;
-}) {
-  const [busca, setBusca] = useState('');
-  const [aba, setAba] = useState<string | null>(null);
-  const categorias = categoria ? [...new Set(itens.map(categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')) : [];
-  const termo = busca.trim().toLowerCase();
-  const mostrados = itens
-    .filter((t) => aba === null || categoria?.(t) === aba)
-    .filter((t) => termo === '' || t.nome.toLowerCase().includes(termo))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return (
-    <div className="promo-fundo">
-      <div className="promo-janela" role="dialog" aria-label={titulo}>
-        <div className="promo-janela-cabeca">
-          <h3>{titulo}</h3>
-          <button type="button" className="promo-fechar" aria-label="Fechar" onClick={aoFechar}>×</button>
-        </div>
-        {categorias.length > 0 && (
-          <div className="abas" role="tablist" aria-label="Categorias">
-            {[null, ...categorias].map((c) => (
-              <button key={c ?? ''} type="button" role="tab" aria-selected={aba === c} className={`aba${aba === c ? ' ativa' : ''}`}
-                onClick={() => setAba(c)}>{c ?? 'Todos'}</button>
-            ))}
-          </div>
-        )}
-        <input type="search" className="promo-campo" aria-label="Buscar" placeholder="Buscar pelo nome" value={busca} autoFocus
-          onChange={(e) => setBusca(e.target.value)} />
-        {mostrados.length === 0 ? <p className="promo-apagado">Nada encontrado.</p> : (
-          <ul className="promo-escolhas">
-            {mostrados.map((t) => (
-              <li key={t.id}>
-                <button type="button" className="promo-escolha" onClick={() => aoEscolher(t)}>
-                  <span>{t.nome}</span>{detalhe && <span className="promo-apagado">{detalhe(t)}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function LinhaQuantidade({ nome, detalhe, quantidade, aoMudar, aoRemover }: {
-  nome: string; detalhe?: string; quantidade: number; aoMudar: (q: number) => void; aoRemover: () => void;
-}) {
-  return (
-    <li className="promo-linha">
-      <span className="promo-linha-nome">{nome}{detalhe && <span className="promo-apagado">{detalhe}</span>}</span>
-      <span className="promo-qtd">
-        <button type="button" aria-label={`Menos ${nome}`} disabled={quantidade <= 1} onClick={() => aoMudar(quantidade - 1)}>−</button>
-        <span aria-label={`Quantidade de ${nome}`}>{quantidade}</span>
-        <button type="button" aria-label={`Mais ${nome}`} onClick={() => aoMudar(quantidade + 1)}>+</button>
-      </span>
-      <button type="button" className="promo-remover" aria-label={`Remover ${nome}`} onClick={aoRemover}>×</button>
-    </li>
   );
 }
 
@@ -169,7 +87,7 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
   const id = combo?.id ?? 'novo';
   const precoCentavos = preco.trim() === '' ? null : parseReais(preco);
   const rascunho: Produto = {
-    id, lojaId: combo?.lojaId ?? 'origem', nome: nome.trim(), categoria: categoria.trim(), precoCentavos: precoCentavos ?? 0,
+    id, lojaId: combo?.lojaId ?? 'origem', nome: nome.trim(), categoria: categoria.trim() || CATEGORIA_COMBO, precoCentavos: precoCentavos ?? 0,
     codigo: combo?.codigo ?? null, faixasPreco: combo?.faixasPreco ?? [], ficha: combo?.ficha ?? { fixos: [], grupos: [] },
     combo: composicao, promocao: null, ativo: combo?.ativo ?? true, atualizadoEm: combo?.atualizadoEm ?? '',
   };
@@ -183,7 +101,8 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
   }
 
   // passo 2
-  const promocao = comPromo ? lerPromocao(precoCentavos, promoPreco, promoInicio, promoFim) : null;
+  const promocao = comPromo
+    ? lerPromocao(precoCentavos, promoPreco, promoInicio, promoFim, 'O preço promocional precisa ser menor que o do combo') : null;
   const faltaPasso2 = !nome.trim() ? 'Falta o nome do combo'
     : precoCentavos === null || !(precoCentavos > 0) ? 'Falta o preço do combo'
     : typeof promocao === 'string' ? promocao : null;

@@ -44,17 +44,22 @@ function instalar(over: Record<string, unknown> = {}) {
 }
 
 describe('Promoções: página e aba Combos e kits', () => {
-  it('título, subtítulo e as 4 abas; as outras 3 estão em construção', async () => {
+  it('título, subtítulo e as 4 abas com ícone; só Imagens geradas está em construção', async () => {
     const user = userEvent.setup();
-    instalar();
+    instalar({ listarRegrasLeveN: vi.fn(async () => []) });
     render(<Promocoes />);
     expect(screen.getByText('Tudo que faz a loja vender mais barato o conjunto: combo, leve N e preço promocional.')).toBeTruthy();
-    const abas = within(screen.getByRole('tablist', { name: 'Promoções' })).getAllByRole('tab').map((t) => t.textContent);
-    expect(abas).toEqual(['Combos e kits', 'Leve N por X', 'Preço promocional', 'Imagens geradas']);
+    const abas = within(screen.getByRole('tablist', { name: 'Promoções' })).getAllByRole('tab');
+    expect(abas.map((t) => t.textContent)).toEqual(['Combos e kits', 'Leve N por X', 'Preço promocional', 'Imagens geradas']);
+    for (const a of abas) expect(a.querySelector('svg.icone')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Combos e kits' }).getAttribute('aria-selected')).toBe('true');
     await user.click(screen.getByRole('tab', { name: 'Leve N por X' }));
-    expect(screen.getByText('Este módulo está sendo construído. Em breve ele aparece aqui.')).toBeTruthy();
+    expect(await screen.findByText('Como funciona o Leve N por X')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'Preço promocional' }));
+    expect(await screen.findByText('Como funciona o preço promocional')).toBeTruthy();
+    expect(screen.queryByText('Este módulo está sendo construído. Em breve ele aparece aqui.')).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Imagens geradas' }));
+    expect(screen.getByText('Este módulo está sendo construído. Em breve ele aparece aqui.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Imagens geradas' })).toBeTruthy();
   });
 
@@ -276,10 +281,40 @@ describe('Editar combo', () => {
     await user.click(screen.getByRole('button', { name: 'Avançar →' }));
     await user.click(screen.getByRole('button', { name: 'Salvar combo' }));
     const p = api.salvarProduto.mock.calls[0]![0];
-    expect(p.id).toBe('c1');
-    expect(p.precoCentavos).toBe(2490);
-    expect(p.combo).toEqual(comboCerveja.combo);
+    expect(p).toEqual({ ...comboCerveja, precoCentavos: 2490, atualizadoEm: expect.any(String) });
     expect(p.atualizadoEm).not.toBe(comboCerveja.atualizadoEm);
+  });
+
+  it('Editar combo guarda código, faixas, ficha e ativo; só muda o que foi editado', async () => {
+    const user = userEvent.setup();
+    const completo = {
+      ...comboCerveja, codigo: '789100', faixasPreco: [{ aPartirDe: 3, precoUnitarioCentavos: 2300 }], ativo: false,
+      ficha: { fixos: [{ insumoId: 'i2', quantidade: 2 }], grupos: [] },
+      promocao: { precoCentavos: 2000, inicio: '2026-12-05T21:00:00.000Z', fim: '2026-12-08T03:00:00.000Z' },
+    } satisfies Produto;
+    const api = instalar({ listarProdutos: vi.fn(async () => [cerveja, gelo, completo]) });
+    render(comTopo(<Promocoes />));
+    await user.click(within(await screen.findByRole('list', { name: 'Combos' })).getAllByRole('button')[0]!);
+    await screen.findByRole('list', { name: 'Itens do combo' });
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Nome do combo' }));
+    await user.type(screen.getByRole('textbox', { name: 'Nome do combo' }), 'Balde');
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar combo' }));
+    expect(api.salvarProduto.mock.calls[0]![0]).toEqual({ ...completo, nome: 'Balde', atualizadoEm: expect.any(String) });
+  });
+
+  it('categoria apagada volta para Combos e kits ao salvar', async () => {
+    const user = userEvent.setup();
+    const api = instalar();
+    render(comTopo(<Promocoes />));
+    await user.click(within(await screen.findByRole('list', { name: 'Combos' })).getAllByRole('button')[0]!);
+    await screen.findByRole('list', { name: 'Itens do combo' });
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Categoria' }));
+    await user.click(screen.getByRole('button', { name: 'Avançar →' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar combo' }));
+    expect(api.salvarProduto.mock.calls[0]![0].categoria).toBe('Combos e kits');
   });
 });
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -23,6 +23,18 @@ import { buscarCep } from './cep';
 import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
+
+/** Preço promocional que chega pela ponte: as mesmas regras (e mensagens) das telas. */
+function validarPromocao(p: Produto): void {
+  const promo = p.promocao;
+  if (!promo) return;
+  if (!Number.isInteger(promo.precoCentavos) || promo.precoCentavos <= 0) throw new Error('Preço promocional inválido');
+  if (promo.precoCentavos >= p.precoCentavos) throw new Error('O preço promocional precisa ser menor que o normal');
+  const inicio = Date.parse(promo.inicio);
+  const fim = Date.parse(promo.fim);
+  if (Number.isNaN(inicio) || Number.isNaN(fim)) throw new Error('Datas da promoção inválidas');
+  if (!(inicio < fim)) throw new Error('O fim deve ser depois do início');
+}
 
 export interface OpcoesApi {
   /** comandas alteradas por um comando do caixa (o main avisa os celulares, a janela e roda a fila de impressão) */
@@ -97,7 +109,12 @@ export function criarApi(
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
     async salvarInsumo(i) { repo.salvarInsumo(db, { ...i, lojaId }); },
     async listarProdutos() { return repo.listarProdutos(db, lojaId); },
-    async salvarProduto(p) { gerenteNoCaixa(); repo.salvarProduto(db, { ...p, lojaId }); },
+    async salvarProduto(p) {
+      gerenteNoCaixa();
+      if (p.combo) validarCombo(p, new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])));
+      if (p.promocao) validarPromocao(p);
+      repo.salvarProduto(db, { ...p, lojaId });
+    },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
     async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
     async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { ...f, lojaId }); },

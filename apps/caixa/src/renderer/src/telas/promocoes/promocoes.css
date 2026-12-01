@@ -7,6 +7,8 @@
 .promo-titulo .icone { width: 24px; height: 24px; color: var(--tinta); }
 .promo-subtitulo { margin: 0; color: var(--apagado); }
 .tela.promocoes .abas { margin-bottom: 4px; }
+.tela.promocoes .aba { display: inline-flex; align-items: center; gap: 8px; }
+.tela.promocoes .aba .icone { width: 16px; height: 16px; }
 
 .promo-cartao {
   display: flex; flex-direction: column; gap: 12px; padding: 18px 20px;
@@ -157,7 +159,41 @@
   width: 100%; min-height: 44px; display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; text-align: left; font-weight: 600;
 }
 
+/* ---------- estados nas listas (Leve N e preço promocional) ---------- */
+.promo-selo.promo-estado-valendo { background: var(--sucesso-suave); color: var(--sucesso); }
+.promo-selo.promo-estado-agendada { background: var(--aviso-suave); color: var(--aviso); }
+.promo-selo.promo-estado-invalida { background: var(--perigo-suave); color: var(--perigo); }
+
+/* ---------- Nova regra / preço promocional ---------- */
+.promo-editor-corpo.promo-editor-corpo-largo { grid-template-columns: minmax(0, 1fr) 260px; }
+.promo-sem-margem { margin: 0; }
+.promo-cartao .promo-cartao-titulo:not(:first-child) { margin-top: 10px; }
+.promo-nome-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; }
+.promo-nome-status .promo-marcar { min-height: 40px; }
+.promo-fichas { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.tela.promocoes .promo-ficha {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--borda);
+  border-radius: 999px; background: var(--superficie-2); color: var(--texto); font-size: 13.5px; font-weight: 600;
+}
+.tela.promocoes .promo-ficha.ativa { background: var(--cor-suave); border-color: var(--cor); color: var(--tinta); }
+.tela.promocoes button.promo-ficha-x { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: inherit; font-size: 15px; }
+.promo-regra {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 10px; background: var(--superficie-2);
+}
+.promo-regra label { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.promo-campo-n { width: 70px; text-align: center; }
+.promo-vigencia { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.promo-titulo-icone { display: flex; align-items: center; gap: 8px; }
+.promo-titulo-icone .icone { color: var(--tinta); }
+.promo-titulo-icone .promo-passo-numero { background: var(--cor-suave); color: var(--tinta); }
+.promo-tabela-cartao { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.promo-tabela { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.promo-tabela th { text-align: left; color: var(--apagado); font-weight: 700; font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--borda); }
+.promo-tabela td { padding: 5px 6px; border-bottom: 1px solid var(--borda); font-variant-numeric: tabular-nums; }
+.promo-tabela tr:last-child td { border-bottom: 0; }
+.tela.promocoes button.promo-perigo { border-color: var(--perigo); color: var(--perigo); background: transparent; }
+
 @media (max-width: 900px) {
-  .promo-exemplos, .promo-promocao { grid-template-columns: 1fr; }
-  .promo-editor-corpo { grid-template-columns: 1fr; }
+  .promo-exemplos, .promo-promocao, .promo-vigencia { grid-template-columns: 1fr; }
+  .promo-editor-corpo, .promo-editor-corpo.promo-editor-corpo-largo { grid-template-columns: 1fr; }
 }

@@ -96,3 +96,38 @@ describe('salvarConfigLoja pela ponte', () => {
     await expect(api.salvarConfigLoja({ atacado: ruim })).rejects.toThrow('Horário de atacado inválido');
   });
 });
+
+describe('salvarProduto valida combo e preço promocional no main', () => {
+  const promo = (precoCentavos: number, inicio = '2026-12-05T21:00:00.000Z', fim = '2026-12-08T03:00:00.000Z') => ({ precoCentavos, inicio, fim });
+
+  it('combo: roda validarCombo contra os produtos gravados', async () => {
+    await api.entrarOperador('9999');
+    await api.salvarProduto(produto('a'));
+    await api.salvarProduto(produto('b'));
+    await api.salvarProduto(produto('kit', { combo: { componentes: [{ produtoId: 'a', quantidade: 1 }, { produtoId: 'b', quantidade: 1 }], utensilios: [] } }));
+    const combo = (componentes: { produtoId: string; quantidade: number }[]) => produto('novo', { combo: { componentes, utensilios: [] } });
+    await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1 }]))).rejects.toThrow('Um combo precisa de pelo menos 2 produtos');
+    await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1 }, { produtoId: 'sumiu', quantidade: 1 }])))
+      .rejects.toThrow('Produto do combo não encontrado');
+    await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1 }, { produtoId: 'kit', quantidade: 1 }])))
+      .rejects.toThrow('Combo não pode conter outro combo');
+    await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1.5 }, { produtoId: 'b', quantidade: 1 }])))
+      .rejects.toThrow('Quantidade inválida');
+    expect(await api.buscarProduto('novo')).toBeUndefined();
+    await api.salvarProduto(combo([{ produtoId: 'a', quantidade: 2 }]));
+    expect((await api.buscarProduto('novo'))?.combo?.componentes).toEqual([{ produtoId: 'a', quantidade: 2 }]);
+  });
+
+  it('preço promocional: inteiro > 0, menor que o normal e fim depois do início', async () => {
+    await api.entrarOperador('9999');
+    await expect(api.salvarProduto(produto('p', { promocao: promo(0) }))).rejects.toThrow('Preço promocional inválido');
+    await expect(api.salvarProduto(produto('p', { promocao: promo(899.5) }))).rejects.toThrow('Preço promocional inválido');
+    await expect(api.salvarProduto(produto('p', { promocao: promo(1000) }))).rejects.toThrow('O preço promocional precisa ser menor que o normal');
+    await expect(api.salvarProduto(produto('p', { promocao: promo(900, 'amanhã') }))).rejects.toThrow('Datas da promoção inválidas');
+    await expect(api.salvarProduto(produto('p', { promocao: promo(900, '2026-12-08T03:00:00.000Z', '2026-12-08T03:00:00.000Z') })))
+      .rejects.toThrow('O fim deve ser depois do início');
+    expect(await api.buscarProduto('p')).toBeUndefined();
+    await api.salvarProduto(produto('p', { promocao: promo(900) }));
+    expect((await api.buscarProduto('p'))?.promocao).toEqual(promo(900));
+  });
+});
