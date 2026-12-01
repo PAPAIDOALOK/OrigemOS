@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Conta, EstadoComanda, ItemLancadoEntrada, Produto } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import { useAtualizar, useComanda, useExecutor } from './comum';
@@ -24,19 +24,26 @@ export interface VendaBalcao {
  * depois de fechar ou cancelar. A comanda (sem mesa nem cartão) só é aberta no primeiro lançamento.
  */
 export function useVendaBalcao(): VendaBalcao {
-  const [comandaId, setComandaId] = useState<string>(() => crypto.randomUUID());
+  const [comandaId, setComandaIdState] = useState<string>(() => crypto.randomUUID());
   const [fim, setFim] = useState<FimDaVenda | null>(null);
   const { dados, recarregar } = useComanda(comandaId);
   const ex = useExecutor(recarregar);
+  /** a venda da vez já, sem esperar o React renderizar (o `lancar` que esperava a retomada usa este) */
+  const idAtual = useRef(comandaId);
+  /** comandas que sabemos que já existem (a retomada e as que este hook abriu): não se abre de novo */
+  const existentes = useRef(new Set<string>());
+  /** a procura da venda aberta; `lancar` espera ela terminar, para um bipe logo ao abrir cair na venda retomada */
+  const retomada = useRef<Promise<void>>(Promise.resolve());
+  const trocarVenda = useCallback((id: string) => { idAtual.current = id; setComandaIdState(id); }, []);
 
   useEffect(() => {
     let vivo = true;
-    Promise.resolve().then(() => window.api.comandasAbertas()).then((abertas) => {
+    retomada.current = Promise.resolve().then(() => window.api.comandasAbertas()).then((abertas) => {
       const antiga = abertas.filter((c) => c.balcao).sort((x, y) => x.abertaEm.localeCompare(y.abertaEm))[0];
-      if (vivo && antiga) setComandaId(antiga.id);
+      if (vivo && antiga) { existentes.current.add(antiga.id); trocarVenda(antiga.id); }
     }, () => {});
     return () => { vivo = false; };
-  }, []);
+  }, [trocarVenda]);
 
   // `dados` pode ainda ser da venda anterior logo depois de trocar o id
   const daVez = dados && dados.estado.id === comandaId ? dados : null;
@@ -44,18 +51,25 @@ export function useVendaBalcao(): VendaBalcao {
   useEffect(() => {
     if (!daVez || daVez.estado.situacao === 'aberta') return;
     setFim({ situacao: daVez.estado.situacao, totalCentavos: daVez.conta.totalCentavos });
-    setComandaId(crypto.randomUUID());
+    trocarVenda(crypto.randomUUID());
   }, [situacao, comandaId]); // só quando a situação da venda da vez muda (o resto de `daVez` muda a cada leitura)
 
   const aberta = daVez && daVez.estado.situacao === 'aberta' ? daVez : null;
 
+  if (daVez) existentes.current.add(comandaId);
+
   async function lancar(itens: ItemLancadoEntrada[]) {
     setFim(null);
-    if (!daVez) await ex.executarOuLancar(`abrir:${comandaId}`, () => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, balcao: true }));
-    await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId, loteId, itens }));
+    await retomada.current;
+    const id = idAtual.current;
+    if (!existentes.current.has(id)) {
+      await ex.executarOuLancar(`abrir:${id}`, () => ({ tipo: 'abrir', comandaId: id, mesaId: null, cartao: null, balcao: true }));
+      existentes.current.add(id);
+    }
+    await ex.executarOuLancar(`lancar:${itens.map((i) => i.id).join(',')}`, (loteId) => ({ tipo: 'lancar', comandaId: id, loteId, itens }));
   }
 
-  const novaVenda = useCallback(() => { setComandaId(crypto.randomUUID()); setFim(null); }, []);
+  const novaVenda = useCallback(() => { trocarVenda(crypto.randomUUID()); setFim(null); }, [trocarVenda]);
 
   return {
     comandaId, estado: aberta?.estado ?? null, conta: aberta?.conta ?? null, lancar,

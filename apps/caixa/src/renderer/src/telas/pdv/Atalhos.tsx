@@ -9,8 +9,8 @@ export const ATALHOS: readonly (readonly [Exclude<Atalho, 'Esc'>, string])[] = [
   ['F9', 'Devolução e troca'], ['F10', 'Fechar caixa'], ['F11', 'Tela cheia'],
 ];
 
-/** Dentro de um campo de texto só estas valem (as outras viram texto ou ficam com o campo). */
-const NO_CAMPO: readonly Atalho[] = ['Esc', 'F4', 'F10'];
+/** Dentro de um campo de texto só o `*` fica com o campo (vira texto); as teclas F e o Esc não digitam nada e valem. */
+const SO_FORA_DO_CAMPO: readonly Atalho[] = ['*'];
 
 function atalhoDe(e: KeyboardEvent): Atalho | null {
   if (e.key === 'Escape') return 'Esc';
@@ -37,7 +37,7 @@ export function useAtalhos(mapa: Partial<Record<Atalho, () => void>>): void {
       if (!atalho) return;
       const acao = ref.current[atalho];
       if (!acao) return;
-      if (emCampo(e.target) && !NO_CAMPO.includes(atalho)) return;
+      if (emCampo(e.target) && SO_FORA_DO_CAMPO.includes(atalho)) return;
       e.preventDefault();
       acao();
     };

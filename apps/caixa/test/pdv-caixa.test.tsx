@@ -289,8 +289,8 @@ describe('janela Caixa aberto', () => {
     try {
       instalar();
       await entrarNoPdv(user);
-      // a busca do Bipe começa com o foco, e dentro de um campo o F11 fica desligado
-      (document.activeElement as HTMLElement | null)?.blur();
+      // a busca do Bipe começa com o foco, e o F11 vale assim mesmo
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Buscar produto ou código de barras');
       await user.keyboard('{F11}');
       expect(pedir).toHaveBeenCalledTimes(1);
     } finally {
@@ -305,7 +305,7 @@ describe('useAtalhos', () => {
     return <input aria-label="Busca" />;
   }
 
-  it('fora de um campo todas valem; dentro de um campo só Esc, F4 e F10; Shift+F4 é o Orçamento', () => {
+  it('fora de um campo todas valem; dentro de um campo todas menos o *; Shift+F4 é o Orçamento', () => {
     const mapa = { F2: vi.fn(), F4: vi.fn(), 'Shift+F4': vi.fn(), F10: vi.fn(), '*': vi.fn(), Esc: vi.fn() };
     render(<Teste mapa={mapa} />);
     fireEvent.keyDown(document.body, { key: 'F2' });
@@ -321,7 +321,9 @@ describe('useAtalhos', () => {
     fireEvent.keyDown(campo, { key: 'F4' });
     fireEvent.keyDown(campo, { key: 'F10' });
     fireEvent.keyDown(campo, { key: 'Escape' });
-    expect(mapa.F2).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(campo, { key: 'F4', shiftKey: true });
+    expect(mapa.F2).toHaveBeenCalledTimes(2);
+    expect(mapa['Shift+F4']).toHaveBeenCalledTimes(2);
     expect(mapa['*']).toHaveBeenCalledTimes(1);
     expect(mapa.F4).toHaveBeenCalledTimes(1);
     expect(mapa.F10).toHaveBeenCalledTimes(1);

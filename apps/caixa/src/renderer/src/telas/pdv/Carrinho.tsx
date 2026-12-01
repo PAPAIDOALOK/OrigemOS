@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ATACADO_PADRAO, atacadoValeEm, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
@@ -97,23 +97,50 @@ function SeloAtacado() {
 const textoItens = (n: number): string => `${n} ${n === 1 ? 'item' : 'itens'}`;
 const textoUnidades = (n: number): string => `${n} ${n === 1 ? 'unidade' : 'unidades'}`;
 
+export const MSG_PAGOS_FICAM = 'Itens já pagos ficam: estorne o pagamento antes.';
+
+/**
+ * Cancela vários lançamentos, um `cancelar_item` cada, com o mesmo motivo e PIN. Para no primeiro que falhar
+ * (o motivo vai para `ex.erro`); tentar de novo continua de onde parou: o que já foi cancelado (agora ou antes) é pulado.
+ */
+function useCancelarLancamentos(venda: VendaBalcao) {
+  const ex = useExecutor(venda.recarregar);
+  const feitos = useRef(new Set<string>());
+  async function cancelarTodos(itens: ItemDaComanda[], d: { motivo: string; pin: string | undefined }): Promise<boolean> {
+    const jaCancelados = new Set((venda.estado?.itens ?? []).filter((i) => i.cancelado).map((i) => i.id));
+    for (const i of itens) {
+      if (feitos.current.has(i.id) || jaCancelados.has(i.id)) continue;
+      const id = await ex.executar(`cancelar_item:${i.id}`, () => ({ tipo: 'cancelar_item', comandaId: venda.comandaId, itemId: i.id, motivo: d.motivo }), d.pin);
+      if (!id) return false;
+      feitos.current.add(i.id);
+    }
+    return true;
+  }
+  return { ex, cancelarTodos };
+}
+
 /** Coluna da direita do PDV: a venda de balcão aberta, com cancelar item e o TOTAL. */
 export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Map<string, Produto> }) {
   const { estado, conta } = venda;
-  const ex = useExecutor(venda.recarregar);
+  const { ex, cancelarTodos } = useCancelarLancamentos(venda);
   const [cancelando, setCancelando] = useState<LinhaCarrinho | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const { linhas } = estado && conta ? linhasDoCarrinho(estado, conta, produtos) : { linhas: [] };
   const quantidade = linhas.reduce((t, l) => t + l.quantidade, 0);
 
   // a linha pode sumir (outra tela cancelou ou a venda acabou)
   useEffect(() => { if (!estado) setCancelando(null); }, [estado]);
 
+  /** a lixeira cancela os lançamentos da linha que não têm nada pago */
+  const cancelaveis = (l: LinhaCarrinho) => l.itens.filter((i) => i.pagas.length === 0);
+  function pedirCancelamento(l: LinhaCarrinho) {
+    ex.limparErro();
+    if (cancelaveis(l).length === 0) { setCancelando(null); setAviso(MSG_PAGOS_FICAM); return; }
+    setAviso(null);
+    setCancelando(l);
+  }
   async function cancelar(linha: LinhaCarrinho, d: { motivo: string; pin: string | undefined }) {
-    for (const i of linha.itens) {
-      const id = await ex.executar(`cancelar_item:${i.id}`, () => ({ tipo: 'cancelar_item', comandaId: venda.comandaId, itemId: i.id, motivo: d.motivo }), d.pin);
-      if (!id) return;
-    }
-    setCancelando(null);
+    if (await cancelarTodos(cancelaveis(linha), d)) setCancelando(null);
   }
 
   return (
@@ -125,9 +152,13 @@ export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Ma
       </div>
       <div className="pdv-carrinho-corpo">
         {cancelando && (
-          <PedirDados titulo={`Cancelar item: ${cancelando.quantidade}x ${cancelando.nome}`} motivo pin ocupado={ex.ocupado}
-            aoVoltar={() => { setCancelando(null); ex.limparErro(); }} aoConfirmar={(d) => void cancelar(cancelando, d)} />
+          <>
+            <PedirDados titulo={`Cancelar item: ${cancelaveis(cancelando).reduce((t, i) => t + i.quantidade, 0)}x ${cancelando.nome}`} motivo pin
+              ocupado={ex.ocupado} aoVoltar={() => { setCancelando(null); ex.limparErro(); }} aoConfirmar={(d) => void cancelar(cancelando, d)} />
+            {cancelaveis(cancelando).length < cancelando.itens.length && <p className="erro">{MSG_PAGOS_FICAM}</p>}
+          </>
         )}
+        {aviso && <p className="erro" role="alert">{aviso}</p>}
         {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
         {linhas.length === 0 ? (
           <div className="pdv-carrinho-vazio">
@@ -142,7 +173,7 @@ export function Carrinho({ venda, produtos }: { venda: VendaBalcao; produtos: Ma
                 <span className="pdv-item-nome">{l.nome}{l.detalhe && <small>{l.detalhe}</small>}</span>
                 <span className="pdv-item-preco">{reais(l.totalCentavos)}</span>
                 <button type="button" className="pdv-item-cancelar" aria-label={`Cancelar item: ${l.nome}`} title="Cancelar item"
-                  onClick={() => { ex.limparErro(); setCancelando(l); }}><Icone nome="lixeira" /></button>
+                  onClick={() => pedirCancelamento(l)}><Icone nome="lixeira" /></button>
               </li>
             ))}
           </ul>
@@ -162,20 +193,33 @@ function FimVenda({ fim }: { fim: FimDaVenda }) {
     : <p className="pdv-venda-cancelada" role="status">Venda cancelada</p>;
 }
 
+/** acima disto, a busca de combinações desiste (uma linha de balcão quase nunca tem tantos lançamentos) */
+const MAX_LANCAMENTOS_NA_BUSCA = 16;
+
 /**
- * Lançamentos a cancelar para tirar `tirar` unidades da linha: os mais recentes primeiro, cada um inteiro
- * (cancelar item cancela o lançamento todo); pagos ficam. null se não somam exatamente.
+ * Lançamentos a cancelar para tirar exatamente `tirar` unidades da linha, cada um inteiro (cancelar item cancela o
+ * lançamento todo); pagos ficam. Primeiro um lançamento do tamanho certo (o mais recente); senão, a primeira
+ * combinação que soma exato, preferindo os mais recentes. null se nenhuma soma.
  */
 export function paraCancelar(itens: ItemDaComanda[], tirar: number): ItemDaComanda[] | null {
+  const livres = itens.filter((i) => i.pagas.length === 0).reverse();
+  if (tirar <= 0) return [];
+  const exato = livres.find((i) => i.quantidade === tirar);
+  if (exato) return [exato];
+  const candidatos = livres.filter((i) => i.quantidade < tirar).slice(0, MAX_LANCAMENTOS_NA_BUSCA);
   const escolhidos: ItemDaComanda[] = [];
-  let falta = tirar;
-  for (const i of [...itens].reverse()) {
-    if (falta === 0) break;
-    if (i.pagas.length > 0 || i.quantidade > falta) continue;
-    escolhidos.push(i);
-    falta -= i.quantidade;
-  }
-  return falta === 0 ? escolhidos : null;
+  const buscar = (k: number, falta: number): boolean => {
+    if (falta === 0) return true;
+    for (let j = k; j < candidatos.length; j++) {
+      const i = candidatos[j]!;
+      if (i.quantidade > falta) continue;
+      escolhidos.push(i);
+      if (buscar(j + 1, falta - i.quantidade)) return true;
+      escolhidos.pop();
+    }
+    return false;
+  };
+  return buscar(0, tirar) ? escolhidos : null;
 }
 
 /** As escolhas do combo de mais `n` unidades: o bloco da primeira unidade repetido. */
@@ -191,7 +235,7 @@ function maisEscolhasCombo(i: ItemDaComanda, n: number): EscolhaComponente[] | n
  * para menos, cancela lançamentos inteiros dela (com motivo e PIN, como cancelar item). Se não dá, diz o motivo.
  */
 export function MudarQuantidade({ venda, linha, aoFechar }: { venda: VendaBalcao; linha: LinhaCarrinho; aoFechar: () => void }) {
-  const ex = useExecutor(venda.recarregar);
+  const { ex, cancelarTodos } = useCancelarLancamentos(venda);
   const [texto, setTexto] = useState(String(linha.quantidade));
   const [erro, setErro] = useState<string | null>(null);
   const [cancelar, setCancelar] = useState<ItemDaComanda[] | null>(null);
@@ -230,11 +274,7 @@ export function MudarQuantidade({ venda, linha, aoFechar }: { venda: VendaBalcao
   }
 
   async function cancelarUnidades(d: { motivo: string; pin: string | undefined }) {
-    for (const i of cancelar ?? []) {
-      const id = await ex.executar(`cancelar_item:${i.id}`, () => ({ tipo: 'cancelar_item', comandaId: venda.comandaId, itemId: i.id, motivo: d.motivo }), d.pin);
-      if (!id) return;
-    }
-    aoFechar();
+    if (await cancelarTodos(cancelar ?? [], d)) aoFechar();
   }
 
   return (

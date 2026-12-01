@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useMemo, useState, type ReactNode, type RefObject } from 'react';
 import type { ItemLancadoEntrada, Produto } from '@origem/core';
 import { LancarItem, msgErro } from '@origem/ui';
 import { Icone, Logo } from '../../casca/Menu';
@@ -29,7 +29,7 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
   /** produto bipado que tem escolhas obrigatórias (e quantas vezes, para recomeçar a escolha) */
   const [escolhendo, setEscolhendo] = useState<{ produto: Produto; vez: number } | null>(null);
   const [bipando, setBipando] = useState(false);
-  const ativos = [...produtos.values()].filter((p) => p.ativo);
+  const ativos = useMemo(() => [...produtos.values()].filter((p) => p.ativo), [produtos]);
 
   async function bipar() {
     if (bipando || texto.trim() === '') return;
