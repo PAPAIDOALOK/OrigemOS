@@ -356,7 +356,10 @@ function AtacadoNoHorario({ executar }: { executar: (f: () => Promise<void>, ok?
   async function salvar(e: FormEvent) {
     e.preventDefault();
     if (!atual) return;
-    const atacado: ConfigAtacado = { modo, inicio: inicio.trim(), fim: fim.trim(), fuso: atual.fuso };
+    // Sempre: o horário escondido fica o gravado (o que foi digitado e não aparece não pode travar o salvar)
+    const atacado: ConfigAtacado = modo === 'horario'
+      ? { modo, inicio: inicio.trim(), fim: fim.trim(), fuso: atual.fuso }
+      : { ...atual, modo };
     if (await executar(() => window.api.salvarConfigLoja({ atacado }), 'Horário do atacado salvo')) await ler();
   }
   return (

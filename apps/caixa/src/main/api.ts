@@ -210,7 +210,9 @@ export function criarApi(
     async salvarConfigLoja(mudancas) {
       gerenteNoCaixa();
       const { descontoMaximoPercentual, atacado, atacadoParaTodos } = { ...lerConfigLoja(db, lojaId), ...mudancas };
-      salvarConfigLoja(db, { lojaId, descontoMaximoPercentual, atacado, atacadoParaTodos, atualizadoEm: new Date().toISOString() });
+      // o que não veio fica como está gravado, sem validar de novo (um valor ruim da nuvem não trava outro ajuste)
+      salvarConfigLoja(db, { lojaId, descontoMaximoPercentual, atacado, atacadoParaTodos, atualizadoEm: new Date().toISOString() },
+        { desconto: mudancas.descontoMaximoPercentual === undefined, atacado: mudancas.atacado === undefined });
     },
 
     async listarRegrasLeveN() { return repo.listarRegrasLeveN(db, lojaId); },

@@ -205,11 +205,16 @@ function fusoValido(fuso: unknown): boolean {
   }
 }
 
-export function salvarConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
+/**
+ * Caminho das telas: valida e grava. `manter`: campos que vieram do que já está gravado (a tela não mexeu neles) e
+ * não são validados de novo, para um valor ruim que chegou pela nuvem não travar outro ajuste.
+ */
+export function salvarConfigLoja(db: SqlDriver, c: ConfigLojaSalva, manter: { desconto?: boolean; atacado?: boolean } = {}): void {
   const p = c.descontoMaximoPercentual;
-  if (!Number.isInteger(p) || p < 0 || p > 100) throw new Error('Limite de desconto inválido');
+  if (!manter.desconto && (!Number.isInteger(p) || p < 0 || p > 100)) throw new Error('Limite de desconto inválido');
   const a = c.atacado;
-  if ((a.modo !== 'sempre' && a.modo !== 'horario') || !horaValida(a.inicio) || !horaValida(a.fim) || !fusoValido(a.fuso)) {
+  if (!manter.atacado
+    && ((a.modo !== 'sempre' && a.modo !== 'horario') || !horaValida(a.inicio) || !horaValida(a.fim) || !fusoValido(a.fuso))) {
     throw new Error('Horário de atacado inválido');
   }
   if (c.atacadoParaTodos !== undefined && typeof c.atacadoParaTodos !== 'boolean') throw new Error('Atacado para todos inválido');

@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { parseReais, type Conta, type EstadoComanda, type Produto } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
-import { useExecutor } from './comum';
+import { MSG_PRECISA_GERENTE, nomeDoItem, useExecutor } from './comum';
 import './telas.css';
-
-const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
 
 /** Valor digitado: R$ em centavos; % como número (aceita vírgula), de 0 a 100. null = inválido. */
 function lerValor(tipo: 'reais' | 'percentual', txt: string): number | null {
@@ -34,10 +32,8 @@ export function Desconto({ estado, conta, produtos, recarregar, aoFechar }: {
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
 
-  const nomeDe = (id: string) => {
-    const it = estado.itens.find((i) => i.id === id);
-    return produtos.get(it?.produtoId ?? '')?.nome ?? it?.produtoId ?? id;
-  };
+  /** o que muda o desconto pede o PIN de novo só se o caixa pedir (outro valor pode caber no limite) */
+  const mudou = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPedePin(false); setPin(''); };
   const linhas = conta.linhas.filter((l) => l.unidades.length > 0);
   const valor = lerValor(tipo, valorTxt);
   const pronto = valor !== null && motivo.trim() !== '' && (alvo === 'conta' || itemId !== '') && (!pedePin || pin.trim() !== '');
@@ -64,26 +60,26 @@ export function Desconto({ estado, conta, produtos, recarregar, aoFechar }: {
       <p><strong>Desconto</strong></p>
       <fieldset>
         <legend>Onde</legend>
-        <label className="opcao-forma"><input type="radio" name="desconto-alvo" checked={alvo === 'conta'} onChange={() => setAlvo('conta')} />Na conta</label>
-        <label className="opcao-forma"><input type="radio" name="desconto-alvo" checked={alvo === 'item'} onChange={() => setAlvo('item')} />Num item</label>
+        <label className="opcao-forma"><input type="radio" name="desconto-alvo" checked={alvo === 'conta'} onChange={() => mudou(setAlvo)('conta')} />Na conta</label>
+        <label className="opcao-forma"><input type="radio" name="desconto-alvo" checked={alvo === 'item'} onChange={() => mudou(setAlvo)('item')} />Num item</label>
       </fieldset>
       {alvo === 'item' && (
         <label>Item
-          <select value={itemId} onChange={(e) => setItemId(e.target.value)}>
+          <select value={itemId} onChange={(e) => mudou(setItemId)(e.target.value)}>
             <option value="">Escolha o item</option>
             {linhas.map((l) => (
-              <option key={l.itemId} value={l.itemId}>{`${nomeDe(l.itemId)} (${l.unidades.length})`}</option>
+              <option key={l.itemId} value={l.itemId}>{`${nomeDoItem(estado, produtos, l.itemId)} (${l.unidades.length})`}</option>
             ))}
           </select>
         </label>
       )}
       <fieldset>
         <legend>Tipo</legend>
-        <label className="opcao-forma"><input type="radio" name="desconto-tipo" checked={tipo === 'reais'} onChange={() => setTipo('reais')} />R$</label>
-        <label className="opcao-forma"><input type="radio" name="desconto-tipo" checked={tipo === 'percentual'} onChange={() => setTipo('percentual')} />%</label>
+        <label className="opcao-forma"><input type="radio" name="desconto-tipo" checked={tipo === 'reais'} onChange={() => mudou(setTipo)('reais')} />R$</label>
+        <label className="opcao-forma"><input type="radio" name="desconto-tipo" checked={tipo === 'percentual'} onChange={() => mudou(setTipo)('percentual')} />%</label>
       </fieldset>
       <label>Valor
-        <input type="text" inputMode="decimal" placeholder={tipo === 'reais' ? reais(0) : '0'} value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} />
+        <input type="text" inputMode="decimal" placeholder={tipo === 'reais' ? reais(0) : '0'} value={valorTxt} onChange={(e) => mudou(setValorTxt)(e.target.value)} />
       </label>
       <label>Motivo
         <input type="text" value={motivo} onChange={(e) => setMotivo(e.target.value)} />

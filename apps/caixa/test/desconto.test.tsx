@@ -92,6 +92,31 @@ describe('Desconto no fechamento', () => {
     expect(await screen.findByRole('heading', { name: 'Fechamento' })).toBeTruthy();
   });
 
+  it('mudar o valor, o tipo ou o alvo esconde o PIN: o desconto novo vai primeiro sem ele', async () => {
+    const user = userEvent.setup();
+    executarComando.mockImplementation(async () => { throw new Error('Precisa do PIN de um gerente'); });
+    render(<Fechamento estado={estado()} conta={conta} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Desconto' }));
+    await user.type(screen.getByLabelText('Valor'), '50');
+    await user.type(screen.getByLabelText('Motivo'), 'x');
+    const pedir = async () => {
+      await user.click(screen.getByRole('button', { name: 'Aplicar desconto' }));
+      expect(await screen.findByLabelText('PIN do gerente')).toBeTruthy();
+    };
+    await pedir();
+    await user.type(screen.getByLabelText('Valor'), '0');
+    expect(screen.queryByLabelText('PIN do gerente')).toBeNull();
+    await pedir();
+    await user.click(screen.getByRole('radio', { name: '%' }));
+    expect(screen.queryByLabelText('PIN do gerente')).toBeNull();
+    await user.clear(screen.getByLabelText('Valor'));
+    await user.type(screen.getByLabelText('Valor'), '50');
+    await pedir();
+    await user.click(screen.getByRole('radio', { name: 'Num item' }));
+    expect(screen.queryByLabelText('PIN do gerente')).toBeNull();
+    expect(chamadas().every((c) => c.pin === undefined)).toBe(true);
+  });
+
   it('outro erro do caixa aparece e não pede PIN', async () => {
     const user = userEvent.setup();
     executarComando.mockImplementationOnce(async () => { throw new Error('Desconto maior que o restante'); });

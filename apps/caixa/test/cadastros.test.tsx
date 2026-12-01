@@ -327,7 +327,8 @@ describe('Administração: atacado no horário e limite de desconto', () => {
     expect(await screen.findByText('Horário de atacado inválido')).toBeTruthy();
     await user.click(within(secao).getByRole('radio', { name: 'Sempre' }));
     await user.click(within(secao).getByRole('button', { name: 'Salvar horário' }));
-    expect(api.salvarConfigLoja).toHaveBeenLastCalledWith({ atacado: { ...ATACADO_PADRAO, inicio: '25:00', modo: 'sempre' } });
+    // o '25:00' digitado e escondido não vai: fica o horário gravado
+    expect(api.salvarConfigLoja).toHaveBeenLastCalledWith({ atacado: { ...ATACADO_PADRAO, modo: 'sempre' } });
   });
 
   it('Desconto máximo sem gerente (%) manda o número; sem gerente oferece Entrar como gerente', async () => {

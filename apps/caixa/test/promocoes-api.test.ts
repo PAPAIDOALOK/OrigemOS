@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Insumo, Produto, RegraLeveN } from '@origem/core';
-import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
+import { driverNodeSqlite, lerConfigLoja, migrar, receberConfigLoja, repo, type SqlDriver } from '@origem/db';
 import { criarApi, type ApiCaixa } from '../src/main/api';
 import { MSG_GERENTE } from '../src/main/acesso';
 import { semearPessoas } from './fixtures/pessoas';
@@ -83,5 +83,16 @@ describe('salvarConfigLoja pela ponte', () => {
     await expect(api.salvarConfigLoja({ descontoMaximoPercentual: Number.NaN })).rejects.toThrow('Limite de desconto inválido');
     await api.salvarConfigLoja({ atacado, descontoMaximoPercentual: 10 });
     expect(await api.lerConfigLoja()).toMatchObject({ atacado, descontoMaximoPercentual: 10 });
+  });
+
+  it('um atacado ruim que chegou pela nuvem não trava salvar o limite nem o Atacado para todos', async () => {
+    const ruim = { modo: 'horario', inicio: 'xx', fim: '17:00', fuso: 'America/Sao_Paulo' } as const;
+    receberConfigLoja(db, { lojaId: 'origem', descontoMaximoPercentual: 0, atacado: ruim, atualizadoEm: AGORA });
+    await api.entrarOperador('9999');
+    await api.salvarConfigLoja({ descontoMaximoPercentual: 15 });
+    await api.salvarConfigLoja({ atacadoParaTodos: false });
+    expect(lerConfigLoja(db, 'origem')).toMatchObject({ descontoMaximoPercentual: 15, atacadoParaTodos: false, atacado: ruim });
+    // mexer no próprio atacado continua validando
+    await expect(api.salvarConfigLoja({ atacado: ruim })).rejects.toThrow('Horário de atacado inválido');
   });
 });

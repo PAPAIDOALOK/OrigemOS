@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Comando, ComandoCaixa, Conta, EstadoComanda, Mesa, Pessoa, RegraLeveN } from '@origem/core';
+import type { Comando, ComandoCaixa, Conta, EstadoComanda, Mesa, Pessoa, Produto, RegraLeveN } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import './telas.css';
 
@@ -8,7 +8,7 @@ export const ATUALIZAR_MS = 60_000;
 
 /** O App escuta este evento para atualizar o "Operador: ..." quando alguém entra por uma tela. */
 export const EVENTO_OPERADOR = 'operador:mudou';
-const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
+export const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
 const TIPOS_CAIXA: readonly ComandoCaixa['tipo'][] = [
   'abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa', 'receber_fiado', 'estornar_recebimento_fiado',
 ];
@@ -63,6 +63,12 @@ export function useRegrasLeveN(): RegraLeveN[] {
   }, []);
   useAtualizar(carregar, null);
   return regras;
+}
+
+/** Nome do produto do item da comanda (o id, se o produto sumiu). */
+export function nomeDoItem(estado: EstadoComanda, produtos: Map<string, Produto>, itemId: string): string {
+  const it = estado.itens.find((i) => i.id === itemId);
+  return produtos.get(it?.produtoId ?? '')?.nome ?? it?.produtoId ?? itemId;
 }
 
 export const rotuloComanda = (c: EstadoComanda, mesas: Mesa[]): string => {
