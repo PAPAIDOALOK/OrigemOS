@@ -180,3 +180,25 @@ describe('nomeComanda', () => {
     expect(nomeComanda(estadoComanda([ev('D', { tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true })]), mesas)).toBe('Balcão');
   });
 });
+
+describe('comanda por nome', () => {
+  const mesa = (id: string, numero: number, nome: string | null) => ({ id, lojaId: 'L1', numero, nome, ativo: true, atualizadoEm: '' });
+  const porNome = (id: string, nome: string, numero: number, extra: object = {}) =>
+    ev(id, { tipo: 'comanda_aberta', mesaId: null, cartao: null, nome, numero, ...extra });
+  it('abre com nome e número; renomear troca o nome e mantém o número', () => {
+    const s = estadoComanda([porNome('N1', 'walter', 24), ev('N1', { tipo: 'comanda_renomeada', nome: 'walter cavalo' })]);
+    expect(s).toMatchObject({ nome: 'walter cavalo', numeroNome: 24, mesaId: null, cartao: null });
+  });
+  it('comanda antiga (sem nome) fica com nome e número nulos', () => {
+    expect(estadoComanda([abre()])).toMatchObject({ nome: null, numeroNome: null, contaPedidaEm: null });
+  });
+  it('conta pedida guarda o instante do último pedido', () => {
+    const pedida = ev('C1', { tipo: 'conta_pedida' });
+    expect(estadoComanda([abre(), pedida]).contaPedidaEm).toBe(pedida.criadoEm);
+  });
+  it('nomeComanda mostra o nome; com mesa, "Mesa 3 · walter"', () => {
+    const mesas = [mesa('M1', 3, null)];
+    expect(nomeComanda(estadoComanda([porNome('N1', 'walter cavalo', 1)]), mesas)).toBe('walter cavalo');
+    expect(nomeComanda(estadoComanda([porNome('N2', 'walter', 2, { mesaId: 'M1' })]), mesas)).toBe('Mesa 3 · walter');
+  });
+});

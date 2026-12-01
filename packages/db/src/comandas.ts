@@ -1,5 +1,5 @@
 import {
-  calcularBaixa, calcularBaixaCombo, calcularConta, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
+  calcularBaixa, calcularBaixaCombo, calcularConta, chaveNomeComanda, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
   saldoFiado, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
@@ -223,6 +223,15 @@ function itensExistentes(db: SqlDriver, lojaId: string, ids: string[]): Set<stri
   return new Set(linhas.map((l) => l.id));
 }
 
+/** Maior número de comanda por nome já usado na loja (0 se nenhum): o próximo é este + 1. */
+function maiorNumeroComanda(db: SqlDriver, lojaId: string): number {
+  const l = db.get<{ maior: number | null }>(
+    "SELECT MAX(CAST(json_extract(dados, '$.numero') AS INTEGER)) AS maior FROM eventos WHERE loja_id = ? AND tipo = 'comanda_aberta'",
+    [lojaId],
+  );
+  return l?.maior ?? 0;
+}
+
 function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
   const envolvidas = [cmd.comandaId];
   if (cmd.tipo === 'transferir' || cmd.tipo === 'juntar') envolvidas.push(cmd.paraComandaId);
@@ -232,14 +241,19 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     if (c) comandas.set(id, c);
   }
   const abertasPorCartao = new Map<number, string>();
-  if (cmd.tipo === 'abrir') {
-    for (const c of comandasAbertas(db, lojaId)) if (c.cartao !== null) abertasPorCartao.set(c.cartao, c.id);
+  const nomesAbertos = new Map<string, string>();
+  if (cmd.tipo === 'abrir' || cmd.tipo === 'renomear') {
+    for (const c of comandasAbertas(db, lojaId)) {
+      if (c.cartao !== null) abertasPorCartao.set(c.cartao, c.id);
+      if (c.nome) nomesAbertos.set(chaveNomeComanda(c.nome), c.id);
+    }
   }
   const linhagem = [...comandas.values()].flatMap((c) => c.itens.flatMap((i) => [i.id, ...i.origemIds]));
   const sessao = sessaoAberta(db, lojaId);
   const config = lerConfigLoja(db, lojaId);
   return {
-    comandas, abertasPorCartao,
+    comandas, abertasPorCartao, nomesAbertos,
+    maiorNumeroComanda: cmd.tipo === 'abrir' ? maiorNumeroComanda(db, lojaId) : 0,
     mesas: new Map(listarMesas(db, lojaId).filter((m) => m.ativo).map((m) => [m.id, m])),
     produtos: new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p])),
     sessaoAberta: sessao ? sessao.sessaoId : null,
@@ -342,6 +356,7 @@ function nomeComanda(c: EstadoComanda, mesas: Map<string, Mesa>): string {
   const mesa = c.mesaId === null ? undefined : mesas.get(c.mesaId);
   if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
   if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (c.nome) partes.push(c.nome);
   if (partes.length === 0 && c.balcao) partes.push('Balcão');
   return partes.join(' · ');
 }
@@ -574,7 +589,7 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
     }
 
     // itens, pagamentos ou fechamento mudaram: o acompanha segue a diferença de grupos Leve N de cada comanda envolvida
-    if (eventos.length > 0 && cmd.tipo !== 'abrir' && cmd.tipo !== 'trocar_mesa') {
+    if (eventos.length > 0 && cmd.tipo !== 'abrir' && cmd.tipo !== 'trocar_mesa' && cmd.tipo !== 'renomear') {
       for (const [id, c] of s.comandas) {
         avisos.push(...ajustarAcompanha(db, id, gruposDa(c, s), gruposDa(lerComanda(db, ctx.lojaId, id), s), s, ctx));
       }

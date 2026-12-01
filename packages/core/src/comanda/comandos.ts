@@ -2,14 +2,16 @@ import { calcularBaixa } from '../baixa';
 import { formatarReais } from '../dinheiro';
 import type { ConfigAtacado, Contexto, Produto, RegraLeveN } from '../tipos';
 import { aplicarPagamento, brutoDaLinha, calcularConta, reducoesDoItem, type Conta, type LinhaConta } from './conta';
-import { fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
+import { chaveNomeComanda, fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
 
 export type Comando =
-  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean }
+  /** `nome`: comanda por nome (1 a 40 letras, aparado); dá para abrir só com ele, sem mesa nem cartão */
+  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string | null }
+  | { tipo: 'renomear'; comandaId: string; nome: string }
   | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancadoEntrada[] }
   | { tipo: 'cancelar_item'; comandaId: string; itemId: string; motivo: string }
   | { tipo: 'transferir'; comandaId: string; paraComandaId: string; itens: { itemId: string; quantidade: number; novoItemId: string }[] }
@@ -37,6 +39,10 @@ export interface Situacao {
   regras: RegraLeveN[];
   /** acima deste % do valor em aberto do alvo, o desconto pede PIN de gerente (0 = sempre pede) */
   descontoMaximoPercentual: number;
+  /** maior `numero` já usado num comanda_aberta da loja (comanda por nome); ausente = 0. Só precisa no abrir */
+  maiorNumeroComanda?: number;
+  /** nomes das comandas abertas da loja (pela `chaveNomeComanda`) → id da comanda; ausente = nenhum. Abrir e renomear */
+  nomesAbertos?: Map<string, string>;
   /** quando a faixa de atacado vale (config da loja); ausente = sempre */
   atacado?: ConfigAtacado;
   /** o cliente da comanda pode ter preço de atacado; ausente = pode */
@@ -113,6 +119,17 @@ export function exigirDevedor(d: Devedor | undefined | null): Devedor {
     return { tipo: d.tipo, id: d.id };
   }
   throw new ErroComando('Escolha para quem fica a conta');
+}
+
+export const MSG_NOME_COMANDA = 'O nome deve ter de 1 a 40 letras';
+
+/** Nome de comanda vindo do aparelho: aparado, de 1 a 40 letras e diferente do de outra comanda aberta. */
+function nomeValido(s: Situacao, nome: unknown, comandaId: string): string {
+  const limpo = typeof nome === 'string' ? nome.trim().replace(/\s+/g, ' ') : '';
+  if (limpo.length < 1 || [...limpo].length > 40) throw new ErroComando(MSG_NOME_COMANDA);
+  const dono = s.nomesAbertos?.get(chaveNomeComanda(limpo));
+  if (dono !== undefined && dono !== comandaId) throw new ErroComando('Já existe uma comanda aberta com esse nome');
+  return limpo;
 }
 
 const quantidadeValida = (q: number): boolean => Number.isInteger(q) && q > 0;
@@ -221,15 +238,23 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
 
   switch (cmd.tipo) {
     case 'abrir': {
+      const temNome = typeof cmd.nome === 'string' && cmd.nome.trim() !== '';
       if (cmd.balcao) exigirCaixa(autor);
-      else if (cmd.mesaId == null && cmd.cartao == null) throw new ErroComando('Informe a mesa ou o cartão');
+      else if (cmd.mesaId == null && cmd.cartao == null && !temNome) throw new ErroComando('Informe a mesa, o cartão ou o nome');
       if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
       if (cmd.cartao != null && s.abertasPorCartao.has(cmd.cartao)) {
         throw new ErroComando(`Cartão ${cmd.cartao} já está aberto`);
       }
+      const nome = temNome ? nomeValido(s, cmd.nome, cmd.comandaId) : null;
       return [evento(cmd.comandaId, {
         tipo: 'comanda_aberta', mesaId: cmd.mesaId, cartao: cmd.cartao, ...(cmd.balcao ? { balcao: true } : {}),
+        ...(nome !== null ? { nome, numero: (s.maiorNumeroComanda ?? 0) + 1 } : {}),
       })];
+    }
+
+    case 'renomear': {
+      comandaAberta(s, cmd.comandaId);
+      return [evento(cmd.comandaId, { tipo: 'comanda_renomeada', nome: nomeValido(s, cmd.nome, cmd.comandaId) })];
     }
 
     case 'lancar': {
@@ -309,7 +334,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     case 'trocar_mesa': {
       const c = comandaAberta(s, cmd.comandaId);
       if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
-      if (cmd.mesaId == null && c.cartao == null && !c.balcao) throw new ErroComando('Informe a mesa ou o cartão');
+      if (cmd.mesaId == null && c.cartao == null && !c.balcao && !c.nome) throw new ErroComando('Informe a mesa ou o cartão');
       return [evento(cmd.comandaId, { tipo: 'mesa_trocada', mesaId: cmd.mesaId })];
     }
 

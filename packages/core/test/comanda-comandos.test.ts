@@ -29,7 +29,7 @@ const item = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}):
 });
 const comanda = (id: string, itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id, mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
+  fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });
@@ -64,7 +64,7 @@ describe('abrir', () => {
     expect(erro({ tipo: 'abrir', comandaId: 'C1', mesaId: 'X', cartao: null }, situacao())).toBe('Mesa não encontrada');
   });
   it('sem mesa e sem cartão', () => {
-    expect(erro({ tipo: 'abrir', comandaId: 'C1', mesaId: null, cartao: null }, situacao())).toBe('Informe a mesa ou o cartão');
+    expect(erro({ tipo: 'abrir', comandaId: 'C1', mesaId: null, cartao: null }, situacao())).toBe('Informe a mesa, o cartão ou o nome');
   });
   it('balcão: sem mesa e sem cartão, só no caixa, evento com balcao', () => {
     const [e] = decidir({ tipo: 'abrir', comandaId: 'C1', mesaId: null, cartao: null, balcao: true }, situacao(), caixa, ctx());
@@ -1079,5 +1079,65 @@ describe('descontos da comanda (tela)', () => {
     l.fazer({ tipo: 'cancelar_item', comandaId: 'C1', itemId: 'b', motivo: 'errei' });
     expect(descontosDaComanda(l.estado('C1'))).toEqual([{ descontoId: 'D1', motivo: 'cliente fiel', centavos: 107, removivel: true }]);
     expect(descontosDaComanda(l.estado('C2'))).toEqual([{ descontoId: 'D1', motivo: 'Desconto', centavos: 107, removivel: true }]);
+  });
+});
+
+describe('comanda por nome', () => {
+  const abrirNome = (nome: string, comandaId = 'C1'): Comando => ({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, nome });
+  it('abre sem mesa e sem cartão, só com o nome (aparado), e recebe o próximo número', () => {
+    const [e] = decidir(abrirNome('  walter cavalo  '), situacao([], { maiorNumeroComanda: 23 }), celular, ctx());
+    expect(e).toMatchObject({ tipo: 'comanda_aberta', mesaId: null, cartao: null, nome: 'walter cavalo', numero: 24 });
+  });
+  it('primeira comanda por nome da loja é a 1; sem nome não ganha número', () => {
+    const [e] = decidir(abrirNome('Ana'), situacao(), caixa, ctx());
+    expect(e).toMatchObject({ nome: 'Ana', numero: 1 });
+    const [m] = decidir({ tipo: 'abrir', comandaId: 'C2', mesaId: 'M1', cartao: null }, situacao(), caixa, ctx());
+    expect(m).not.toHaveProperty('nome');
+    expect(m).not.toHaveProperty('numero');
+  });
+  it('sem mesa, cartão nem nome: pede os três', () => {
+    expect(erro({ tipo: 'abrir', comandaId: 'C1', mesaId: null, cartao: null, nome: '   ' }, situacao())).toBe('Informe a mesa, o cartão ou o nome');
+  });
+  it('nome com mais de 40 letras é recusado', () => {
+    expect(erro(abrirNome('x'.repeat(41)), situacao())).toBe('O nome deve ter de 1 a 40 letras');
+    expect(decidir(abrirNome('x'.repeat(40)), situacao(), caixa, ctx())).toHaveLength(1);
+  });
+  it('nome igual ao de outra comanda aberta (sem diferenciar maiúscula e acento) é recusado', () => {
+    const s = situacao([], { nomesAbertos: new Map([['jose', 'C9']]) });
+    expect(erro(abrirNome(' JOSÉ '), s)).toBe('Já existe uma comanda aberta com esse nome');
+  });
+  it('mesa com nome: fica com a mesa e o nome', () => {
+    const [e] = decidir({ tipo: 'abrir', comandaId: 'C1', mesaId: 'M1', cartao: null, nome: 'walter' }, situacao(), caixa, ctx());
+    expect(e).toMatchObject({ mesaId: 'M1', nome: 'walter', numero: 1 });
+  });
+});
+
+describe('renomear', () => {
+  const ren = (nome: string, comandaId = 'C1'): Comando => ({ tipo: 'renomear', comandaId, nome });
+  it('renomeia a comanda aberta (caixa e celular)', () => {
+    const s = situacao([comanda('C1', [], { nome: 'walter', numeroNome: 3 })]);
+    expect(decidir(ren(' Walter Cavalo '), s, celular, ctx())[0]).toMatchObject({ tipo: 'comanda_renomeada', comandaId: 'C1', nome: 'Walter Cavalo' });
+    expect(decidir(ren('W'), s, caixa, ctx())).toHaveLength(1);
+  });
+  it('nome vazio ou longo', () => {
+    const s = situacao([comanda('C1', [])]);
+    expect(erro(ren('  '), s)).toBe('O nome deve ter de 1 a 40 letras');
+    expect(erro(ren('y'.repeat(41)), s)).toBe('O nome deve ter de 1 a 40 letras');
+  });
+  it('só comanda aberta', () => {
+    expect(erro(ren('x'), situacao([comanda('C1', [], { situacao: 'fechada' })]))).toBe('Comanda não está aberta');
+    expect(erro(ren('x'), situacao())).toBe('Comanda não encontrada');
+  });
+  it('nome de outra aberta é recusado; o próprio nome (outra grafia) pode', () => {
+    const s = situacao([comanda('C1', [], { nome: 'Marcelo' })], { nomesAbertos: new Map([['marcelo', 'C1'], ['ana', 'C2']]) });
+    expect(erro(ren('Aná'), s)).toBe('Já existe uma comanda aberta com esse nome');
+    expect(decidir(ren('MARCELO'), s, caixa, ctx())[0]).toMatchObject({ nome: 'MARCELO' });
+  });
+});
+
+describe('trocar_mesa de comanda por nome', () => {
+  it('comanda com nome pode ficar sem mesa', () => {
+    const s = situacao([comanda('C1', [], { cartao: null, mesaId: 'M1', nome: 'walter' })]);
+    expect(decidir({ tipo: 'trocar_mesa', comandaId: 'C1', mesaId: null }, s, caixa, ctx())[0]).toMatchObject({ tipo: 'mesa_trocada', mesaId: null });
   });
 });

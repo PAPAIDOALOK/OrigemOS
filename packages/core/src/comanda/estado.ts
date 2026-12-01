@@ -18,6 +18,12 @@ export interface EstadoComanda {
   id: string; mesaId: string | null; cartao: number | null; balcao: boolean;
   situacao: 'aberta' | 'fechada' | 'cancelada';
   abertaEm: string; abertaPor: string; fechadaNaSessao: string | null;
+  /** nome da comanda (aberta por nome ou renomeada); null sem nome (e em comandas antigas) */
+  nome: string | null;
+  /** número sequencial da comanda aberta por nome (o "C: 24"); null nas outras */
+  numeroNome: number | null;
+  /** instante do último pedido de conferência (o cliente pediu a conta); null se não pediu */
+  contaPedidaEm: string | null;
   /** cliente vinculado à comanda; null sem cliente (e em comandas antigas) */
   clienteId: string | null;
   itens: ItemComanda[]; pagamentos: PagamentoComanda[];
@@ -58,6 +64,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
   const estado: EstadoComanda = {
     id, mesaId: abertura.mesaId, cartao: abertura.cartao, balcao: abertura.balcao ?? false,
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
+    nome: abertura.nome ?? null, numeroNome: abertura.numero ?? null, contaPedidaEm: null,
     fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [],
   };
   for (const e of eventos) {
@@ -101,6 +108,12 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         break;
       case 'mesa_trocada':
         estado.mesaId = e.mesaId;
+        break;
+      case 'comanda_renomeada':
+        estado.nome = e.nome;
+        break;
+      case 'conta_pedida':
+        estado.contaPedidaEm = e.criadoEm;
         break;
       case 'cliente_vinculado':
         estado.clienteId = e.clienteId;
@@ -202,12 +215,21 @@ export function descontosDaComanda(c: EstadoComanda): DescontoNaComanda[] {
   return [...porId.values()].filter((d) => d.centavos > 0);
 }
 
-/** "Mesa 3 (Varanda) · Cartão 12", "Cartão 7" ou "Balcão" (painel do dono e histórico do cliente). */
+/**
+ * "Mesa 3 (Varanda) · Cartão 12", "Cartão 7", "walter cavalo", "Mesa 3 · walter" ou "Balcão" (painel do dono,
+ * histórico do cliente, impressões).
+ */
 export function nomeComanda(c: EstadoComanda, mesas: Mesa[]): string {
   const partes: string[] = [];
   const mesa = c.mesaId === null ? undefined : mesas.find((m) => m.id === c.mesaId);
   if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
   if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
+  if (c.nome) partes.push(c.nome);
   if (partes.length === 0) partes.push('Balcão');
   return partes.join(' · ');
+}
+
+/** Chave para comparar nomes de comanda: aparado, sem acento, minúsculo e com espaços simples ("  José  Silva" = "jose silva"). */
+export function chaveNomeComanda(nome: string): string {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 }

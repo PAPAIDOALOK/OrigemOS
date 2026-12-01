@@ -473,3 +473,43 @@ describe('caixa e leitura', () => {
     expect(comandasFechadasDaSessao(db, 'L1', 's1')).toEqual([]);
   });
 });
+
+describe('comanda por nome', () => {
+  const porNome = (comandaId: string, nome: string) => exec({ tipo: 'abrir', comandaId, mesaId: null, cartao: null, nome });
+  const cancelar = (comandaId: string) =>
+    exec({ tipo: 'cancelar_comanda', comandaId, motivo: 'teste' }, { ...caixa, gerente });
+
+  it('números seguem 1, 2, 3 na loja, inclusive depois de fechar uma', () => {
+    porNome('n1', 'walter');
+    porNome('n2', 'Marcelo Jr.');
+    cancelar('n1');
+    porNome('n3', 'Ana');
+    abrir('c1', 10); // sem nome: não gasta número
+    porNome('n4', 'Bia');
+    expect(['n2', 'n3', 'n4'].map((id) => lerComanda(db, 'L1', id)!.numeroNome)).toEqual([2, 3, 4]);
+    expect(lerComanda(db, 'L1', 'n1')).toMatchObject({ nome: 'walter', numeroNome: 1 });
+    expect(lerComanda(db, 'L1', 'c1')!.numeroNome).toBeNull();
+  });
+
+  it('nome de comanda aberta não repete (maiúscula/acento); depois de fechada, pode', () => {
+    porNome('n1', 'José');
+    expect(() => porNome('n2', ' jose ')).toThrow('Já existe uma comanda aberta com esse nome');
+    cancelar('n1');
+    porNome('n2', 'JOSÉ');
+    expect(lerComanda(db, 'L1', 'n2')).toMatchObject({ nome: 'JOSÉ', numeroNome: 2 });
+  });
+
+  it('renomear: grava o nome novo e recusa o de outra aberta', () => {
+    porNome('n1', 'walter');
+    porNome('n2', 'Ana');
+    exec({ tipo: 'renomear', comandaId: 'n1' , nome: 'walter cavalo' }, garcom, 'r1');
+    expect(lerComanda(db, 'L1', 'n1')!.nome).toBe('walter cavalo');
+    expect(() => exec({ tipo: 'renomear', comandaId: 'n1', nome: 'ANA' }, caixa, 'r2')).toThrow('Já existe uma comanda aberta com esse nome');
+  });
+
+  it('pedido da cozinha sai com o nome da comanda', () => {
+    porNome('n1', 'walter cavalo');
+    lancar('n1', 'lote1', [{ id: 'i1', produtoId: 'p-batata' }]);
+    expect(conteudo(fila()[0]!.conteudo)).toMatchObject({ tipo: 'pedido', comanda: 'walter cavalo' });
+  });
+});

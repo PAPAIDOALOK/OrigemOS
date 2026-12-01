@@ -30,7 +30,7 @@ const it_ = (id: string, quantidade: number, extra: Partial<ItemComanda> = {}, p
 };
 const comanda = (itens: ItemComanda[], pagamentos: EstadoComanda['pagamentos'] = []): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos, final: null, descontos: [],
+  fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos, final: null, descontos: [],
 });
 const pg = (id: string, valorCentavos: number, estornado = false) =>
   ({ id, forma: 'pix' as const, valorCentavos, recebidoCentavos: null, estornado, sessaoId: 'S1' });

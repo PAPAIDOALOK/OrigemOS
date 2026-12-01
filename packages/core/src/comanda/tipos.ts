@@ -52,7 +52,11 @@ export type Evento = {
   id: string; lojaId: string; comandaId: string | null; sessaoId: string | null;
   pessoaId: string; aparelho: string; criadoEm: string;
 } & (
-  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean }
+  /** `nome`/`numero`: só na comanda aberta por nome (número sequencial da loja, o "C: 24"); ausentes em eventos antigos */
+  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string; numero?: number }
+  | { tipo: 'comanda_renomeada'; nome: string }
+  /** a conferência da comanda foi pedida (o cliente pediu a conta) */
+  | { tipo: 'conta_pedida' }
   | { tipo: 'itens_lancados'; loteId: string; itens: ItemLancado[] }
   | { tipo: 'item_cancelado'; itemId: string; motivo: string; gerenteId: string | null }
   | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[]; reducoes: { descontoId: string; centavos: number }[][] } }[]; paraComandaId: string }

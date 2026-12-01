@@ -26,7 +26,7 @@ const item = (id: string, p: Produto, quantidade: number, extra: Partial<ItemCom
 };
 const comanda = (itens: ItemComanda[], extra: Partial<EstadoComanda> = {}): EstadoComanda => ({
   id: 'C1', mesaId: null, cartao: 1, balcao: false, situacao: 'aberta', abertaEm: '', abertaPor: 'u1',
-  fechadaNaSessao: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
+  fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null, itens, pagamentos: [], final: null, descontos: [], ...extra,
 });
 const precos = (conta: ReturnType<typeof calcularConta>, itemId: string) =>
   conta.linhas.find((l) => l.itemId === itemId)!.unidades.map((u) => u.precoCentavos);
