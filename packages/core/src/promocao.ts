@@ -29,6 +29,8 @@ export function validarCombo(p: Produto, produtos: Map<string, Produto>): void {
     const componente = produtos.get(c.produtoId);
     if (!componente) throw new Error('Produto do combo não encontrado');
     if (componente.combo) throw new Error('Combo não pode conter outro combo');
+    // o componente do combo não leva sabores: a baixa da combinação sairia errada
+    if (componente.ficha.combinacao) throw new Error('Combo não pode conter uma combinação');
   }
   const unidades = combo.componentes.reduce((t, c) => t + c.quantidade, 0);
   if (unidades < 2) throw new Error('Um combo precisa de pelo menos 2 produtos');

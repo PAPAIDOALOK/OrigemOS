@@ -143,8 +143,9 @@ export function EditorCombo({ combo, aoCancelar, aoSalvar }: { combo: Produto | 
     }
   }
 
-  // inativos também entram (um combo pode levar um item que não se vende avulso), marcados `inativo`; combo não entra
-  const escolhiveis = produtos.filter((p) => !p.combo && p.id !== combo?.id);
+  // inativos também entram (um combo pode levar um item que não se vende avulso), marcados `inativo`; combo não entra, nem
+  // combinação (meio a meio): o item do combo não leva os sabores, e a baixa sairia errada
+  const escolhiveis = produtos.filter((p) => !p.combo && !p.ficha.combinacao && p.id !== combo?.id);
   return (
     <div className="promo-editor">
       <Passos passo={passo} />

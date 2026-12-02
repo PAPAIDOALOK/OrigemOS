@@ -258,6 +258,9 @@
   color: var(--texto); font-size: 13px; font-weight: 600;
 }
 .fab-pagina .cmb-chip[aria-pressed='true'] { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+/* O preço: o cartão mostra o círculo do radio (cheio no marcado), à esquerda do título, como no print */
+.fab-opcao.cmb-preco { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.fab-opcao.cmb-preco input { position: static; opacity: 1; pointer-events: auto; grid-row: span 2; width: 16px; height: 16px; margin: 0; accent-color: var(--cor); }
 .cmb-partes-texto { margin: 8px 0 0; font-size: 13.5px; }
 .fab-pagina .cmb-adicionar { justify-content: center; }
 .cmb-insumos li { grid-template-columns: minmax(0, 1fr) auto 32px; }

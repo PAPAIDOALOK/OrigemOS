@@ -314,7 +314,7 @@ export function NovaCombinacao({ produtoId = null, restaurando, aoVoltar, aoConc
           <span className="fab-com-unidade">
             <input type="password" inputMode="numeric" autoComplete="off" aria-label="PIN do gerente" value={pinGerente} autoFocus
               onChange={(e) => setPinGerente(e.target.value)} />
-            <button type="submit" className="primario" disabled={salvando || pinGerente.trim() === ''}>Confirmar e criar</button>
+            <button type="submit" className="primario" disabled={salvando || pinGerente.trim() === ''}>{editando ? 'Confirmar e salvar' : 'Confirmar e criar'}</button>
           </span>
         </form>
       )}

@@ -354,6 +354,20 @@ describe('LancarItem: combinação (Parte 1, Parte 2…)', () => {
     expect(opcoesDa(2)).toEqual(['Calabresa', 'Frango']);
   });
 
+  it('a linha de explicação da combinação aparece embaixo do nome; sem ela, nada', async () => {
+    const u = userEvent.setup();
+    const explicada: Produto = { ...meio, ficha: { ...meio.ficha, combinacao: { ...meio.ficha.combinacao!, explicacao: 'Metade de um, metade de outro' } } };
+    const { unmount } = render(<LancarItem produtos={[explicada, batata, calabresa]} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    const h = screen.getByRole('heading', { name: 'Meio a meio' });
+    expect(h.nextElementSibling?.textContent).toBe('Metade de um, metade de outro');
+    unmount();
+    render(<LancarItem produtos={todos} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(screen.queryByText('Metade de um, metade de outro')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Meio a meio' }).nextElementSibling?.tagName).not.toBe('P');
+  });
+
   it('não adiciona sem todas as partes; trocar a parte 1 pelo sabor da parte 2 limpa a parte 2', async () => {
     const u = userEvent.setup();
     render(<LancarItem produtos={todos} aoLancar={async () => {}} />);

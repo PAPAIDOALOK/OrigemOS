@@ -248,7 +248,7 @@ export function criarApi(
       if (r.acompanha) {
         const junto = repo.buscarProduto(db, lojaId, r.acompanha.produtoId);
         if (!junto) throw new Error('Produto não encontrado');
-        if (junto.combo || junto.ficha.grupos.length > 0) throw new Error('O que vai junto não pode ter escolhas nem ser combo');
+        if (junto.combo || junto.ficha.combinacao || junto.ficha.grupos.length > 0) throw new Error('O que vai junto não pode ter escolhas nem ser combo');
       }
       repo.salvarRegraLeveN(db, { ...r, lojaId });
     },

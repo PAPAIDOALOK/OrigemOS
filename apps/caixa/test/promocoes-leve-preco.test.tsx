@@ -25,6 +25,9 @@ const lata = produto('p1', 'Cerveja lata', 'Cervejas', 1000);
 const longneck = produto('p2', 'Long neck', 'Cervejas', 1200);
 const coca = produto('p3', 'Coca lata', 'Refrigerantes', 600);
 const copo = produto('p4', 'Copo', 'Outros', 0);
+const meia = produto('p6', 'Meia a meia', 'Petiscos', 0, {
+  ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Cervejas'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+});
 const acai = produto('p5', 'Açaí', 'Sobremesas', 1500, { ficha: { fixos: [], grupos: [{ id: 'g', nome: 'Tamanho', min: 1, max: 1, opcoes: [] }] } });
 
 function instalar(over: Record<string, unknown> = {}) {
@@ -184,6 +187,33 @@ describe('aba Leve N por X', () => {
     expect(titulo()).toBe('Editar regra');
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
     expect(api.salvarRegraLeveN.mock.calls[1]![0]).toEqual({ ...r, ativa: false, atualizadoEm: expect.any(String) });
+  });
+});
+
+describe('combinação (meio a meio) fora das promoções', () => {
+  it('não vai junto num Leve N', async () => {
+    instalar({ listarProdutos: vi.fn(async () => [lata, longneck, coca, copo, acai, meia]) });
+    const user = await abrirAba('Leve N por X');
+    await user.click(await screen.findByRole('button', { name: 'Criar a primeira regra' }));
+    await user.click(screen.getByRole('button', { name: '+ Adicionar acompanhamento · clique para escolher' }));
+    const janela = screen.getByRole('dialog', { name: 'Escolher acompanhamento' });
+    expect(within(janela).getByRole('button', { name: /Coca lata/ })).toBeTruthy();
+    expect(within(janela).queryByText('Meia a meia')).toBeNull();
+  });
+
+  it('não entra no preço promocional, nem no editor nem na lista', async () => {
+    const meiaEmOferta = { ...meia, promocao: { precoCentavos: 100, inicio: PASSADO, fim: FUTURO } } satisfies Produto;
+    const lataEmOferta = { ...lata, promocao: { precoCentavos: 800, inicio: PASSADO, fim: FUTURO } } satisfies Produto;
+    instalar({ listarProdutos: vi.fn(async () => [lataEmOferta, coca, meiaEmOferta]) });
+    const user = await abrirAba('Preço promocional');
+    const lista = await screen.findByRole('list', { name: 'Preços promocionais' });
+    expect(within(lista).queryByText('Meia a meia')).toBeNull();
+    expect(within(lista).getByText('Cerveja lata')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Novo preço promocional|Pôr .* em oferta/ }));
+    await user.click(screen.getByRole('button', { name: '+ Escolher produto · clique para escolher' }));
+    const janela = screen.getByRole('dialog', { name: 'Escolher produto' });
+    expect(within(janela).getByRole('button', { name: /Coca lata/ })).toBeTruthy();
+    expect(within(janela).queryByText('Meia a meia')).toBeNull();
   });
 });
 

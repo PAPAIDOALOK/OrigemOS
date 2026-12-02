@@ -35,6 +35,14 @@ describe('validarCombo', () => {
     const eu = produto({ id: 'eu', combo: { componentes: [{ produtoId: 'eu', quantidade: 2 }], utensilios: [] } });
     expect(() => validarCombo(eu, mapa(eu))).toThrow('Combo não pode conter outro combo');
   });
+  it('não aceita uma combinação (meio a meio) dentro do combo', () => {
+    const meia = produto({
+      id: 'meia', precoCentavos: 0,
+      ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Bebidas'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+    });
+    const c = combo([{ produtoId: 'meia', quantidade: 1 }, { produtoId: 'batata', quantidade: 1 }]);
+    expect(() => validarCombo(c, mapa(meia, batata, c))).toThrow('Combo não pode conter uma combinação');
+  });
   it('quantidades inteiras maiores que zero', () => {
     const c = combo([{ produtoId: 'copao', quantidade: 1.5 }, { produtoId: 'batata', quantidade: 1 }]);
     expect(() => validarCombo(c, mapa(copao, batata, c))).toThrow('Quantidade inválida');

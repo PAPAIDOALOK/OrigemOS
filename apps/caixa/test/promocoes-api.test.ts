@@ -46,7 +46,10 @@ describe('regras Leve N pela ponte', () => {
     repo.salvarProduto(db, produto('a')); repo.salvarProduto(db, produto('b'));
     repo.salvarProduto(db, produto('kit', { combo: { componentes: [{ produtoId: 'a', quantidade: 1 }, { produtoId: 'b', quantidade: 1 }], utensilios: [] } }));
     repo.salvarProduto(db, produto('gelo'));
-    for (const id of ['copo', 'kit']) {
+    repo.salvarProduto(db, produto('meia', {
+      precoCentavos: 0, ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Bar'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+    }));
+    for (const id of ['copo', 'kit', 'meia']) {
       await expect(api.salvarRegraLeveN(regra({ acompanha: { produtoId: id, quantidade: 1 } })))
         .rejects.toThrow('O que vai junto não pode ter escolhas nem ser combo');
     }
@@ -111,6 +114,11 @@ describe('salvarProduto valida combo e preço promocional no main', () => {
       .rejects.toThrow('Produto do combo não encontrado');
     await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1 }, { produtoId: 'kit', quantidade: 1 }])))
       .rejects.toThrow('Combo não pode conter outro combo');
+    await api.salvarProduto(produto('meia', {
+      precoCentavos: 0, ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Bar'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+    }));
+    await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1 }, { produtoId: 'meia', quantidade: 1 }])))
+      .rejects.toThrow('Combo não pode conter uma combinação');
     await expect(api.salvarProduto(combo([{ produtoId: 'a', quantidade: 1.5 }, { produtoId: 'b', quantidade: 1 }])))
       .rejects.toThrow('Quantidade inválida');
     expect(await api.buscarProduto('novo')).toBeUndefined();

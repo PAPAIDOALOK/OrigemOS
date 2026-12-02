@@ -9,10 +9,12 @@ import { dec, positivo } from './Produzir';
 export interface LinhaInsumo { chave: number; insumoId: string; quantidade: string }
 /**
  * Um opcional: a categoria (o grupo de escolha, ex.: "Borda"), o nome da opção, um insumo × quantidade e o preço a mais.
- * `resto`: outros insumos que a opção já tinha (ficam).
+ * `resto`: outros insumos que a opção já tinha (ficam). `idAntigo` / `grupoAntigo`: os ids gravados da opção e do grupo
+ * dela (ao editar), para renomear sem trocar o id.
  */
 export interface LinhaOpcional {
   chave: number; categoria: string; nome: string; insumoId: string; quantidade: string; preco: string; resto: ComponenteFicha[];
+  idAntigo?: string; grupoAntigo?: string;
 }
 export interface TelaCombinacao {
   nome: string; explicacao: string; categoria: string; categorias: string[]; partes: Combinacao['partes']; preco: Combinacao['preco'];
@@ -46,7 +48,7 @@ export function lerCombinacao(p: Produto, chave: () => number): TelaCombinacao {
     opcionais: p.ficha.grupos.flatMap((g) => g.opcoes.map((o) => ({
       chave: chave(), categoria: g.nome, nome: o.nome, insumoId: o.componentes[0]?.insumoId ?? '',
       quantidade: o.componentes[0] ? dec(o.componentes[0].quantidade) : '', preco: centavosEmTexto(o.acrescimoCentavos),
-      resto: o.componentes.slice(1),
+      resto: o.componentes.slice(1), idAntigo: o.id, grupoAntigo: g.id,
     }))),
   };
 }
@@ -61,8 +63,11 @@ function livre(id: string, usados: Set<string>): string {
 
 /**
  * Os opcionais em grupos, um por categoria (a mesma categoria, sem olhar acento e caixa, vira um grupo só; min 0, max =
- * quantas opções). Os ids nascem do nome (`combinar:<categoria>` e `combinar:<categoria>:<opção>`), mas um grupo ou
- * uma opção que já existia com o mesmo nome (`antigos`) fica com o id de antes: as comandas abertas seguem valendo.
+ * quantas opções). Os ids nascem do nome (`combinar:<categoria>` e `combinar:<categoria>:<opção>`), mas o que já
+ * existia fica com o id de antes, para as comandas abertas seguirem valendo:
+ * - o grupo: o gravado com o mesmo nome; senão o grupo de onde veio a primeira linha (renomear a categoria), se ninguém
+ *   o pegou;
+ * - a opção: o id dela (renomear a opção), se a linha continua no mesmo grupo; senão a gravada com o mesmo nome.
  */
 function gruposDosOpcionais(opcionais: readonly LinhaOpcional[], antigos: readonly GrupoEscolha[]): GrupoEscolha[] {
   const porCategoria = new Map<string, LinhaOpcional[]>();
@@ -70,18 +75,25 @@ function gruposDosOpcionais(opcionais: readonly LinhaOpcional[], antigos: readon
     const k = chaveNome(o.categoria);
     porCategoria.set(k, [...(porCategoria.get(k) ?? []), o]);
   }
+  const pegos = new Set([...porCategoria.keys()].flatMap((k) => antigos.filter((g) => chaveNome(g.nome) === k).map((g) => g.id)));
   const idsGrupo = new Set<string>();
   return [...porCategoria.entries()].map(([k, ls]) => {
     const nome = ls[0]!.categoria.trim();
-    const antigo = antigos.find((g) => chaveNome(g.nome) === k);
-    const id = livre(antigo?.id ?? `combinar:${nome}`, idsGrupo);
+    const peloNome = antigos.find((g) => chaveNome(g.nome) === k);
+    const daLinha = ls[0]!.grupoAntigo;
+    const antigoId = peloNome?.id ?? (daLinha && !pegos.has(daLinha) ? daLinha : undefined);
+    if (antigoId) pegos.add(antigoId);
+    const antigo = antigos.find((g) => g.id === antigoId);
+    const id = livre(antigoId ?? `combinar:${nome}`, idsGrupo);
+    const proprios = new Set(ls.filter((o) => o.grupoAntigo === antigoId && o.idAntigo).map((o) => o.idAntigo!));
     const idsOpcao = new Set<string>();
     const opcoes = ls.map((o) => {
       const n = o.nome.trim();
-      const antiga = antigo?.opcoes.find((x) => chaveNome(x.nome) === chaveNome(n) && !idsOpcao.has(x.id));
+      const mesmo = o.idAntigo && o.grupoAntigo === antigoId && !idsOpcao.has(o.idAntigo) ? o.idAntigo : undefined;
+      const peloNomeOp = antigo?.opcoes.find((x) => chaveNome(x.nome) === chaveNome(n) && !idsOpcao.has(x.id) && !proprios.has(x.id))?.id;
       const insumo = o.insumoId === '' ? [] : [{ insumoId: o.insumoId, quantidade: positivo(o.quantidade) }];
       return {
-        id: livre(antiga?.id ?? `combinar:${nome}:${n}`, idsOpcao), nome: n, componentes: [...insumo, ...o.resto],
+        id: livre(mesmo ?? peloNomeOp ?? `combinar:${nome}:${n}`, idsOpcao), nome: n, componentes: [...insumo, ...o.resto],
         acrescimoCentavos: precoOpcional(o.preco) ?? 0,
       };
     });

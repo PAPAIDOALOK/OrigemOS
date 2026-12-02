@@ -107,7 +107,9 @@ describe('Combinar — a vista na aba Fabricação própria', () => {
     expect(screen.getByText('Crie a primeira e ela aparece no caixa e na loja online como um card, na categoria que você escolher.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Combinar' })).toBeNull();
     expect(botao('Fabricar produto')).toBeTruthy();
+    expect(titulo()).toBe('Fabricação própria');
     await user.click(botao('Voltar para fabricados'));
+    expect(titulo()).toBe('Página principal');
     expect(botao('Combinar')).toBeTruthy();
     expect(screen.queryByText('O que é Combinar')).toBeNull();
   });
@@ -375,18 +377,38 @@ describe('Editar combinação', () => {
     expect((await screen.findByRole('status')).textContent).toBe('Meia a meia: combinação salva.');
   });
 
-  it('renomear um opcional mantém o grupo; trocar o preço não mexe nos ids', async () => {
+  it('renomear um opcional e a categoria dele mantém os ids; trocar o preço também', async () => {
     const api = fakeApi({ listarProdutos: vi.fn(async () => [batata, mandioca, calabresa, cerveja, meia]) });
     const user = userEvent.setup();
     await abrirEditar(user);
     await user.clear(campo('Preço do opcional 2'));
     await user.type(campo('Preço do opcional 2'), '3,50');
+    await user.clear(campo('Nome do opcional 2'));
+    await user.type(campo('Nome do opcional 2'), 'Bacon crocante');
+    for (const k of [1, 2]) {
+      await user.clear(campo(`Categoria do opcional ${k}`));
+      await user.type(campo(`Categoria do opcional ${k}`), 'Bordas');
+    }
     await user.click(botao('Salvar combinação'));
     await waitFor(() => expect(api.salvarProduto).toHaveBeenCalledTimes(1));
     const p = api.salvarProduto.mock.calls[0]![0];
     expect(p.id).toBe('p-meia');
     expect(p.codigo).toBe('55');
+    expect(p.ficha.grupos).toHaveLength(1);
     expect(p.ficha.grupos[0]!.id).toBe('combinar:Borda');
-    expect(p.ficha.grupos[0]!.opcoes.map((o) => [o.id, o.acrescimoCentavos])).toEqual([['combinar:Borda:Cheddar', 500], ['antigo-bacon', 350]]);
+    expect(p.ficha.grupos[0]!.nome).toBe('Bordas');
+    expect(p.ficha.grupos[0]!.opcoes.map((o) => [o.id, o.nome, o.acrescimoCentavos])).toEqual([
+      ['combinar:Borda:Cheddar', 'Cheddar', 500], ['antigo-bacon', 'Bacon crocante', 350],
+    ]);
+  });
+
+  it('editando, o PIN do gerente confirma com Confirmar e salvar', async () => {
+    const api = fakeApi({ listarProdutos: vi.fn(async () => [batata, mandioca, calabresa, cerveja, meia]), operadorAtual: vi.fn(async () => beto) });
+    const user = userEvent.setup();
+    await abrirEditar(user);
+    await user.click(botao('Salvar combinação'));
+    await user.type(await screen.findByLabelText('PIN do gerente'), '1234');
+    await user.click(botao('Confirmar e salvar'));
+    await waitFor(() => expect(api.salvarProduto).toHaveBeenCalledTimes(1));
   });
 });

@@ -64,7 +64,7 @@ export function EditorLeveN({ regra, aoCancelar, aoSalvar }: { regra: RegraLeveN
   else {
     try { validarRegraLeveN(rascunho); } catch (e) { falta = msgErro(e); }
   }
-  if (!falta && junto && (junto.combo || junto.ficha.grupos.length > 0)) falta = MSG_ACOMPANHA;
+  if (!falta && junto && (junto.combo || junto.ficha.combinacao || junto.ficha.grupos.length > 0)) falta = MSG_ACOMPANHA;
 
   // a tabela usa um produto que entra na regra (o mais barato, ou o que a pessoa escolher)
   const candidatos = produtos
@@ -228,7 +228,7 @@ export function EditorLeveN({ regra, aoCancelar, aoSalvar }: { regra: RegraLeveN
       </div>
 
       {seletor && (
-        <Seletor titulo="Escolher acompanhamento" itens={produtos.filter((p) => p.ativo)} categoria={(p) => p.categoria}
+        <Seletor titulo="Escolher acompanhamento" itens={produtos.filter((p) => p.ativo && !p.ficha.combinacao)} categoria={(p) => p.categoria}
           aoFechar={() => setSeletor(false)}
           aoEscolher={(p) => { setAcompanha({ produtoId: p.id, quantidade: 1 }); setSeletor(false); }} />
       )}

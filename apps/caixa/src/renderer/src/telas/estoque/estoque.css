@@ -5,14 +5,16 @@
 .tela.estoque button { font-size: 14px; min-height: 0; }
 
 /* uma linha só, como no print: as abas à esquerda (rolam de lado se faltar espaço, nunca quebram) e o botão à direita */
-.est-topo { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-bottom: 16px; }
-.tela.estoque .est-topo .abas { flex: 0 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.est-topo { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-bottom: 16px; }
+.tela.estoque .est-topo .abas { flex: 0 1 auto; min-width: 0; margin: 0; flex-wrap: nowrap; gap: 3px; overflow-x: auto; scrollbar-width: none; }
 .tela.estoque .est-topo .abas::-webkit-scrollbar { display: none; }
-.tela.estoque .aba { flex-shrink: 0; height: 38px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
-.est-botoes { display: flex; gap: 10px; margin-left: auto; flex-shrink: 0; }
+.tela.estoque .aba { flex-shrink: 0; height: 36px; padding: 0 7px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+/* botões compactos como no print: as 8 abas e os dois botões cabem numa linha a 1366 px */
+.est-botoes { display: flex; gap: 5px; margin-left: auto; flex-shrink: 0; }
 .tela.estoque .est-botoes button {
-  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: var(--raio); font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 9px; border-radius: var(--raio); font-size: 12px; font-weight: 700; white-space: nowrap;
 }
+.tela.estoque .est-botoes button .icone { width: 15px; height: 15px; }
 .tela.estoque .est-botoes .est-secundario { background: var(--superficie); border-color: var(--borda-forte); }
 
 .est-aviso {

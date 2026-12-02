@@ -238,6 +238,8 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
         <div>
           <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>
           <h3>{prod.nome}</h3>
+          {/* a "linha de explicação" da combinação é a observação do card */}
+          {combinacao?.explicacao && <p className="lancar-explicacao" style={{ margin: '0 0 8px', color: 'var(--apagado)' }}>{combinacao.explicacao}</p>}
           {combinacao && <Partes partes={combinacao.partes} candidatos={candidatos} sabores={partes} aoMudar={setSabores} />}
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
           {combinacao && <PrecoCombinacao produto={prod} candidatos={candidatos} sabores={partes} escolhas={escolhas} />}

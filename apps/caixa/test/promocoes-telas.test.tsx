@@ -336,10 +336,13 @@ describe('Editar combo', () => {
     expect(api.salvarProduto.mock.calls[0]![0]).toEqual({ ...mudadoEmOutraTela, precoCentavos: 2490, atualizadoEm: expect.any(String) });
   });
 
-  it('o seletor mostra produtos inativos marcados (combos não)', async () => {
+  it('o seletor mostra produtos inativos marcados (combos e combinações não)', async () => {
     const user = userEvent.setup();
     const parado = produto('p9', 'Copo antigo', 'Outros', 300, { ativo: false });
-    instalar({ listarProdutos: vi.fn(async () => [cerveja, gelo, parado, comboCerveja, comboPetisco]) });
+    const meia = produto('m1', 'Meia a meia', 'Petiscos', 0, {
+      ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Petiscos'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+    });
+    instalar({ listarProdutos: vi.fn(async () => [cerveja, gelo, parado, meia, comboCerveja, comboPetisco]) });
     render(comTopo(<Promocoes />));
     await user.click(within(await screen.findByRole('list', { name: 'Combos' })).getAllByRole('button')[0]!);
     await screen.findByRole('list', { name: 'Itens do combo' });
@@ -348,6 +351,7 @@ describe('Editar combo', () => {
     expect(within(janela).getByRole('button', { name: /Copo antigo/ }).textContent).toBe('Copo antigoR$ 3,00 · inativo');
     expect(within(janela).getByRole('button', { name: /^Gelo/ }).textContent).toBe('GeloR$ 6,00');
     expect(within(janela).queryByText('Combo Petisco')).toBeNull();
+    expect(within(janela).queryByText('Meia a meia')).toBeNull();
     await user.click(within(janela).getByRole('button', { name: /Copo antigo/ }));
     expect(within(screen.getByRole('list', { name: 'Itens do combo' })).getByText('Copo antigo')).toBeTruthy();
   });

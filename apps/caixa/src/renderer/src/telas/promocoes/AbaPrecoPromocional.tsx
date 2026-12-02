@@ -30,7 +30,7 @@ export function AbaPrecoPromocional({ versao, aoNovo, aoEditar }: { versao: numb
   }, [versao]);
 
   const agora = new Date().toISOString();
-  const ofertas = (produtos ?? []).filter((p) => p.promocao).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ofertas = (produtos ?? []).filter((p) => p.promocao && !p.ficha.combinacao).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
   return (
     <div className="promo-aba">

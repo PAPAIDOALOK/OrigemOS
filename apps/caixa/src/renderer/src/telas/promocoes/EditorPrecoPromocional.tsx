@@ -124,7 +124,7 @@ export function EditorPrecoPromocional({ produto, aoCancelar, aoSalvar }: {
       </div>
 
       {seletor && (
-        <Seletor titulo="Escolher produto" itens={produtos.filter((p) => p.ativo)} categoria={(p) => p.categoria}
+        <Seletor titulo="Escolher produto" itens={produtos.filter((p) => p.ativo && !p.ficha.combinacao)} categoria={(p) => p.categoria}
           detalhe={(p) => (p.promocao ? `${reais(p.precoCentavos)} · já em oferta` : reais(p.precoCentavos))}
           aoFechar={() => setSeletor(false)}
           aoEscolher={(p) => {

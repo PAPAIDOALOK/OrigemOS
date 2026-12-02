@@ -161,6 +161,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
   return (
     <div className="tela estoque">
       {aba === 'Insumos' && <TituloDaAba titulo="Insumos" />}
+      {/* a vista Combinar mostra "Fabricação própria" no topo, como o print */}
+      {aba === 'Fabricação própria' && combinar && <TituloDaAba titulo="Fabricação própria" />}
       <div className="est-topo">
         <div className="abas" role="tablist" aria-label="Estoque">
           {ABAS_ESTOQUE.map((a) => (
