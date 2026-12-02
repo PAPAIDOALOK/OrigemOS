@@ -98,7 +98,7 @@ async function ateProducao(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Fabricar produto — a escolha', () => {
-  it('tem os dois cartões do print; Fabrico na hora fica em construção', async () => {
+  it('tem os dois cartões do print; Fabrico na hora abre o assistente dele', async () => {
     fakeApi();
     const user = userEvent.setup();
     await abrirAba(user);
@@ -116,8 +116,10 @@ describe('Fabricar produto — a escolha', () => {
     expect(naHora.textContent).toContain('Estoque: Nada sai agora. A cada venda desconta a receita do tamanho escolhido, mais o que ele acrescentou, menos o que tirou. Em ml, a unidade abre na primeira venda.');
     expect(naHora.textContent).toContain('Ex.: Produto em 3 tamanhos com um adicional opcional: o cliente escolheu o maior com o adicional; saiu a receita desse tamanho e o adicional. A vitrine mostra quantos dá para montar.');
     await user.click(naHora);
-    expect(screen.getByText('Fabrico na hora: em construção.')).toBeTruthy();
-    // o "‹" da escolha volta para a aba
+    expect(screen.getByText('Montado na hora. O cliente escolhe o que vem, e o insumo sai a cada venda.')).toBeTruthy();
+    // o "‹" do primeiro passo volta para a escolha, e o da escolha volta para a aba
+    await user.click(voltarTopo());
+    expect(screen.getByText('Como este produto é vendido?')).toBeTruthy();
     await user.click(voltarTopo());
     expect(screen.getByRole('tab', { name: 'Fabricação própria' }).getAttribute('aria-selected')).toBe('true');
   });

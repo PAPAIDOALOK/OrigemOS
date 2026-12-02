@@ -22,6 +22,7 @@ import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
 import { FabricarInsumo } from './fabricacao/FabricarInsumo';
 import { FabricarProduto } from './fabricacao/FabricarProduto';
+import { FabricoNaHora } from './fabricacao/FabricoNaHora';
 import { Produzir } from './fabricacao/Produzir';
 import '../telas.css';
 import './estoque.css';
@@ -35,7 +36,9 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
 export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
-  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string };
+  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string }
+  /** um "Montado na hora" da aba Fabricação própria, aberto no assistente */
+  | { tipo: 'montado'; id: string };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -117,6 +120,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
           ) : sub.tipo === 'fabricar-produto' ? (
             pin ? <Pagina titulo="Fabricar produto" voltar={voltar}>{pin}</Pagina>
               : <FabricarProduto restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
+          ) : sub.tipo === 'montado' ? (
+            <FabricoNaHora key={sub.id} produtoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
           ) : sub.tipo === 'produzir' ? (
             pin ? <Pagina titulo="Produzir" voltar={voltar}>{pin}</Pagina>
               : <Produzir key={sub.id} insumoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
@@ -180,7 +185,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
         <AbaProdutos {...comuns} aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
       ) : aba === 'Fabricação própria' ? (
         <AbaFabricacao vista={vista} aoVista={setVista} aoConfig={comuns.aoConfig} aoEtiquetas={() => emConstrucao('Etiquetas de preço')}
-          aoAbrirProduto={(id) => abrir({ tipo: 'produto', id })} aoAbrirInsumo={(id) => abrir({ tipo: 'insumo', id })}
+          aoAbrirProduto={(id) => abrir({ tipo: 'produto', id })} aoAbrirMontado={(id) => abrir({ tipo: 'montado', id })}
+          aoAbrirInsumo={(id) => abrir({ tipo: 'insumo', id })}
           aoProduzir={(id) => abrir({ tipo: 'produzir', id })} />
       ) : aba === 'Insumos' ? (
         <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} aoProduzir={(id) => abrir({ tipo: 'produzir', id })} />

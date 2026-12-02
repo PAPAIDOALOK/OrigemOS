@@ -53,11 +53,12 @@ export const componentesDe = (linhas: readonly Linha[]) => linhas.flatMap((l) =>
 /**
  * "O que foi usado para fabricar": a lista de ingredientes (quantidade, custo da linha, Tirar), a escolha entre os insumos
  * ativos que ainda não estão na receita e o botão tracejado. `bloqueio` esmaece tudo e põe a pílula por cima (print do
- * produto pronto, passo 3, sem o tamanho da unidade). `children` entra no fim (o custo de cada unidade).
+ * produto pronto, passo 3, sem o tamanho da unidade). `children` entra no fim (o custo de cada unidade). `marca` põe uma
+ * peça a mais em cada linha (o "dá para tirar" do fabrico na hora).
  */
-export function Ingredientes({ linhas, aoMudar, insumos, custos, bloqueio = null, children }: {
+export function Ingredientes({ linhas, aoMudar, insumos, custos, bloqueio = null, titulo = 'O que foi usado para fabricar', marca, children }: {
   linhas: readonly Linha[]; aoMudar: (ls: Linha[]) => void; insumos: Map<string, Insumo>; custos: Map<string, number>;
-  bloqueio?: string | null; children?: ReactNode;
+  bloqueio?: string | null; titulo?: string; marca?: (l: Linha, nome: string) => ReactNode; children?: ReactNode;
 }) {
   const [escolhendo, setEscolhendo] = useState(false);
   const [busca, setBusca] = useState('');
@@ -76,12 +77,12 @@ export function Ingredientes({ linhas, aoMudar, insumos, custos, bloqueio = null
 
   return (
     <div className={`fab-receita${bloqueio ? ' bloqueada' : ''}`}>
-      <h5 className="fab-titulo-receita"><IconeChef className="fab-chef-p" />O que foi usado para fabricar</h5>
+      <h5 className="fab-titulo-receita"><IconeChef className="fab-chef-p" />{titulo}</h5>
       {bloqueio && <p className="fab-pilula">{bloqueio}</p>}
       {linhas.length === 0 ? (
         <p className="fab-vazio">Nenhum insumo ainda. O custo do produto sai da soma do que você usar aqui.</p>
       ) : (
-        <ul className="fab-ingredientes" aria-label="Ingredientes">
+        <ul className={`fab-ingredientes${marca ? ' com-marca' : ''}`} aria-label="Ingredientes">
           {linhas.map((l) => {
             const i = insumos.get(l.insumoId);
             const n = i?.nome ?? l.insumoId;
@@ -95,6 +96,7 @@ export function Ingredientes({ linhas, aoMudar, insumos, custos, bloqueio = null
                     onChange={(e) => aoMudar(linhas.map((x) => (x.chave === l.chave ? { ...x, quantidade: e.target.value } : x)))} />
                   <span>{unidadeNaReceita(i)}</span>
                 </span>
+                {marca?.(l, n)}
                 <span className="fab-ing-custo">{c > 0 ? (Number.isNaN(q) ? '' : reais(Math.round(q * c))) : 'Sem custo'}</span>
                 <button type="button" className="fab-tirar" aria-label={`Tirar ${n}`}
                   onClick={() => aoMudar(linhas.filter((x) => x.chave !== l.chave))}>×</button>

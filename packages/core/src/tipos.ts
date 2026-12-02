@@ -33,6 +33,8 @@ export interface FichaTecnica {
 export interface MedidasFabrico {
   unidade: Unidade; quantidadeUnidade: number;
   tamanhos: { nome: string; quantidade: number; embalagem: ComponenteFicha | null }[];
+  /** as tarjas do produto marcadas no assistente (o produto não tem campo de tarjas); ausente = nenhuma */
+  tarjas?: Tarja[];
 }
 export interface FaixaPreco { aPartirDe: number; precoUnitarioCentavos: number }
 export interface Combo {

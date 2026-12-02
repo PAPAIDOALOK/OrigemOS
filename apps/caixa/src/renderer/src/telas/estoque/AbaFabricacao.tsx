@@ -14,10 +14,13 @@ interface Fabricado {
   fazer: number;
 }
 
-/** O insumo pronto de um produto pronto: ficha fixa de exatamente 1 unidade de um insumo com receita, sem escolhas. */
+/**
+ * O insumo pronto de um produto pronto: ficha fixa de exatamente 1 unidade de um insumo com receita, sem escolhas (e que
+ * não veio do assistente Fabrico na hora).
+ */
 function prontoDe(p: Produto, insumos: Map<string, Insumo>): string | null {
   const [c, ...resto] = p.ficha.fixos;
-  if (!c || resto.length > 0 || c.quantidade !== 1 || p.ficha.grupos.length > 0) return null;
+  if (!c || resto.length > 0 || c.quantidade !== 1 || p.ficha.grupos.length > 0 || p.ficha.fabrico) return null;
   return insumos.get(c.insumoId)?.receita ? c.insumoId : null;
 }
 
@@ -25,7 +28,7 @@ function prontoDe(p: Produto, insumos: Map<string, Insumo>): string | null {
  * O que a aba Fabricação própria lista (a mesma regra conta os itens nas Configurações do Estoque):
  * - fabricados: os insumos com receita, cada um com o produto pronto que vende 1 dele (ou nenhum). O insumo inativo
  *   só entra quando um produto ativo ainda o vende (aí aparece marcado `Inativo`, para não sumir da lista);
- * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa.
+ * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa, ou feitos no assistente Fabrico na hora.
  */
 export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[]): {
   fabricados: { insumo: Insumo & { receita: ReceitaInsumo }; produto: Produto | null }[]; montados: Produto[];
@@ -41,7 +44,7 @@ export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[])
     fabricados: is
       .filter((i): i is Insumo & { receita: ReceitaInsumo } => !!i.receita && (i.ativo || produtoDoPronto.has(i.id)))
       .map((i) => ({ insumo: i, produto: produtoDoPronto.get(i.id) ?? null })),
-    montados: ativos.filter((p) => p.ficha.fixos.length >= 2),
+    montados: ativos.filter((p) => p.ficha.fixos.length >= 2 || !!p.ficha.fabrico),
   };
 }
 
@@ -51,10 +54,11 @@ const textoFazer = (f: Fabricado) => `dá para fazer ${fmtNum(f.fazer)}${f.insum
 /**
  * Aba Fabricação própria (print `estoque fabricacao propria`): os fabricados — insumos com receita e produtos prontos,
  * estes como um item só, com o nome do produto — com o saldo do pronto, o custo de cada unidade pela receita, quanto os
- * ingredientes ainda fazem e o `Produzir`. Abaixo, os "Montados na hora": produtos com 2 ou mais insumos na ficha fixa.
+ * ingredientes ainda fazem e o `Produzir`. Abaixo, os "Montados na hora", que abrem no assistente Fabrico na hora
+ * (`aoAbrirMontado`).
  */
-export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, aoProduzir, aoEtiquetas, aoConfig }: {
-  vista: Vista; aoVista: (v: Vista) => void; aoAbrirProduto: (id: string) => void; aoAbrirInsumo: (id: string) => void;
+export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirMontado, aoAbrirInsumo, aoProduzir, aoEtiquetas, aoConfig }: {
+  vista: Vista; aoVista: (v: Vista) => void; aoAbrirProduto: (id: string) => void; aoAbrirMontado: (id: string) => void; aoAbrirInsumo: (id: string) => void;
   aoProduzir: (insumoId: string) => void; aoEtiquetas: () => void; aoConfig: () => void;
 }) {
   const [dados, setDados] = useState<{ fabricados: Fabricado[]; montados: ItemProduto[] } | null>(null);
@@ -155,7 +159,7 @@ export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, a
           {monVisiveis.length > 0 && (
             <section className="est-montados" aria-labelledby="est-montados">
               <h4 id="est-montados">Montados na hora</h4>
-              <ListaProdutos itens={monVisiveis} vista={vista} aoAbrir={aoAbrirProduto} rotulo="Montados na hora" />
+              <ListaProdutos itens={monVisiveis} vista={vista} aoAbrir={aoAbrirMontado} rotulo="Montados na hora" />
             </section>
           )}
         </>

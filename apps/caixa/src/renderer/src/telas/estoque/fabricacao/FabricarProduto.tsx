@@ -8,6 +8,7 @@ import {
   CabecaFabricar, CartaoProducao, CustoDaReceita, faltaNaProducao, IconeChef, positivo, producaoInicial, recadoDaProducao, RodapeFabricar,
   textoCustoUnidade, type ValoresProducao,
 } from './Produzir';
+import { FabricoNaHora } from './FabricoNaHora';
 import { CartaoTarjas, componentesDe, Icone, Ingredientes, Passos, quantidadesDe, tarjasEmOrdem, type Linha } from './Receita';
 import './fabricacao.css';
 
@@ -40,7 +41,8 @@ function Escolha({ aoPronto, aoNaHora }: { aoPronto: () => void; aoNaHora: () =>
 
 /**
  * Fabricar produto (prints fabricacao_novo-produto e (1) a (4)): primeiro a escolha; "Produto pronto" segue em 4 passos
- * (o produto, o tamanho, a receita de uma unidade, a produção com os preços). "Fabrico na hora" fica em construção.
+ * (o produto, o tamanho, a receita de uma unidade, a produção com os preços); "Fabrico na hora" abre o assistente dele
+ * (FabricoNaHora), e o "‹" do primeiro passo de lá volta para a escolha.
  *
  * Fabricar grava duas coisas ligadas e então produz:
  * - o insumo pronto (`un`, receita de 1 unidade, tarjas, aviso de reposição);
@@ -53,6 +55,7 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
   restaurando: boolean; aoVoltar: () => void; aoConcluir: (recado: string) => void;
 }) {
   const [etapa, setEtapa] = useState<Etapa>(0);
+  const [naHora, setNaHora] = useState(false);
   usePagina('Fabricar produto', () => (etapa === 0 ? aoVoltar() : setEtapa((etapa - 1) as Etapa)));
   const id = useId();
   const [insumos, setInsumos] = useState<Map<string, Insumo>>(new Map());
@@ -197,11 +200,12 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
   );
   const voltar = (anterior: Etapa) => <button type="button" className="fab-secundario" onClick={() => ir(anterior)}>Voltar</button>;
 
+  if (naHora) return <FabricoNaHora restaurando={restaurando} aoVoltar={() => setNaHora(false)} aoConcluir={aoConcluir} />;
   if (etapa === 0) {
     return (
       <div className="fab-pagina" ref={pagina}>
         <CabecaFabricar titulo="Fabricar produto" subtitulo="Como este produto é vendido?" />
-        <Escolha aoPronto={() => ir(1)} aoNaHora={() => emConstrucao('Fabrico na hora')} />
+        <Escolha aoPronto={() => ir(1)} aoNaHora={() => { setNota(null); setNaHora(true); }} />
         {recados}
       </div>
     );
