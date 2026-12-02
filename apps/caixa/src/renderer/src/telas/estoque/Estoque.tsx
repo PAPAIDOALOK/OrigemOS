@@ -11,6 +11,7 @@ import { LancarNota } from '../compras/LancarNota';
 import { NovaCompra } from '../compras/NovaCompra';
 import { msgErro } from '../formato';
 import { AbaAtencao } from './AbaAtencao';
+import { AbaFabricacao } from './AbaFabricacao';
 import { AbaHistorico } from './AbaHistorico';
 import { AbaInsumos } from './AbaInsumos';
 import { AbaMetricas } from './AbaMetricas';
@@ -20,6 +21,7 @@ import { IconeEst, type Vista } from './BarraEstoque';
 import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
 import { FabricarInsumo } from './fabricacao/FabricarInsumo';
+import { FabricarProduto } from './fabricacao/FabricarProduto';
 import { Produzir } from './fabricacao/Produzir';
 import '../telas.css';
 import './estoque.css';
@@ -33,7 +35,7 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
 export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
-  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'produzir'; id: string };
+  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -104,7 +106,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
 
   if (sub) {
     // compras e produção precisam de quem lança: sem operador, a subpágina mostra o pedido de PIN
-    const pin = ['nota', 'compra-sem-nota', 'fabricar-insumo', 'produzir'].includes(sub.tipo) ? exigirOperador() : null;
+    const pin = ['nota', 'compra-sem-nota', 'fabricar-insumo', 'fabricar-produto', 'produzir'].includes(sub.tipo) ? exigirOperador() : null;
     return (
       <div className="tela estoque-sub">
         {sub.tipo === 'produto' ? <SubProduto key={sub.id} id={sub.id} voltar={voltar} />
@@ -112,6 +114,9 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
           : sub.tipo === 'fabricar-insumo' ? (
             pin ? <Pagina titulo="Fabricar insumo" voltar={voltar}>{pin}</Pagina>
               : <FabricarInsumo restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
+          ) : sub.tipo === 'fabricar-produto' ? (
+            pin ? <Pagina titulo="Fabricar produto" voltar={voltar}>{pin}</Pagina>
+              : <FabricarProduto restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
           ) : sub.tipo === 'produzir' ? (
             pin ? <Pagina titulo="Produzir" voltar={voltar}>{pin}</Pagina>
               : <Produzir key={sub.id} insumoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
@@ -150,10 +155,15 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
               onClick={() => { setAba(a); setAviso(null); }}>{a}</button>
           ))}
         </div>
-        {/* o botão do canto só existe em Produtos e Insumos, como nos prints */}
-        {(aba === 'Produtos' || aba === 'Insumos') && (
+        {/* os botões do canto, como nos prints: Produtos, Insumos e Fabricação própria */}
+        {(aba === 'Produtos' || aba === 'Insumos' || aba === 'Fabricação própria') && (
           <div className="est-botoes">
-            {aba === 'Insumos' ? (
+            {aba === 'Fabricação própria' ? (
+              <>
+                <button type="button" className="est-secundario" onClick={() => emConstrucao('Combinar')}><IconeEst nome="cartoes" />Combinar</button>
+                <button type="button" className="primario" onClick={() => abrir({ tipo: 'fabricar-produto' })}><IconeEst nome="fabricar" />Fabricar produto</button>
+              </>
+            ) : aba === 'Insumos' ? (
               <>
                 <button type="button" className="est-secundario" onClick={() => abrir({ tipo: 'fabricar-insumo' })}><IconeEst nome="fabricar" />Fabricar insumo</button>
                 <button type="button" className="primario" onClick={() => abrir({ tipo: 'insumo', id: null })}><IconeEst nome="mais" />Cadastrar insumo</button>
@@ -166,9 +176,12 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
       </div>
       {aviso && <p className="est-aviso" role="status">{aviso}</p>}
 
-      {aba === 'Produtos' || aba === 'Fabricação própria' ? (
-        <AbaProdutos key={aba} fabricacao={aba === 'Fabricação própria'} {...comuns}
-          aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
+      {aba === 'Produtos' ? (
+        <AbaProdutos {...comuns} aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
+      ) : aba === 'Fabricação própria' ? (
+        <AbaFabricacao vista={vista} aoVista={setVista} aoConfig={comuns.aoConfig} aoEtiquetas={() => emConstrucao('Etiquetas de preço')}
+          aoAbrirProduto={(id) => abrir({ tipo: 'produto', id })} aoAbrirInsumo={(id) => abrir({ tipo: 'insumo', id })}
+          aoProduzir={(id) => abrir({ tipo: 'produzir', id })} />
       ) : aba === 'Insumos' ? (
         <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} aoProduzir={(id) => abrir({ tipo: 'produzir', id })} />
       )

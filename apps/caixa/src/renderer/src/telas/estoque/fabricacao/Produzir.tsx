@@ -36,7 +36,7 @@ export function CabecaFabricar({ titulo, subtitulo }: { titulo: string; subtitul
 }
 
 /** Custo base por g/ml/un numa medida que se lê: por kg, por L ou por un. */
-function textoCustoUnidade(unidade: Unidade, porUnidadeCentavos: number): string {
+export function textoCustoUnidade(unidade: Unidade, porUnidadeCentavos: number): string {
   if (unidade === 'g') return `${reais(Math.round(porUnidadeCentavos * 1000))} / kg`;
   if (unidade === 'ml') return `${reais(Math.round(porUnidadeCentavos * 1000))} / L`;
   return `${reais(Math.round(porUnidadeCentavos))} / un`;
@@ -58,12 +58,20 @@ export function CustoDaReceita({ receita, unidade, insumos, custos }: {
   );
 }
 
-/** Recado depois de produzir: o nome e os avisos de estoque (negativo nunca bloqueia, só avisa). */
-export function recadoDaProducao(nome: string, avisos: readonly Aviso[], insumos: Map<string, Insumo>): string {
-  const textos = avisos.map((a) => {
-    const n = insumos.get(a.insumoId)?.nome ?? a.insumoId;
-    return a.tipo === 'insumo_inexistente' ? `Insumo não encontrado: ${n}.` : `Estoque de ${n} ficou negativo.`;
-  });
+/** O que `produzir` devolve e o recado usa. */
+export interface ResultadoProducao { avisos: readonly Aviso[]; semCusto: readonly string[]; jaExecutado: boolean }
+
+/**
+ * Recado depois de produzir: o nome, os avisos de estoque (negativo nunca bloqueia, só avisa) e os ingredientes que
+ * entraram sem custo. Repetir a mesma produção (`jaExecutado`) não grava de novo, e o recado diz isso.
+ */
+export function recadoDaProducao(nome: string, r: ResultadoProducao, insumos: Map<string, Insumo>): string {
+  if (r.jaExecutado) return `${nome}: esta produção já estava registrada.`;
+  const nomeDe = (id: string) => insumos.get(id)?.nome ?? id;
+  const textos = r.avisos.map((a) => (a.tipo === 'insumo_inexistente' ? `Insumo não encontrado: ${nomeDe(a.insumoId)}.` : `Estoque de ${nomeDe(a.insumoId)} ficou negativo.`));
+  if (r.semCusto.length > 0) {
+    textos.push(`Sem custo ainda: ${r.semCusto.map(nomeDe).join(', ')}. O custo entrou sem ${r.semCusto.length === 1 ? 'ele' : 'eles'}.`);
+  }
   return [`${nome}: produção registrada.`, ...textos].join(' ');
 }
 
@@ -78,9 +86,12 @@ export function faltaNaProducao(v: ValoresProducao): string | null {
   return null;
 }
 
-/** Cartão "O que saiu desta vez" (print fabricacao_novo-insumo (1)): Esta quantidade, a quantidade produzida e a data. */
-export function CartaoProducao({ unidade, valores, aoMudar, children }: {
-  unidade: Unidade; valores: ValoresProducao; aoMudar: (v: ValoresProducao) => void; children?: ReactNode;
+/**
+ * Cartão "O que saiu desta vez" (print fabricacao_novo-insumo (1)); no produto pronto o print chama de "Produção"
+ * (`titulo`): Esta quantidade, a quantidade produzida e a data.
+ */
+export function CartaoProducao({ titulo = 'O que saiu desta vez', unidade, valores, aoMudar, children }: {
+  titulo?: string; unidade: Unidade; valores: ValoresProducao; aoMudar: (v: ValoresProducao) => void; children?: ReactNode;
 }) {
   const hoje = diaLocal();
   const id = useId();
@@ -93,7 +104,7 @@ export function CartaoProducao({ unidade, valores, aoMudar, children }: {
   );
   return (
     <section className="fab-cartao" aria-labelledby="fab-saiu">
-      <h4 id="fab-saiu">O que saiu desta vez</h4>
+      <h4 id="fab-saiu">{titulo}</h4>
       <p className="fab-sub">Quanto saiu e até quando vale.</p>
       <p className="fab-rotulo" id="fab-modo">Esta quantidade</p>
       <div className="fab-opcoes" role="radiogroup" aria-labelledby="fab-modo">
@@ -104,7 +115,7 @@ export function CartaoProducao({ unidade, valores, aoMudar, children }: {
         <div className="fab-campo">
           <label className="fab-rotulo" htmlFor={`${id}-qtd`}>Quantidade produzida</label>
           <span className="fab-com-unidade">
-            <input id={`${id}-qtd`} inputMode="decimal" className="fab-numero" value={valores.quantidade}
+            <input id={`${id}-qtd`} inputMode="decimal" className="fab-numero" placeholder="0" value={valores.quantidade}
               onChange={(e) => aoMudar({ ...valores, quantidade: e.target.value })} />
             <span>{unidade}</span>
           </span>
@@ -177,7 +188,7 @@ export function Produzir({ insumoId, restaurando, aoVoltar, aoConcluir }: {
       const r = await window.api.produzir({
         producaoId: producaoId.current, insumoId, quantidade: positivo(valores.quantidade), modo: valores.modo, fabricadoEm: valores.fabricadoEm,
       });
-      aoConcluir(recadoDaProducao(insumo.nome, r.avisos, insumos));
+      aoConcluir(recadoDaProducao(insumo.nome, r, insumos));
     } catch (e) {
       setErro(msgErro(e));
     } finally {

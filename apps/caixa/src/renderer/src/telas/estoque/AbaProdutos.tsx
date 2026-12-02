@@ -45,17 +45,64 @@ function baixarCsv(nome: string, texto: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000); // revogar na hora pode cortar o download
 }
 
-interface Item { produto: Produto; custo: number; fazer: number | null }
+export interface ItemProduto { produto: Produto; custo: number; fazer: number | null }
+
+/** Custo teórico (como na ficha: a primeira opção de cada grupo) e quanto dá para fazer com o saldo de hoje. */
+export function itemDoProduto(p: Produto, insumos: Map<string, Insumo>, saldos: Map<string, Saldo>, custos: Map<string, number>): ItemProduto {
+  const escolhas: Record<string, string[]> = {};
+  for (const g of p.ficha.grupos) if (g.opcoes[0]) escolhas[g.id] = [g.opcoes[0].id];
+  return { produto: p, custo: custoTeorico(p, escolhas, insumos, custos), fazer: daParaFazer(p, insumos, saldos) };
+}
+
+const fazer = (n: number | null) => (n === null ? null : `dá para fazer ${n}`);
+
+/** Os produtos em cartões ou em lista: nome, categoria, preço, custo teórico e "dá para fazer N". */
+export function ListaProdutos({ itens, vista, aoAbrir, rotulo }: {
+  itens: readonly ItemProduto[]; vista: Vista; aoAbrir: (id: string) => void; rotulo?: string;
+}) {
+  return vista === 'cartoes' ? (
+    <ul className="est-cartoes" aria-label={rotulo}>
+      {itens.map(({ produto: p, custo: c, fazer: n }) => (
+        <li key={p.id}>
+          <button type="button" className="est-cartao" onClick={() => aoAbrir(p.id)}>
+            <span className="est-cartao-nome">{p.nome}</span>
+            <span className="est-apagado">{p.categoria}</span>
+            <span className="est-cartao-numeros">
+              <strong>{reais(p.precoCentavos)}</strong>
+              <span className="est-apagado">{`Custo ${reais(c)}`}</span>
+            </span>
+            {n !== null && <span className={`est-fazer${n === 0 ? ' zero' : ''}`}>{fazer(n)}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <table className="tabela est-tabela" aria-label={rotulo}>
+      <thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Custo</th><th>Estoque</th></tr></thead>
+      <tbody>
+        {itens.map(({ produto: p, custo: c, fazer: n }) => (
+          <tr key={p.id}>
+            <td><button type="button" className="est-link" onClick={() => aoAbrir(p.id)}>{p.nome}</button></td>
+            <td>{p.categoria}</td>
+            <td>{reais(p.precoCentavos)}</td>
+            <td>{reais(c)}</td>
+            <td className={n === 0 ? 'est-zero' : ''}>{fazer(n)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 /**
- * Aba Produtos (só os ativos, como a contagem das Configurações; e Fabricação própria, com `fabricacao`: só os produtos com 2 ou mais insumos na ficha fixa).
+ * Aba Produtos (só os ativos, como a contagem das Configurações).
  * O cartão mostra nome, categoria, preço, custo teórico e quanto dá para fazer com o saldo de hoje.
  */
-export function AbaProdutos({ fabricacao = false, vista, aoVista, aoAbrir, aoContagem, aoEtiquetas, aoConfig }: {
-  fabricacao?: boolean; vista: Vista; aoVista: (v: Vista) => void;
+export function AbaProdutos({ vista, aoVista, aoAbrir, aoContagem, aoEtiquetas, aoConfig }: {
+  vista: Vista; aoVista: (v: Vista) => void;
   aoAbrir: (id: string) => void; aoContagem: () => void; aoEtiquetas: () => void; aoConfig: () => void;
 }) {
-  const [itens, setItens] = useState<Item[] | null>(null);
+  const [itens, setItens] = useState<ItemProduto[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState('');
@@ -71,18 +118,13 @@ export function AbaProdutos({ fabricacao = false, vista, aoVista, aoAbrir, aoCon
       const saldos = new Map(ss.map((s) => [s.insumoId, s]));
       const custos = new Map(Object.entries(cs));
       const lista = ps
-        .filter((p) => p.ativo && (!fabricacao || p.ficha.fixos.length >= 2))
-        .map((p): Item => {
-          // como na ficha: o custo conta a primeira opção de cada grupo
-          const escolhas: Record<string, string[]> = {};
-          for (const g of p.ficha.grupos) if (g.opcoes[0]) escolhas[g.id] = [g.opcoes[0].id];
-          return { produto: p, custo: custoTeorico(p, escolhas, insumos, custos), fazer: daParaFazer(p, insumos, saldos) };
-        })
+        .filter((p) => p.ativo)
+        .map((p) => itemDoProduto(p, insumos, saldos, custos))
         .sort((a, b) => a.produto.nome.localeCompare(b.produto.nome, 'pt-BR'));
       if (vivo) setItens(lista);
     })().catch((e: unknown) => { if (vivo) setErro(msgErro(e)); });
     return () => { vivo = false; };
-  }, [fabricacao]);
+  }, []);
 
   const todos = itens ?? [];
   const categorias = [...new Set(todos.map((i) => i.produto.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -95,53 +137,18 @@ export function AbaProdutos({ fabricacao = false, vista, aoVista, aoAbrir, aoCon
   const exportar = () => baixarCsv('estoque-produtos.csv', csvProdutos(visiveis.map((i) => ({
     nome: i.produto.nome, categoria: i.produto.categoria, precoCentavos: i.produto.precoCentavos, custoCentavos: i.custo,
   }))));
-  const fazer = (n: number | null) => (n === null ? null : `dá para fazer ${n}`);
-  const vazio = todos.length > 0 ? 'Nenhum item com estes filtros.'
-    : fabricacao ? 'Nenhum item em fabricação própria ainda.' : 'Nenhum item em estoque ainda.';
 
   return (
     <>
       <BarraEstoque
         busca={busca} aoBuscar={setBusca} categorias={categorias} categoria={categoria} aoCategoria={setCategoria}
-        custo={fabricacao ? null : custo} aoCusto={setCusto}
-        aoExportar={fabricacao ? undefined : exportar} aoContagem={fabricacao ? undefined : aoContagem}
-        aoEtiquetas={aoEtiquetas} aoConfig={aoConfig}
-        contador={`${visiveis.length} de ${todos.length} ${fabricacao ? 'fabricados' : 'produtos'}`} vista={vista} aoVista={aoVista}
+        custo={custo} aoCusto={setCusto} aoExportar={exportar} aoContagem={aoContagem} aoEtiquetas={aoEtiquetas} aoConfig={aoConfig}
+        contador={`${visiveis.length} de ${todos.length} produtos`} vista={vista} aoVista={aoVista}
       />
       {erro && <p className="erro" role="alert">{erro}</p>}
-      {itens === null ? null : visiveis.length === 0 ? <div className="est-vazio">{vazio}</div>
-        : vista === 'cartoes' ? (
-          <ul className="est-cartoes">
-            {visiveis.map(({ produto: p, custo: c, fazer: n }) => (
-              <li key={p.id}>
-                <button type="button" className="est-cartao" onClick={() => aoAbrir(p.id)}>
-                  <span className="est-cartao-nome">{p.nome}</span>
-                  <span className="est-apagado">{p.categoria}</span>
-                  <span className="est-cartao-numeros">
-                    <strong>{reais(p.precoCentavos)}</strong>
-                    <span className="est-apagado">{`Custo ${reais(c)}`}</span>
-                  </span>
-                  {n !== null && <span className={`est-fazer${n === 0 ? ' zero' : ''}`}>{fazer(n)}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <table className="tabela est-tabela">
-            <thead><tr><th>Produto</th><th>Categoria</th><th>Preço</th><th>Custo</th><th>Estoque</th></tr></thead>
-            <tbody>
-              {visiveis.map(({ produto: p, custo: c, fazer: n }) => (
-                <tr key={p.id}>
-                  <td><button type="button" className="est-link" onClick={() => aoAbrir(p.id)}>{p.nome}</button></td>
-                  <td>{p.categoria}</td>
-                  <td>{reais(p.precoCentavos)}</td>
-                  <td>{reais(c)}</td>
-                  <td className={n === 0 ? 'est-zero' : ''}>{fazer(n)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      {itens === null ? null : visiveis.length === 0 ? (
+        <div className="est-vazio">{todos.length > 0 ? 'Nenhum item com estes filtros.' : 'Nenhum item em estoque ainda.'}</div>
+      ) : <ListaProdutos itens={visiveis} vista={vista} aoAbrir={aoAbrir} />}
     </>
   );
 }

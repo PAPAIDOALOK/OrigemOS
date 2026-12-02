@@ -115,3 +115,66 @@
   .fab-duas, .fab-campos, .fab-tarjas, .fab-opcoes { grid-template-columns: 1fr; }
   .fab-rende { flex-direction: column; align-items: stretch; }
 }
+
+/* Fabricar produto — a escolha (print fabricacao_novo-produto): dois cartões clicáveis lado a lado */
+.fab-modos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.fab-pagina .fab-modo {
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 20px; text-align: left; font-weight: 400;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; color: var(--texto); cursor: pointer;
+}
+.fab-pagina .fab-modo:hover, .fab-pagina .fab-modo:focus-visible { border-color: var(--cor); outline: none; }
+.fab-modo-titulo { display: flex; align-items: center; gap: 12px; font: 800 17px var(--fonte-titulo); }
+.fab-modo-icone { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 10px; background: var(--cor-suave); color: var(--tinta); }
+.fab-modo-icone .icone { width: 20px; height: 20px; }
+.fab-modo-icone .fab-chef-p { width: 20px; height: 20px; }
+.fab-modo-texto { font-size: 14px; line-height: 1.5; }
+.fab-modo-ex { padding: 10px 12px; border-radius: 8px; background: var(--superficie-2); color: var(--apagado); font-size: 12.5px; line-height: 1.5; }
+.fab-modo-ex strong { color: var(--texto); }
+
+/* Produto pronto: os passos 1 a 3 ocupam a metade esquerda, como nos prints */
+.fab-metade { width: min(100%, 560px); }
+.fab-pagina input.fab-so-leitura { color: var(--apagado); background: var(--superficie-2); }
+.fab-tamanho { display: flex; align-items: flex-start; gap: 10px; width: min(100%, 360px); padding: 10px; border: 1px solid var(--borda); border-radius: 10px; }
+.fab-tamanho select { width: 72px; }
+.fab-rotulo-p { margin: 0 0 4px; font-size: 12px; }
+
+/* a receita sem o tamanho: esmaecida, com a pílula por cima */
+.fab-receita { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.fab-receita.bloqueada > :not(.fab-pilula) { opacity: .45; }
+.fab-pilula {
+  position: absolute; top: 34px; left: 50%; transform: translateX(-50%); z-index: 1; margin: 0; padding: 4px 12px; white-space: nowrap;
+  border: 1px solid var(--cor); border-radius: 999px; background: var(--superficie); color: var(--tinta); font-size: 12px; font-weight: 700;
+}
+.fab-pagina .fab-adicionar:disabled { cursor: not-allowed; }
+
+/* passo 4: duas colunas de cartões */
+.fab-colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.fab-coluna { display: flex; flex-direction: column; gap: 16px; }
+.fab-precos { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+.fab-precos th {
+  padding: 8px 8px; text-align: left; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: var(--apagado);
+  background: var(--superficie-2); border-top: 1px solid var(--borda); border-bottom: 1px solid var(--borda);
+}
+.fab-precos th:first-child { border-left: 1px solid var(--borda); border-radius: 8px 0 0 8px; }
+.fab-precos th:last-child { border-right: 1px solid var(--borda); border-radius: 0 8px 8px 0; }
+.fab-precos td { padding: 8px; vertical-align: middle; white-space: nowrap; }
+.fab-pagina .fab-precos input:not([type='checkbox']) { width: 100%; min-width: 84px; height: 36px; text-align: right; }
+.fab-pagina .fab-precos input:disabled { opacity: .55; }
+.fab-liga { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.fab-liga input { width: 16px; height: 16px; margin: 0; accent-color: var(--cor); }
+.fab-atacado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px dashed var(--borda-forte); border-radius: 8px; font-size: 13.5px; }
+
+/* "Assim o seu cliente vê": a prévia do card */
+.fab-previa { display: flex; flex-direction: column; gap: 3px; width: 112px; flex-shrink: 0; padding-bottom: 8px; border: 1px dashed var(--aviso); border-radius: 8px; overflow: hidden; }
+.fab-previa-foto { position: relative; display: flex; align-items: center; justify-content: center; height: 100px; background: var(--superficie-2); }
+.fab-previa-foto .fab-link { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; }
+.fab-previa-foto .icone { width: 22px; height: 22px; }
+.fab-previa-selo { position: absolute; top: 4px; left: 4px; padding: 1px 6px; border-radius: 999px; background: var(--superficie); font-size: 9.5px; font-weight: 700; }
+.fab-previa-nome { padding: 0 8px; font-size: 12px; font-weight: 700; }
+.fab-previa-preco { padding: 0 8px; font-size: 12px; }
+.fab-previa-status { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 10.5px; color: var(--aviso); }
+.fab-previa-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--aviso); }
+
+@media (max-width: 760px) {
+  .fab-modos, .fab-colunas { grid-template-columns: 1fr; }
+}
