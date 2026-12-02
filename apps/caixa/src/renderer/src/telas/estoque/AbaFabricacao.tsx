@@ -28,7 +28,8 @@ function prontoDe(p: Produto, insumos: Map<string, Insumo>): string | null {
  * O que a aba Fabricação própria lista (a mesma regra conta os itens nas Configurações do Estoque):
  * - fabricados: os insumos com receita, cada um com o produto pronto que vende 1 dele (ou nenhum). O insumo inativo
  *   só entra quando um produto ativo ainda o vende (aí aparece marcado `Inativo`, para não sumir da lista);
- * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa, ou feitos no assistente Fabrico na hora.
+ * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa, ou feitos no assistente Fabrico na hora (as
+ *   combinações não: elas ficam na vista Combinar).
  */
 export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[]): {
   fabricados: { insumo: Insumo & { receita: ReceitaInsumo }; produto: Produto | null }[]; montados: Produto[];
@@ -44,7 +45,8 @@ export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[])
     fabricados: is
       .filter((i): i is Insumo & { receita: ReceitaInsumo } => !!i.receita && (i.ativo || produtoDoPronto.has(i.id)))
       .map((i) => ({ insumo: i, produto: produtoDoPronto.get(i.id) ?? null })),
-    montados: ativos.filter((p) => p.ficha.fixos.length >= 2 || !!p.ficha.fabrico),
+    // as combinações ficam só na vista Combinar
+    montados: ativos.filter((p) => !p.ficha.combinacao && (p.ficha.fixos.length >= 2 || !!p.ficha.fabrico)),
   };
 }
 

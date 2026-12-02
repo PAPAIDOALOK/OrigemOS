@@ -428,12 +428,13 @@ describe('aba Fabricação própria', () => {
     expect(screen.getByRole('tab', { name: 'Fabricação própria' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('na lista também tem Produzir; Combinar fica em construção', async () => {
+  it('na lista também tem Produzir; Combinar abre a vista Combinar', async () => {
     fakeApi();
     const user = userEvent.setup();
     await abrirAba(user);
     await user.click(await screen.findByRole('button', { name: 'Combinar' }));
-    expect(screen.getByRole('status').textContent).toBe('Combinar: em construção.');
+    expect(await screen.findByText('O que é Combinar')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar para fabricados' }));
     await user.click(screen.getByRole('button', { name: 'Lista' }));
     const linha = (await screen.findByRole('button', { name: 'Burger da casa' })).closest('tr')!;
     expect(linha.textContent).toContain('dá para fazer 10');

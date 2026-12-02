@@ -34,7 +34,11 @@ export interface FichaTecnica {
  * lista os insumoIds dos fixos que são utensílios, só para a tela separar) e `grupos` = os opcionais, cobrados por fora.
  * O preço da unidade é o maior `precoCentavos` (balcão) dos sabores dela ou a média deles.
  */
-export interface Combinacao { categorias: string[]; partes: 2 | 3 | 4; preco: 'mais_cara' | 'media'; utensilios: string[] }
+export interface Combinacao {
+  categorias: string[]; partes: 2 | 3 | 4; preco: 'mais_cara' | 'media'; utensilios: string[];
+  /** "Uma linha de explicação" da tela Nova combinação (o Produto não tem campo de descrição); ausente = nenhuma */
+  explicacao?: string;
+}
 /**
  * Tamanhos na ordem das opções do grupo `tamanho` (o primeiro é a unidade; sem tamanhos extras não há grupo e o único
  * tamanho fica só aqui); `embalagem` é a de cada tamanho.

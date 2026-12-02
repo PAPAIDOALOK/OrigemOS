@@ -20,9 +20,11 @@ import { AbaTrocas } from './AbaTrocas';
 import { IconeEst, type Vista } from './BarraEstoque';
 import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
+import { Combinar } from './fabricacao/Combinar';
 import { FabricarInsumo } from './fabricacao/FabricarInsumo';
 import { FabricarProduto } from './fabricacao/FabricarProduto';
 import { FabricoNaHora } from './fabricacao/FabricoNaHora';
+import { NovaCombinacao } from './fabricacao/NovaCombinacao';
 import { Produzir } from './fabricacao/Produzir';
 import '../telas.css';
 import './estoque.css';
@@ -38,7 +40,9 @@ export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string |
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
   | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string }
   /** um "Montado na hora" da aba Fabricação própria, aberto no assistente */
-  | { tipo: 'montado'; id: string };
+  | { tipo: 'montado'; id: string }
+  /** Nova combinação (id nulo) ou editar uma, da vista Combinar */
+  | { tipo: 'combinacao'; id: string | null };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -100,6 +104,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
   const [sub, setSub] = useState<SubEstoque | null>(null);
   const [vista, setVista] = useState<Vista>('cartoes');
   const [aviso, setAviso] = useState<string | null>(null);
+  /** a aba Fabricação própria mostra a vista Combinar (e as subpáginas dela voltam para cá) */
+  const [combinar, setCombinar] = useState(false);
 
   const abrir = (s: SubEstoque) => { setAviso(null); setSub(s); };
   const voltar = () => setSub((s) => (s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
@@ -122,6 +128,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
               : <FabricarProduto restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
           ) : sub.tipo === 'montado' ? (
             <FabricoNaHora key={sub.id} produtoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
+          ) : sub.tipo === 'combinacao' ? (
+            <NovaCombinacao key={sub.id ?? 'nova'} produtoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
           ) : sub.tipo === 'produzir' ? (
             pin ? <Pagina titulo="Produzir" voltar={voltar}>{pin}</Pagina>
               : <Produzir key={sub.id} insumoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
@@ -157,7 +165,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
         <div className="abas" role="tablist" aria-label="Estoque">
           {ABAS_ESTOQUE.map((a) => (
             <button key={a} type="button" role="tab" aria-selected={a === aba} className={`aba${a === aba ? ' ativa' : ''}`}
-              onClick={() => { setAba(a); setAviso(null); }}>{a}</button>
+              onClick={() => { setAba(a); setAviso(null); setCombinar(false); }}>{a}</button>
           ))}
         </div>
         {/* os botões do canto, como nos prints: Produtos, Insumos e Fabricação própria */}
@@ -165,7 +173,11 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
           <div className="est-botoes">
             {aba === 'Fabricação própria' ? (
               <>
-                <button type="button" className="est-secundario" onClick={() => emConstrucao('Combinar')}><IconeEst nome="cartoes" />Combinar</button>
+                {combinar ? (
+                  <button type="button" className="primario" onClick={() => { setAviso(null); setCombinar(false); }}><IconeEst nome="devolver" />Voltar para fabricados</button>
+                ) : (
+                  <button type="button" className="est-secundario" onClick={() => { setAviso(null); setCombinar(true); }}><IconeEst nome="cartoes" />Combinar</button>
+                )}
                 <button type="button" className="primario" onClick={() => abrir({ tipo: 'fabricar-produto' })}><IconeEst nome="fabricar" />Fabricar produto</button>
               </>
             ) : aba === 'Insumos' ? (
@@ -183,6 +195,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
 
       {aba === 'Produtos' ? (
         <AbaProdutos {...comuns} aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
+      ) : aba === 'Fabricação própria' && combinar ? (
+        <Combinar aoNova={() => abrir({ tipo: 'combinacao', id: null })} aoEditar={(id) => abrir({ tipo: 'combinacao', id })} />
       ) : aba === 'Fabricação própria' ? (
         <AbaFabricacao vista={vista} aoVista={setVista} aoConfig={comuns.aoConfig} aoEtiquetas={() => emConstrucao('Etiquetas de preço')}
           aoAbrirProduto={(id) => abrir({ tipo: 'produto', id })} aoAbrirMontado={(id) => abrir({ tipo: 'montado', id })}
