@@ -304,3 +304,7 @@ Limites conhecidos:
 - O assistente edita um insumo por adicional; insumos a mais que a ficha já tinha ficam e aparecem só como aviso.
 - Combo não aceita `removidos` nos componentes.
 - Caixa antigo que não manda `nomesRemoviveis` faz o celular mostrar o id no botão `Sem`.
+- Produto antigo cuja ficha só tem escolhas (sem fixos) ou sem preço não é publicado pelo assistente sem ajuste.
+- O cartão `Assim o seu cliente vê` mostra o nome do primeiro tamanho; no print do 360giro aparece `Unidade`.
+- Os nomes dos insumos (`Sem X`) são recarregados por tela (PDV, Fechamento, Comandas); só custo de IPC, sem efeito na venda.
+- Item antigo de comanda cujo ingrediente deixou de ser removível mostra o id no celular.
