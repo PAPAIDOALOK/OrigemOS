@@ -275,6 +275,23 @@ describe('comandas pelo celular', () => {
     ]);
   });
 
+  it('combinação: a conferência mostra os sabores de cada unidade', async () => {
+    repo.salvarProduto(db, { ...produto(), id: 'batata', nome: 'Batata', categoria: 'Porções', precoCentavos: 3000 });
+    repo.salvarProduto(db, { ...produto(), id: 'calabresa', nome: 'Calabresa', categoria: 'Porções', precoCentavos: 3500 });
+    repo.salvarProduto(db, { ...produto(), id: 'meio', nome: 'Meio a meio', categoria: 'Combinações', precoCentavos: 0,
+      ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] } } });
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    const ok = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1',
+      itens: [{ ...item('i1'), produtoId: 'meio', sabores: ['batata', 'calabresa'] }] } }, cab);
+    expect(ok.status).toBe(200);
+    expect((await chamar('POST', '/api/conferencia/c1', {}, cab)).status).toBe(200);
+    const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    expect(JSON.parse(new TextDecoder().decode(linha!.conteudo)).linhas).toEqual([
+      { quantidade: 1, nome: 'Meio a meio', totalCentavos: 3500, sabores: ['½ Batata + ½ Calabresa'] },
+    ]);
+  });
+
   it('dados: nomesRemoviveis traz o nome de cada insumo removível (só deles); celular antigo lança sem removidos', async () => {
     const insumo = (id: string, nome: string) => ({ id, lojaId: 'origem', nome, unidade: 'un' as const, tipo: 'simples' as const, volumeMl: null,
       embalagens: [], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });

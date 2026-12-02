@@ -51,6 +51,27 @@ describe('montarPedidoCozinha com o que tira', () => {
   });
 });
 
+describe('montarPedidoCozinha com combinação', () => {
+  it('cada unidade sai "- 1/2 Batata + 1/2 Calabresa" (½ ⅓ ¼ viram 1/2 1/3 1/4), antes das escolhas', () => {
+    const t = linhas(montarPedidoCozinha({ ...pedido, itens: [
+      { quantidade: 2, nome: 'Meio a meio', sabores: ['½ Batata + ½ Calabresa', '⅓ A + ⅓ B + ¼ C'], escolhas: ['Cheddar'], observacao: '' },
+    ] }, 80));
+    const k = t.indexOf('2x Meio a meio');
+    expect(t.slice(k + 1, k + 4)).toEqual(['   - 1/2 Batata + 1/2 Calabresa', '   - 1/3 A + 1/3 B + 1/4 C', '   - Cheddar']);
+  });
+});
+
+describe('montarConferencia com combinação', () => {
+  it('os sabores de cada unidade logo abaixo da linha', () => {
+    const t = linhas(montarConferencia({
+      comanda: 'Mesa 4', linhas: [{ quantidade: 1, nome: 'Meio a meio', totalCentavos: 3500, sabores: ['½ Batata + ½ Calabresa'] }],
+      totalCentavos: 3500, pagoCentavos: 0, restanteCentavos: 3500,
+    }, 58));
+    const k = t.findIndex((l) => l.startsWith('1x Meio a meio'));
+    expect(t[k + 1]).toBe('   - 1/2 Batata + 1/2 Calabresa');
+  });
+});
+
 describe('montarCancelamento', () => {
   it('avisa o cancelamento com item e motivo e corta', () => {
     const b = montarCancelamento({ comanda: 'Mesa 4', garcom: 'Ana', hora: '20:20', item: '1x Pastel', motivo: 'cliente desistiu' }, 58);

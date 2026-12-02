@@ -4,6 +4,7 @@ import type { ConfigAtacado, Contexto, Produto, RegraLeveN } from '../tipos';
 import { aplicarPagamento, brutoDaLinha, calcularConta, reducoesDoItem, type Conta, type LinhaConta } from './conta';
 import { chaveNomeComanda, fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
+import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
@@ -193,6 +194,31 @@ function removidosValidos(produto: Produto, removidos: unknown): string[] | unde
   return unicos.length > 0 ? unicos : undefined;
 }
 
+/**
+ * Os sabores que vêm do aparelho. Combinação: `partes` × quantidade produtoIds, cada um ativo, de uma categoria marcada,
+ * nem combo nem combinação, e sem repetir dentro da mesma unidade. Produto comum: sem sabores (lista vazia vira undefined).
+ */
+function saboresValidos(s: Situacao, produto: Produto, item: ItemLancadoEntrada): string[] | undefined {
+  const sabores: unknown = item.sabores;
+  const c = produto.ficha.combinacao;
+  if (!c) {
+    if (sabores === undefined || (Array.isArray(sabores) && sabores.length === 0)) return undefined;
+    throw new ErroComando(MSG_SABORES);
+  }
+  if (!Array.isArray(sabores) || sabores.length !== c.partes * item.quantidade) throw new ErroComando(MSG_SABORES);
+  for (const id of sabores) {
+    const sabor = typeof id === 'string' ? s.produtos.get(id) : undefined;
+    if (!sabor || !sabor.ativo || !c.categorias.includes(sabor.categoria) || sabor.combo || sabor.ficha.combinacao) {
+      throw new ErroComando(MSG_SABORES);
+    }
+  }
+  const lista = sabores as string[];
+  for (const bloco of saboresPorUnidade(lista, item.quantidade)) {
+    if (new Set(bloco).size !== bloco.length) throw new ErroComando(MSG_SABORES);
+  }
+  return [...lista];
+}
+
 const liquido = (u: { precoCentavos: number; reducaoCentavos: number }): number => u.precoCentavos - u.reducaoCentavos;
 
 /**
@@ -277,22 +303,25 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       comandaAberta(s, cmd.comandaId);
       if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para lançar');
       exigirIdsNovos(s, cmd.itens.map((i) => i.id));
-      const removidos = cmd.itens.map((item) => {
+      const extras = cmd.itens.map((item) => {
         if (!quantidadeValida(item.quantidade)) throw new ErroComando('Quantidade inválida');
         const produto = s.produtos.get(item.produtoId);
         if (!produto) throw new ErroComando('Produto não encontrado');
         // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
         calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
         validarEscolhasCombo(s, produto, item, cmd.loteId, ctx);
-        return removidosValidos(produto, item.removidos);
+        return { removidos: removidosValidos(produto, item.removidos), sabores: saboresValidos(s, produto, item) };
       });
       return [evento(cmd.comandaId, {
         tipo: 'itens_lancados', loteId: cmd.loteId,
         // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia); os removidos não mudam o preço
-        itens: cmd.itens.map(({ removidos: _removidos, ...i }, k) => ({
-          ...i, ...(removidos[k] ? { removidos: removidos[k] } : {}),
-          retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora),
-        })),
+        itens: cmd.itens.map(({ removidos: _removidos, sabores: _sabores, ...i }, k) => {
+          const { removidos, sabores } = extras[k]!;
+          return {
+            ...i, ...(removidos ? { removidos } : {}), ...(sabores ? { sabores } : {}),
+            retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora, sabores),
+          };
+        }),
       })];
     }
 

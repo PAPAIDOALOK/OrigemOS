@@ -31,12 +31,13 @@ export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
 export interface AparelhoAprovado { id: string; nome: string; criadoEm: string }
 export interface EnderecoServidor { endereco: string; qrDataUrl: string }
 
-interface ItemImpresso { produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; observacao: string }
+/** `sabores`: só combinação, um texto por unidade ("½ Batata + ½ Calabresa") */
+interface ItemImpresso { produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; sabores?: string[]; observacao: string }
 /** O que a linha da fila imprime (JSON guardado no banco; os bytes ESC/POS são montados na hora de imprimir). */
 export type ConteudoFila =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[]; motivo: string }
-  | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[] }[];
+  | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[]; sabores?: string[] }[];
       totalCentavos: number; pagoCentavos: number; restanteCentavos: number }
   | { tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];

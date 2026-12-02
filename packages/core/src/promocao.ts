@@ -1,3 +1,4 @@
+import { precosDasUnidades } from './combinacao';
 import type { EscolhaComponente, RetratoPreco } from './comanda/tipos';
 import type { ConfigAtacado, Produto, PromocaoProduto, RegraLeveN } from './tipos';
 
@@ -107,11 +108,15 @@ export function atacadoValeEm(cfg: ConfigAtacado, iso: string): boolean {
   return inicio < fim ? inicio <= agora && agora < fim : agora >= inicio || agora < fim;
 }
 
-/** Foto do preço no momento do lançamento (`em` = hora do lançamento). */
+/**
+ * Foto do preço no momento do lançamento (`em` = hora do lançamento). Combinação com `sabores`: o preço base de cada
+ * unidade vem dos sabores dela (`precosBasePorUnidadeCentavos`) e a promoção da combinação não entra.
+ */
 export function retratoDe(
   p: Produto, escolhas: Record<string, string[]>, escolhasCombo: EscolhaComponente[] | null,
-  produtos: Map<string, Produto>, em: string,
+  produtos: Map<string, Produto>, em: string, sabores?: readonly string[] | null,
 ): RetratoPreco {
+  const combinacao = p.ficha.combinacao && sabores ? p.ficha.combinacao : null;
   // combo: as escolhas vêm em blocos, um por unidade de combo (na ordem dos componentes)
   let acrescimos: number[] | null = null;
   if (p.combo) {
@@ -127,9 +132,10 @@ export function retratoDe(
   }
   return {
     precoBaseCentavos: p.precoCentavos,
-    promocao: promocaoVigente(p.promocao, em) ? structuredClone(p.promocao) : null,
+    promocao: !combinacao && promocaoVigente(p.promocao, em) ? structuredClone(p.promocao) : null,
     combo: structuredClone(p.combo),
     acrescimoCentavos: acrescimoPorUnidade(p, escolhas),
     acrescimosPorUnidadeCentavos: acrescimos,
+    ...(combinacao && sabores ? { precosBasePorUnidadeCentavos: precosDasUnidades(combinacao, sabores, produtos) } : {}),
   };
 }

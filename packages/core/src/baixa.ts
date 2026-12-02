@@ -35,6 +35,20 @@ export function calcularBaixa(
   referencia: string,
   ctx: Contexto,
 ): { movimentos: Movimento[]; avisos: Aviso[] } {
+  const componentes = componentesDaUnidade(item);
+  // Soma por insumo, na ordem da primeira aparição.
+  const totais = new Map<string, number>();
+  for (const c of componentes) {
+    totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
+  }
+  return baixarTotais(totais, insumos, saldos, 'venda', referencia, ctx);
+}
+
+/**
+ * O que sai do estoque por unidade vendida (fixos, depois as opções escolhidas na ordem dos grupos, sem o que o cliente
+ * tirou), validando a quantidade e as escolhas (lança ErroEscolha).
+ */
+export function componentesDaUnidade(item: ItemVenda): ComponenteFicha[] {
   if (!Number.isInteger(item.quantidade) || item.quantidade <= 0) {
     throw new Error(`Quantidade inválida: ${item.quantidade}`);
   }
@@ -59,13 +73,7 @@ export function calcularBaixa(
       componentes.push(...semRemovidos(opcao.componentes, item.removidos, grupo));
     }
   }
-
-  // Soma por insumo, na ordem da primeira aparição.
-  const totais = new Map<string, number>();
-  for (const c of componentes) {
-    totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
-  }
-  return baixarTotais(totais, insumos, saldos, 'venda', referencia, ctx);
+  return componentes;
 }
 
 /**

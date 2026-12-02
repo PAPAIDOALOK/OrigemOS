@@ -22,6 +22,8 @@ export const ABRIR_GAVETA: Readonly<Uint8Array> = Uint8Array.from([ESC, 0x70, 0x
 
 export function semAcentos(texto: string): string {
   return texto
+    // as frações da combinação ("½ Batata + ½ Calabresa") não existem em ASCII
+    .replace(/½/g, '1/2').replace(/⅓/g, '1/3').replace(/¼/g, '1/4')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\x20-\x7e]/g, '?');

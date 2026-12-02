@@ -4,6 +4,7 @@ export * from './dinheiro';
 export * from './numero';
 export * from './baixa';
 export * from './combo';
+export * from './combinacao';
 export * from './saldo';
 export * from './custo';
 export * from './producao';

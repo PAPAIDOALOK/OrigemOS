@@ -34,19 +34,29 @@ export interface EstadoComanda {
 }
 
 /**
- * Parte de um combo das unidades [inicio, fim): as escolhas dos componentes e os acréscimos só dessas unidades
- * (para transferir ou devolver exatamente o que elas são). Produto comum e retrato antigo: cópia sem cortar o acréscimo.
+ * Parte de um item das unidades [inicio, fim): no combo, as escolhas dos componentes e os acréscimos só dessas unidades;
+ * na combinação, os sabores e os preços base delas (para transferir ou devolver exatamente o que elas são). Produto comum
+ * e retrato antigo: cópia sem cortar o acréscimo (e sem `sabores`).
  */
 export function fatiaDoItem(
-  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato'>, inicio: number, fim: number,
-): { escolhasCombo: ItemLancado['escolhasCombo']; retrato: ItemLancado['retrato'] } {
+  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato' | 'sabores'>, inicio: number, fim: number,
+): { escolhasCombo: ItemLancado['escolhasCombo']; retrato: ItemLancado['retrato']; sabores?: string[] } {
   const escolhas = item.escolhasCombo ?? null;
   const retrato = structuredClone(item.retrato);
-  if (!escolhas || !item.retrato?.combo || item.quantidade <= 0) return { escolhasCombo: structuredClone(escolhas), retrato };
+  const fatia: ReturnType<typeof fatiaDoItem> = { escolhasCombo: structuredClone(escolhas), retrato };
+  if (item.quantidade <= 0) return fatia;
+  if (item.sabores) {
+    const partes = item.sabores.length / item.quantidade;
+    fatia.sabores = item.sabores.slice(inicio * partes, fim * partes);
+    const precos = item.retrato?.precosBasePorUnidadeCentavos;
+    if (precos) retrato.precosBasePorUnidadeCentavos = precos.slice(inicio, fim);
+  }
+  if (!escolhas || !item.retrato?.combo) return fatia;
   const porCombo = escolhas.length / item.quantidade;
   const acrescimos = item.retrato.acrescimosPorUnidadeCentavos;
   if (acrescimos) retrato.acrescimosPorUnidadeCentavos = acrescimos.slice(inicio, fim);
-  return { escolhasCombo: structuredClone(escolhas.slice(inicio * porCombo, fim * porCombo)), retrato };
+  fatia.escolhasCombo = structuredClone(escolhas.slice(inicio * porCombo, fim * porCombo));
+  return fatia;
 }
 
 /**
@@ -75,6 +85,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
           observacao: item.observacao, ...(item.removidos ? { removidos: [...item.removidos] } : {}),
+          ...(item.sabores ? { sabores: [...item.sabores] } : {}),
           escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
           pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, cancelado: false, pagas: [],
           origemIds: [...item.origemIds, item.id], reducoes: item.reducoes ? structuredClone(item.reducoes) : Array.from({ length: t.quantidade }, () => []) });

@@ -118,8 +118,15 @@ function acrescimoDa(retrato: RetratoPreco, indice: number): number {
   return retrato.acrescimoCentavos + (retrato.acrescimosPorUnidadeCentavos?.[indice] ?? 0);
 }
 
+/** Preço base da unidade: na combinação, o dos sabores dela (gravado no retrato); nos outros, o do retrato. */
+function baseDa(retrato: RetratoPreco, indice: number): number {
+  return retrato.precosBasePorUnidadeCentavos?.[indice] ?? retrato.precoBaseCentavos;
+}
+
 function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentavos: number; regra: string } {
   const acrescimo = acrescimoDa(u.retrato, u.indice);
+  // combinação: sem promoção nem atacado
+  if (u.retrato.precosBasePorUnidadeCentavos) return { precoCentavos: baseDa(u.retrato, u.indice) + acrescimo, regra: 'Normal' };
   const promocao = u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm) ? u.retrato.promocao : null;
   const semFaixa = promocao ? promocao.precoCentavos : u.retrato.precoBaseCentavos;
   const faixa = u.atacado ? faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0) : null;
@@ -365,7 +372,7 @@ export function calcularConta(
     const produto = produtos.get(item.produtoId);
     if (!produto) throw new Error(`Produto não encontrado: ${item.produtoId}`);
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
-    const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm);
+    const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm, item.sabores);
     const atacado = opcoes.atacadoPermitido !== false && (!opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm))
       && tamanhoTemAtacado(produto, item.escolhas);
     const precosPagos = item.pagas.flatMap((p) => Array(p.quantidade).fill(p) as ItemComanda['pagas']);
@@ -374,7 +381,7 @@ export function calcularConta(
       lista.push({
         item, produto, retrato, combo: retrato.combo != null, indice, paga: precosPagos[indice]?.precoUnitarioCentavos ?? null,
         ...(precosPagos[indice]?.grupoId ? { pagaGrupo: { regraId: precosPagos[indice]!.regraId!, grupoId: precosPagos[indice]!.grupoId! } } : {}),
-        referencia: retrato.precoBaseCentavos + acrescimoDa(retrato, indice),
+        referencia: baseDa(retrato, indice) + acrescimoDa(retrato, indice),
         reducao: Math.max(0, (item.reducoes?.[indice] ?? []).reduce((t, r) => t + r.centavos, 0)), atacado,
         emGrupo: false, precoCentavos: 0, regra: '',
       });

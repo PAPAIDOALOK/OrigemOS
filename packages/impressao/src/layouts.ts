@@ -18,8 +18,11 @@ export interface PedidoCozinha {
   comanda: string;
   garcom: string;
   hora: string;
-  /** `removidos`: nomes do que o cliente tirou (cada um sai "- sem X" depois das escolhas); ausente = nenhum */
-  itens: { quantidade: number; nome: string; escolhas: string[]; removidos?: string[]; observacao: string }[];
+  /**
+   * `removidos`: nomes do que o cliente tirou (cada um sai "- sem X" depois das escolhas); ausente = nenhum.
+   * `sabores`: só combinação, um texto por unidade ("½ Batata + ½ Calabresa"), antes das escolhas; ausente = nenhum
+   */
+  itens: { quantidade: number; nome: string; escolhas: string[]; removidos?: string[]; sabores?: string[]; observacao: string }[];
 }
 
 export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Array {
@@ -28,6 +31,7 @@ export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Ar
   cabecalho(m, 'PEDIDO', p.comanda, p.garcom, p.hora, max);
   for (const i of p.itens) {
     m.comando(NEGRITO_LIGA).linhas(quebrar(`${i.quantidade}x ${i.nome}`, max)).comando(NEGRITO_DESLIGA);
+    for (const s of i.sabores ?? []) m.linhas(quebrar(`- ${s}`, max, '   '));
     for (const e of i.escolhas) m.linhas(quebrar(`- ${e}`, max, '   '));
     for (const r of i.removidos ?? []) m.linhas(quebrar(`- sem ${r}`, max, '   '));
     if (i.observacao) m.linhas(quebrar(`OBS: ${i.observacao}`, max, '   '));
@@ -55,8 +59,11 @@ export function montarCancelamento(p: Cancelamento, largura: Largura): Uint8Arra
 
 export interface Conferencia {
   comanda: string;
-  /** valor bruto de cada linha (antes dos descontos); `removidos`: o que o cliente tirou, "- sem X" abaixo da linha */
-  linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[] }[];
+  /**
+   * valor bruto de cada linha (antes dos descontos); `removidos`: o que o cliente tirou, "- sem X" abaixo da linha;
+   * `sabores`: só combinação, um texto por unidade, "- ½ A + ½ B" abaixo da linha
+   */
+  linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[]; sabores?: string[] }[];
   /** soma dos descontos; sai numa linha `Desconto` (linhas − desconto = total). Ausente ou 0: sem a linha */
   descontoCentavos?: number;
   totalCentavos: number;
@@ -74,6 +81,7 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
   m.separador(max);
   for (const l of p.linhas) {
     m.linhas([colunaDupla(`${l.quantidade}x ${l.nome}`, reais(l.totalCentavos), max)]);
+    for (const s of l.sabores ?? []) m.linhas(quebrar(`- ${s}`, max, '   '));
     for (const r of l.removidos ?? []) m.linhas(quebrar(`- sem ${r}`, max, '   '));
   }
   if (p.descontoCentavos) m.linhas([colunaDupla('Desconto', `-${reais(p.descontoCentavos)}`, max)]);

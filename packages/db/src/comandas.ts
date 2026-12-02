@@ -1,6 +1,6 @@
 import {
-  calcularBaixa, calcularBaixaCombo, calcularConta, chaveNomeComanda, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
-  saldoFiado, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
+  calcularBaixa, calcularBaixaCombinacao, calcularBaixaCombo, calcularConta, chaveNomeComanda, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
+  saldoFiado, textosDosSabores, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -277,16 +277,22 @@ function itemLancado(db: SqlDriver, lojaId: string, itemId: string): ItemLancado
   return l ? (JSON.parse(l.item) as ItemLancado) : undefined;
 }
 
-/** Consumo (movimentos 'venda') de um combo, somado por insumo e parte, sem gravar nada. */
-function consumoDoCombo(
-  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato'>, produto: Produto,
-  produtos: Map<string, Produto>, insumos: Map<string, Insumo>, ctx: Contexto,
+type Pedaco = Pick<ItemLancado, 'quantidade' | 'escolhas' | 'escolhasCombo' | 'retrato' | 'removidos' | 'sabores'>;
+
+/** Consumo (movimentos 'venda') de um combo ou de uma combinação, somado por insumo e parte, sem gravar nada. */
+function consumoDoPedaco(
+  item: Pedaco, produto: Produto, produtos: Map<string, Produto>, insumos: Map<string, Insumo>, ctx: Contexto,
 ): Map<string, number> {
   const simulacao = { ...ctx, novoId: () => 'simulacao' };
-  const { movimentos } = calcularBaixaCombo(
-    { produto, quantidade: item.quantidade, escolhasCombo: item.escolhasCombo ?? [], retrato: item.retrato },
-    produtos, insumos, new Map(), 'simulacao', simulacao,
-  );
+  const { movimentos } = item.sabores
+    ? calcularBaixaCombinacao(
+      { produto, quantidade: item.quantidade, escolhas: item.escolhas, sabores: item.sabores, ...(item.removidos ? { removidos: item.removidos } : {}) },
+      produtos, insumos, new Map(), 'simulacao', simulacao,
+    )
+    : calcularBaixaCombo(
+      { produto, quantidade: item.quantidade, escolhasCombo: item.escolhasCombo ?? [], retrato: item.retrato },
+      produtos, insumos, new Map(), 'simulacao', simulacao,
+    );
   const soma = new Map<string, number>();
   for (const m of movimentos) {
     if (m.tipo === 'venda') soma.set(`${m.insumoId}:${m.parte}`, (soma.get(`${m.insumoId}:${m.parte}`) ?? 0) + m.quantidade);
@@ -295,19 +301,22 @@ function consumoDoCombo(
 }
 
 /**
- * Fração da baixa original que pertence a este pedaço de combo, por insumo e parte: o consumo das unidades dele
- * (as escolhas que ele levou) sobre o consumo do combo lançado. null = não é pedaço de combo (vale a proporção).
+ * Fração da baixa original que pertence a este pedaço de combo ou de combinação, por insumo e parte: o consumo das
+ * unidades dele (as escolhas ou os sabores que ele levou) sobre o consumo do item lançado. null = não é pedaço de combo
+ * nem de combinação (vale a proporção).
  */
-function fracaoDoCombo(
+function fracaoDoPedaco(
   db: SqlDriver, item: ItemComanda, lancado: ItemLancado | undefined, produtos: Map<string, Produto>, ctx: Contexto,
 ): Map<string, number> | null {
-  if (!lancado || !item.retrato?.combo || !item.escolhasCombo || !lancado.escolhasCombo || !lancado.retrato?.combo) return null;
+  if (!lancado) return null;
+  const combo = item.retrato?.combo && item.escolhasCombo && lancado.escolhasCombo && lancado.retrato?.combo;
+  if (!combo && !(item.sabores && lancado.sabores)) return null;
   const produto = produtos.get(item.produtoId);
   if (!produto) return null;
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
   try {
-    const parte = consumoDoCombo(item, produto, produtos, insumos, ctx);
-    const todo = consumoDoCombo(lancado, produto, produtos, insumos, ctx);
+    const parte = consumoDoPedaco(item, produto, produtos, insumos, ctx);
+    const todo = consumoDoPedaco(lancado, produto, produtos, insumos, ctx);
     return new Map([...todo].map(([k, t]) => [k, t === 0 ? 0 : (parte.get(k) ?? 0) / t]));
   } catch {
     return null; // escolhas que não conferem mais (produto mudou): fica a proporção da quantidade
@@ -336,8 +345,8 @@ function devolverEstoque(db: SqlDriver, item: ItemComanda, produtos: Map<string,
   if (baixa.length === 0) return;
   const lancado = itemLancado(db, ctx.lojaId, original);
   const lancada = lancado?.quantidade ?? item.quantidade;
-  // pedaço de combo (transferido): volta o que as unidades dele baixaram, pelas escolhas que levou
-  const fracao = item.quantidade === lancada ? null : fracaoDoCombo(db, item, lancado, produtos, ctx);
+  // pedaço de combo ou de combinação (transferido): volta o que as unidades dele baixaram, pelas escolhas ou sabores que levou
+  const fracao = item.quantidade === lancada ? null : fracaoDoPedaco(db, item, lancado, produtos, ctx);
   const devolve = (m: Movimento): number => {
     if (item.quantidade === lancada) return -m.quantidade;
     const f = fracao?.get(`${m.insumoId}:${m.parte}`);
@@ -372,7 +381,7 @@ function nomesDasEscolhas(produto: Produto, escolhas: Record<string, string[]>):
 }
 
 /** O que a cozinha precisa de um item (lançado ou da comanda; eventos antigos não têm retrato nem escolhas de combo). */
-type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao' | 'removidos'> &
+type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao' | 'removidos' | 'sabores'> &
   { escolhasCombo?: EscolhaComponente[] | null; retrato?: ItemLancado['retrato'] };
 
 /** Dá o nome de cada insumo que o cliente tirou ("Açúcar"), na ordem do item; insumo que não existe mais sai pelo id. */
@@ -400,16 +409,18 @@ function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinh
 }
 
 /**
- * Linha do pedido; `removidos` (os nomes do que o cliente tirou) só quando há; combo leva `componentes` (os da cozinha,
- * um por unidade de componente, com as escolhas de cada um).
+ * Linha do pedido; `removidos` (os nomes do que o cliente tirou) só quando há; combinação leva `sabores` (um texto por
+ * unidade, "½ Batata + ½ Calabresa"); combo leva `componentes` (os da cozinha, um por unidade de componente, com as
+ * escolhas de cada um).
  */
 function itemDoPedido(
   i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>, nomesRemovidos: NomesDosRemovidos,
 ) {
   const removidos = nomesRemovidos(i.removidos);
+  const sabores = textosDosSabores(i.sabores, i.quantidade, produtos);
   const linha = {
     produto: produto.nome, quantidade: i.quantidade, escolhas: nomesDasEscolhas(produto, i.escolhas),
-    ...(removidos.length > 0 ? { removidos } : {}), observacao: i.observacao,
+    ...(removidos.length > 0 ? { removidos } : {}), observacao: i.observacao, ...(sabores.length > 0 ? { sabores } : {}),
   };
   if (!i.retrato?.combo) return linha;
   const componentes = componentesDaCozinha(i, produtos, cozinha).map((e) => {
@@ -443,7 +454,8 @@ function tirarDoPedidoPendente(db: SqlDriver, lojaId: string, item: ItemComanda)
   );
   for (const l of linhas) {
     const ids = JSON.parse(l.itens) as string[];
-    const pedido = JSON.parse(new TextDecoder().decode(l.conteudo)) as { itens: { quantidade: number; componentes?: unknown[] }[] };
+    const pedido = JSON.parse(new TextDecoder().decode(l.conteudo)) as
+      { itens: { quantidade: number; componentes?: unknown[]; sabores?: string[] }[] };
     const k = ids.findIndex((id) => linhagem.includes(id));
     const linha = pedido.itens[k];
     if (k < 0 || !linha) continue;
@@ -452,9 +464,10 @@ function tirarDoPedidoPendente(db: SqlDriver, lojaId: string, item: ItemComanda)
     if (linha.quantidade <= 0) {
       ids.splice(k, 1);
       pedido.itens.splice(k, 1);
-    } else if (linha.componentes) {
-      // combo: os componentes andam por unidade de combo, na mesma proporção
-      linha.componentes = linha.componentes.slice(0, (linha.componentes.length / antes) * linha.quantidade);
+    } else {
+      // combo: os componentes andam por unidade de combo, na mesma proporção; combinação: um texto de sabores por unidade
+      if (linha.componentes) linha.componentes = linha.componentes.slice(0, (linha.componentes.length / antes) * linha.quantidade);
+      if (linha.sabores) linha.sabores = linha.sabores.slice(0, linha.quantidade);
     }
     db.run(
       'UPDATE fila_impressao SET itens = ?, conteudo = ?, visto = ? WHERE id = ?',
@@ -478,19 +491,26 @@ function avisarCancelamento(
 
 /**
  * Baixa de um item lançado (referencia = id do item): combo pela composição do retrato, cada unidade de componente
- * com a sua escolha, mais os utensílios; produto comum pela ficha. Estoque negativo só avisa.
+ * com a sua escolha, mais os utensílios; combinação pelos sabores (receita de cada um × 1/partes) mais a própria ficha;
+ * produto comum pela ficha. Estoque negativo só avisa.
  */
 function baixarItem(db: SqlDriver, i: ItemLancado, s: Situacao, ctx: Contexto): Aviso[] {
-  if (!i.retrato.combo) {
+  if (!i.retrato.combo && !i.sabores) {
     return registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas,
       ...(i.removidos ? { removidos: i.removidos } : {}) }, ctx).avisos;
   }
   if (repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: i.id }).length > 0) return [];
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
-  const { movimentos, avisos } = calcularBaixaCombo(
-    { produto: s.produtos.get(i.produtoId)!, quantidade: i.quantidade, escolhasCombo: i.escolhasCombo ?? [], retrato: i.retrato },
-    s.produtos, insumos, repo.saldos(db, ctx.lojaId), i.id, ctx,
-  );
+  const produto = s.produtos.get(i.produtoId)!;
+  const { movimentos, avisos } = i.sabores
+    ? calcularBaixaCombinacao(
+      { produto, quantidade: i.quantidade, escolhas: i.escolhas, sabores: i.sabores, ...(i.removidos ? { removidos: i.removidos } : {}) },
+      s.produtos, insumos, repo.saldos(db, ctx.lojaId), i.id, ctx,
+    )
+    : calcularBaixaCombo(
+      { produto, quantidade: i.quantidade, escolhasCombo: i.escolhasCombo ?? [], retrato: i.retrato },
+      s.produtos, insumos, repo.saldos(db, ctx.lojaId), i.id, ctx,
+    );
   repo.inserirMovimentos(db, movimentos);
   return avisos;
 }

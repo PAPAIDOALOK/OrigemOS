@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
-  brutoDaLinha, descontosDaComanda, ErroComando, ErroEscolha,
+  brutoDaLinha, descontosDaComanda, ErroComando, ErroEscolha, textosDosSabores,
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
@@ -69,9 +69,11 @@ export function pedirConferencia(
       const item = ativos.get(l.itemId);
       if (!item) return [];
       const removidos = nomesRemovidos(item.removidos);
+      const sabores = textosDosSabores(item.sabores, item.quantidade, produtos);
       return [{
         quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
         totalCentavos: brutoDaLinha(item, l), ...(removidos.length > 0 ? { removidos } : {}),
+        ...(sabores.length > 0 ? { sabores } : {}),
       }];
     }),
     ...(descontoCentavos > 0 ? { descontoCentavos } : {}),

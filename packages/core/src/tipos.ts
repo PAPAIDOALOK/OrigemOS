@@ -25,7 +25,16 @@ export interface FichaTecnica {
   removiveis?: string[];
   /** medidas do assistente Fabrico na hora (só para reabrir o assistente; a baixa usa fixos e grupos); ausente nas outras */
   fabrico?: MedidasFabrico;
+  /** produto feito de outros (meio a meio): na venda, um sabor por parte; ausente nas fichas comuns */
+  combinacao?: Combinacao;
 }
+/**
+ * Uma combinação: o cliente escolhe `partes` sabores diferentes (produtos ativos das `categorias`) por unidade, e cada
+ * sabor baixa a receita dele × 1/partes. Na ficha da combinação, `fixos` = a embalagem e os utensílios (`utensilios`
+ * lista os insumoIds dos fixos que são utensílios, só para a tela separar) e `grupos` = os opcionais, cobrados por fora.
+ * O preço da unidade é o maior `precoCentavos` (balcão) dos sabores dela ou a média deles.
+ */
+export interface Combinacao { categorias: string[]; partes: 2 | 3 | 4; preco: 'mais_cara' | 'media'; utensilios: string[] }
 /**
  * Tamanhos na ordem das opções do grupo `tamanho` (o primeiro é a unidade; sem tamanhos extras não há grupo e o único
  * tamanho fica só aqui); `embalagem` é a de cada tamanho.

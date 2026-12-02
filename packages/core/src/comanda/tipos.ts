@@ -27,6 +27,12 @@ export interface RetratoPreco {
    * ordem de `escolhasCombo`. null em produto comum; ausente em retratos antigos (aí `acrescimoCentavos` já traz tudo).
    */
   acrescimosPorUnidadeCentavos?: number[] | null;
+  /**
+   * Só combinação: o preço base de cada unidade, pelos sabores dela (a parte mais cara ou a média dos `precoCentavos` de
+   * balcão), uma entrada por unidade, na ordem de `sabores`. Substitui `precoBaseCentavos` (que fica o do produto, 0);
+   * os opcionais continuam em `acrescimoCentavos`, e a unidade não tem promoção nem atacado. Ausente nos outros itens.
+   */
+  precosBasePorUnidadeCentavos?: number[];
 }
 /** Escolhas de uma unidade de componente de combo (uma entrada por unidade de componente). */
 export interface EscolhaComponente { produtoId: string; escolhas: Record<string, string[]> }
@@ -36,6 +42,11 @@ export interface ItemLancado {
   escolhasCombo: EscolhaComponente[] | null; retrato: RetratoPreco;
   /** insumoIds que o cliente pediu "sem" (só os `removiveis` da ficha); ausente = nenhum (e em eventos antigos) */
   removidos?: string[];
+  /**
+   * Só combinação: os produtoIds dos sabores, `partes` por unidade (partes × quantidade), na ordem unidade a unidade;
+   * ausente nos itens comuns e nos eventos antigos.
+   */
+  sabores?: string[];
 }
 /** O que o aparelho envia: o retrato é preenchido pelo servidor antes de decidir. */
 export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;

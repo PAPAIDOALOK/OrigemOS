@@ -45,6 +45,20 @@ describe('processarFila com impressora definida na linha', () => {
   });
 });
 
+describe('processarFila com combinação', () => {
+  it('o pedido imprime os sabores de cada unidade', async () => {
+    impressora('cz');
+    db.run(
+      `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES ('l', 'L1', 'cozinha', ?, '["i1"]', ?)`,
+      [new TextEncoder().encode(JSON.stringify({ tipo: 'pedido', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA,
+        itens: [{ produto: 'Meio a meio', quantidade: 1, escolhas: [], observacao: '', sabores: ['½ Batata + ½ Calabresa'] }] })), AGORA],
+    );
+    const enviados: Uint8Array[] = [];
+    await processarFila(db, () => ({ async enviar(b) { enviados.push(b); } }));
+    expect(Buffer.from(enviados[0]!).toString('latin1')).toContain('- 1/2 Batata + 1/2 Calabresa');
+  });
+});
+
 describe('processarFila', () => {
   it('Sem papel deixa a linha em erro; a próxima tentativa imprime; a terceira não repete', async () => {
     pedido('lote1');
