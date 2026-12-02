@@ -78,6 +78,20 @@ describe('Fechamento', () => {
     })]);
   });
 
+  it('pagar por itens: a linha com removidos mostra "(sem Gelo)" com o nome do insumo', async () => {
+    const user = userEvent.setup();
+    (window as unknown as { api: Record<string, unknown> }).api['listarInsumos'] = vi.fn(async () => [{ id: 'gelo', nome: 'Gelo' }]);
+    const estado = comanda([{ ...item('l1', 'lata', 1), removidos: ['gelo'] }, item('l2', 'lata', 1)]);
+    const c = conta([
+      { itemId: 'l1', quantidadeAberta: 1, precoUnitarioCentavos: 500, totalAbertoCentavos: 500, totalPagoPorItemCentavos: 0 },
+      { itemId: 'l2', quantidadeAberta: 1, precoUnitarioCentavos: 500, totalAbertoCentavos: 500, totalPagoPorItemCentavos: 0 },
+    ], 1000, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Pagar por itens' }));
+    expect(await screen.findByLabelText('Quantidade de Lata (sem Gelo)')).toBeTruthy();
+    expect(screen.getByLabelText('Quantidade de Lata')).toBeTruthy();
+  });
+
   it('dinheiro: recebido R$ 50,00 para restante R$ 45,00 mostra Troco R$ 5,00 e manda o recebido', async () => {
     const user = userEvent.setup();
     const estado = comanda([item('i1', 'pic', 1)]);

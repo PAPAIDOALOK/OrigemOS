@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, render, screen } from '@testing-library/react';
 import { App } from '../src/renderer/src/App';
-import { resumoFila } from '../src/renderer/src/telas/Cozinha';
+import { Cozinha, resumoFila } from '../src/renderer/src/telas/Cozinha';
 import type { ItemFila } from '../src/shared/api';
 
 afterEach(() => cleanup());
@@ -69,5 +69,18 @@ describe('aviso da impressão em todas as telas', () => {
     await screen.findByText('Entre com seu PIN');
     await Promise.resolve();
     expect(screen.queryByRole('button', { name: /sem imprimir|Impressora com erro/ })).toBeNull();
+  });
+});
+
+describe('tela Cozinha', () => {
+  it('o detalhe do pedido mostra "(sem X)" com os removidos do pedido', async () => {
+    (window as unknown as { api: unknown }).api = {
+      filaImpressao: vi.fn(async () => [linha('p1', { conteudo: { tipo: 'pedido', comanda: 'Mesa 1', garcom: 'Ana', hora: '', itens: [
+        { produto: 'Suco', quantidade: 2, escolhas: [], removidos: ['Gelo', 'Açúcar'], observacao: '' },
+        { produto: 'Pastel', quantidade: 1, escolhas: [], observacao: '' },
+      ] } })]),
+    };
+    render(<Cozinha />);
+    expect(await screen.findByText('2x Suco (sem Gelo, sem Açúcar), 1x Pastel')).toBeTruthy();
   });
 });

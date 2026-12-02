@@ -57,7 +57,10 @@ function titulo(i: ItemFila): string {
 function detalhe(i: ItemFila): string {
   const c = i.conteudo;
   if (!c || c.tipo === 'conferencia' || c.tipo === 'comprovante_fiado') return '';
-  return c.itens.map((x) => `${x.quantidade}x ${x.produto}`).join(', ');
+  return c.itens.map((x) => {
+    const sem = (x.removidos ?? []).map((n) => `sem ${n}`).join(', ');
+    return `${x.quantidade}x ${x.produto}${sem ? ` (${sem})` : ''}`;
+  }).join(', ');
 }
 
 /** Fila de impressão ainda não vista: o que falta imprimir ou deu erro, com Reimprimir e Visto. */

@@ -196,37 +196,46 @@ describe('venda no PDV: catálogo', () => {
 });
 
 describe('venda no PDV: "sem" ingrediente', () => {
-  it('bipar um produto com removíveis abre a escolha; "Sem Gelo" vai no item e o carrinho separa a linha "sem Gelo" da comum', async () => {
+  /** no Catálogo, toca no Suco, liga "Sem Gelo" (se pedido) e adiciona */
+  async function sucoPeloCatalogo(user: ReturnType<typeof userEvent.setup>, semGelo: boolean) {
+    await user.click(screen.getByRole('button', { name: 'Suco' }));
+    if (semGelo) await user.click(screen.getByRole('button', { name: 'Sem Gelo' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+  }
+
+  it('bipar um produto só com removíveis (sem escolha obrigatória) lança direto, sem removidos', async () => {
     const api = instalar();
     const user = await abrirPdv();
     await bipar(user, '555');
-    await user.click(await screen.findByRole('button', { name: 'Sem Gelo' }));
-    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
     await within(carrinho()).findByText('Suco');
-    expect(cmds(api)[1]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
-    await bipar(user, '555');
-    await user.click(await screen.findByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(within(carrinho()).getByText('2 itens')).toBeTruthy());
-    expect((cmds(api)[2]!['itens'] as object[])[0]).not.toHaveProperty('removidos');
-    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
-    expect(linhas.map((l) => l.textContent)).toEqual(['1xSucosem GeloR$ 8,00', '1xSucoR$ 8,00']);
+    expect(screen.queryByRole('button', { name: 'Sem Gelo' })).toBeNull();
+    expect(cmds(api)[1]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'suco', quantidade: 1 }] });
+    expect((cmds(api)[1]!['itens'] as object[])[0]).not.toHaveProperty('removidos');
   });
 
-  it('no Catálogo, tocar num produto com removíveis abre a escolha (não lança direto)', async () => {
+  it('no Catálogo, tocar num produto com removíveis abre a escolha; "Sem Gelo" vai no item e o carrinho separa a linha "sem Gelo" da comum', async () => {
     const api = instalar();
     const user = await abrirPdv();
     await user.keyboard('{F2}');
     await user.click(screen.getByRole('button', { name: 'Suco' }));
     expect(screen.getByRole('button', { name: 'Sem Gelo' })).toBeTruthy();
     expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Trocar produto' }));
+    await sucoPeloCatalogo(user, true);
+    await within(carrinho()).findByText('Suco');
+    expect(cmds(api).filter((c) => c['tipo'] === 'lancar').at(-1)).toMatchObject({ itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
+    await sucoPeloCatalogo(user, false);
+    await waitFor(() => expect(within(carrinho()).getByText('2 itens')).toBeTruthy());
+    expect((cmds(api).filter((c) => c['tipo'] === 'lancar').at(-1)!['itens'] as object[])[0]).not.toHaveProperty('removidos');
+    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
+    expect(linhas.map((l) => l.textContent)).toEqual(['1xSucosem GeloR$ 8,00', '1xSucoR$ 8,00']);
   });
 
   it('* Mudar quantidade de uma linha "sem Gelo" lança as unidades novas também sem gelo', async () => {
     const api = instalar();
     const user = await abrirPdv();
-    await bipar(user, '555');
-    await user.click(await screen.findByRole('button', { name: 'Sem Gelo' }));
-    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await user.keyboard('{F2}');
+    await sucoPeloCatalogo(user, true);
     await within(carrinho()).findByText('Suco');
     sairDoCampo();
     await user.keyboard('*');
@@ -235,7 +244,7 @@ describe('venda no PDV: "sem" ingrediente', () => {
     await user.clear(within(janela).getByLabelText('Quantidade'));
     await user.type(within(janela).getByLabelText('Quantidade'), '2{Enter}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(cmds(api)[2]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
+    expect(cmds(api).filter((c) => c['tipo'] === 'lancar').at(-1)).toMatchObject({ itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
     await waitFor(() => expect(within(carrinho()).getByText('2x')).toBeTruthy());
   });
 });

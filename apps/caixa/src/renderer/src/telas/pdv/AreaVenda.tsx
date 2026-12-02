@@ -70,8 +70,9 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
     const p = produtoDoCodigo(ativos, t);
     if (!p) { setErro('Produto não encontrado'); return; }
     mudarTexto('');
-    // combo com escolhas dentro sempre abre a escolha; produto comum, com escolha obrigatória (o tamanho, inclusive) ou com o que dá para tirar
-    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.grupos.some((g) => g.min > 0) || (p.ficha.removiveis?.length ?? 0) > 0);
+    // combo com escolhas dentro sempre abre a escolha; produto comum, só com escolha obrigatória (o tamanho, inclusive).
+    // Só ingredientes que dá para tirar não abrem: o bipe lança direto (o "Sem" fica para o toque no Catálogo)
+    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.grupos.some((g) => g.min > 0));
   }
 
   async function lancarEscolhido(itens: ItemLancadoEntrada[]) {

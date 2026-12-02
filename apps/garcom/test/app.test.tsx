@@ -187,6 +187,23 @@ describe('app do garçom: "sem" ingrediente', () => {
     expect(await screen.findByText(/1x Suco \(sem Gelo\)/)).toBeTruthy();
   });
 
+  it('sem conexão: o pendente em "Aguardando envio" mostra "(sem Gelo)"', async () => {
+    comandaImpressa();
+    srv.s.produtos = [lata, suco];
+    srv.s.nomesRemoviveis = { gelo: 'Gelo' };
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('heading', { name: 'Mesa 5' });
+    trocarComando(() => Promise.reject(new TypeError('Failed to fetch')));
+    await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Suco' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sem Gelo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const pendentes = await screen.findByRole('list', { name: 'Aguardando envio' });
+    expect(pendentes.textContent).toBe('1x Suco (sem Gelo)');
+  });
+
   it('caixa antigo (sem nomesRemoviveis em /api/dados): o celular continua lançando, sem tirar nada leva o item como antes', async () => {
     comandaImpressa();
     srv.s.produtos = [lata, suco];

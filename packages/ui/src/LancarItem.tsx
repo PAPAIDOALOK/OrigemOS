@@ -74,7 +74,7 @@ function Removiveis({ removiveis, removidos, nomesInsumos, aoMudar }: {
       {removiveis.map((id) => {
         const ligado = removidos.includes(id);
         return (
-          <button key={id} type="button" style={BOTAO} aria-pressed={ligado} className={ligado ? 'ligado' : undefined}
+          <button key={id} type="button" style={BOTAO} aria-pressed={ligado}
             onClick={() => aoMudar(ligado ? removidos.filter((x) => x !== id) : [...removidos, id])}>
             Sem {nomesInsumos?.get(id) ?? id}
           </button>

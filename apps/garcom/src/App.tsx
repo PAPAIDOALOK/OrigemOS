@@ -3,7 +3,7 @@
 // Receber, estornar, fechar, juntar, reabrir e cancelar comanda ficam só no caixa.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { chaveNomeComanda, type Comando, type EstadoComanda, type ItemLancadoEntrada, type Mesa, type Pessoa, type Produto } from '@origem/core';
-import { ComandaView, LancarItem, MapaMesas, msgErro } from '@origem/ui';
+import { ComandaView, LancarItem, MapaMesas, msgErro, textoRemovidos } from '@origem/ui';
 import { ErroHttp, MSG_GERENTE, type Acesso, type Cliente, type ComandaComConta, type Dados } from './cliente';
 import { FALHAS_PARA_DESCARTAR, type EstadoFila, type FalhaFila, type Fila } from './fila';
 
@@ -480,7 +480,10 @@ function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMuda
         <>
           <h3>Aguardando envio</h3>
           <ul aria-label="Aguardando envio">
-            {lancamentos.map((i) => <li key={i.id}>{i.quantidade}x {produtos.get(i.produtoId)?.nome ?? i.produtoId}</li>)}
+            {lancamentos.map((i) => {
+              const sem = textoRemovidos(i.removidos, nomesDosInsumos(dados));
+              return <li key={i.id}>{i.quantidade}x {produtos.get(i.produtoId)?.nome ?? i.produtoId}{sem && ` (${sem})`}</li>;
+            })}
           </ul>
         </>
       )}
