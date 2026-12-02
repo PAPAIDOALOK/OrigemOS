@@ -89,6 +89,8 @@ export function daParaProduzir(receita: ReceitaInsumo, saldos: Map<string, Saldo
  * - `agora`: um movimento `producao` negativo por ingrediente (quantidade da receita × quantidade / rendimento),
  *   com a mesma baixa da venda (garrafa tira da parte aberta, abrindo garrafas). Saldo negativo vira aviso.
  * - os dois modos: uma `entrada` do fabricado com custo total = custo dos ingredientes usados, em centavos inteiros.
+ *   Se NENHUM ingrediente tem custo, a entrada vai sem custo (`null`), e o custo médio a ignora em vez de puxar a
+ *   média para R$ 0 (ex.: a carga inicial "Já tinha pronto" antes de lançar as compras). Custo parcial entra como está.
  * `semCusto`: ingredientes que não somaram no custo (para a tela avisar que o custo saiu menor).
  */
 export function movimentosDaProducao(
@@ -106,13 +108,14 @@ export function movimentosDaProducao(
 
   const fator = p.quantidade / receita.rendimento;
   const lote = custoDoLote(receita, custoBase, insumos);
-  const custoTotalCentavos = Math.round(lote.total * fator);
+  const nenhumCusto = receita.componentes.every((c) => lote.semCusto.includes(c.insumoId));
+  const custoTotalCentavos = nenhumCusto ? null : Math.round(lote.total * fator);
   const baixa = p.modo === 'agora'
     ? baixarTotais(somarPorInsumo(receita.componentes, fator), insumos, saldos, 'producao', p.referencia, ctx)
     : { movimentos: [], avisos: [] };
   const entrada: Movimento = {
     id: ctx.novoId(), lojaId: ctx.lojaId, insumoId: p.insumo.id, parte: 'principal', quantidade: p.quantidade, tipo: 'entrada',
-    custoUnitarioCentavos: custoTotalCentavos / p.quantidade, custoTotalCentavos,
+    custoUnitarioCentavos: custoTotalCentavos === null ? null : custoTotalCentavos / p.quantidade, custoTotalCentavos,
     referencia: p.referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
   };
   return { movimentos: [...baixa.movimentos, entrada], avisos: baixa.avisos, semCusto: lote.semCusto };

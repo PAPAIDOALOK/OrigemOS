@@ -72,6 +72,23 @@ describe('produzir', () => {
     expect(produzir(db, prod({ producaoId: 'p2', modo: 'ja_tinha' }), ctx()).semCusto).toEqual(['sal']);
   });
 
+  it('carga inicial "Já tinha pronto" sem custo de nenhum ingrediente não puxa o custo médio para zero', () => {
+    // sopa: só ingredientes que ainda não têm compra com custo
+    repo.salvarInsumo(db, ins('mandioca')); repo.salvarInsumo(db, ins('caldo'));
+    const sopa = ins('sopa', { receita: { componentes: [{ insumoId: 'mandioca', quantidade: 800 }, { insumoId: 'caldo', quantidade: 400 }], rendimento: 1000 } });
+    repo.salvarInsumo(db, sopa);
+    const carga = produzir(db, prod({ producaoId: 'carga', insumoId: 'sopa', quantidade: 2000, modo: 'ja_tinha' }), ctx());
+    expect(carga.semCusto).toEqual(['mandioca', 'caldo']);
+    expect(carga.movimentos).toEqual([expect.objectContaining({ insumoId: 'sopa', tipo: 'entrada', custoTotalCentavos: null, custoUnitarioCentavos: null })]);
+    // depois as compras chegam com custo e sai um lote custeado: 800 g × 0,3 + 400 g × 0,5 = 440 centavos por 1 kg
+    registrarEntrada(db, { insumoId: 'mandioca', embalagem: null, quantidade: 1000, custoTotalCentavos: 300 }, ctx());
+    registrarEntrada(db, { insumoId: 'caldo', embalagem: null, quantidade: 1000, custoTotalCentavos: 500 }, ctx());
+    produzir(db, prod({ producaoId: 'lote', insumoId: 'sopa', quantidade: 1000, modo: 'agora' }), ctx());
+    const medio = custoMedio(repo.listarMovimentos(db, { lojaId: 'L1', insumoId: 'sopa' }), 'sopa');
+    expect(medio).toBeCloseTo(440 / 1000, 10); // o custo do lote custeado, não (440 + 0) / 3000
+    expect(repo.saldos(db, 'L1').get('sopa')?.principal).toBe(3000);
+  });
+
   it('Review Focus 2: Já tinha pronto não baixa nada, mas a entrada leva o custo da receita', () => {
     const r = produzir(db, prod({ modo: 'ja_tinha' }), ctx());
     expect(r.movimentos.map((m) => [m.insumoId, m.quantidade, m.tipo, m.custoTotalCentavos])).toEqual([['molho', 3000, 'entrada', 1160]]);

@@ -106,6 +106,13 @@ describe('movimentosDaProducao', () => {
     expect(r.movimentos.at(-1)!.custoTotalCentavos).toBe(500);
   });
 
+  it('nenhum ingrediente com custo: a entrada vai sem custo (null), não com R$ 0', () => {
+    const r = movimentosDaProducao({ insumo: molho, quantidade: 1500, modo: 'ja_tinha', referencia: ref }, insumos, new Map(), new Map(), ctx());
+    expect(r.semCusto).toEqual(['tomate', 'cebola']);
+    expect(r.movimentos).toHaveLength(1);
+    expect(r.movimentos[0]).toMatchObject({ tipo: 'entrada', quantidade: 1500, custoTotalCentavos: null, custoUnitarioCentavos: null });
+  });
+
   it('ingrediente que fica negativo gera aviso, não erro', () => {
     const r = movimentosDaProducao({ insumo: molho, quantidade: 1500, modo: 'agora', referencia: ref }, insumos,
       new Map([saldo('tomate', 500), saldo('cebola', 1000)]), custoBase, ctx());

@@ -144,7 +144,9 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
     if (restaurando || falta1 || falta3 || falta4) return;
     await executar(async () => {
       const [operador, pessoas] = await Promise.all([window.api.operadorAtual(), window.api.listarPessoas()]);
-      if (operador?.gerente || !pessoas.some((p) => p.ativo && p.gerente)) await gravar();
+      // como o caixa (operadorAtivo): vale o cadastro de agora da pessoa, que precisa estar ativa e ser gerente
+      const gerenteAtivo = !!operador && pessoas.some((p) => p.id === operador.id && p.ativo && p.gerente);
+      if (gerenteAtivo || !pessoas.some((p) => p.ativo && p.gerente)) await gravar();
       else setPedirGerente(true);
     });
   }
@@ -337,9 +339,12 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
                   {balcaoCentavos !== null && balcaoCentavos > 0 && <span className="fab-previa-preco">{reais(balcaoCentavos)}</span>}
                   <span className="fab-previa-status">Fora do ar</span>
                 </div>
-                <div className="fab-imagem-botoes">
-                  <button type="button" className="fab-secundario" onClick={() => emConstrucao('Foto do produto')}><Icone nome="busca" />Buscar na internet</button>
-                  <button type="button" className="fab-secundario" onClick={() => emConstrucao('Foto do produto')}><Icone nome="varinha" />Criar com IA</button>
+                <div>
+                  <div className="fab-imagem-botoes">
+                    <button type="button" className="fab-secundario" onClick={() => emConstrucao('Foto do produto')}><Icone nome="busca" />Buscar na internet</button>
+                    <button type="button" className="fab-secundario" onClick={() => emConstrucao('Foto do produto')}><Icone nome="varinha" />Criar com IA</button>
+                  </div>
+                  <p className="fab-ajuda">Dê um nome ao produto e os dois caminhos abrem.</p>
                 </div>
               </div>
             </div>

@@ -23,7 +23,8 @@ function prontoDe(p: Produto, insumos: Map<string, Insumo>): string | null {
 
 /**
  * O que a aba Fabricação própria lista (a mesma regra conta os itens nas Configurações do Estoque):
- * - fabricados: os insumos ativos com receita, cada um com o produto pronto que vende 1 dele (ou nenhum);
+ * - fabricados: os insumos com receita, cada um com o produto pronto que vende 1 dele (ou nenhum). O insumo inativo
+ *   só entra quando um produto ativo ainda o vende (aí aparece marcado `Inativo`, para não sumir da lista);
  * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa.
  */
 export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[]): {
@@ -38,7 +39,7 @@ export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[])
   }
   return {
     fabricados: is
-      .filter((i): i is Insumo & { receita: ReceitaInsumo } => i.ativo && !!i.receita)
+      .filter((i): i is Insumo & { receita: ReceitaInsumo } => !!i.receita && (i.ativo || produtoDoPronto.has(i.id)))
       .map((i) => ({ insumo: i, produto: produtoDoPronto.get(i.id) ?? null })),
     montados: ativos.filter((p) => p.ficha.fixos.length >= 2),
   };
@@ -100,6 +101,7 @@ export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, a
   const visiveis = fabVisiveis.length + monVisiveis.length;
 
   const abrir = (f: Fabricado) => (f.produto ? aoAbrirProduto(f.produto.id) : aoAbrirInsumo(f.insumo.id));
+  const selo = (f: Fabricado) => (f.insumo.ativo ? null : <span className="est-selo neutro">Inativo</span>);
   const produzir = (f: Fabricado) => (
     <button type="button" className="est-produzir" onClick={() => aoProduzir(f.insumo.id)}>Produzir</button>
   );
@@ -120,8 +122,8 @@ export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, a
             <ul className="est-cartoes" aria-label="Fabricados">
               {fabVisiveis.map((f) => (
                 <li key={f.insumo.id} className="est-com-acao">
-                  <button type="button" className="est-cartao" onClick={() => abrir(f)}>
-                    <span className="est-cartao-nome">{nomeDe(f)}</span>
+                  <button type="button" className={`est-cartao${f.insumo.ativo ? '' : ' inativo'}`} onClick={() => abrir(f)}>
+                    <span className="est-cartao-nome">{nomeDe(f)}{selo(f)}</span>
                     {f.produto && <span className="est-apagado">{f.produto.categoria}</span>}
                     <span className="est-cartao-saldo">{textoSaldo(f.insumo, f.saldo)}</span>
                     <span className="est-cartao-numeros">
@@ -140,7 +142,7 @@ export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, a
               <tbody>
                 {fabVisiveis.map((f) => (
                   <tr key={f.insumo.id}>
-                    <td><button type="button" className="est-link" onClick={() => abrir(f)}>{nomeDe(f)}</button></td>
+                    <td><button type="button" className="est-link" onClick={() => abrir(f)}>{nomeDe(f)}</button>{selo(f)}</td>
                     <td>{textoSaldo(f.insumo, f.saldo)}</td>
                     <td>{textoCustoUnidade(f.insumo.unidade, f.custo)}</td>
                     <td className={f.fazer === 0 ? 'est-zero' : ''}>{textoFazer(f)}</td>

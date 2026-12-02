@@ -206,7 +206,7 @@ describe('Fabricar produto — passo 4 (Produção) e Fabricar', () => {
       'Produção', 'Quanto saiu e até quando vale.', 'Esta quantidade', 'Quantidade produzida', 'Data de fabricação',
       'Preço de venda', 'Uma linha por tamanho: o custo, o balcão, a loja online e o atacado.',
       'Balcão é o caixa. A loja online em branco vale o balcão; um valor diferente é o preço de lá. O atacado liga na própria linha: a partir de tantas unidades, outro preço.',
-      'Assim o seu cliente vê', 'Escolher foto', 'Fora do ar', 'O aviso de reposição', 'Me avise quando restarem', 'un ou menos',
+      'Assim o seu cliente vê', 'Escolher foto', 'Fora do ar', 'Dê um nome ao produto e os dois caminhos abrem.', 'O aviso de reposição', 'Me avise quando restarem', 'un ou menos',
       'Deixe vazio para não ser avisado deste produto.',
     ]) expect(screen.getAllByText(t).length, t).toBeGreaterThan(0);
     expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['TAMANHO', 'CUSTO', 'BALCÃO', 'LOJA ONLINE', 'ATACADO']);
@@ -314,6 +314,19 @@ describe('Fabricar produto — passo 4 (Produção) e Fabricar', () => {
     expect(api.salvarProduto).toHaveBeenCalledTimes(1);
     expect(api.entrarOperador.mock.invocationCallOrder.at(-1)!).toBeLessThan(api.salvarInsumo.mock.invocationCallOrder[0]!);
     expect((await screen.findByRole('status')).textContent).toBe('Hambúrguer: produção registrada.');
+  });
+
+  it('operador gerente que foi desativado não vale: pede o PIN de um gerente ativo', async () => {
+    const ze: Pessoa = { ...ana, id: 'ze', nome: 'Zé' };
+    const api = fakeApi({ listarPessoas: vi.fn(async () => [{ ...ana, ativo: false }, ze, beto]) });
+    const user = userEvent.setup();
+    await abrirProdutoPronto(user);
+    await ateProducao(user);
+    await user.type(screen.getByLabelText('Quantidade produzida'), '12');
+    await user.type(screen.getByLabelText('Preço de balcão'), '25');
+    await user.click(botao('Fabricar'));
+    expect(await screen.findByLabelText('PIN do gerente')).toBeTruthy();
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
   });
 
   it('loja sem gerente ativo: grava direto, sem pedir PIN', async () => {
@@ -434,6 +447,15 @@ describe('aba Fabricação própria', () => {
     await user.click(await screen.findByRole('tab', { name: 'Fabricação própria' }));
     await user.type(screen.getByLabelText('Valor do mínimo'), '5');
     expect(await screen.findByRole('button', { name: 'Aplicar aos 3 itens de fabricação própria' })).toBeTruthy();
+  });
+
+  it('produto pronto cujo insumo foi desativado continua na lista, marcado Inativo', async () => {
+    fakeApi({ listarInsumos: vi.fn(async () => [tomate, pao, limao, cachaca, { ...burgerPronto, ativo: false }, { ...molho, ativo: false }]) });
+    const user = userEvent.setup();
+    await abrirAba(user);
+    const itens = within(await screen.findByRole('list', { name: 'Fabricados' })).getAllByRole('listitem');
+    // o molho inativo, sem produto, sai; o burger, que ainda é vendido, fica com o selo
+    expect(itens.map((li) => li.querySelector('.est-cartao-nome')!.textContent)).toEqual(['Burger da casaInativo']);
   });
 
   it('vazia: o texto do print', async () => {
