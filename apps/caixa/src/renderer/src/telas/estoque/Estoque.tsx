@@ -19,6 +19,8 @@ import { AbaTrocas } from './AbaTrocas';
 import { IconeEst, type Vista } from './BarraEstoque';
 import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
+import { FabricarInsumo } from './fabricacao/FabricarInsumo';
+import { Produzir } from './fabricacao/Produzir';
 import '../telas.css';
 import './estoque.css';
 
@@ -31,7 +33,7 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
 export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
-  | { tipo: 'catalogo' } | { tipo: 'perda' };
+  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'produzir'; id: string };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -97,14 +99,23 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
   const abrir = (s: SubEstoque) => { setAviso(null); setSub(s); };
   const voltar = () => setSub((s) => (s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
   const emConstrucao = (nome: string) => setAviso(`${nome}: em construção.`);
+  // depois de fabricar ou produzir: de volta à aba, com o recado (e os avisos de estoque)
+  const concluir = (recado: string) => { setSub(null); setAviso(recado); };
 
   if (sub) {
-    const pin = sub.tipo === 'nota' || sub.tipo === 'compra-sem-nota' ? exigirOperador() : null;
+    // compras e produção precisam de quem lança: sem operador, a subpágina mostra o pedido de PIN
+    const pin = ['nota', 'compra-sem-nota', 'fabricar-insumo', 'produzir'].includes(sub.tipo) ? exigirOperador() : null;
     return (
       <div className="tela estoque-sub">
         {sub.tipo === 'produto' ? <SubProduto key={sub.id} id={sub.id} voltar={voltar} />
           : sub.tipo === 'insumo' ? <SubInsumo key={sub.id} id={sub.id} voltar={voltar} />
-          : sub.tipo === 'contagem' ? <Pagina titulo="Contagem" voltar={voltar}><Contagem restaurando={restaurando} /></Pagina>
+          : sub.tipo === 'fabricar-insumo' ? (
+            pin ? <Pagina titulo="Fabricar insumo" voltar={voltar}>{pin}</Pagina>
+              : <FabricarInsumo restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
+          ) : sub.tipo === 'produzir' ? (
+            pin ? <Pagina titulo="Produzir" voltar={voltar}>{pin}</Pagina>
+              : <Produzir key={sub.id} insumoId={sub.id} restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} />
+          ) : sub.tipo === 'contagem' ? <Pagina titulo="Contagem" voltar={voltar}><Contagem restaurando={restaurando} /></Pagina>
           : sub.tipo === 'config' ? (
             <Pagina titulo="Configurações do Estoque" voltar={voltar}><ConfigEstoque restaurando={restaurando} aoVoltar={voltar} /></Pagina>
           ) : sub.tipo === 'cadastrar' ? (
@@ -144,7 +155,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
           <div className="est-botoes">
             {aba === 'Insumos' ? (
               <>
-                <button type="button" className="est-secundario" onClick={() => emConstrucao('Fabricar insumo')}><IconeEst nome="fabricar" />Fabricar insumo</button>
+                <button type="button" className="est-secundario" onClick={() => abrir({ tipo: 'fabricar-insumo' })}><IconeEst nome="fabricar" />Fabricar insumo</button>
                 <button type="button" className="primario" onClick={() => abrir({ tipo: 'insumo', id: null })}><IconeEst nome="mais" />Cadastrar insumo</button>
               </>
             ) : (
@@ -158,7 +169,9 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
       {aba === 'Produtos' || aba === 'Fabricação própria' ? (
         <AbaProdutos key={aba} fabricacao={aba === 'Fabricação própria'} {...comuns}
           aoAbrir={(id) => abrir({ tipo: 'produto', id })} aoEtiquetas={() => emConstrucao('Etiquetas de preço')} />
-      ) : aba === 'Insumos' ? <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} />
+      ) : aba === 'Insumos' ? (
+        <AbaInsumos {...comuns} aoAbrir={(id) => abrir({ tipo: 'insumo', id })} aoProduzir={(id) => abrir({ tipo: 'produzir', id })} />
+      )
         : aba === 'Precisa de atenção' ? <AbaAtencao />
         : aba === 'Trocas e devoluções' ? <AbaTrocas aoRegistrarPerda={() => abrir({ tipo: 'perda' })} aoEmConstrucao={emConstrucao} />
         : aba === 'Métricas' ? (exigirOperador() ?? <AbaMetricas />)

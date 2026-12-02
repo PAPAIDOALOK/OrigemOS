@@ -8,7 +8,7 @@ import {
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
-  lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, produzir as produzirNoBanco, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
@@ -127,6 +127,7 @@ export function criarApi(
     async registrarEntrada(e) { liberado(); return registrarEntrada(db, e, ctx()); },
     async registrarPerda(p) { liberado(); return registrarPerda(db, p, ctx()); },
     async registrarContagem(itens) { liberado(); return registrarContagem(db, itens, ctx()); },
+    async produzir(p) { liberado(); exigirOperador(); return produzirNoBanco(db, p, ctx()); },
     async custosBase() {
       const out: Record<string, number> = {};
       for (const i of repo.listarInsumos(db, lojaId)) {

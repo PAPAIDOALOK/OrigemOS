@@ -88,6 +88,14 @@
   background: var(--sucesso-suave); color: var(--sucesso);
 }
 .est-fazer.zero { background: var(--perigo-suave); color: var(--perigo); }
+/* cartão de insumo fabricado: o Produzir fica embaixo do cartão */
+.est-cartoes li.est-com-acao { display: flex; flex-direction: column; gap: 6px; }
+.tela.estoque .est-com-acao .est-cartao { flex: 1; }
+.tela.estoque .est-produzir {
+  height: 34px; padding: 0 12px; border-radius: var(--raio); font-size: 13.5px; font-weight: 700;
+  background: var(--superficie); border: 1px solid var(--cor); color: var(--tinta);
+}
+.tela.estoque td .est-produzir { margin-left: 8px; }
 .est-selo { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--perigo-suave); color: var(--perigo); }
 .est-selo.neutro { background: var(--superficie-2); color: var(--apagado); }
 

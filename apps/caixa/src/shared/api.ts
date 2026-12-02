@@ -5,7 +5,7 @@ import type {
 } from '@origem/core';
 import type {
   CodigoInsumo, ConfigLoja, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
-  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque,
+  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
 } from '@origem/db';
 
 export interface EstadoSync {
@@ -64,6 +64,11 @@ export interface ApiCaixa {
   registrarEntrada(e: Parameters<typeof registrarEntrada>[1]): Promise<ReturnType<typeof registrarEntrada>>;
   registrarPerda(p: Parameters<typeof registrarPerda>[1]): Promise<ReturnType<typeof registrarPerda>>;
   registrarContagem(itens: { insumoId: string; contado: Contado }[]): Promise<ReturnType<typeof registrarContagem>>;
+  /**
+   * Produz um insumo com receita (exige o operador): `agora` baixa os ingredientes, `ja_tinha` só dá a entrada.
+   * `producaoId` é a chave de idempotência: a tela gera uma vez e repete na nova tentativa.
+   */
+  produzir(p: Producao): Promise<ReturnType<typeof produzir>>;
   /** custo por unidade base (garrafa: por ml) de cada insumo, em centavos */
   custosBase(): Promise<Record<string, number>>;
   estadoSync(): Promise<EstadoSync>;
@@ -177,7 +182,7 @@ export interface ApiCaixa {
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
 export const NOMES_API = [
   'listarInsumos', 'salvarInsumo', 'listarProdutos', 'salvarProduto', 'buscarProduto', 'saldos', 'listarMovimentos',
-  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'custosBase', 'estadoSync',
+  'registrarVenda', 'simularVenda', 'registrarEntrada', 'registrarPerda', 'registrarContagem', 'produzir', 'custosBase', 'estadoSync',
   'entrarOperador', 'operadorAtual', 'executarComando', 'executarComandoCaixa', 'comandasAbertas', 'comandasFechadasDaSessao', 'lerComanda', 'contaDe',
   'sessaoAberta', 'pedirConferencia', 'aparelhosPendentes', 'aprovarAparelho', 'rejeitarAparelho', 'aparelhosAprovados',
   'revogarAparelho', 'enderecoServidor', 'filaImpressao', 'reimprimir', 'marcarVisto', 'abrirGaveta', 'listarPessoas',

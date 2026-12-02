@@ -3,6 +3,7 @@ import type { Insumo, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, repo, type SqlDriver } from '@origem/db';
 import { criarApi, semearCardapio } from '../src/main/api';
 import { ABRIR_GAVETA, type Transporte } from '@origem/impressao';
+import { ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO } from '../src/shared/api';
 
 const insumo = (): Insumo => ({
   id: 'cerveja', lojaId: 'origem', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null,
@@ -190,5 +191,40 @@ describe('imprimirTeste e idempotência do caixa', () => {
     const r = await api.executarComandoCaixa({ tipo: 'sangria', valorCentavos: 1000, motivo: 'banco' }, 'c1');
     expect(r.jaExecutado).toBe(true);
     expect(r.resumo.sangriasCentavos).toBe(1000);
+  });
+});
+
+describe('produzir', () => {
+  const tomate = (): Insumo => ({ ...insumo(), id: 'tomate', nome: 'Tomate', unidade: 'g', embalagens: [] });
+  const molho = (): Insumo => ({
+    ...insumo(), id: 'molho', nome: 'Molho', unidade: 'g', embalagens: [],
+    receita: { componentes: [{ insumoId: 'tomate', quantidade: 1000 }], rendimento: 1500 }, tarjas: [],
+  });
+  const lote = { producaoId: 'p1', insumoId: 'molho', quantidade: 1500, modo: 'agora' as const, fabricadoEm: '2026-12-01' };
+
+  it('exige operador, baixa os ingredientes, dá entrada no fabricado e não repete o mesmo producaoId', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await api.salvarInsumo(tomate());
+    await api.salvarInsumo(molho());
+    await api.registrarEntrada({ insumoId: 'tomate', embalagem: null, quantidade: 2000, custoTotalCentavos: 1000 });
+    await api.salvarPessoa({ id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: 'x' }, '1234');
+    await expect(api.produzir(lote)).rejects.toThrow('Entre com seu PIN');
+    await api.entrarOperador('1234');
+    const r = await api.produzir(lote);
+    expect(r).toMatchObject({ avisos: [], semCusto: [], jaExecutado: false });
+    expect(JSON.parse(JSON.stringify(r))).toEqual(r);
+    const saldos = new Map((await api.saldos()).map((s) => [s.insumoId, s.principal]));
+    expect(saldos.get('tomate')).toBe(1000);
+    expect(saldos.get('molho')).toBe(1500);
+    expect((await api.produzir(lote)).jaExecutado).toBe(true);
+    expect(new Map((await api.saldos()).map((s) => [s.insumoId, s.principal])).get('molho')).toBe(1500);
+  });
+
+  it('restaurando da nuvem: recusa produzir', async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, () => ({ ...ESTADO_SYNC_DESLIGADO, restaurando: true }));
+    await api.salvarInsumo(tomate());
+    await api.salvarInsumo(molho());
+    await expect(api.produzir(lote)).rejects.toThrow(MSG_RESTAURANDO);
+    expect(await api.listarMovimentos()).toEqual([]);
   });
 });

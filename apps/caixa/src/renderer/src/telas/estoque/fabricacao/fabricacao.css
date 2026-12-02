@@ -1,0 +1,117 @@
+/* Fabricar insumo e Produzir (prints fabricacao_novo-insumo e (1)): coluna centralizada, cabeçalho com chapéu de chef,
+   passos ligados por uma linha, cartões de borda fina e o rodapé de ação. Só variáveis do tema; o rosa do print vira o amarelo. */
+
+.fab-pagina { display: flex; flex-direction: column; gap: 16px; max-width: 1230px; margin: 24px auto 0; }
+.fab-pagina button { font-size: 14px; min-height: 0; }
+
+.fab-cabeca h3 { display: flex; align-items: center; gap: 8px; margin: 0; font: 800 22px var(--fonte-titulo); }
+.fab-cabeca p { margin: 6px 0 0; font-size: 14px; color: var(--apagado); }
+.fab-chef { width: 20px; height: 20px; color: var(--tinta); }
+.fab-chef-p { width: 15px; height: 15px; color: var(--tinta); }
+
+/* passos: o atual numa pílula com borda de destaque; os feitos com check; uma linha liga cada passo ao seguinte */
+.fab-passos { list-style: none; display: flex; align-items: center; gap: 12px; margin: 8px 0 16px; padding: 0; }
+.fab-passos li { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.fab-passos li:not(:last-child) { flex: 1; }
+.fab-passos li:not(:last-child)::after { content: ''; flex: 1; height: 1px; background: var(--borda-forte); }
+.fab-passo { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; border: 1px solid transparent; border-radius: 999px; color: var(--apagado); font-size: 14px; }
+.fab-passos li.atual .fab-passo { border-color: var(--cor); color: var(--tinta); font-weight: 700; }
+.fab-passos li.feito .fab-passo { color: var(--texto); }
+.fab-passo-n {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--superficie-2); color: var(--apagado); font-size: 11px; font-weight: 800;
+}
+.fab-passos li.atual .fab-passo-n { background: var(--cor); color: var(--cor-texto); }
+.fab-passos li.feito .fab-passo-n { background: var(--cor-suave); color: var(--tinta); }
+.fab-passo-n .icone { width: 12px; height: 12px; }
+
+.fab-cartao { display: flex; flex-direction: column; gap: 6px; padding: 18px 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; }
+.fab-cartao h4 { margin: 0; font: 800 15px var(--fonte-titulo); }
+.fab-sub { margin: 0 0 8px; font-size: 12px; color: var(--apagado); }
+.fab-rotulo { display: flex; align-items: center; gap: 6px; margin: 8px 0 6px; font-size: 14px; font-weight: 700; color: var(--texto); }
+.fab-rotulo-linha { display: flex; align-items: center; justify-content: space-between; }
+.fab-ajuda { margin: 6px 0 0; font-size: 12px; color: var(--apagado); }
+
+.fab-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fab-campo { display: flex; flex-direction: column; }
+.fab-pagina input:not([type='radio']):not([type='checkbox']), .fab-pagina select {
+  height: 40px; padding: 0 12px; font-size: 14.5px; color: var(--texto);
+  background: var(--controle); border: 1px solid var(--borda); border-radius: 8px;
+}
+.fab-pagina input:focus, .fab-pagina select:focus { outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.fab-pagina select:disabled { color: var(--texto); opacity: 1; }
+.fab-pagina .fab-numero { width: 112px; text-align: right; }
+.fab-com-unidade { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.fab-pagina .fab-link { padding: 0; border: 0; background: none; color: var(--tinta); font-size: 12.5px; font-weight: 600; }
+
+.fab-rende { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--borda); }
+.fab-titulo-receita { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 14px; font-weight: 700; }
+.fab-vazio { margin: 10px 0; text-align: center; font-size: 13px; color: var(--apagado); }
+.fab-pagina .fab-adicionar {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 42px; padding: 0 12px; margin-top: 4px;
+  background: color-mix(in srgb, var(--cor) 4%, transparent); border: 1px dashed var(--cor); border-radius: 8px; color: var(--tinta); font-weight: 600;
+}
+.fab-adicionar .icone { width: 15px; height: 15px; }
+
+.fab-ingredientes { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 0; }
+.fab-ingredientes li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto 110px 32px; align-items: center; gap: 12px; padding: 6px 10px;
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 8px;
+}
+.fab-ing-nome { font-weight: 700; }
+.fab-ing-custo { text-align: right; font-size: 13px; color: var(--apagado); }
+.fab-pagina .fab-tirar { width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--apagado); font-size: 18px; }
+.fab-pagina .fab-tirar:hover { color: var(--perigo); }
+
+.fab-escolha { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px dashed var(--cor); border-radius: 8px; }
+.fab-escolha ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.fab-pagina .fab-escolha li button { height: 34px; padding: 0 12px; border-radius: 999px; background: var(--superficie-2); border: 1px solid var(--borda); font-weight: 600; }
+
+.fab-custo { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.fab-custo-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--superficie-2); font-size: 14px; }
+.fab-custo-linha strong { font-size: 16px; }
+.fab-aviso { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--aviso-suave); color: var(--aviso); font-size: 13px; font-weight: 600; }
+.fab-nota { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--superficie-2); color: var(--apagado); font-size: 13px; }
+
+.fab-tarjas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fab-tarja { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--borda); border-radius: 8px; cursor: pointer; }
+.fab-tarja input { width: 16px; height: 16px; margin: 0; accent-color: var(--sucesso); }
+.fab-selo {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--borda-forte); border-radius: 999px;
+  font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--apagado);
+}
+.fab-selo .icone { width: 10px; height: 10px; }
+.fab-tarja.marcada { border-color: var(--sucesso); background: var(--sucesso-suave); }
+.fab-tarja.marcada .fab-selo { border-color: var(--sucesso); color: var(--sucesso); }
+
+/* Esta quantidade: duas opções-cartão, a marcada com borda de destaque */
+.fab-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fab-opcao { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--borda); border-radius: 8px; cursor: pointer; }
+.fab-opcao input { position: absolute; opacity: 0; pointer-events: none; }
+.fab-opcao strong { font-size: 14px; }
+.fab-opcao span { font-size: 11.5px; color: var(--apagado); }
+.fab-opcao.ativa { border-color: var(--cor); background: var(--cor-suave); }
+.fab-opcao:focus-within { box-shadow: 0 0 0 3px var(--cor-suave); }
+.fab-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+.fab-imagem { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px dashed var(--borda-forte); border-radius: 8px; }
+.fab-sem-imagem {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 72px; height: 72px; flex-shrink: 0;
+  border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie-2); color: var(--apagado); font-size: 9.5px;
+}
+.fab-imagem-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.fab-pagina .fab-secundario {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px;
+  background: var(--superficie-2); border: 1px solid var(--borda); color: var(--texto); font-weight: 700;
+}
+.fab-secundario .icone, .fab-pagina .primario .icone, .fab-sino .icone { width: 15px; height: 15px; }
+
+.fab-rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.fab-dica { margin: 0; font-size: 13.5px; color: var(--apagado); }
+.fab-botoes { display: flex; gap: 10px; }
+.fab-pagina .fab-botoes button { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; font-size: 14.5px; font-weight: 700; border-radius: 8px; }
+
+@media (max-width: 760px) {
+  .fab-duas, .fab-campos, .fab-tarjas, .fab-opcoes { grid-template-columns: 1fr; }
+  .fab-rende { flex-direction: column; align-items: stretch; }
+}

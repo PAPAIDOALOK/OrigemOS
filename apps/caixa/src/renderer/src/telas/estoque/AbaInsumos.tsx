@@ -24,8 +24,8 @@ interface Item { insumo: Insumo; saldo: Saldo | undefined; custo: number }
  * Aba Insumos: o cadastro de insumos com o saldo de hoje (o que ficava em Posição), o mínimo e o custo médio.
  * Abaixo do mínimo ganha o selo, como na lista antiga. Sem filtro de categoria: insumo não tem categoria.
  */
-export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
-  vista: Vista; aoVista: (v: Vista) => void; aoAbrir: (id: string) => void; aoContagem: () => void; aoConfig: () => void;
+export function AbaInsumos({ vista, aoVista, aoAbrir, aoProduzir, aoContagem, aoConfig }: {
+  vista: Vista; aoVista: (v: Vista) => void; aoAbrir: (id: string) => void; aoProduzir: (id: string) => void; aoContagem: () => void; aoConfig: () => void;
 }) {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -52,6 +52,10 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
     && (custo === 'todos' || (custo === 'com' ? c > 0 : c <= 0)));
   const valorEmEstoque = todos.reduce((t, it) => (it.insumo.ativo ? t + Math.round(Math.max(0, qtdBase(it.insumo, it.saldo)) * it.custo) : t), 0);
   const abaixo = (it: Item) => it.insumo.ativo && (it.saldo?.principal ?? 0) < it.insumo.estoqueMinimo;
+  // insumo fabricado (com receita) ganha o Produzir: abre só o passo Produção para o próximo lote
+  const produzir = (it: Item) => (it.insumo.receita ? (
+    <button type="button" className="est-produzir" onClick={() => aoProduzir(it.insumo.id)}>Produzir</button>
+  ) : null);
   const selo = (it: Item) => (!it.insumo.ativo ? <span className="est-selo neutro">Inativo</span>
     : abaixo(it) ? <span className="est-selo">Abaixo do mínimo</span> : null);
 
@@ -68,7 +72,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
       ) : vista === 'cartoes' ? (
         <ul className="est-cartoes">
           {visiveis.map((it) => (
-            <li key={it.insumo.id}>
+            <li key={it.insumo.id} className={it.insumo.receita ? 'est-com-acao' : undefined}>
               <button type="button" className={`est-cartao${abaixo(it) ? ' abaixo' : ''}${it.insumo.ativo ? '' : ' inativo'}`} onClick={() => aoAbrir(it.insumo.id)}>
                 <span className="est-cartao-nome">{it.insumo.nome}{selo(it)}</span>
                 <span className="est-cartao-saldo">{textoSaldo(it.insumo, it.saldo)}</span>
@@ -77,6 +81,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
                   <span className="est-apagado">{textoCusto(it.insumo, it.custo)}</span>
                 </span>
               </button>
+              {produzir(it)}
             </li>
           ))}
         </ul>
@@ -90,7 +95,7 @@ export function AbaInsumos({ vista, aoVista, aoAbrir, aoContagem, aoConfig }: {
                 <td>{textoSaldo(it.insumo, it.saldo)}</td>
                 <td>{fmtNum(it.insumo.estoqueMinimo)}</td>
                 <td>{textoCusto(it.insumo, it.custo)}</td>
-                <td>{selo(it)}</td>
+                <td>{selo(it)}{produzir(it)}</td>
               </tr>
             ))}
           </tbody>
