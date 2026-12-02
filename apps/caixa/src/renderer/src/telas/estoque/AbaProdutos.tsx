@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { custoTeorico, normalize, type Insumo, type Produto, type Saldo } from '@origem/core';
+import { textoPreco } from '@origem/ui';
 import { msgErro, reais } from '../formato';
 import { BarraEstoque, type FiltroCusto, type Vista } from './BarraEstoque';
 
@@ -56,10 +57,14 @@ export function itemDoProduto(p: Produto, insumos: Map<string, Insumo>, saldos: 
 
 const fazer = (n: number | null) => (n === null ? null : `dá para fazer ${n}`);
 
-/** Os produtos em cartões ou em lista: nome, categoria, preço, custo teórico e "dá para fazer N". */
+/**
+ * Os produtos em cartões ou em lista: nome, categoria, preço, custo teórico e "dá para fazer N". A combinação (sem preço
+ * próprio) mostra "a partir de R$ X" pelos sabores mais baratos da lista, ou nada.
+ */
 export function ListaProdutos({ itens, vista, aoAbrir, rotulo }: {
   itens: readonly ItemProduto[]; vista: Vista; aoAbrir: (id: string) => void; rotulo?: string;
 }) {
+  const todos = itens.map((i) => i.produto);
   return vista === 'cartoes' ? (
     <ul className="est-cartoes" aria-label={rotulo}>
       {itens.map(({ produto: p, custo: c, fazer: n }) => (
@@ -68,7 +73,7 @@ export function ListaProdutos({ itens, vista, aoAbrir, rotulo }: {
             <span className="est-cartao-nome">{p.nome}</span>
             <span className="est-apagado">{p.categoria}</span>
             <span className="est-cartao-numeros">
-              <strong>{reais(p.precoCentavos)}</strong>
+              <strong>{textoPreco(p, todos)}</strong>
               <span className="est-apagado">{`Custo ${reais(c)}`}</span>
             </span>
             {n !== null && <span className={`est-fazer${n === 0 ? ' zero' : ''}`}>{fazer(n)}</span>}
@@ -84,7 +89,7 @@ export function ListaProdutos({ itens, vista, aoAbrir, rotulo }: {
           <tr key={p.id}>
             <td><button type="button" className="est-link" onClick={() => aoAbrir(p.id)}>{p.nome}</button></td>
             <td>{p.categoria}</td>
-            <td>{reais(p.precoCentavos)}</td>
+            <td>{textoPreco(p, todos)}</td>
             <td>{reais(c)}</td>
             <td className={n === 0 ? 'est-zero' : ''}>{fazer(n)}</td>
           </tr>

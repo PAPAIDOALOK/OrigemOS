@@ -92,6 +92,17 @@ describe('Fechamento', () => {
     expect(screen.getByLabelText('Quantidade de Lata')).toBeTruthy();
   });
 
+  it('pagar por itens: a linha da combinação mostra os sabores', async () => {
+    const user = userEvent.setup();
+    const ps = new Map([...produtos, ['meio', prod('meio', 'Meio a meio', 0)], ['batata', prod('batata', 'Batata', 3000)],
+      ['calabresa', prod('calabresa', 'Calabresa', 3500)]]);
+    const estado = comanda([{ ...item('m1', 'meio', 1), sabores: ['batata', 'calabresa'] }]);
+    const c = conta([{ itemId: 'm1', quantidadeAberta: 1, precoUnitarioCentavos: 3500, totalAbertoCentavos: 3500, totalPagoPorItemCentavos: 0 }], 3500, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={ps} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Pagar por itens' }));
+    expect(await screen.findByLabelText('Quantidade de Meio a meio (½ Batata + ½ Calabresa)')).toBeTruthy();
+  });
+
   it('dinheiro: recebido R$ 50,00 para restante R$ 45,00 mostra Troco R$ 5,00 e manda o recebido', async () => {
     const user = userEvent.setup();
     const estado = comanda([item('i1', 'pic', 1)]);

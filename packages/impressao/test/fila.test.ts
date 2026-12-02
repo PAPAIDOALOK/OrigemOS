@@ -120,6 +120,23 @@ describe('processarFila', () => {
     expect(texto).toContain('Motivo: errou');
   });
 
+  it('cancelamento de combinação leva os sabores de cada unidade', async () => {
+    db.run(
+      `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, criado_em) VALUES ('cancelamento:i1', 'L1', 'cozinha', ?, ?)`,
+      [new TextEncoder().encode(JSON.stringify({
+        tipo: 'cancelamento', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA, motivo: 'errou',
+        itens: [{ produto: 'Meio a meio', quantidade: 2, escolhas: [], observacao: '', sabores: ['½ Batata + ½ Calabresa', '½ Batata + ½ Frango'] }],
+      })), AGORA],
+    );
+    impressora('cz');
+    const enviados: Uint8Array[] = [];
+    await processarFila(db, () => ({ enviar: async (b) => { enviados.push(b); } }));
+    const texto = Buffer.from(enviados[0]!).toString('latin1');
+    expect(texto).toContain('2x Meio a meio');
+    expect(texto).toContain('- 1/2 Batata + 1/2 Calabresa');
+    expect(texto).toContain('- 1/2 Batata + 1/2 Frango');
+  });
+
   it('marcarVisto tira a linha da fila sem imprimir; reimprimir a devolve a pendente mantendo tentativas', async () => {
     pedido('lote1');
     marcarVisto(db, 'lote1');

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
-import { msgErro, reais, textoEscolhasCombo, textoRegras, textoRemovidos } from '@origem/ui';
+import { msgErro, reais, textoEscolhasCombo, textoRegras, textoRemovidos, textoSabores } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
 import { ClienteDaComanda } from '../clientes/ParaQuemFicaAConta';
@@ -8,7 +8,7 @@ import { PedirDados, useExecutor } from '../comum';
 
 type ItemDaComanda = EstadoComanda['itens'][number];
 
-/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas, o que tirou e observação) somados; `totalCentavos` é o bruto (antes dos descontos). */
+/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas, o que tirou, sabores e observação) somados; `totalCentavos` é o bruto (antes dos descontos). */
 export interface LinhaCarrinho {
   chave: string; produtoId: string; nome: string; detalhe: string; quantidade: number; totalCentavos: number;
   /** a regra de preço das unidades abertas da linha ("Leve 3 por R$ 25", "Promoção"); '' no preço normal */
@@ -20,11 +20,15 @@ export interface LinhaCarrinho {
 const chaveDe = (i: ItemDaComanda): string => {
   if (i.escolhasCombo !== null) return `item:${i.id}`; // combo: cada lançamento é uma linha
   const escolhas = Object.keys(i.escolhas).sort().map((g) => [g, [...(i.escolhas[g] ?? [])].sort()]);
-  return JSON.stringify([i.produtoId, escolhas, [...(i.removidos ?? [])].sort(), i.observacao]);
+  // combinação: os mesmos sabores na mesma ordem (½ Batata + ½ Calabresa ≠ ½ Calabresa + ½ Batata, a 1ª parte é outra)
+  const sabores = i.sabores ? textoSabores(i.sabores, i.quantidade, new Map()) : '';
+  return JSON.stringify([i.produtoId, escolhas, [...(i.removidos ?? [])].sort(), i.observacao, ...(sabores ? [sabores] : [])]);
 };
 
 function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<string, Produto>, nomesInsumos: Map<string, string>): string {
   const nomes: string[] = [];
+  const sabores = textoSabores(i.sabores, i.quantidade, produtos);
+  if (sabores) nomes.push(sabores);
   for (const g of p?.ficha.grupos ?? []) {
     for (const oId of i.escolhas[g.id] ?? []) nomes.push(g.opcoes.find((o) => o.id === oId)?.nome ?? oId);
   }
@@ -270,6 +274,13 @@ function maisEscolhasCombo(i: ItemDaComanda, n: number): EscolhaComponente[] | n
   return Array.from({ length: n }, () => structuredClone(bloco)).flat();
 }
 
+/** Os sabores da combinação de mais `n` unidades: os da primeira unidade repetidos. */
+function maisSabores(i: ItemDaComanda, n: number): string[] {
+  const sabores = i.sabores ?? [];
+  const bloco = sabores.slice(0, sabores.length / i.quantidade);
+  return Array.from({ length: n }, () => bloco).flat();
+}
+
 /**
  * `*` Mudar quantidade da última linha: para mais, lança as unidades que faltam (iguais à linha);
  * para menos, cancela lançamentos inteiros dela (com motivo e PIN, como cancelar item). Se não dá, diz o motivo.
@@ -297,6 +308,7 @@ export function MudarQuantidade({ venda, linha, aoFechar }: { venda: VendaBalcao
           id: crypto.randomUUID(), produtoId: modelo.produtoId, quantidade: n, escolhas: structuredClone(modelo.escolhas),
           observacao: modelo.observacao, escolhasCombo: maisEscolhasCombo(modelo, n),
           ...(modelo.removidos ? { removidos: [...modelo.removidos] } : {}),
+          ...(modelo.sabores ? { sabores: maisSabores(modelo, n) } : {}),
         }]);
         aoFechar();
       } catch (err) {

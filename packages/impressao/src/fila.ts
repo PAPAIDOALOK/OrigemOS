@@ -65,7 +65,7 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
     const i = p.itens[0];
     return montarCancelamento({
       comanda: p.comanda, garcom: p.garcom, hora: horaLocal(p.hora),
-      item: i ? `${i.quantidade}x ${i.produto}` : '', motivo: p.motivo,
+      item: i ? `${i.quantidade}x ${i.produto}` : '', ...(i?.sabores ? { sabores: i.sabores } : {}), motivo: p.motivo,
     }, largura);
   }
   if (p.tipo === 'conferencia') return montarConferencia(p, largura);

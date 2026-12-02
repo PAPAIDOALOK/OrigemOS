@@ -5,4 +5,4 @@ export { ComandaView, textoRegras } from './ComandaView';
 export type { AcoesComanda } from './ComandaView';
 export { MapaMesas, statusComanda, tempoAberta } from './MapaMesas';
 export type { StatusMapa } from './MapaMesas';
-export { textoEscolhasCombo, textoRemovidos } from './estilo';
+export { textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from './estilo';

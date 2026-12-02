@@ -84,3 +84,17 @@ describe('tela Cozinha', () => {
     expect(await screen.findByText('2x Suco (sem Gelo, sem Açúcar), 1x Pastel')).toBeTruthy();
   });
 });
+
+describe('tela Cozinha: combinação', () => {
+  it('o detalhe mostra os sabores de cada unidade (iguais uma vez só) junto do "sem X"', async () => {
+    (window as unknown as { api: unknown }).api = {
+      filaImpressao: vi.fn(async () => [linha('p1', { conteudo: { tipo: 'pedido', comanda: 'Mesa 1', garcom: 'Ana', hora: '', itens: [
+        { produto: 'Meio a meio', quantidade: 2, escolhas: [], sabores: ['½ Batata + ½ Calabresa', '½ Frango + ½ Batata'], observacao: '' },
+        { produto: 'Meio a meio', quantidade: 2, escolhas: [], removidos: ['Cebola'], sabores: ['½ Batata + ½ Calabresa', '½ Batata + ½ Calabresa'], observacao: '' },
+      ] } })]),
+    };
+    render(<Cozinha />);
+    expect(await screen.findByText(
+      '2x Meio a meio (½ Batata + ½ Calabresa · ½ Frango + ½ Batata), 2x Meio a meio (½ Batata + ½ Calabresa, sem Cebola)')).toBeTruthy();
+  });
+});

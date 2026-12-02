@@ -1,4 +1,6 @@
+import { precoMinimoDaCombinacao, textosDosSabores } from '@origem/core';
 import type { EscolhaComponente, Produto } from '@origem/core';
+import { reais } from './formato';
 
 /** alvo de toque mínimo de 44 px: estes componentes rodam também no celular */
 export const BOTAO = { minHeight: 44 } as const;
@@ -34,4 +36,24 @@ export function textoEscolhasCombo(escolhasCombo: EscolhaComponente[] | null, qu
   const primeiro = textos.slice(0, porCombo);
   const iguais = textos.every((t, k) => t === primeiro[k % porCombo]);
   return (iguais ? primeiro : textos).filter((t) => t !== '').join(' · ');
+}
+
+/**
+ * Os sabores da combinação ("½ Batata + ½ Calabresa"), um por unidade, separados por " · "; todas as unidades iguais
+ * mostram uma só. Sem sabores: ''.
+ */
+export function textoSabores(sabores: readonly string[] | undefined, quantidade: number, produtos: Map<string, Produto>): string {
+  const textos = textosDosSabores(sabores, quantidade, produtos);
+  return (textos.every((t) => t === textos[0]) ? textos.slice(0, 1) : textos).join(' · ');
+}
+
+/**
+ * O preço de um produto para mostrar: o de balcão; na combinação (que não tem preço próprio), "a partir de R$ X" pelos
+ * sabores mais baratos de `produtos`, ou '' se não há sabores bastantes (nunca "R$ 0,00").
+ */
+export function textoPreco(p: Produto, produtos: Iterable<Produto>): string {
+  const c = p.ficha.combinacao;
+  if (!c) return reais(p.precoCentavos);
+  const minimo = precoMinimoDaCombinacao(c, produtos);
+  return minimo === null ? '' : `a partir de ${reais(minimo)}`;
 }

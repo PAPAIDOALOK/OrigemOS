@@ -27,6 +27,20 @@ export function precoDaCombinacao(c: Combinacao, sabores: Produto[]): number {
   return Math.round(precos.reduce((t, p) => t + p, 0) / precos.length);
 }
 
+/** Os produtos que podem ser sabor da combinação: ativos, das categorias marcadas, sem combo nem outra combinação (na ordem recebida). */
+export function saboresPossiveis(c: Combinacao, produtos: Iterable<Produto>): Produto[] {
+  return [...produtos].filter((p) => p.ativo && c.categorias.includes(p.categoria) && !p.combo && !p.ficha.combinacao);
+}
+
+/**
+ * O menor preço de uma unidade (sem os opcionais), o "a partir de": os `partes` sabores possíveis mais baratos.
+ * null se não há sabores bastantes para as partes.
+ */
+export function precoMinimoDaCombinacao(c: Combinacao, produtos: Iterable<Produto>): number | null {
+  const baratos = saboresPossiveis(c, produtos).sort((a, b) => a.precoCentavos - b.precoCentavos).slice(0, c.partes);
+  return baratos.length < c.partes ? null : precoDaCombinacao(c, baratos);
+}
+
 const FRACAO: Record<number, string> = { 2: '½', 3: '⅓', 4: '¼' };
 
 /** "½ Batata + ½ Calabresa" (3 partes: ⅓; 4 partes: ¼). */

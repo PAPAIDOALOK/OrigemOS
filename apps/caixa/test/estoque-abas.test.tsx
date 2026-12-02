@@ -117,6 +117,21 @@ describe('Estoque — abas do 360giro', () => {
     expect(screen.getByText('2 de 2 produtos')).toBeTruthy();
   });
 
+  it('a combinação mostra "a partir de" no cartão e na lista (nunca R$ 0,00)', async () => {
+    const api = fakeApi();
+    const meio: Produto = { ...prod('meio', 'Meio a meio', 'Combinações', 0, []),
+      ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Bar', 'Drinks'], partes: 2, preco: 'mais_cara', utensilios: [] } } };
+    api.listarProdutos.mockResolvedValue([longNeck, caipirinha, meio]);
+    const user = userEvent.setup();
+    render(<Estoque restaurando={false} />);
+    const cartao = await screen.findByRole('button', { name: /Meio a meio/ });
+    expect(cartao.textContent).toMatch(/a partir de R\$\s18,00/);
+    expect(cartao.textContent).not.toMatch(/R\$\s0,00Custo/);
+    await user.click(screen.getByRole('button', { name: 'Lista' }));
+    const linha = (await screen.findByRole('button', { name: 'Meio a meio' })).closest('tr')!;
+    expect(linha.textContent).toMatch(/a partir de R\$\s18,00/);
+  });
+
   it('a busca filtra e o contador acompanha', async () => {
     fakeApi();
     const user = userEvent.setup();

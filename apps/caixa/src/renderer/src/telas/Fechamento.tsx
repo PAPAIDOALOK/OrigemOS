@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { descontosDaComanda, dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
-import { reais, textoRemovidos } from '@origem/ui';
+import { reais, textoRemovidos, textoSabores } from '@origem/ui';
 import { BotaoGaveta, nomeDoItem, PedirDados, useExecutor, useNomesInsumos } from './comum';
 import { Desconto } from './Desconto';
 import { ParaQuemFicaAConta } from './clientes/ParaQuemFicaAConta';
@@ -53,10 +53,12 @@ export function Fechamento({ estado, conta, produtos, recarregar, descontos = fa
 
   // ---- por itens
   const nomesInsumos = useNomesInsumos();
-  /** "Suco" ou "Suco (sem Gelo)" */
+  /** "Suco", "Suco (sem Gelo)" ou "Meio a meio (½ Batata + ½ Calabresa)" */
   const nomeDe = (itemId: string) => {
-    const sem = textoRemovidos(estado.itens.find((i) => i.id === itemId)?.removidos, nomesInsumos);
-    return `${nomeDoItem(estado, produtos, itemId)}${sem ? ` (${sem})` : ''}`;
+    const i = estado.itens.find((x) => x.id === itemId);
+    const detalhe = [textoSabores(i?.sabores, i?.quantidade ?? 0, produtos), textoRemovidos(i?.removidos, nomesInsumos)]
+      .filter((t) => t !== '').join(', ');
+    return `${nomeDoItem(estado, produtos, itemId)}${detalhe ? ` (${detalhe})` : ''}`;
   };
   const linhasAbertas = conta.linhas.filter((l) => l.quantidadeAberta > 0);
   const escolhidos = linhasAbertas.map((l) => ({ l, q: Number(qtds[l.itemId] ?? '0') }));

@@ -81,6 +81,14 @@ describe('montarCancelamento', () => {
     expect(t).toContain('Motivo: cliente desistiu');
     expect(Array.from(b.slice(-3))).toEqual([0x1d, 0x56, 0x00]);
   });
+
+  it('combinação: os sabores de cada unidade cancelada saem abaixo do item', () => {
+    const b = montarCancelamento({ comanda: 'Mesa 4', garcom: 'Ana', hora: '20:20', item: '1x Meio a meio', motivo: 'errou',
+      sabores: ['½ Batata + ½ Calabresa'] }, 58);
+    const t = linhas(b);
+    const k = t.findIndex((l) => l.startsWith('1x Meio a meio'));
+    expect(t[k + 1]).toBe('   - 1/2 Batata + 1/2 Calabresa');
+  });
 });
 
 describe('montarConferencia', () => {

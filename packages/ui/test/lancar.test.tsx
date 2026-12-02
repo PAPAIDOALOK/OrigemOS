@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import type { ItemLancadoEntrada, Produto } from '@origem/core';
 import { LancarItem, itemSemEscolhas, temEscolhas } from '../src/LancarItem';
+import { textoPreco } from '../src/estilo';
 
 afterEach(cleanup);
 
@@ -319,5 +320,125 @@ describe('LancarItem: "Sem" ingrediente e tamanho', () => {
     expect(temEscolhas(suco, porId)).toBe(true);
     expect(temEscolhas(soTamanho, porId)).toBe(true);
     expect(temEscolhas(agua, porId)).toBe(false);
+  });
+});
+
+describe('LancarItem: combinação (Parte 1, Parte 2…)', () => {
+  const porcao = (id: string, nome: string, precoCentavos: number, extra: Partial<Produto> = {}): Produto =>
+    ({ ...agua, id, nome, categoria: 'Porções', precoCentavos, ...extra });
+  const batata = porcao('batata', 'Batata', 3000);
+  const calabresa = porcao('calabresa', 'Calabresa', 3500);
+  const frango = porcao('frango', 'Frango', 3200);
+  const inativa = porcao('inativa', 'Inativa', 100, { ativo: false });
+  const comboPorcao = porcao('combo', 'Combo de porção', 100, { combo: { componentes: [{ produtoId: 'batata', quantidade: 2 }], utensilios: [] } });
+  const meio: Produto = {
+    ...agua, id: 'meio', nome: 'Meio a meio', categoria: 'Combinações', precoCentavos: 0,
+    ficha: {
+      fixos: [],
+      grupos: [{ id: 'op', nome: 'Opcionais', min: 0, max: 1, opcoes: [{ id: 'ch', nome: 'Cheddar', componentes: [], acrescimoCentavos: 500 }] }],
+      combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] },
+    },
+  };
+  const outra: Produto = { ...meio, id: 'outra', nome: 'Outra combinação', categoria: 'Porções' };
+  const todos = [meio, batata, calabresa, frango, inativa, comboPorcao, outra, agua];
+  const parte = (n: number) => screen.getByRole('group', { name: `Parte ${n}` });
+  const opcoesDa = (n: number) => within(parte(n)).getAllByRole('radio').map((r) => r.parentElement?.textContent);
+
+  it('uma lista por parte com os sabores ativos das categorias (sem combo nem combinação); o escolhido some das seguintes', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={todos} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(opcoesDa(1)).toEqual(['Batata', 'Calabresa', 'Frango']);
+    expect(opcoesDa(2)).toEqual(['Batata', 'Calabresa', 'Frango']);
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    expect(opcoesDa(2)).toEqual(['Calabresa', 'Frango']);
+  });
+
+  it('não adiciona sem todas as partes; trocar a parte 1 pelo sabor da parte 2 limpa a parte 2', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={todos} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
+    expect(adicionar.disabled).toBe(true);
+    expect(screen.getByText('Escolha o sabor da Parte 1')).toBeTruthy();
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    expect(screen.getByText('Escolha o sabor da Parte 2')).toBeTruthy();
+    await u.click(within(parte(2)).getByRole('radio', { name: 'Calabresa' }));
+    expect(adicionar.disabled).toBe(false);
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Calabresa' }));
+    expect(within(parte(2)).getAllByRole('radio').every((r) => !(r as HTMLInputElement).checked)).toBe(true);
+    expect(opcoesDa(2)).toEqual(['Batata', 'Frango']);
+    expect(adicionar.disabled).toBe(true);
+  });
+
+  it('o preço mostrado acompanha os sabores (mais cara) e os opcionais', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={todos} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('a partir de R$ 32,00');
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    await u.click(within(parte(2)).getByRole('radio', { name: 'Calabresa' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 35,00');
+    await u.click(screen.getByRole('radio', { name: 'Cheddar' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 40,00');
+  });
+
+  it('média das partes', async () => {
+    const u = userEvent.setup();
+    const media: Produto = { ...meio, ficha: { ...meio.ficha, combinacao: { ...meio.ficha.combinacao!, preco: 'media' } } };
+    render(<LancarItem produtos={[media, batata, calabresa, frango]} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('a partir de R$ 31,00');
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    await u.click(within(parte(2)).getByRole('radio', { name: 'Calabresa' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 32,50');
+  });
+
+  it('o item sai com os sabores (repetidos por unidade na quantidade) e o carrinho mostra "½ Batata + ½ Calabresa"', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={todos} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    await u.click(within(parte(2)).getByRole('radio', { name: 'Calabresa' }));
+    await u.click(screen.getByRole('button', { name: 'Mais' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(screen.getByRole('list', { name: 'Carrinho' }).textContent).toContain('2x Meio a meio (½ Batata + ½ Calabresa)');
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({ produtoId: 'meio', quantidade: 2, sabores: ['batata', 'calabresa', 'batata', 'calabresa'] });
+  });
+
+  it('produto comum não leva sabores', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={todos} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Água' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).not.toHaveProperty('sabores');
+  });
+
+  it('imediato: tocar na combinação sempre abre a escolha; temEscolhas é verdadeiro', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    const semOpcionais: Produto = { ...meio, ficha: { ...meio.ficha, grupos: [] } };
+    render(<LancarItem produtos={[semOpcionais, batata, calabresa]} imediato aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(aoLancar).not.toHaveBeenCalled();
+    expect(parte(1)).toBeTruthy();
+    await u.click(within(parte(1)).getByRole('radio', { name: 'Batata' }));
+    await u.click(within(parte(2)).getByRole('radio', { name: 'Calabresa' }));
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({ produtoId: 'meio', quantidade: 1, sabores: ['batata', 'calabresa'] });
+    expect(temEscolhas(semOpcionais, new Map())).toBe(true);
+  });
+
+  it('textoPreco: a combinação mostra "a partir de" ou nada, nunca R$ 0,00', () => {
+    expect(textoPreco(meio, todos)).toBe('a partir de R$ 32,00');
+    expect(textoPreco(meio, [meio, batata])).toBe('');
+    expect(textoPreco(agua, todos)).toBe('R$ 5,00');
   });
 });

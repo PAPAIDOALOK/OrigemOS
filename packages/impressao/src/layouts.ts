@@ -45,6 +45,8 @@ export interface Cancelamento {
   garcom: string;
   hora: string;
   item: string;
+  /** só combinação: um texto por unidade cancelada ("½ Batata + ½ Calabresa"), "- ..." abaixo do item; ausente = nenhum */
+  sabores?: string[];
   motivo: string;
 }
 
@@ -53,6 +55,7 @@ export function montarCancelamento(p: Cancelamento, largura: Largura): Uint8Arra
   const m = new Montador();
   cabecalho(m, '*** CANCELADO ***', p.comanda, p.garcom, p.hora, max);
   m.comando(NEGRITO_LIGA).linhas(quebrar(p.item, max)).comando(NEGRITO_DESLIGA);
+  for (const s of p.sabores ?? []) m.linhas(quebrar(`- ${s}`, max, '   '));
   m.linhas(quebrar(`Motivo: ${p.motivo}`, max));
   return m.finalizar();
 }

@@ -292,6 +292,23 @@ describe('comandas pelo celular', () => {
     ]);
   });
 
+  it('combinação: sabores que não é lista de texto: 400; celular antigo sem sabores recebe o erro dos sabores', async () => {
+    repo.salvarProduto(db, { ...produto(), id: 'batata', nome: 'Batata', categoria: 'Porções', precoCentavos: 3000 });
+    repo.salvarProduto(db, { ...produto(), id: 'calabresa', nome: 'Calabresa', categoria: 'Porções', precoCentavos: 3500 });
+    repo.salvarProduto(db, { ...produto(), id: 'meio', nome: 'Meio a meio', categoria: 'Combinações', precoCentavos: 0,
+      ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] } } });
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    for (const sabores of ['batata', [1, 2], null, ['batata', 2]]) {
+      const r = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'lx',
+        itens: [{ ...item('ix'), produtoId: 'meio', sabores }] } }, cab);
+      expect(r).toEqual({ status: 400, json: { erro: 'Comando inválido' } });
+    }
+    expect(await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l9',
+      itens: [{ ...item('i9'), produtoId: 'meio' }] } }, cab))
+      .toEqual({ status: 422, json: { erro: 'Escolha um sabor diferente para cada parte' } });
+  });
+
   it('dados: nomesRemoviveis traz o nome de cada insumo removível (só deles); celular antigo lança sem removidos', async () => {
     const insumo = (id: string, nome: string) => ({ id, lojaId: 'origem', nome, unidade: 'un' as const, tipo: 'simples' as const, volumeMl: null,
       embalagens: [], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });

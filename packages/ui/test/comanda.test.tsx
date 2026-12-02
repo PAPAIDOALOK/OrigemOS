@@ -117,3 +117,24 @@ describe('ComandaView: "sem X"', () => {
     expect(linhas[1]).not.toContain('sem');
   });
 });
+
+describe('ComandaView: sabores da combinação', () => {
+  it('a linha mostra "½ Batata + ½ Calabresa"; unidades diferentes saem uma a uma', () => {
+    const meio = { ...produto('meio', 'Meio a meio', 0), ficha: { fixos: [], grupos: [],
+      combinacao: { categorias: ['Porções'], partes: 2 as const, preco: 'mais_cara' as const, utensilios: [] } } };
+    const ps = new Map([['lata', lata], ['meio', meio], ['batata', produto('batata', 'Batata', 3000)],
+      ['calabresa', produto('calabresa', 'Calabresa', 3500)], ['frango', produto('frango', 'Frango', 3200)]]);
+    const estado = comanda([
+      item('i1', 1, { produtoId: 'meio', sabores: ['batata', 'calabresa'] }),
+      item('i2', 2, { produtoId: 'meio', sabores: ['batata', 'calabresa', 'batata', 'calabresa'] }),
+      item('i3', 2, { produtoId: 'meio', sabores: ['batata', 'calabresa', 'frango', 'batata'] }),
+    ]);
+    const c = conta([linha('i1', [un(3500, 'Normal')]), linha('i2', [un(3500, 'Normal'), un(3500, 'Normal')]),
+      linha('i3', [un(3500, 'Normal'), un(3200, 'Normal')])]);
+    const { container } = render(<ComandaView estado={estado} conta={c} produtos={ps} pessoas={pessoas} acoes={{}} />);
+    const linhas = [...container.querySelectorAll('.comanda-view > ul > li')].map((l) => l.textContent ?? '');
+    expect(linhas[0]).toContain('1x Meio a meio (½ Batata + ½ Calabresa)');
+    expect(linhas[1]).toContain('2x Meio a meio (½ Batata + ½ Calabresa)');
+    expect(linhas[2]).toContain('2x Meio a meio (½ Batata + ½ Calabresa · ½ Frango + ½ Batata)');
+  });
+});

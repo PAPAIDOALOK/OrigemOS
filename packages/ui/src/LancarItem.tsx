@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
+import { precoDaCombinacao, precoMinimoDaCombinacao, saboresPossiveis } from '@origem/core';
 import type { EscolhaComponente, GrupoEscolha, ItemLancadoEntrada, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
-import { msgErro } from './formato';
-import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo, textoRemovidos } from './estilo';
+import { msgErro, reais } from './formato';
+import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo, textoRemovidos, textoSabores } from './estilo';
 
 type Escolhas = Record<string, string[]>;
 
@@ -18,9 +19,12 @@ export function unidadesDoCombo(p: Produto, produtos: Map<string, Produto>): Uni
   });
 }
 
-/** O produto tem algo a escolher: grupos na ficha (o tamanho, inclusive), ingredientes que dá para tirar ou, no combo, escolhas em algum produto de dentro. */
+/**
+ * O produto tem algo a escolher: grupos na ficha (o tamanho, inclusive), ingredientes que dá para tirar, os sabores
+ * (combinação: sempre) ou, no combo, escolhas em algum produto de dentro.
+ */
 export function temEscolhas(p: Produto, produtos: Map<string, Produto>): boolean {
-  return p.ficha.grupos.length > 0 || (p.ficha.removiveis?.length ?? 0) > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
+  return p.ficha.grupos.length > 0 || p.ficha.combinacao !== undefined || (p.ficha.removiveis?.length ?? 0) > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
 }
 
 /** `escolhasCombo` de `quantidade` combos iguais (um bloco por combo); null se não é combo. */
@@ -84,6 +88,34 @@ function Removiveis({ removiveis, removidos, nomesInsumos, aoMudar }: {
   );
 }
 
+/** Escolhe o sabor da parte k; uma parte seguinte que tinha esse mesmo sabor fica vazia (ele saiu da lista dela). */
+function escolherSabor(sabores: (string | null)[], k: number, id: string): (string | null)[] {
+  const novo = [...sabores];
+  novo[k] = id;
+  for (let j = k + 1; j < novo.length; j++) if (novo[j] === id) novo[j] = null;
+  return novo;
+}
+
+/** "Parte 1", "Parte 2"…: cada uma com os sabores possíveis, menos os já escolhidos nas partes anteriores. */
+function Partes({ partes, candidatos, sabores, aoMudar }: {
+  partes: number; candidatos: Produto[]; sabores: (string | null)[]; aoMudar: (s: (string | null)[]) => void;
+}) {
+  return Array.from({ length: partes }, (_, k) => {
+    const antes = new Set(sabores.slice(0, k));
+    return (
+      <fieldset key={k} className="opcoes combinacao-parte">
+        <legend>{`Parte ${k + 1}`}</legend>
+        {candidatos.filter((c) => !antes.has(c.id)).map((c) => (
+          <label key={c.id} style={OPCAO}>
+            <input type="radio" name={`parte${k}`} checked={sabores[k] === c.id} onChange={() => aoMudar(escolherSabor(sabores, k, c.id))} />
+            {c.nome}
+          </label>
+        ))}
+      </fieldset>
+    );
+  });
+}
+
 const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEscolha | null =>
   grupos.find((g) => (escolhas?.[g.id]?.length ?? 0) < g.min) ?? null;
 
@@ -93,6 +125,9 @@ const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEsc
  * `imediato` (PDV): sem carrinho próprio; "Adicionar" já lança, e tocar num produto sem escolhas lança 1 unidade a cada toque
  * (sem trava: `aoLancar` deve enfileirar). Combo: uma seção por unidade de componente ("Copão 1", "Copão 2", "Batata 500g")
  * com as escolhas de cada uma; a quantidade repete o combo inteiro. Combo com alguma escolha nunca lança direto.
+ * Combinação: "Parte 1", "Parte 2"… com os sabores (os ativos das categorias marcadas, sem combo nem combinação; o
+ * escolhido sai das partes seguintes), depois os opcionais e o preço já calculado; nunca lança direto. A quantidade
+ * repete os mesmos sabores em cada unidade.
  */
 export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta, nomesInsumos }: {
   produtos: Produto[];
@@ -118,6 +153,8 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   const [escolhasCombo, setEscolhasCombo] = useState<Escolhas[]>([]);
   /** os insumos removíveis que o cliente pediu para tirar */
   const [removidos, setRemovidos] = useState<string[]>([]);
+  /** combinação: o sabor de cada parte (null = ainda não escolhido) */
+  const [sabores, setSabores] = useState<(string | null)[]>([]);
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
   const [carrinho, setCarrinho] = useState<ItemLancadoEntrada[]>(() => carrinhoInicial ?? []);
@@ -129,7 +166,12 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   const unidades = prod ? unidadesDoCombo(prod, porId) : [];
   const faltaProprio = prod ? falta(prod.ficha.grupos, escolhas) : null;
   const faltaCombo = unidades.map((u, k) => ({ u, g: falta(u.produto?.ficha.grupos ?? [], escolhasCombo[k]) })).find((x) => x.g !== null);
-  const faltando = faltaProprio ? `Escolha ${faltaProprio.min} em ${faltaProprio.nome}`
+  const combinacao = prod?.ficha.combinacao;
+  const candidatos = combinacao ? saboresPossiveis(combinacao, produtos) : [];
+  const partes = combinacao ? Array.from({ length: combinacao.partes }, (_, k) => sabores[k] ?? null) : [];
+  const parteVazia = partes.indexOf(null);
+  const faltando = parteVazia >= 0 ? `Escolha o sabor da Parte ${parteVazia + 1}`
+    : faltaProprio ? `Escolha ${faltaProprio.min} em ${faltaProprio.nome}`
     : faltaCombo?.g ? `Escolha ${faltaCombo.g.min} em ${faltaCombo.g.nome} (${faltaCombo.u.rotulo})` : null;
 
   function escolher(p: Produto) {
@@ -139,7 +181,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
       aoLancar([itemSemEscolhas(p, porId)]).catch((e: unknown) => setErro(msgErro(e)));
       return;
     }
-    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setQuantidade(1); setObservacao(''); setErro(null);
+    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setSabores([]); setQuantidade(1); setObservacao(''); setErro(null);
   }
 
   /** modo imediato: lança agora, sem passar pelo carrinho; volta para a lista se deu certo */
@@ -164,7 +206,9 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
     const item: ItemLancadoEntrada = { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(),
       escolhasCombo: escolhasDoCombo(prod, porId, escolhasCombo, quantidade),
       // na ordem da ficha; sem nada tirado, o item vai sem o campo (como antes)
-      ...(removidos.length > 0 ? { removidos: (prod.ficha.removiveis ?? []).filter((id) => removidos.includes(id)) } : {}) };
+      ...(removidos.length > 0 ? { removidos: (prod.ficha.removiveis ?? []).filter((id) => removidos.includes(id)) } : {}),
+      // combinação: os mesmos sabores em cada unidade (partes × quantidade)
+      ...(combinacao ? { sabores: Array.from({ length: quantidade }, () => partes as string[]).flat() } : {}) };
     if (imediato) { void lancarJa([item]); return; }
     setCarrinho([...carrinho, item]);
     setProd(null);
@@ -193,7 +237,9 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
         <div>
           <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>
           <h3>{prod.nome}</h3>
+          {combinacao && <Partes partes={combinacao.partes} candidatos={candidatos} sabores={partes} aoMudar={setSabores} />}
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
+          {combinacao && <PrecoCombinacao produto={prod} candidatos={candidatos} sabores={partes} escolhas={escolhas} />}
           <Removiveis removiveis={prod.ficha.removiveis ?? []} removidos={removidos} nomesInsumos={nomesInsumos} aoMudar={setRemovidos} />
           {unidades.map((u, k) => ((u.produto?.ficha.grupos.length ?? 0) === 0 ? (
             <p key={k} className="combo-unidade">{u.rotulo}</p>
@@ -224,7 +270,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <ul aria-label="Carrinho">
             {carrinho.map((i) => {
               const p = porId.get(i.produtoId);
-              const detalhe = [p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
+              const detalhe = [textoSabores(i.sabores, i.quantidade, porId), p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
                 .filter((t) => t !== '').join(' · ');
               return (
                 <li key={i.id}>
@@ -244,4 +290,24 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
       {erro && <p className="erro" role="alert">{erro}</p>}
     </div>
   );
+}
+
+/**
+ * O preço de uma unidade da combinação, já calculado: a parte mais cara ou a média dos sabores escolhidos, mais os
+ * acréscimos dos opcionais. Sem nenhum sabor ainda: "a partir de" (os sabores mais baratos); sem sabores bastantes, nada.
+ */
+function PrecoCombinacao({ produto, candidatos, sabores, escolhas }: {
+  produto: Produto; candidatos: Produto[]; sabores: (string | null)[]; escolhas: Escolhas;
+}) {
+  const c = produto.ficha.combinacao!;
+  let acrescimo = 0;
+  for (const g of produto.ficha.grupos) {
+    for (const oId of escolhas[g.id] ?? []) acrescimo += g.opcoes.find((o) => o.id === oId)?.acrescimoCentavos ?? 0;
+  }
+  const escolhidos = sabores.map((id) => candidatos.find((p) => p.id === id)).filter((p): p is Produto => p !== undefined);
+  const minimo = escolhidos.length === 0 ? precoMinimoDaCombinacao(c, candidatos) : null;
+  const texto = escolhidos.length > 0 ? reais(precoDaCombinacao(c, escolhidos) + acrescimo)
+    : minimo === null ? '' : `a partir de ${reais(minimo + acrescimo)}`;
+  if (texto === '') return null;
+  return <p className="preco-combinacao">Preço: <output aria-label="Preço">{texto}</output></p>;
 }

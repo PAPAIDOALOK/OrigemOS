@@ -65,8 +65,9 @@ function aplicar(cmd: Record<string, unknown>, pin?: string) {
   switch (cmd['tipo']) {
     case 'abrir': banco.set(id, comanda(id, [], new Date().toISOString())); break;
     case 'lancar': {
-      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] }[])
-        .map((i) => ({ ...item(i.id, i.produtoId, i.quantidade, i.escolhas), ...(i.removidos ? { removidos: i.removidos } : {}) }));
+      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[]; sabores?: string[] }[])
+        .map((i) => ({ ...item(i.id, i.produtoId, i.quantidade, i.escolhas), ...(i.removidos ? { removidos: i.removidos } : {}),
+          ...(i.sabores ? { sabores: i.sabores } : {}) }));
       banco.set(id, { ...c!, itens: [...c!.itens, ...novos] });
       break;
     }
@@ -246,6 +247,56 @@ describe('venda no PDV: "sem" ingrediente', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(cmds(api).filter((c) => c['tipo'] === 'lancar').at(-1)).toMatchObject({ itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
     await waitFor(() => expect(within(carrinho()).getByText('2x')).toBeTruthy());
+  });
+});
+
+describe('venda no PDV: combinação', () => {
+  const batata = produto('batata', 'Batata', 3000, { categoria: 'Porções' });
+  const calabresa = produto('calabresa', 'Calabresa', 3500, { categoria: 'Porções' });
+  const meio = produto('meio', 'Meio a meio', 0, { codigo: '333', categoria: 'Combinações',
+    ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] } } });
+  const comCombinacao = () => instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, batata, calabresa, meio]) });
+  const parte = (n: number) => screen.getByRole('group', { name: `Parte ${n}` });
+  async function escolherSabores(user: ReturnType<typeof userEvent.setup>, a: string, b: string) {
+    await user.click(within(parte(1)).getByRole('radio', { name: a }));
+    await user.click(within(parte(2)).getByRole('radio', { name: b }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+  }
+  const lancamentos = (api: ReturnType<typeof instalar>) => cmds(api).filter((c) => c['tipo'] === 'lancar');
+
+  it('bipar a combinação sempre abre a escolha das partes; lança com os sabores e o carrinho mostra "½ Batata + ½ Calabresa"', async () => {
+    const api = comCombinacao();
+    const user = await abrirPdv();
+    await bipar(user, '333');
+    expect(await screen.findByRole('group', { name: 'Parte 1' })).toBeTruthy();
+    expect(lancamentos(api)).toEqual([]);
+    expect(screen.getByLabelText('Preço').textContent).toBe('a partir de R$ 35,00');
+    await escolherSabores(user, 'Batata', 'Calabresa');
+    await within(carrinho()).findByText('Meio a meio');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'meio', quantidade: 1, sabores: ['batata', 'calabresa'] }] });
+    expect(within(carrinho()).getByText('½ Batata + ½ Calabresa')).toBeTruthy();
+  });
+
+  it('no Catálogo, tocar na combinação abre a escolha; sabores diferentes ficam em linhas separadas; * repete os sabores', async () => {
+    const api = comCombinacao();
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    expect(lancamentos(api)).toEqual([]);
+    await escolherSabores(user, 'Batata', 'Calabresa');
+    await within(carrinho()).findByText('Meio a meio');
+    await user.click(screen.getByRole('button', { name: 'Meio a meio' }));
+    await escolherSabores(user, 'Calabresa', 'Batata');
+    await waitFor(() => expect(within(carrinho()).getByText('2 itens')).toBeTruthy());
+    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
+    expect(linhas.map((l) => l.textContent)).toEqual(['1xMeio a meio½ Batata + ½ CalabresaR$ 0,00', '1xMeio a meio½ Calabresa + ½ BatataR$ 0,00']);
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
+    await user.clear(within(janela).getByLabelText('Quantidade'));
+    await user.type(within(janela).getByLabelText('Quantidade'), '3{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'meio', quantidade: 2, sabores: ['calabresa', 'batata', 'calabresa', 'batata'] }] });
   });
 });
 

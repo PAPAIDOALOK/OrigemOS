@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calcularBaixa, calcularBaixaCombinacao, calcularConta, decidir, estadoComanda, montarFichaFabricoNaHora, MSG_SABORES,
-  precoDaCombinacao, receitaDoSabor, retratoDe, textoDosSabores, textosDosSabores,
+  precoDaCombinacao, precoMinimoDaCombinacao, receitaDoSabor, saboresPossiveis, retratoDe, textoDosSabores, textosDosSabores,
 } from '../src';
 import type {
   Autor, Combinacao, Comando, Contexto, EstadoComanda, Evento, Insumo, ItemComanda, ItemLancado, ItemLancadoEntrada, Pessoa,
@@ -274,5 +274,19 @@ describe('Review Focus 2 + 5: conta, dividir e transferir', () => {
     const soma = Object.fromEntries(Object.keys(baixa(itens[0]!)).map((k) => [k, (a[k] ?? 0) + (b[k] ?? 0)]));
     expect(soma).toEqual(baixa(itens[0]!));
     expect(b).toEqual({ caixinha: -1, garfo: -1, mandioca: -250, batata: -200, oleo: -25 });
+  });
+});
+
+describe('sabores possíveis e preço "a partir de"', () => {
+  it('saboresPossiveis: ativos das categorias marcadas, sem combo nem combinação (a própria inclusive)', () => {
+    expect(saboresPossiveis(combinacao, produtos.values()).map((p) => p.id)).toEqual(['batata', 'calabresa', 'mandioca']);
+  });
+
+  it('precoMinimoDaCombinacao: os sabores mais baratos (mais cara e média); sem sabores bastantes, null', () => {
+    expect(precoMinimoDaCombinacao(combinacao, produtos.values())).toBe(3000); // batata 3000 + mandioca 2800: a mais cara
+    expect(precoMinimoDaCombinacao({ ...combinacao, preco: 'media' }, produtos.values())).toBe(2900);
+    expect(precoMinimoDaCombinacao({ ...combinacao, partes: 3, preco: 'media' }, produtos.values())).toBe(3100);
+    expect(precoMinimoDaCombinacao({ ...combinacao, partes: 4 }, produtos.values())).toBeNull();
+    expect(precoMinimoDaCombinacao({ ...combinacao, categorias: ['Nada'] }, produtos.values())).toBeNull();
   });
 });

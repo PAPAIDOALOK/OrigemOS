@@ -58,8 +58,11 @@ function detalhe(i: ItemFila): string {
   const c = i.conteudo;
   if (!c || c.tipo === 'conferencia' || c.tipo === 'comprovante_fiado') return '';
   return c.itens.map((x) => {
+    // combinação: um texto por unidade; todas iguais saem uma vez só
+    const sabores = (x.sabores ?? []).filter((t, k, todos) => todos.indexOf(t) === k).join(' · ');
     const sem = (x.removidos ?? []).map((n) => `sem ${n}`).join(', ');
-    return `${x.quantidade}x ${x.produto}${sem ? ` (${sem})` : ''}`;
+    const detalhe = [sabores, sem].filter((t) => t !== '').join(', ');
+    return `${x.quantidade}x ${x.produto}${detalhe ? ` (${detalhe})` : ''}`;
   }).join(', ');
 }
 

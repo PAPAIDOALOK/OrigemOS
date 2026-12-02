@@ -221,6 +221,31 @@ describe('app do garçom: "sem" ingrediente', () => {
   });
 });
 
+describe('app do garçom: combinação', () => {
+  const porcao = (id: string, nome: string, precoCentavos: number): Produto => ({ ...lata, id, nome, categoria: 'Porções', precoCentavos });
+  const meio: Produto = { ...lata, id: 'meio', nome: 'Meio a meio', categoria: 'Combinações', precoCentavos: 0,
+    ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] } } };
+
+  it('Parte 1 e Parte 2: o lançamento leva os sabores; sem conexão, o pendente mostra "½ Batata + ½ Calabresa"', async () => {
+    comandaImpressa();
+    srv.s.produtos = [lata, porcao('batata', 'Batata', 3000), porcao('calabresa', 'Calabresa', 3500), meio];
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('heading', { name: 'Mesa 5' });
+    trocarComando(() => Promise.reject(new TypeError('Failed to fetch')));
+    await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Meio a meio' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('a partir de R$ 35,00');
+    await userEvent.click(within(screen.getByRole('group', { name: 'Parte 1' })).getByRole('radio', { name: 'Batata' }));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Parte 2' })).getByRole('radio', { name: 'Calabresa' }));
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 35,00');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const pendentes = await screen.findByRole('list', { name: 'Aguardando envio' });
+    expect(pendentes.textContent).toBe('1x Meio a meio (½ Batata + ½ Calabresa)');
+  });
+});
+
 describe('app do garçom', () => {
   it('com as regras de /api/dados, a linha do grupo mostra "Leve 2 por R$ 9"', async () => {
     const regra: RegraLeveN = { id: 'r1', lojaId: 'origem', nome: 'Latas', categorias: ['Bar'], produtos: [], n: 2, precoGrupoCentavos: 900,

@@ -115,7 +115,9 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
       && ehTexto(i['observacao']) && ehObjeto(i['escolhas'])
       && Object.values(i['escolhas']).every((v) => Array.isArray(v) && v.every(ehTexto))
       // o que o cliente tirou: opcional (o celular antigo não manda)
-      && (i['removidos'] === undefined || (Array.isArray(i['removidos']) && i['removidos'].every(ehTexto)))),
+      && (i['removidos'] === undefined || (Array.isArray(i['removidos']) && i['removidos'].every(ehTexto)))
+      // os sabores da combinação: opcional (o celular antigo não manda; o core recusa a combinação sem eles)
+      && (i['sabores'] === undefined || (Array.isArray(i['sabores']) && i['sabores'].every(ehTexto)))),
   },
   cancelar_item: { textos: ['itemId', 'motivo'] },
   transferir: {

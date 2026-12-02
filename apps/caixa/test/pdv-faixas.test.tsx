@@ -219,6 +219,22 @@ describe('F6 Consultar preço', () => {
   });
 });
 
+describe('F6 Consultar preço: combinação', () => {
+  it('a combinação mostra "a partir de" pelos sabores mais baratos, nunca R$ 0,00', async () => {
+    instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS,
+      produto('batata', 'Batata', 3000, { categoria: 'Porções' }), produto('calabresa', 'Calabresa', 3500, { categoria: 'Porções' }),
+      produto('meio', 'Meio a meio', 0, { categoria: 'Combinações',
+        ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'media', utensilios: [] } } })]) });
+    const user = await entrarNoPdv();
+    await user.keyboard('{F6}');
+    const janela = screen.getByRole('dialog', { name: 'Consultar preço' });
+    await user.type(within(janela).getByRole('searchbox', { name: 'Produto ou código' }), 'meio a meio');
+    const linha = within(janela).getByRole('listitem');
+    expect(linha.textContent).toContain('a partir de R$ 32,50');
+    expect(linha.textContent).not.toContain('R$ 0,00');
+  });
+});
+
 describe('F8 Contas a receber', () => {
   it('lista quem deve (nome e valor); tocar sai do PDV e abre o perfil do cliente', async () => {
     const api = instalar();

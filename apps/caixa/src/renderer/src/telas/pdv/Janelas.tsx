@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createMenuSearch, promocaoVigente, type Produto } from '@origem/core';
-import { msgErro, reais } from '@origem/ui';
+import { msgErro, reais, textoPreco } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import { ErroTela } from '../comum';
 import { ATALHOS } from './Atalhos';
@@ -87,7 +87,8 @@ export function JanelaConsultarPreco({ produtos, aoFechar }: { produtos: Map<str
                     ))}
                     {promo && <small className="pdv-preco-promo">{`Promoção: ${reais(promo.precoCentavos)} até ${dataHora(promo.fim)}`}</small>}
                   </div>
-                  <span className={`pdv-preco-valor${promo ? ' riscado' : ''}`}>{reais(p.precoCentavos)}</span>
+                  {/* combinação: "a partir de R$ X" pelos sabores mais baratos (ou nada), nunca R$ 0,00 */}
+                  <span className={`pdv-preco-valor${promo ? ' riscado' : ''}`}>{textoPreco(p, produtos.values())}</span>
                 </li>
               );
             })}
