@@ -18,7 +18,9 @@ const vezes = (cs: ComponenteFicha[], fator: number): ComponenteFicha[] =>
   cs.map((c) => ({ insumoId: c.insumoId, quantidade: c.quantidade * fator }));
 /** Tira o ruído da conta em ponto flutuante (200 × 4/3 ÷ 4/3 = 200,00000000000003). */
 const limpo = (x: number): number => Math.round(x * 1e9) / 1e9;
-const nomeDoTamanho = (t: TamanhoFabrico, unidade: Unidade): string => t.nome.trim() || `${t.quantidade} ${unidade}`;
+/** o nome de um tamanho deixado em branco: a quantidade com vírgula e a unidade ("500 ml", "0,5 un") */
+export const nomePadraoDoTamanho = (quantidade: number, unidade: Unidade): string => `${String(quantidade).replace('.', ',')} ${unidade}`;
+const nomeDoTamanho = (t: TamanhoFabrico, unidade: Unidade): string => t.nome.trim() || nomePadraoDoTamanho(t.quantidade, unidade);
 
 /** Ids derivados do nome (estáveis entre uma edição e outra); nome repetido ganha " (2)", " (3)"... */
 function idsPeloNome(prefixo: string, nomes: string[]): string[] {
@@ -96,9 +98,15 @@ export function montarFichaFabricoNaHora(f: FabricoNaHora): { ficha: FichaTecnic
   };
 }
 
+/** mesma quantidade, perdoando o ruído do ponto flutuante de dividir e multiplicar de novo */
+const quase = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+const mesmos = (a: readonly ComponenteFicha[], b: readonly ComponenteFicha[]): boolean =>
+  a.length === b.length && a.every((c, k) => c.insumoId === b[k]!.insumoId && quase(c.quantidade, b[k]!.quantidade));
+
 /**
- * Lê de volta o que o assistente montou (para editar). null se a ficha não veio do assistente, ou se o que está nela
- * não confere com as medidas guardadas.
+ * Lê de volta o que o assistente montou (para editar). null se a ficha não veio do assistente, ou se foi mexida fora
+ * dele: a leitura é estrita — montar de novo o que foi lido tem de dar os mesmos fixos, as mesmas opções de tamanho
+ * (a parte a mais e a embalagem) e o grupo de adicionais no formato dele. Assim, editar no assistente nunca perde nada.
  */
 export function lerFichaFabricoNaHora(p: Produto): FabricoNaHora | null {
   const { ficha } = p;
@@ -116,7 +124,7 @@ export function lerFichaFabricoNaHora(p: Produto): FabricoNaHora | null {
   const receita = (embalagemNosFixos ? ficha.fixos.slice(0, -1) : ficha.fixos)
     .map((c) => ({ insumoId: c.insumoId, quantidade: limpo(c.quantidade / fator) }));
 
-  return {
+  const lido: FabricoNaHora = {
     unidade: medidas.unidade, quantidadeUnidade: medidas.quantidadeUnidade, receita,
     removiveis: [...(ficha.removiveis ?? [])],
     tamanhos: medidas.tamanhos.map((t, k) => {
@@ -130,4 +138,26 @@ export function lerFichaFabricoNaHora(p: Produto): FabricoNaHora | null {
       nome: o.nome, componentes: o.componentes.map(copia), precoCentavos: o.acrescimoCentavos,
     })),
   };
+
+  // conferir: o que o assistente montaria com o que foi lido tem de ser o que está gravado
+  let refeita: FichaTecnica;
+  try {
+    refeita = montarFichaFabricoNaHora(lido).ficha;
+  } catch {
+    return null;
+  }
+  if (!mesmos(refeita.fixos, ficha.fixos)) return null;
+  if (grupoTamanho) {
+    const novo = refeita.grupos.find((g) => g.papel === 'tamanho')!;
+    if (grupoTamanho.min !== 1 || grupoTamanho.max !== 1) return null;
+    if (!novo.opcoes.every((o, k) => mesmos(o.componentes, grupoTamanho.opcoes[k]!.componentes))) return null;
+    if (grupoTamanho.opcoes[0]!.acrescimoCentavos !== 0) return null;
+  }
+  if (grupoAdicionais) {
+    const { opcoes } = grupoAdicionais;
+    if (grupoAdicionais.min !== 0 || grupoAdicionais.max !== opcoes.length || opcoes.length === 0) return null;
+    if (opcoes.some((o) => o.nome.trim() === '' || !(o.acrescimoCentavos >= 0))) return null;
+  }
+  if (ficha.grupos.filter((g) => g.papel === 'tamanho').length > 1 || ficha.grupos.filter((g) => g.papel === 'adicionais').length > 1) return null;
+  return lido;
 }

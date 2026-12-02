@@ -42,6 +42,17 @@ export function brutoDaLinha(item: ItemComanda, linha: LinhaConta): number {
   return linha.totalAbertoCentavos + linha.totalPagoPorItemCentavos + reducoesDoItem(item);
 }
 
+/**
+ * O atacado do fabrico na hora vale só para o primeiro tamanho: num produto com grupo `papel: 'tamanho'`, só a unidade
+ * que escolheu a primeira opção (ou nenhuma) conta para a faixa e pode pegar o preço dela. Sem esse grupo, todas contam.
+ */
+function tamanhoTemAtacado(produto: Produto, escolhas: Record<string, string[]>): boolean {
+  const g = produto.ficha.grupos.find((x) => x.papel === 'tamanho');
+  if (!g) return true;
+  const ids = escolhas[g.id] ?? [];
+  return ids.length === 0 || ids.every((id) => id === g.opcoes[0]?.id);
+}
+
 function faixaAlcancada(produto: Produto, quantidade: number): FaixaPreco | null {
   let melhor: FaixaPreco | null = null;
   for (const f of produto.faixasPreco) {
@@ -90,7 +101,7 @@ function ordemDoGrupo(a: Unidade, b: Unidade): number {
 
 /**
  * Quantas unidades (pagas ou abertas) de cada produto ainda estão fora de grupo e foram lançadas na janela do
- * atacado; combos não contam.
+ * atacado (no fabrico na hora, só as do primeiro tamanho); combos não contam.
  */
 function contagemSemGrupo(unidades: Unidade[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -355,7 +366,8 @@ export function calcularConta(
     if (!produto) throw new Error(`Produto não encontrado: ${item.produtoId}`);
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
     const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm);
-    const atacado = opcoes.atacadoPermitido !== false && (!opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm));
+    const atacado = opcoes.atacadoPermitido !== false && (!opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm))
+      && tamanhoTemAtacado(produto, item.escolhas);
     const precosPagos = item.pagas.flatMap((p) => Array(p.quantidade).fill(p) as ItemComanda['pagas']);
     const lista: Unidade[] = [];
     for (let indice = 0; indice < item.quantidade; indice++) {

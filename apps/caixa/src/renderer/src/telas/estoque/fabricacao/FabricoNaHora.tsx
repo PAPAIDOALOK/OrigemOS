@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  custoTeorico, lerFichaFabricoNaHora, montarFichaFabricoNaHora, parseReais, type ComponenteFicha, type FaixaPreco, type FichaTecnica,
+  custoTeorico, GRUPO_ADICIONAIS, GRUPO_TAMANHO, lerFichaFabricoNaHora, montarFichaFabricoNaHora, nomePadraoDoTamanho, parseReais, type ComponenteFicha, type FaixaPreco, type FichaTecnica,
   type GrupoEscolha, type Insumo, type Produto, type Tarja,
 } from '@origem/core';
 import { MSG_RESTAURANDO } from '../../../../../shared/api';
@@ -15,6 +15,7 @@ const PASSOS = ['O produto', 'Tamanho e embalagem', 'A receita', 'Preço de vend
 const FABRICANTE = 'Origem';
 const SUBTITULO = 'Montado na hora. O cliente escolhe o que vem, e o insumo sai a cada venda.';
 type UnidadeTamanho = 'ml' | 'g' | 'un';
+const MSG_FORA = 'Este produto foi alterado fora do assistente. Edite a ficha em Produtos.';
 type Passo = 1 | 2 | 3 | 4;
 
 /** Um tamanho na tela: o primeiro é a unidade (a quantidade dele é o "Quanto tem uma unidade"). */
@@ -73,7 +74,8 @@ interface Inicial {
  */
 function lerProduto(p: Produto): Inicial {
   const lido = lerFichaFabricoNaHora(p);
-  const faixa = p.faixasPreco[0];
+  // o assistente só é dono do atacado quando o produto tem uma faixa só; com mais (da tela Preço de atacado), não mexe
+  const faixa = p.faixasPreco.length === 1 ? p.faixasPreco[0] : undefined;
   const comuns = {
     nome: p.nome, categoria: p.categoria, tarjas: p.ficha.fabrico?.tarjas ?? [],
     atacado: !!faixa, atacadoDe: faixa ? String(faixa.aPartirDe) : '', atacadoPreco: faixa ? centavosEmTexto(faixa.precoUnitarioCentavos) : '',
@@ -96,7 +98,9 @@ function lerProduto(p: Produto): Inicial {
     linhas: linhasDe(lido.receita.map((c) => ({ insumoId: c.insumoId, quantidade: Math.round(c.quantidade * fator * 1e9) / 1e9 }))),
     removiveis: lido.removiveis,
     tamanhos: lido.tamanhos.map((t, k) => ({
-      chave: k, nome: t.nome, quantidade: dec(t.quantidade), embalagem: t.embalagem?.insumoId ?? '',
+      // o nome deixado em branco (gravado como o padrão) volta em branco
+      chave: k, nome: t.nome === nomePadraoDoTamanho(t.quantidade, lido.unidade) ? '' : t.nome, quantidade: dec(t.quantidade),
+      embalagem: t.embalagem?.insumoId ?? '',
       qtdEmbalagem: t.embalagem ? dec(t.embalagem.quantidade) : '', preco: centavosEmTexto(t.precoCentavos),
       idAntigo: grupoTamanho?.opcoes[k]?.id,
     })),
@@ -188,13 +192,16 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
   const q0 = positivo(unidadeQtd);
   const qs = tamanhos.map((t, k) => (k === 0 ? q0 : positivo(t.quantidade)));
   /** o nome do tamanho como a ficha vai gravar (vazio = "<quantidade> <unidade>") */
-  const nomeTam = (k: number): string => tamanhos[k]!.nome.trim() || (Number.isNaN(qs[k]!) ? `Tamanho ${k + 1}` : `${qs[k]} ${unidade}`);
+  const nomeTam = (k: number): string => tamanhos[k]!.nome.trim() || (Number.isNaN(qs[k]!) ? `Tamanho ${k + 1}` : nomePadraoDoTamanho(qs[k]!, unidade));
   const precos = tamanhos.map((t) => parseReais(t.preco));
   const deN = Number(atacadoDe.trim().replace(',', '.'));
   const atacadoCentavos = parseReais(atacadoPreco);
   const preco0 = precos[0] ?? null;
 
-  const falta1 = nome.trim() ? null : 'Dê um nome ao produto';
+  const variasFaixas = (original?.faixasPreco.length ?? 0) > 1;
+  /** ficha que já tem os grupos do assistente mas não lê (foi mexida fora dele): o assistente não grava por cima */
+  const foraDoAssistente = outras.some((g) => g.papel || g.id === GRUPO_TAMANHO || g.id === GRUPO_ADICIONAIS) ? MSG_FORA : null;
+  const falta1 = foraDoAssistente ?? (nome.trim() ? null : 'Dê um nome ao produto');
   const falta2 = falta1 ?? (Number.isNaN(q0) ? null : faltaNosTamanhos());
   function faltaNosTamanhos(): string | null {
     for (let k = 1; k < tamanhos.length; k++) if (Number.isNaN(qs[k]!)) return 'Informe a quantidade de cada tamanho';
@@ -232,7 +239,7 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
     });
     const novos = r.ficha.grupos.map((g) => (g.papel === 'tamanho' ? comIdsAntigos(g, tamanhos.map((t) => t.idAntigo))
       : g.papel === 'adicionais' ? comIdsAntigos(g, adicionais.map((a) => a.idAntigo)) : g)!);
-    if (outras.some((o) => novos.some((g) => g.id === o.id))) throw new Error('Esta ficha tem escolhas que o assistente não sabe editar');
+    if (outras.some((o) => novos.some((g) => g.id === o.id))) throw new Error(MSG_FORA);
     const tj = tarjasEmOrdem(tarjas);
     return {
       ficha: { ...r.ficha, grupos: [...novos, ...outras], fabrico: { ...r.ficha.fabrico!, ...(tj.length > 0 ? { tarjas: tj } : {}) } },
@@ -300,9 +307,9 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
 
   async function gravar() {
     const { ficha, precoCentavos } = montar(precos.map((c) => c ?? 0));
-    // o atacado vale para o primeiro tamanho; as outras faixas que o produto já tinha ficam
-    const resto = original?.faixasPreco.slice(1) ?? [];
-    const faixas: FaixaPreco[] = atacado && atacadoCentavos !== null ? [{ aPartirDe: deN, precoUnitarioCentavos: atacadoCentavos }, ...resto] : resto;
+    // o atacado vale para o primeiro tamanho; com várias faixas (da tela Preço de atacado), elas ficam como estão
+    const faixas: FaixaPreco[] = variasFaixas ? original!.faixasPreco
+      : atacado && atacadoCentavos !== null ? [{ aPartirDe: deN, precoUnitarioCentavos: atacadoCentavos }] : [];
     const campos = { nome: nome.trim(), categoria: categoria.trim(), precoCentavos, faixasPreco: faixas, ficha, atualizadoEm: new Date().toISOString() };
     const produto: Produto = original ? { ...original, ...campos }
       : { id: novoId.current, lojaId: '', codigo: null, combo: null, promocao: null, ativo: true, ...campos };
@@ -384,7 +391,7 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
                 {tamanhos.map((t, k) => (
                   <li key={t.chave}>
                     <span className="fab-tam-n">{k + 1}</span>
-                    <input aria-label={`Nome do tamanho ${k + 1}`} placeholder={Number.isNaN(qs[k]!) ? '500 ml' : `${qs[k]} ${unidade}`} value={t.nome}
+                    <input aria-label={`Nome do tamanho ${k + 1}`} placeholder={Number.isNaN(qs[k]!) ? '500 ml' : nomePadraoDoTamanho(qs[k]!, unidade)} value={t.nome}
                       onChange={(e) => mudarTamanho(k, { nome: e.target.value })} />
                     {k === 0 ? (
                       <span className="fab-tam-qtd fab-apagado">{`${unidadeQtd.trim()} ${unidade}`}</span>
@@ -500,7 +507,7 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
                     </td>
                     <td><input aria-label={`Loja online de ${nomeTam(k)}`} disabled placeholder="em construção" title="Loja online: em construção." /></td>
                     <td>
-                      {k === 0 && (
+                      {k === 0 && !variasFaixas && (
                         <label className="fab-liga">
                           <input type="checkbox" checked={atacado} onChange={(e) => setAtacado(e.target.checked)} />
                           <span>Atacado</span>
@@ -520,6 +527,9 @@ export function FabricoNaHora({ produtoId = null, restaurando, aoVoltar, aoConcl
                   onChange={(e) => setAtacadoPreco(e.target.value)} />
                 <span>cada</span>
               </div>
+            )}
+            {variasFaixas && (
+              <p className="fab-nota">{`Este produto tem ${original!.faixasPreco.length} faixas de atacado, que ficam como estão. Mude em Produtos › Preço de atacado.`}</p>
             )}
             <p className="fab-ajuda">Balcão é o caixa. A loja online em branco vale o balcão; um valor diferente é o preço de lá. O atacado liga na própria linha: a partir de tantas unidades, outro preço.</p>
           </section>

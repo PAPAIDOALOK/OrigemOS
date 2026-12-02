@@ -346,6 +346,9 @@ describe('Fabrico na hora — editar os montados', () => {
     expect((campo('Categoria') as unknown as HTMLSelectElement).value).toBe('Sucos');
     await user.click(botao('Avançar'));
     expect(campo('Quanto tem uma unidade').value).toBe('300');
+    // o nome deixado em branco volta em branco
+    expect(campo('Nome do tamanho 1').value).toBe('');
+    expect(campo('Nome do tamanho 1').placeholder).toBe('300 ml');
     expect(campo('Nome do tamanho 2').value).toBe('Grande');
     expect(campo('Quantidade do tamanho 2').value).toBe('500');
     expect((campo('Embalagem do tamanho 1') as unknown as HTMLSelectElement).value).toBe('copo300');
@@ -439,5 +442,47 @@ describe('Fabrico na hora — editar os montados', () => {
     await ateOFim(user);
     for (let k = 0; k < 4; k++) await user.click(voltarTopo());
     expect(screen.getByRole('tab', { name: 'Fabricação própria' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('desligar o atacado tira a faixa do produto, e ela não volta', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirMontado(user, /Suco de laranja/);
+    await ateOFim(user);
+    await user.click(screen.getByRole('checkbox', { name: 'Atacado' }));
+    await user.click(botao('Publicar na vitrine'));
+    await waitFor(() => expect(api.salvarProduto).toHaveBeenCalledTimes(1));
+    expect(api.salvarProduto.mock.calls[0]![0].faixasPreco).toEqual([]);
+  });
+
+  it('com várias faixas de atacado (da tela Preço de atacado), o assistente não mexe nelas', async () => {
+    const faixas = [{ aPartirDe: 10, precoUnitarioCentavos: 800 }, { aPartirDe: 20, precoUnitarioCentavos: 700 }];
+    const api = fakeApi({ listarProdutos: vi.fn(async () => [{ ...suco, faixasPreco: faixas }]) });
+    const user = userEvent.setup();
+    await abrirMontado(user, /Suco de laranja/);
+    await ateOFim(user);
+    expect(screen.queryByRole('checkbox', { name: 'Atacado' })).toBeNull();
+    expect(screen.getByText('Este produto tem 2 faixas de atacado, que ficam como estão. Mude em Produtos › Preço de atacado.')).toBeTruthy();
+    await user.click(botao('Publicar na vitrine'));
+    await waitFor(() => expect(api.salvarProduto).toHaveBeenCalledTimes(1));
+    expect(api.salvarProduto.mock.calls[0]![0].faixasPreco).toEqual(faixas);
+  });
+
+  it('ficha do assistente mexida fora dele: avisa e não grava por cima', async () => {
+    const mexida: Produto = {
+      ...suco,
+      ficha: {
+        ...suco.ficha,
+        grupos: suco.ficha.grupos.map((g) => (g.papel !== 'tamanho' ? g : {
+          ...g, opcoes: g.opcoes.map((o, k) => (k === 1 ? { ...o, componentes: [...o.componentes, { insumoId: 'leite', quantidade: 5 }] } : o)),
+        })),
+      },
+    };
+    const api = fakeApi({ listarProdutos: vi.fn(async () => [mexida]) });
+    const user = userEvent.setup();
+    await abrirMontado(user, /Suco de laranja/);
+    expect(screen.getByText('Este produto foi alterado fora do assistente. Edite a ficha em Produtos.')).toBeTruthy();
+    expect(botao('Avançar').disabled).toBe(true);
+    expect(api.salvarProduto).not.toHaveBeenCalled();
   });
 });

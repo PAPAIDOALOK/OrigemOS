@@ -402,3 +402,42 @@ describe('motor de preço: Leve N v2 (família, produto, atacado no horário)', 
     expect(conta.totalCentavos).toBe(2000);
   });
 });
+
+describe('motor de preço: atacado só no primeiro tamanho (fabrico na hora)', () => {
+  const tamanhos = {
+    id: 'fabrico:tamanho', nome: 'Tamanho', min: 1, max: 1, papel: 'tamanho' as const,
+    opcoes: [
+      { id: 'tamanho:300 ml', nome: '300 ml', componentes: [], acrescimoCentavos: 0 },
+      { id: 'tamanho:500 ml', nome: '500 ml', componentes: [], acrescimoCentavos: 500 },
+    ],
+  };
+  const suco = produto({
+    id: 'suco', categoria: 'Sucos', precoCentavos: 1000, faixasPreco: [{ aPartirDe: 10, precoUnitarioCentavos: 800 }],
+    ficha: { fixos: [], grupos: [tamanhos] },
+  });
+  const de = (t: '300 ml' | '500 ml') => ({ escolhas: { 'fabrico:tamanho': [`tamanho:${t}`] } });
+
+  it('5 de 300 ml e 5 de 500 ml não alcançam a faixa de 10', () => {
+    const conta = calcularConta(comanda([item('a', suco, 5, de('300 ml')), item('b', suco, 5, de('500 ml'))]), mapa(suco), []);
+    expect(precos(conta, 'a')).toEqual([1000, 1000, 1000, 1000, 1000]);
+    expect(precos(conta, 'b')).toEqual([1500, 1500, 1500, 1500, 1500]);
+  });
+
+  it('10 do primeiro tamanho pegam o atacado', () => {
+    const conta = calcularConta(comanda([item('a', suco, 10, de('300 ml'))]), mapa(suco), []);
+    expect(new Set(precos(conta, 'a'))).toEqual(new Set([800]));
+    expect(regras(conta, 'a')[0]).toBe('Atacado 10+');
+  });
+
+  it('10 do tamanho maior pagam o balcão mais o acréscimo', () => {
+    const conta = calcularConta(comanda([item('b', suco, 10, de('500 ml'))]), mapa(suco), []);
+    expect(new Set(precos(conta, 'b'))).toEqual(new Set([1500]));
+    expect(new Set(regras(conta, 'b'))).toEqual(new Set(['Normal']));
+  });
+
+  it('o atacado de um produto sem tamanhos continua igual', () => {
+    const lata = produto({ id: 'lata', precoCentavos: 500, faixasPreco: [{ aPartirDe: 10, precoUnitarioCentavos: 450 }] });
+    const conta = calcularConta(comanda([item('l', lata, 10)]), mapa(lata), []);
+    expect(new Set(precos(conta, 'l'))).toEqual(new Set([450]));
+  });
+});

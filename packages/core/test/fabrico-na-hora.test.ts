@@ -135,6 +135,34 @@ describe('lerFichaFabricoNaHora', () => {
   it('ficha que não veio do assistente: null', () => {
     expect(lerFichaFabricoNaHora({ ...suco, ficha: { fixos: fabrico.receita, grupos: [] } })).toBeNull();
   });
+
+  it('leitura estrita: um fixo posto fora do assistente num tamanho único com embalagem devolve null, e a baixa fica a mesma', () => {
+    const simples = produtoDe({ ...fabrico, tamanhos: [fabrico.tamanhos[0]!], adicionais: [] });
+    // o que o FichaEditor faz ao acrescentar um fixo: vai para o fim, depois da embalagem
+    const editado: Produto = { ...simples, ficha: { ...simples.ficha, fixos: [...simples.ficha.fixos, { insumoId: 'leite', quantidade: 10 }] } };
+    expect(lerFichaFabricoNaHora(editado)).toBeNull();
+    const r = calcularBaixa({ produto: editado, quantidade: 1, escolhas: {} }, insumos, new Map(), 'v', ctx());
+    expect([total(r, 'suco'), total(r, 'acucar'), total(r, 'copo300'), total(r, 'leite')]).toEqual([-200, -50, -1, -10]);
+  });
+
+  it('leitura estrita: uma opção de tamanho editada à mão, ou um adicional fora do formato, devolve null', () => {
+    const maoNoTamanho: Produto = {
+      ...suco,
+      ficha: {
+        ...suco.ficha,
+        grupos: suco.ficha.grupos.map((g) => (g.papel !== 'tamanho' ? g : {
+          ...g, opcoes: g.opcoes.map((o, k) => (k === 1 ? { ...o, componentes: [...o.componentes, { insumoId: 'leite', quantidade: 5 }] } : o)),
+        })),
+      },
+    };
+    expect(lerFichaFabricoNaHora(maoNoTamanho)).toBeNull();
+    const adicionalObrigatorio: Produto = {
+      ...suco, ficha: { ...suco.ficha, grupos: suco.ficha.grupos.map((g) => (g.papel === 'adicionais' ? { ...g, min: 1 } : g)) },
+    };
+    expect(lerFichaFabricoNaHora(adicionalObrigatorio)).toBeNull();
+    // a ficha intacta continua lendo
+    expect(lerFichaFabricoNaHora(suco)).toEqual(fabrico);
+  });
 });
 
 describe('baixa com tamanho e removido (Review Focus 1 e 2)', () => {
@@ -246,5 +274,12 @@ describe('lançar com removidos', () => {
     const destino = estadoComanda([destinoAberta, ...evs.filter((e) => e.comandaId === 'C2')]);
     expect(destino.itens[0]!.removidos).toEqual(['acucar']);
     expect(estadoComanda([aberta, ...lancados, ...evs.filter((e) => e.comandaId === 'C1')]).itens[0]!.removidos).toEqual(['acucar']);
+  });
+});
+
+describe('nome padrão do tamanho', () => {
+  it('em branco vira a quantidade com vírgula e a unidade', () => {
+    const f: FabricoNaHora = { ...fabrico, unidade: 'un', quantidadeUnidade: 0.5, tamanhos: [{ ...fabrico.tamanhos[0]!, nome: '', quantidade: 0.5 }], adicionais: [] };
+    expect(montarFichaFabricoNaHora(f).ficha.fabrico!.tamanhos[0]!.nome).toBe('0,5 un');
   });
 });
