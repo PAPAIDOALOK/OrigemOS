@@ -55,12 +55,13 @@ export function pedirConferencia(
   const { estado, conta } = comandaComConta(db, lojaId, comandaId, produtos);
   const ativos = new Map(estado.itens.filter((i) => !i.cancelado).map((i) => [i.id, i]));
   const descontoCentavos = descontosDaComanda(estado).reduce((t, d) => t + d.centavos, 0);
+  const nomesRemovidos = nomesDosRemovidos(db, lojaId);
   const conferencia: Conferencia = {
     comanda: nomeComanda(estado, listarMesas(db, lojaId)),
     linhas: conta.linhas.flatMap((l) => {
       const item = ativos.get(l.itemId);
       if (!item) return [];
-      const removidos = nomesDosRemovidos(db, lojaId, item.removidos);
+      const removidos = nomesRemovidos(item.removidos);
       return [{
         quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
         totalCentavos: brutoDaLinha(item, l), ...(removidos.length > 0 ? { removidos } : {}),

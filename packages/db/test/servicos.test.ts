@@ -84,6 +84,19 @@ describe('servicos', () => {
     expect(repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'ajuste_contagem' })).toHaveLength(0);
   });
 
+  it('removidos: só os removíveis da ficha (registrar e simular); o removido não sai nem custa', () => {
+    repo.salvarInsumo(db, insumo({ id: 'limao', nome: 'Limão', embalagens: [] }));
+    registrarEntrada(db, { insumoId: 'limao', embalagem: null, quantidade: 10, custoTotalCentavos: 1000 }, ctx());
+    repo.salvarProduto(db, { ...produto(), ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }, { insumoId: 'limao', quantidade: 1 }], grupos: [], removiveis: ['limao'] } });
+    expect(() => registrarVenda(db, { ...venda, removidos: ['cerveja'] }, ctx())).toThrow('Não dá para tirar esse ingrediente');
+    expect(() => simularVenda(db, { ...venda, removidos: ['xyz'] }, ctx())).toThrow('Não dá para tirar esse ingrediente');
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'venda' })).toHaveLength(0);
+    expect(simularVenda(db, { ...venda, removidos: ['limao'] }, ctx()).custoTeoricoCentavos).toBe(250);
+    expect(simularVenda(db, venda, ctx()).custoTeoricoCentavos).toBe(350);
+    registrarVenda(db, { ...venda, removidos: ['limao'] }, ctx());
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'v1' }).map((m) => m.insumoId)).toEqual(['cerveja']);
+  });
+
   it('venda com produto inexistente lança', () => {
     expect(() => registrarVenda(db, { ...venda, produtoId: 'zz' }, ctx())).toThrow('Produto não encontrado');
   });

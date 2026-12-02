@@ -112,6 +112,29 @@ describe('FichaEditor', () => {
   });
 });
 
+describe('FichaEditor: o que a tela não edita', () => {
+  it('salvar mantém removíveis, medidas do fabrico e o papel dos grupos', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    const ficha: Produto['ficha'] = {
+      fixos: [{ insumoId: 'gelo', quantidade: 1 }],
+      grupos: [{ ...grupo('fabrico:tamanho', 'Tamanho', [
+        { id: 'tamanho:P', nome: 'P', componentes: [{ insumoId: 'copo', quantidade: 1 }], acrescimoCentavos: 0 },
+        { id: 'tamanho:G', nome: 'G', componentes: [{ insumoId: 'gelo', quantidade: 1 }], acrescimoCentavos: 200 },
+      ]), papel: 'tamanho' as const }],
+      removiveis: ['gelo'],
+      fabrico: { unidade: 'un', quantidadeUnidade: 1, tamanhos: [
+        { nome: 'P', quantidade: 1, embalagem: { insumoId: 'copo', quantidade: 1 } }, { nome: 'G', quantidade: 2, embalagem: null },
+      ] },
+    };
+    render(<FichaEditor produto={{ ...prodBase, ficha }} aoFechar={() => undefined} />);
+    await screen.findByText('Copão');
+    await user.click(screen.getByRole('button', { name: 'Salvar ficha' }));
+    await waitFor(() => expect(api.salvarProduto).toHaveBeenCalledTimes(1));
+    expect((api.salvarProduto.mock.calls[0] as unknown as [Produto])[0].ficha).toEqual(ficha);
+  });
+});
+
 describe('FichaEditor: ajustes', () => {
   it('bloqueia grupo sem opções, mínimo maior que opções e máximo menor que o mínimo', async () => {
     const api = fakeApi();

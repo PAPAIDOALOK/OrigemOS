@@ -49,7 +49,7 @@ export interface ItemFila {
 /** Evento que o main manda para a janela quando comandas mudam (do celular ou do próprio caixa). */
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
-type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]> };
+type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] };
 
 export interface ApiCaixa {
   listarInsumos(): Promise<Insumo[]>;

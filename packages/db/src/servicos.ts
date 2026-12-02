@@ -1,5 +1,5 @@
 import {
-  ajusteContagem, calcularBaixa, custoMedio, custoPorUnidadeBase, custoTeorico,
+  ajusteContagem, calcularBaixa, custoMedio, custoPorUnidadeBase, custoTeorico, MSG_REMOVIDO,
   type Aviso, type Contado, type Contexto, type Insumo, type Movimento, type Produto,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -24,6 +24,12 @@ function idsDaFicha(p: Produto): string[] {
 function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: Contexto) {
   const produto: Produto | undefined = repo.buscarProduto(db, ctx.lojaId, venda.produtoId);
   if (!produto) throw new Error('Produto não encontrado');
+  // como no lançar: só dá para tirar o que a ficha deixa
+  const removiveis = produto.ficha.removiveis ?? [];
+  if (venda.removidos !== undefined
+      && (!Array.isArray(venda.removidos) || venda.removidos.some((r) => typeof r !== 'string' || !removiveis.includes(r)))) {
+    throw new Error(MSG_REMOVIDO);
+  }
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));
   const saldos = repo.saldos(db, ctx.lojaId, idsDaFicha(produto));
   const baixa = calcularBaixa({ produto, quantidade: venda.quantidade, escolhas: venda.escolhas, removidos: venda.removidos },

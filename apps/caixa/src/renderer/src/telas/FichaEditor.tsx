@@ -24,8 +24,13 @@ function paraGrupos(p: Produto): Grp[] {
 
 const qtdValida = (t: string) => t.trim() !== '' && Number.isFinite(num(t)) && num(t) > 0;
 
-/** Converte o estado de edição em ficha. Em modo `estrito` devolve a mensagem do primeiro erro. */
-function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: Produto['ficha']; erro: string; errosGrupo: Record<string, string> } {
+/**
+ * Converte o estado de edição em ficha. Em modo `estrito` devolve a mensagem do primeiro erro. O que a tela não edita
+ * (removíveis, medidas do fabrico, papel do grupo) vem da ficha `original` e fica como estava.
+ */
+function montarFicha(
+  original: Produto['ficha'], fixos: Comp[], grupos: Grp[], estrito: boolean,
+): { ficha: Produto['ficha']; erro: string; errosGrupo: Record<string, string> } {
   let erro = '';
   const errosGrupo: Record<string, string> = {};
   const falha = (m: string) => { if (!erro) erro = m; };
@@ -38,6 +43,7 @@ function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: P
     return out;
   };
   const ficha: Produto['ficha'] = {
+    ...original,
     fixos: comps(fixos, 'componentes fixos'),
     grupos: grupos.map((g, gi) => {
       const min = num(g.min);
@@ -49,6 +55,7 @@ function montarFicha(fixos: Comp[], grupos: Grp[], estrito: boolean): { ficha: P
       else if (min > g.opcoes.length) errosGrupo[g.id] = g.opcoes.length === 0 ? 'Adicione opções neste grupo' : 'Mínimo maior que o número de opções';
       if (errosGrupo[g.id]) falha(`${errosGrupo[g.id]} (grupo ${gi + 1})`);
       return {
+        ...original.grupos.find((x) => x.id === g.id),
         id: g.id, nome: g.nome.trim(), min: Number.isFinite(min) ? min : 0, max: Number.isFinite(max) ? max : 1,
         opcoes: g.opcoes.map((o, oi) => {
           if (!o.nome.trim()) falha(`Informe o nome da opção ${gi + 1}.${oi + 1}`);
@@ -100,7 +107,7 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
   }, []);
 
   const { custo, margem } = useMemo(() => {
-    const { ficha } = montarFicha(fixos, grupos, false);
+    const { ficha } = montarFicha(produto.ficha, fixos, grupos, false);
     const p: Produto = { ...produto, ficha };
     const escolhas: Record<string, string[]> = {};
     for (const g of ficha.grupos) if (g.opcoes[0]) escolhas[g.id] = [g.opcoes[0].id];
@@ -110,7 +117,7 @@ export function FichaEditor({ produto, aoFechar }: { produto: Produto; aoFechar:
   }, [produto, fixos, grupos, insumos, custos]);
 
   async function salvar() {
-    const { ficha, erro, errosGrupo: eg } = montarFicha(fixos, grupos, true);
+    const { ficha, erro, errosGrupo: eg } = montarFicha(produto.ficha, fixos, grupos, true);
     setErrosGrupo(eg);
     if (erro) { setMsg({ ok: false, texto: erro }); return; }
     try {

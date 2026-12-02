@@ -14,6 +14,10 @@ export const GRUPO_TAMANHO = 'fabrico:tamanho';
 export const GRUPO_ADICIONAIS = 'fabrico:adicionais';
 
 const copia = (c: ComponenteFicha): ComponenteFicha => ({ insumoId: c.insumoId, quantidade: c.quantidade });
+const vezes = (cs: ComponenteFicha[], fator: number): ComponenteFicha[] =>
+  cs.map((c) => ({ insumoId: c.insumoId, quantidade: c.quantidade * fator }));
+/** Tira o ruído da conta em ponto flutuante (200 × 4/3 ÷ 4/3 = 200,00000000000003). */
+const limpo = (x: number): number => Math.round(x * 1e9) / 1e9;
 const nomeDoTamanho = (t: TamanhoFabrico, unidade: Unidade): string => t.nome.trim() || `${t.quantidade} ${unidade}`;
 
 /** Ids derivados do nome (estáveis entre uma edição e outra); nome repetido ganha " (2)", " (3)"... */
@@ -29,30 +33,34 @@ function idsPeloNome(prefixo: string, nomes: string[]): string[] {
 
 /**
  * Monta a ficha técnica de um produto feito na hora:
- * - os fixos são a receita de uma unidade (o primeiro tamanho);
+ * - a receita é a de uma unidade (`quantidadeUnidade`); os fixos são a receita do primeiro tamanho
+ *   (receita × tamanho₀/unidade);
  * - com mais de um tamanho, o grupo `tamanho` (escolha 1): a opção do primeiro leva só a embalagem dele, e as outras o
- *   que falta além do primeiro (receita × (tamanho/unidade − 1)) mais a embalagem delas, cobrando a diferença de preço;
+ *   que falta além do primeiro (receita × (tamanho − tamanho₀)/unidade) mais a embalagem delas, cobrando a diferença
+ *   de preço. Os tamanhos crescem do menor para o maior, então nenhuma opção tem quantidade negativa;
  * - com um tamanho só, não há grupo e a embalagem vai junto dos fixos, no fim;
  * - os adicionais viram o grupo `adicionais` (opcional, até todos).
  * O preço do produto é o do primeiro tamanho.
  */
 export function montarFichaFabricoNaHora(f: FabricoNaHora): { ficha: FichaTecnica; precoCentavos: number } {
   const primeiro = f.tamanhos[0];
-  if (!primeiro) throw new Error('Informe o tamanho');
+  if (!primeiro || !(primeiro.quantidade > 0)) throw new Error('Informe o tamanho');
   if (!(f.quantidadeUnidade > 0)) throw new Error('Informe quanto tem uma unidade');
+  for (let k = 1; k < f.tamanhos.length; k++) {
+    if (!(f.tamanhos[k]!.quantidade > f.tamanhos[k - 1]!.quantidade)) throw new Error('Os tamanhos devem crescer do menor para o maior');
+  }
+  if (f.adicionais.some((a) => a.nome.trim() === '')) throw new Error('Dê um nome ao adicional');
   const receita = f.receita.map(copia);
   const naReceita = new Set(receita.map((c) => c.insumoId));
   const removiveis = [...new Set(f.removiveis)].filter((id) => naReceita.has(id));
   const grupos: GrupoEscolha[] = [];
-  const fixos = [...receita];
+  const fixos = vezes(receita, primeiro.quantidade / f.quantidadeUnidade);
 
   if (f.tamanhos.length > 1) {
     const nomes = f.tamanhos.map((t) => nomeDoTamanho(t, f.unidade));
     const ids = idsPeloNome('tamanho', nomes);
     const opcoes: OpcaoEscolha[] = f.tamanhos.map((t, k) => {
-      const fator = k === 0 ? 0 : t.quantidade / f.quantidadeUnidade - 1;
-      const aMais = fator === 0 ? [] : receita
-        .map((c) => ({ insumoId: c.insumoId, quantidade: c.quantidade * fator }))
+      const aMais = k === 0 ? [] : vezes(receita, (t.quantidade - primeiro.quantidade) / f.quantidadeUnidade)
         .filter((c) => c.quantidade !== 0);
       return {
         id: ids[k]!, nome: nomes[k]!, componentes: [...aMais, ...(t.embalagem ? [copia(t.embalagem)] : [])],
@@ -103,7 +111,10 @@ export function lerFichaFabricoNaHora(p: Produto): FabricoNaHora | null {
 
   const embalagemNosFixos = !varios && medidas.tamanhos[0]!.embalagem !== null;
   if (embalagemNosFixos && ficha.fixos.length === 0) return null;
-  const receita = (embalagemNosFixos ? ficha.fixos.slice(0, -1) : ficha.fixos).map(copia);
+  const fator = medidas.tamanhos[0]!.quantidade / medidas.quantidadeUnidade;
+  if (!(fator > 0)) return null;
+  const receita = (embalagemNosFixos ? ficha.fixos.slice(0, -1) : ficha.fixos)
+    .map((c) => ({ insumoId: c.insumoId, quantidade: limpo(c.quantidade / fator) }));
 
   return {
     unidade: medidas.unidade, quantidadeUnidade: medidas.quantidadeUnidade, receita,

@@ -83,6 +83,41 @@ describe('montarFichaFabricoNaHora', () => {
       .toEqual(suco.ficha.grupos.map((g) => [g.id, g.opcoes.map((o) => o.id)]));
   });
 
+  it('primeiro tamanho diferente da unidade: fixos = receita × tamanho₀/unidade, opções = o que falta além dele', () => {
+    // receita de 100 ml; tamanhos 300 e 500 ml
+    const f: FabricoNaHora = {
+      ...fabrico, quantidadeUnidade: 100,
+      receita: [{ insumoId: 'suco', quantidade: 200 / 3 }, { insumoId: 'acucar', quantidade: 50 / 3 }],
+    };
+    const p = produtoDe(f);
+    const g = p.ficha.grupos.find((x) => x.papel === 'tamanho')!;
+    const baixa = (opcao: string) => calcularBaixa({ produto: p, quantidade: 1, escolhas: { [g.id]: [opcao] } }, insumos, new Map(), 'v', ctx());
+    const r300 = baixa(g.opcoes[0]!.id);
+    expect(total(r300, 'suco')).toBeCloseTo(-200, 6);
+    expect(total(r300, 'acucar')).toBeCloseTo(-50, 6);
+    expect(total(r300, 'copo300')).toBe(-1);
+    const r500 = baixa(g.opcoes[1]!.id);
+    expect(total(r500, 'suco')).toBeCloseTo(-333.33, 2);
+    expect(total(r500, 'acucar')).toBeCloseTo(-83.33, 2);
+    expect(total(r500, 'copo500')).toBe(-1);
+    for (const o of g.opcoes) for (const c of o.componentes) expect(c.quantidade).toBeGreaterThan(0);
+    // round-trip
+    const lido = lerFichaFabricoNaHora(p)!;
+    expect(lido.receita.map((c) => c.quantidade)).toEqual([expect.closeTo(200 / 3, 9), expect.closeTo(50 / 3, 9)]);
+    expect({ ...lido, receita: f.receita }).toEqual(f);
+    const redondo: FabricoNaHora = { ...fabrico, quantidadeUnidade: 150, receita: [{ insumoId: 'suco', quantidade: 100 }, { insumoId: 'acucar', quantidade: 25 }] };
+    expect(lerFichaFabricoNaHora(produtoDe(redondo))).toEqual(redondo);
+  });
+
+  it('tamanhos fora de ordem ou repetidos e adicional sem nome são recusados', () => {
+    const [t300, t500] = fabrico.tamanhos as [FabricoNaHora['tamanhos'][number], FabricoNaHora['tamanhos'][number]];
+    expect(() => montarFichaFabricoNaHora({ ...fabrico, tamanhos: [t500, t300] })).toThrow('Os tamanhos devem crescer do menor para o maior');
+    expect(() => montarFichaFabricoNaHora({ ...fabrico, tamanhos: [t300, { ...t500, quantidade: 300 }] }))
+      .toThrow('Os tamanhos devem crescer do menor para o maior');
+    expect(() => montarFichaFabricoNaHora({ ...fabrico, adicionais: [{ ...fabrico.adicionais[0]!, nome: '  ' }] }))
+      .toThrow('Dê um nome ao adicional');
+  });
+
   it('removíveis só da receita', () => {
     expect(produtoDe({ ...fabrico, removiveis: ['acucar', 'copo300', 'acucar'] }).ficha.removiveis).toEqual(['acucar']);
   });
