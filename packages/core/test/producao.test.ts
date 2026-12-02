@@ -84,6 +84,7 @@ describe('movimentosDaProducao', () => {
     const saldos = new Map([saldo('tomate', 5000), saldo('cebola', 5000)]);
     const r = movimentosDaProducao({ insumo: molho, quantidade: 3000, modo: 'agora', referencia: ref }, insumos, saldos, custoBase, ctx());
     expect(r.avisos).toEqual([]);
+    expect(r.semCusto).toEqual([]);
     expect(r.movimentos.map((m) => [m.insumoId, m.parte, m.quantidade, m.tipo, m.custoTotalCentavos, m.referencia])).toEqual([
       ['tomate', 'principal', -2000, 'producao', null, ref],
       ['cebola', 'principal', -400, 'producao', null, ref],
@@ -96,6 +97,13 @@ describe('movimentosDaProducao', () => {
     const r = movimentosDaProducao({ insumo: molho, quantidade: 3000, modo: 'ja_tinha', referencia: ref }, insumos, new Map(), custoBase, ctx());
     expect(r.avisos).toEqual([]);
     expect(r.movimentos.map((m) => [m.insumoId, m.quantidade, m.tipo, m.custoTotalCentavos])).toEqual([['molho', 3000, 'entrada', 1160]]);
+  });
+
+  it('ingrediente sem custo volta em semCusto', () => {
+    const r = movimentosDaProducao({ insumo: molho, quantidade: 1500, modo: 'agora', referencia: ref }, insumos,
+      new Map([saldo('tomate', 5000), saldo('cebola', 5000)]), new Map([['tomate', 0.5]]), ctx());
+    expect(r.semCusto).toEqual(['cebola']);
+    expect(r.movimentos.at(-1)!.custoTotalCentavos).toBe(500);
   });
 
   it('ingrediente que fica negativo gera aviso, não erro', () => {

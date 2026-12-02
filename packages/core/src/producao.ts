@@ -29,7 +29,11 @@ function somarPorInsumo(componentes: ComponenteFicha[], fator: number): Map<stri
   return totais;
 }
 
-/** Custo de um lote sem arredondar e os ingredientes sem custo (sem entrada com custo, ou insumo que não existe). */
+/**
+ * Custo de um lote sem arredondar e os ingredientes sem custo (sem entrada com custo, ou insumo que não existe).
+ * Ingrediente inativo com custo entra no custo, mas a baixa o pula com aviso (mesma regra da venda): o custo diz
+ * quanto o fabricado vale pela receita, e o aviso `insumo_inexistente` mostra que aquele ingrediente não foi baixado.
+ */
 function custoDoLote(receita: ReceitaInsumo, custoBase: Map<string, number>, insumos: Map<string, Insumo>) {
   let total = 0;
   const semCusto: string[] = [];
@@ -85,6 +89,7 @@ export function daParaProduzir(receita: ReceitaInsumo, saldos: Map<string, Saldo
  * - `agora`: um movimento `producao` negativo por ingrediente (quantidade da receita × quantidade / rendimento),
  *   com a mesma baixa da venda (garrafa tira da parte aberta, abrindo garrafas). Saldo negativo vira aviso.
  * - os dois modos: uma `entrada` do fabricado com custo total = custo dos ingredientes usados, em centavos inteiros.
+ * `semCusto`: ingredientes que não somaram no custo (para a tela avisar que o custo saiu menor).
  */
 export function movimentosDaProducao(
   p: { insumo: Insumo; quantidade: number; modo: ModoProducao; referencia: string },
@@ -92,7 +97,7 @@ export function movimentosDaProducao(
   saldos: Map<string, Saldo>,
   custoBase: Map<string, number>,
   ctx: Contexto,
-): { movimentos: Movimento[]; avisos: Aviso[] } {
+): { movimentos: Movimento[]; avisos: Aviso[]; semCusto: string[] } {
   const receita = p.insumo.receita;
   if (!receita) throw new Error('Insumo sem receita');
   if (!(receita.rendimento > 0) || !Number.isFinite(receita.rendimento)) throw new Error(`Rendimento inválido: ${receita.rendimento}`);
@@ -100,7 +105,8 @@ export function movimentosDaProducao(
   if (p.modo !== 'agora' && p.modo !== 'ja_tinha') throw new Error(`Modo inválido: ${String(p.modo)}`);
 
   const fator = p.quantidade / receita.rendimento;
-  const custoTotalCentavos = Math.round(custoDoLote(receita, custoBase, insumos).total * fator);
+  const lote = custoDoLote(receita, custoBase, insumos);
+  const custoTotalCentavos = Math.round(lote.total * fator);
   const baixa = p.modo === 'agora'
     ? baixarTotais(somarPorInsumo(receita.componentes, fator), insumos, saldos, 'producao', p.referencia, ctx)
     : { movimentos: [], avisos: [] };
@@ -109,5 +115,5 @@ export function movimentosDaProducao(
     custoUnitarioCentavos: custoTotalCentavos / p.quantidade, custoTotalCentavos,
     referencia: p.referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
   };
-  return { movimentos: [...baixa.movimentos, entrada], avisos: baixa.avisos };
+  return { movimentos: [...baixa.movimentos, entrada], avisos: baixa.avisos, semCusto: lote.semCusto };
 }

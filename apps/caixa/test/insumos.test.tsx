@@ -184,6 +184,33 @@ describe('Insumos: editar e desativar', () => {
     expect(api.listarMovimentos).not.toHaveBeenCalled(); // tipo e volume iguais: nada a confirmar
   });
 
+  it('editar insumo fabricado mantém a receita e as tarjas', async () => {
+    const molho: Insumo = {
+      ...base, id: 'molho', nome: 'Molho', unidade: 'g', tipo: 'simples', volumeMl: null, embalagens: [],
+      receita: { componentes: [{ insumoId: 'gelo', quantidade: 100 }], rendimento: 500 }, tarjas: ['zero_gluten'],
+    };
+    const api = fakeApi([molho, gelo], []);
+    const user = userEvent.setup();
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Molho/ }));
+    await user.clear(await screen.findByLabelText('Nome'));
+    await user.type(screen.getByLabelText('Nome'), 'Molho da casa');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    expect(api.salvarInsumo.mock.calls[0]![0]).toMatchObject({ nome: 'Molho da casa', receita: molho.receita, tarjas: ['zero_gluten'] });
+  });
+
+  it('editar insumo comum não inventa receita nem tarjas', async () => {
+    const api = fakeApi([cerveja], []);
+    const user = userEvent.setup();
+    await abrirInsumos(user);
+    await user.click(await screen.findByRole('button', { name: /^Cerveja/ }));
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }));
+    const salvo = api.salvarInsumo.mock.calls[0]![0];
+    expect(salvo).not.toHaveProperty('receita');
+    expect(salvo).not.toHaveProperty('tarjas');
+  });
+
   it('desmarcar "Ativo" desativa; inativo aparece marcado e pode ser reativado', async () => {
     const api = fakeApi([cerveja, { ...gelo, ativo: false }], []);
     const user = userEvent.setup();

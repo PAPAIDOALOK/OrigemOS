@@ -63,6 +63,15 @@ describe('produzir', () => {
     expect(medio * 1000).toBeCloseTo(386.6667, 4); // R$ 3,8667/kg
   });
 
+  it('ingrediente sem custo volta em semCusto e o custo da entrada sai sem ele', () => {
+    repo.salvarInsumo(db, ins('sal'));
+    repo.salvarInsumo(db, { ...molho, receita: { componentes: [...molho.receita!.componentes, { insumoId: 'sal', quantidade: 10 }], rendimento: 1500 } });
+    const r = produzir(db, prod(), ctx());
+    expect(r.semCusto).toEqual(['sal']);
+    expect(r.movimentos.at(-1)).toMatchObject({ insumoId: 'molho', tipo: 'entrada', custoTotalCentavos: 1160 });
+    expect(produzir(db, prod({ producaoId: 'p2', modo: 'ja_tinha' }), ctx()).semCusto).toEqual(['sal']);
+  });
+
   it('Review Focus 2: Já tinha pronto não baixa nada, mas a entrada leva o custo da receita', () => {
     const r = produzir(db, prod({ modo: 'ja_tinha' }), ctx());
     expect(r.movimentos.map((m) => [m.insumoId, m.quantidade, m.tipo, m.custoTotalCentavos])).toEqual([['molho', 3000, 'entrada', 1160]]);
@@ -75,7 +84,7 @@ describe('produzir', () => {
   it('Review Focus 3: repetir o mesmo producaoId não duplica', () => {
     produzir(db, prod(), ctx());
     const r = produzir(db, prod(), ctx());
-    expect(r).toEqual({ movimentos: [], avisos: [], jaExecutado: true });
+    expect(r).toEqual({ movimentos: [], avisos: [], semCusto: [], jaExecutado: true });
     expect(repo.listarMovimentos(db, { lojaId: 'L1', tipo: 'producao' })).toHaveLength(2);
     expect(repo.saldos(db, 'L1').get('molho')?.principal).toBe(3000);
     // outro id produz de novo

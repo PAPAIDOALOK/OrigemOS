@@ -20,16 +20,17 @@ export interface Producao {
 /**
  * Produz um insumo com receita, numa transação: `agora` baixa os ingredientes (movimentos `producao`) e dá entrada no
  * fabricado com o custo dos ingredientes usados; `ja_tinha` só dá a entrada, com o custo da receita. Nunca bloqueia
- * por estoque: ingrediente negativo volta em `avisos`. Erro de validação desfaz tudo, inclusive a chave.
+ * por estoque: ingrediente negativo volta em `avisos`. `semCusto`: ingredientes sem custo (o custo da entrada saiu
+ * sem eles). Erro de validação desfaz tudo, inclusive a chave.
  */
 export function produzir(
   db: SqlDriver,
   p: Producao,
   ctx: Contexto,
-): { movimentos: Movimento[]; avisos: Aviso[]; jaExecutado: boolean } {
+): { movimentos: Movimento[]; avisos: Aviso[]; semCusto: string[]; jaExecutado: boolean } {
   return db.transaction(() => {
     const referencia = referenciaProducao(p.producaoId, p.fabricadoEm);
-    if (jaExecutado(db, ctx, `producao:${p.producaoId}`)) return { movimentos: [], avisos: [], jaExecutado: true };
+    if (jaExecutado(db, ctx, `producao:${p.producaoId}`)) return { movimentos: [], avisos: [], semCusto: [], jaExecutado: true };
     const lista = repo.listarInsumos(db, ctx.lojaId);
     const insumo = lista.find((i) => i.id === p.insumoId);
     if (!insumo) throw new Error('Insumo não encontrado');
@@ -41,10 +42,10 @@ export function produzir(
       const i = insumos.get(id);
       if (i) custoBase.set(id, custoBaseDe(db, i, ctx));
     }
-    const { movimentos, avisos } = movimentosDaProducao(
+    const { movimentos, avisos, semCusto } = movimentosDaProducao(
       { insumo, quantidade: p.quantidade, modo: p.modo, referencia }, insumos, repo.saldos(db, ctx.lojaId, ids), custoBase, ctx,
     );
     repo.inserirMovimentos(db, movimentos);
-    return { movimentos, avisos, jaExecutado: false };
+    return { movimentos, avisos, semCusto, jaExecutado: false };
   });
 }

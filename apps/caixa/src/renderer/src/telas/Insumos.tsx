@@ -75,6 +75,9 @@ export function FormInsumo({ inicial, aoSalvar, aoCancelar }: {
       estoqueMinimo: min,
       ativo,
       atualizadoEm: new Date().toISOString(),
+      // o formulário não edita a fabricação: receita e tarjas do insumo seguem como estavam
+      ...(inicial?.receita != null ? { receita: inicial.receita } : {}),
+      ...(inicial?.tarjas !== undefined ? { tarjas: inicial.tarjas } : {}),
     };
     ocupado.current = true;
     try {
