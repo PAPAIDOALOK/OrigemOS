@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   ATACADO_PADRAO, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
-  type Produto, type PromocaoProduto, type RegraLeveN, type TipoMovimento, type Unidade,
+  type Produto, type PromocaoProduto, type ReceitaInsumo, type RegraLeveN, type Tarja, type TipoMovimento, type Unidade,
 } from '@origem/core';
 import type { CodigoInsumo, LinhaEvento } from '@origem/db';
 import { PAGINA_MOVIMENTOS, type ConfigLojaSalva, type Remoto } from './remoto';
@@ -9,6 +9,8 @@ import { PAGINA_MOVIMENTOS, type ConfigLojaSalva, type Remoto } from './remoto';
 export interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Unidade; tipo: 'simples' | 'garrafa'; volume_ml: number | null;
   embalagens: Embalagem[]; estoque_minimo: number; ativo: boolean; atualizado_em: string;
+  /** 0006; linha de antes da coluna pode vir sem */
+  receita?: ReceitaInsumo | null; tarjas?: Tarja[];
 }
 export interface LinhaProduto {
   id: string; loja_id: string; nome: string; categoria: string; preco_centavos: number; codigo: string | null;
@@ -43,10 +45,15 @@ export interface LinhaMovimento {
 export const insumoParaLinha = (i: Insumo): LinhaInsumo => ({
   id: i.id, loja_id: i.lojaId, nome: i.nome, unidade: i.unidade, tipo: i.tipo, volume_ml: i.volumeMl,
   embalagens: i.embalagens, estoque_minimo: i.estoqueMinimo, ativo: i.ativo, atualizado_em: i.atualizadoEm,
+  // sempre enviados (null / []): tirar a receita no aparelho também tira na nuvem. Exige a 0006 aplicada.
+  receita: i.receita ?? null, tarjas: i.tarjas ?? [],
 });
+// receita e tarjas só entram quando existem, como no repo
 export const linhaParaInsumo = (l: LinhaInsumo): Insumo => ({
   id: l.id, lojaId: l.loja_id, nome: l.nome, unidade: l.unidade, tipo: l.tipo, volumeMl: l.volume_ml,
   embalagens: l.embalagens, estoqueMinimo: l.estoque_minimo, ativo: l.ativo, atualizadoEm: l.atualizado_em,
+  ...(l.receita == null ? {} : { receita: l.receita }),
+  ...(l.tarjas && l.tarjas.length > 0 ? { tarjas: l.tarjas } : {}),
 });
 export const produtoParaLinha = (p: Produto): LinhaProduto => ({
   id: p.id, loja_id: p.lojaId, nome: p.nome, categoria: p.categoria, preco_centavos: p.precoCentavos, codigo: p.codigo,

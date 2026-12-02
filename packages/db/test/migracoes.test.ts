@@ -67,8 +67,7 @@ describe('migração v6', () => {
       `INSERT INTO clientes (id, loja_id, nome, telefone, atualizado_em) VALUES ('k1', 'L1', 'João', '11988881111', '2026-11-29T20:00:00Z')`,
     );
     migrar(v5);
-    expect(VERSAO_SCHEMA).toBe(6);
-    expect(versao(v5)).toBe(6);
+    expect(versao(v5)).toBe(VERSAO_SCHEMA);
     expect(listarClientes(v5, 'L1').map((c) => c.nome)).toEqual(['João']);
     expect(listarFornecedores(v5, 'L1')).toEqual([]);
     expect(acharCodigo(v5, 'L1', 'ean', '789')).toBeUndefined();

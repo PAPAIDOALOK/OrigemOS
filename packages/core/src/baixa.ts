@@ -52,12 +52,27 @@ export function calcularBaixa(
   for (const c of componentes) {
     totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
   }
+  return baixarTotais(totais, insumos, saldos, 'venda', referencia, ctx);
+}
 
+/**
+ * Baixa do estoque o total de cada insumo (na ordem do mapa), com o `tipo` dado: simples tira da parte principal;
+ * garrafa (total em ml) tira da parte aberta, abrindo garrafas fechadas enquanto faltar. Nunca bloqueia: saldo
+ * negativo vira aviso, e insumo inexistente, inativo ou garrafa sem volume é pulado com aviso.
+ */
+export function baixarTotais(
+  totais: Map<string, number>,
+  insumos: Map<string, Insumo>,
+  saldos: Map<string, Saldo>,
+  tipo: 'venda' | 'producao',
+  referencia: string,
+  ctx: Contexto,
+): { movimentos: Movimento[]; avisos: Aviso[] } {
   const movimentos: Movimento[] = [];
   const avisos: Aviso[] = [];
-  const mov = (insumoId: string, parte: Movimento['parte'], quantidade: number, tipo: TipoMovimento): void => {
+  const mov = (insumoId: string, parte: Movimento['parte'], quantidade: number, t: TipoMovimento): void => {
     movimentos.push({
-      id: ctx.novoId(), lojaId: ctx.lojaId, insumoId, parte, quantidade, tipo,
+      id: ctx.novoId(), lojaId: ctx.lojaId, insumoId, parte, quantidade, tipo: t,
       custoUnitarioCentavos: null, custoTotalCentavos: null, referencia, aparelho: ctx.aparelho, criadoEm: ctx.agora,
     });
   };
@@ -74,7 +89,7 @@ export function calcularBaixa(
     const atual = saldos.get(insumoId) ?? { insumoId, principal: 0, abertaMl: 0 };
 
     if (insumo.tipo === 'simples') {
-      mov(insumoId, 'principal', -total, 'venda');
+      mov(insumoId, 'principal', -total, tipo);
       if (atual.principal - total < 0) avisos.push({ tipo: 'estoque_negativo', insumoId });
       continue;
     }
@@ -88,7 +103,7 @@ export function calcularBaixa(
       fechadas -= 1;
       aberta += vol;
     }
-    mov(insumoId, 'aberta', -total, 'venda');
+    mov(insumoId, 'aberta', -total, tipo);
     if (aberta - total < 0) avisos.push({ tipo: 'garrafa_sem_estoque', insumoId });
   }
 

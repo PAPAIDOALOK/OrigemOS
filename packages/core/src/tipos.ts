@@ -4,8 +4,15 @@ export interface Insumo {
   id: string; lojaId: string; nome: string; unidade: Unidade;
   tipo: 'simples' | 'garrafa'; volumeMl: number | null;               // garrafa: unidade = 'un' e volumeMl > 0
   embalagens: Embalagem[]; estoqueMinimo: number; ativo: boolean; atualizadoEm: string;
+  /** insumo fabricado pela loja; ausente ou null = comprado pronto */
+  receita?: ReceitaInsumo | null;
+  /** ausente = nenhuma tarja */
+  tarjas?: Tarja[];
 }
 export interface ComponenteFicha { insumoId: string; quantidade: number } // garrafa: quantidade em ml
+export type Tarja = 'zero_acucar' | 'zero_gluten' | 'zero_lactose';
+/** Ingredientes de um lote e quanto o lote rende, na unidade do insumo fabricado. */
+export interface ReceitaInsumo { componentes: ComponenteFicha[]; rendimento: number }
 export interface OpcaoEscolha { id: string; nome: string; componentes: ComponenteFicha[]; acrescimoCentavos: number }
 export interface GrupoEscolha { id: string; nome: string; min: number; max: number; opcoes: OpcaoEscolha[] }
 export interface FichaTecnica { fixos: ComponenteFicha[]; grupos: GrupoEscolha[] }
@@ -29,7 +36,7 @@ export interface RegraLeveN {
 }
 /** Quando a faixa de atacado vale: sempre, ou só na janela HH:MM (no fuso da loja; pode virar a noite). */
 export interface ConfigAtacado { modo: 'sempre' | 'horario'; inicio: string; fim: string; fuso: string }
-export type TipoMovimento = 'entrada' | 'venda' | 'perda' | 'ajuste_contagem' | 'abertura_garrafa';
+export type TipoMovimento = 'entrada' | 'venda' | 'perda' | 'ajuste_contagem' | 'abertura_garrafa' | 'producao';
 export interface Movimento {
   id: string; lojaId: string; insumoId: string;
   parte: 'principal' | 'aberta';      // garrafa: principal = fechadas (un), aberta = ml; simples: sempre principal

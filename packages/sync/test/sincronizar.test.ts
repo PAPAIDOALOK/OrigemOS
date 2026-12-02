@@ -290,3 +290,37 @@ describe('mapeamento de linhas do Supabase', () => {
     expect(linhaParaMovimento(l)).toEqual(m);
   });
 });
+
+describe('insumo fabricado (receita e tarjas) na nuvem', () => {
+  const fabricado = insumo({
+    id: 'molho', nome: 'Molho da casa', unidade: 'g', tipo: 'simples', volumeMl: null, embalagens: [],
+    receita: { componentes: [{ insumoId: 'tomate', quantidade: 1000 }, { insumoId: 'cebola', quantidade: 200 }], rendimento: 1500 },
+    tarjas: ['zero_gluten'],
+  });
+
+  it('linha leva receita e tarjas; insumo comum sobe com receita null e tarjas vazias', () => {
+    const l = insumoParaLinha(fabricado);
+    expect(l.receita).toEqual(fabricado.receita);
+    expect(l.tarjas).toEqual(['zero_gluten']);
+    expect(linhaParaInsumo(l)).toEqual(fabricado);
+    const comum = insumoParaLinha(insumo());
+    expect(comum).toMatchObject({ receita: null, tarjas: [] });
+    expect(linhaParaInsumo(comum)).toEqual(insumo());
+    expect(linhaParaInsumo(comum)).not.toHaveProperty('receita');
+  });
+
+  it('linha antiga sem as colunas vira insumo sem receita', () => {
+    const { receita: _r, tarjas: _t, ...antiga } = insumoParaLinha(insumo());
+    expect(linhaParaInsumo(antiga as ReturnType<typeof insumoParaLinha>)).toEqual(insumo());
+  });
+
+  it('sobe de um aparelho e desce em outro com receita e tarjas', async () => {
+    repo.salvarInsumo(db, fabricado);
+    expect((await sincronizar(db, remoto, AGORA)).erro).toBeNull();
+    expect(remoto.insumos.get('i:L1:molho')).toEqual(fabricado);
+    const outro = driverNodeSqlite(':memory:');
+    migrar(outro);
+    expect((await sincronizar(outro, remoto, AGORA)).erro).toBeNull();
+    expect(repo.listarInsumos(outro, 'L1')).toEqual([fabricado]);
+  });
+});

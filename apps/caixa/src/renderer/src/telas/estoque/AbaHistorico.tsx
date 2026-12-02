@@ -11,6 +11,7 @@ const TIPOS: { valor: TipoMovimento; rotulo: string }[] = [
   { valor: 'perda', rotulo: 'Perda' },
   { valor: 'ajuste_contagem', rotulo: 'Ajuste de contagem' },
   { valor: 'abertura_garrafa', rotulo: 'Abertura de garrafa' },
+  { valor: 'producao', rotulo: 'Produção' },
 ];
 const rotuloTipo = (t: TipoMovimento) => TIPOS.find((x) => x.valor === t)?.rotulo ?? t;
 /** vendas do "Simular venda" (referência teste:<uuid>) aparecem como tais */

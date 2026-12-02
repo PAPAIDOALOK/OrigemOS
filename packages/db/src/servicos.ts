@@ -29,7 +29,8 @@ function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: C
   return { produto, insumos, ...baixa };
 }
 
-function custoBaseDe(db: SqlDriver, insumo: Insumo, ctx: Contexto): number {
+/** Custo por unidade base (garrafa: por ml) pelo custo médio das entradas, sem arredondar. */
+export function custoBaseDe(db: SqlDriver, insumo: Insumo, ctx: Contexto): number {
   const ms = repo.listarMovimentos(db, { lojaId: ctx.lojaId, insumoId: insumo.id, tipo: 'entrada' });
   return custoPorUnidadeBase(insumo, custoMedio(ms, insumo.id));
 }

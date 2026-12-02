@@ -6,6 +6,7 @@ export * from './baixa';
 export * from './combo';
 export * from './saldo';
 export * from './custo';
+export * from './producao';
 export * from './contagem';
 export * from './importar';
 export * from './teste';

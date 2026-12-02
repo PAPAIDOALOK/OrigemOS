@@ -36,6 +36,15 @@ describe('Histórico de movimentos (antes Posição)', () => {
     expect(linha.textContent).toContain('−2 un');
   });
 
+  it('produção aparece como "Produção" e o filtro Tipo tem Produção', async () => {
+    const api = fakeApi(() => [mk('m1', 'producao', 'producao:p1:2026-12-01', { quantidade: -3 })]);
+    const user = userEvent.setup();
+    render(<AbaHistorico />);
+    expect((await screen.findByRole('cell', { name: 'Produção' })).closest('tr')!.textContent).toContain('−3 un');
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'Produção');
+    await waitFor(() => expect(api.listarMovimentos).toHaveBeenLastCalledWith(expect.objectContaining({ tipo: 'producao' })));
+  });
+
   it('abre em Este mês (do dia 1 até agora) e o filtro Tipo envia o tipo', async () => {
     const api = fakeApi();
     const user = userEvent.setup();

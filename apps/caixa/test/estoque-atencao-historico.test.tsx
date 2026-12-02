@@ -251,7 +251,7 @@ describe('Histórico', () => {
     fakeApi();
     await abrirAba(userEvent.setup(), 'Histórico');
     const tipo = screen.getByLabelText('Tipo') as HTMLSelectElement;
-    expect(Array.from(tipo.options).map((o) => o.textContent)).toEqual(['Todos', 'Entrada', 'Venda', 'Perda', 'Ajuste de contagem', 'Abertura de garrafa']);
+    expect(Array.from(tipo.options).map((o) => o.textContent)).toEqual(['Todos', 'Entrada', 'Venda', 'Perda', 'Ajuste de contagem', 'Abertura de garrafa', 'Produção']);
   });
 
   it('filtra por Tipo (envia o tipo) e mostra o vazio literal quando nada bate', async () => {

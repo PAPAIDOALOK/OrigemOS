@@ -264,6 +264,12 @@ CREATE TABLE codigos_insumo (
 );
 CREATE INDEX idx_codigos_insumo_atualizado ON codigos_insumo (atualizado_em);
 `,
+  // v7: insumo fabricado pela loja — receita (JSON {componentes, rendimento}; NULL = comprado pronto) e tarjas (JSON).
+  // A produção grava movimentos 'producao' e 'entrada' (tipo é texto livre, sem coluna nova). Só acrescenta.
+  `
+ALTER TABLE insumos ADD COLUMN receita TEXT;
+ALTER TABLE insumos ADD COLUMN tarjas TEXT NOT NULL DEFAULT '[]';
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;

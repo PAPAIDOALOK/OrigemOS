@@ -31,6 +31,7 @@ export interface LinhaEvento {
 interface LinhaInsumo {
   id: string; loja_id: string; nome: string; unidade: Insumo['unidade']; tipo: Insumo['tipo'];
   volume_ml: number | null; embalagens: string; estoque_minimo: number; ativo: number; atualizado_em: string;
+  receita: string | null; tarjas: string;
 }
 interface LinhaProduto {
   id: string; loja_id: string; nome: string; categoria: string; preco_centavos: number; codigo: string | null;
@@ -41,10 +42,16 @@ interface LinhaMovimento {
   custo_unitario_centavos: number | null; custo_total_centavos: number | null; referencia: string | null; aparelho: string; criado_em: string;
 }
 
-const paraInsumo = (r: LinhaInsumo): Insumo => ({
-  id: r.id, lojaId: r.loja_id, nome: r.nome, unidade: r.unidade, tipo: r.tipo, volumeMl: r.volume_ml,
-  embalagens: JSON.parse(r.embalagens), estoqueMinimo: r.estoque_minimo, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
-});
+/** receita e tarjas só aparecem quando existem (ausente = comprado pronto, sem tarja), como no tipo `Insumo`. */
+const paraInsumo = (r: LinhaInsumo): Insumo => {
+  const tarjas = JSON.parse(r.tarjas) as Insumo['tarjas'];
+  return {
+    id: r.id, lojaId: r.loja_id, nome: r.nome, unidade: r.unidade, tipo: r.tipo, volumeMl: r.volume_ml,
+    embalagens: JSON.parse(r.embalagens), estoqueMinimo: r.estoque_minimo, ativo: r.ativo === 1, atualizadoEm: r.atualizado_em,
+    ...(r.receita === null ? {} : { receita: JSON.parse(r.receita) }),
+    ...(tarjas && tarjas.length > 0 ? { tarjas } : {}),
+  };
+};
 const paraProduto = (r: LinhaProduto): Produto => ({
   id: r.id, lojaId: r.loja_id, nome: r.nome, categoria: r.categoria, precoCentavos: r.preco_centavos, codigo: r.codigo,
   faixasPreco: JSON.parse(r.faixas_preco), ficha: JSON.parse(r.ficha),
@@ -58,12 +65,14 @@ const paraMovimento = (r: LinhaMovimento): Movimento => ({
 export const repo = {
   salvarInsumo(db: SqlDriver, i: Insumo): void {
     db.run(
-      `INSERT INTO insumos (id, loja_id, nome, unidade, tipo, volume_ml, embalagens, estoque_minimo, ativo, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO insumos (id, loja_id, nome, unidade, tipo, volume_ml, embalagens, estoque_minimo, ativo, atualizado_em, receita, tarjas)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET loja_id = excluded.loja_id, nome = excluded.nome, unidade = excluded.unidade,
          tipo = excluded.tipo, volume_ml = excluded.volume_ml, embalagens = excluded.embalagens,
-         estoque_minimo = excluded.estoque_minimo, ativo = excluded.ativo, atualizado_em = excluded.atualizado_em`,
-      [i.id, i.lojaId, i.nome, i.unidade, i.tipo, i.volumeMl, JSON.stringify(i.embalagens), i.estoqueMinimo, i.ativo ? 1 : 0, i.atualizadoEm],
+         estoque_minimo = excluded.estoque_minimo, ativo = excluded.ativo, atualizado_em = excluded.atualizado_em,
+         receita = excluded.receita, tarjas = excluded.tarjas`,
+      [i.id, i.lojaId, i.nome, i.unidade, i.tipo, i.volumeMl, JSON.stringify(i.embalagens), i.estoqueMinimo, i.ativo ? 1 : 0, i.atualizadoEm,
+        i.receita == null ? null : JSON.stringify(i.receita), JSON.stringify(i.tarjas ?? [])],
     );
   },
 
