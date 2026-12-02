@@ -34,6 +34,8 @@ export interface EscolhaComponente { produtoId: string; escolhas: Record<string,
 export interface ItemLancado {
   id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; observacao: string;
   escolhasCombo: EscolhaComponente[] | null; retrato: RetratoPreco;
+  /** insumoIds que o cliente pediu "sem" (só os `removiveis` da ficha); ausente = nenhum (e em eventos antigos) */
+  removidos?: string[];
 }
 /** O que o aparelho envia: o retrato é preenchido pelo servidor antes de decidir. */
 export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;

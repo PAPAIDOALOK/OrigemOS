@@ -372,8 +372,15 @@ function nomesDasEscolhas(produto: Produto, escolhas: Record<string, string[]>):
 }
 
 /** O que a cozinha precisa de um item (lançado ou da comanda; eventos antigos não têm retrato nem escolhas de combo). */
-type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao'> &
+type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao' | 'removidos'> &
   { escolhasCombo?: EscolhaComponente[] | null; retrato?: ItemLancado['retrato'] };
+
+/** Nome de cada insumo que o cliente tirou ("Açúcar"), na ordem do item; insumo que não existe mais sai pelo id. */
+export function nomesDosRemovidos(db: SqlDriver, lojaId: string, removidos: string[] | undefined): string[] {
+  if (!removidos || removidos.length === 0) return [];
+  const nomes = new Map(repo.listarInsumos(db, lojaId).map((i) => [i.id, i.nome]));
+  return removidos.map((id) => nomes.get(id) ?? id);
+}
 
 /** Unidades de componente de um combo cujo produto é de categoria da cozinha (na ordem das escolhas). */
 function componentesDaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinha: Set<string>): EscolhaComponente[] {
@@ -386,9 +393,16 @@ function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinh
   return cozinha.has(produtos.get(i.produtoId)?.categoria ?? '') || componentesDaCozinha(i, produtos, cozinha).length > 0;
 }
 
-/** Linha do pedido; combo leva `componentes` (os da cozinha, um por unidade de componente, com as escolhas de cada um). */
-function itemDoPedido(i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>) {
-  const linha = { produto: produto.nome, quantidade: i.quantidade, escolhas: nomesDasEscolhas(produto, i.escolhas), observacao: i.observacao };
+/**
+ * Linha do pedido; `removidos` (os nomes do que o cliente tirou) só quando há; combo leva `componentes` (os da cozinha,
+ * um por unidade de componente, com as escolhas de cada um).
+ */
+function itemDoPedido(db: SqlDriver, lojaId: string, i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>) {
+  const removidos = nomesDosRemovidos(db, lojaId, i.removidos);
+  const linha = {
+    produto: produto.nome, quantidade: i.quantidade, escolhas: nomesDasEscolhas(produto, i.escolhas),
+    ...(removidos.length > 0 ? { removidos } : {}), observacao: i.observacao,
+  };
   if (!i.retrato?.combo) return linha;
   const componentes = componentesDaCozinha(i, produtos, cozinha).map((e) => {
     const componente = produtos.get(e.produtoId)!;
@@ -449,7 +463,7 @@ function avisarCancelamento(
   if (!produto) return;
   enfileirar(db, `cancelamento:${item.id}`, [], {
     tipo: 'cancelamento', comanda: nomeComanda(c, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
-    itens: [itemDoPedido(item, produto, s.produtos, new Set(categoriasCozinha(db, ctx.lojaId)))], motivo,
+    itens: [itemDoPedido(db, ctx.lojaId, item, produto, s.produtos, new Set(categoriasCozinha(db, ctx.lojaId)))], motivo,
   }, ctx);
 }
 
@@ -459,7 +473,8 @@ function avisarCancelamento(
  */
 function baixarItem(db: SqlDriver, i: ItemLancado, s: Situacao, ctx: Contexto): Aviso[] {
   if (!i.retrato.combo) {
-    return registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas }, ctx).avisos;
+    return registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas,
+      ...(i.removidos ? { removidos: i.removidos } : {}) }, ctx).avisos;
   }
   if (repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: i.id }).length > 0) return [];
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));
@@ -572,7 +587,7 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
         if (daCozinha.length > 0 && antes) {
           enfileirar(db, e.loteId, daCozinha.map((i) => i.id), {
             tipo: 'pedido', comanda: nomeComanda(antes, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
-            itens: daCozinha.map((i) => itemDoPedido(i, s.produtos.get(i.produtoId)!, s.produtos, cozinha)),
+            itens: daCozinha.map((i) => itemDoPedido(db, ctx.lojaId, i, s.produtos.get(i.produtoId)!, s.produtos, cozinha)),
           }, ctx);
         }
       } else if (e.tipo === 'item_cancelado' && antes) {

@@ -254,6 +254,27 @@ describe('comandas pelo celular', () => {
     expect(impressoes).toBeGreaterThan(0);
   });
 
+  it('lançar com removidos: o celular manda, a conferência mostra "sem X"; removidos que não é lista de texto: 400', async () => {
+    repo.salvarInsumo(db, { id: 'gelo', lojaId: 'origem', nome: 'Gelo', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [],
+      estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
+    repo.salvarProduto(db, { ...produto(), ficha: { fixos: [{ insumoId: 'gelo', quantidade: 1 }], grupos: [], removiveis: ['gelo'] } });
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    for (const removidos of ['gelo', [1], null]) {
+      const r = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'lx', itens: [{ ...item('ix'), removidos }] } }, cab);
+      expect(r).toEqual({ status: 400, json: { erro: 'Comando inválido' } });
+    }
+    expect((await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l9', itens: [{ ...item('i9'), removidos: ['nada'] }] } }, cab)))
+      .toEqual({ status: 422, json: { erro: 'Não dá para tirar esse ingrediente' } });
+    const ok = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [{ ...item('i1'), removidos: ['gelo'] }, item('i2')] } }, cab);
+    expect(ok.status).toBe(200);
+    expect((await chamar('POST', '/api/conferencia/c1', {}, cab)).status).toBe(200);
+    const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    expect(JSON.parse(new TextDecoder().decode(linha!.conteudo)).linhas).toEqual([
+      { quantidade: 1, nome: 'Lata', totalCentavos: 800, removidos: ['Gelo'] }, { quantidade: 1, nome: 'Lata', totalCentavos: 800 },
+    ]);
+  });
+
   it('conferência com desconto: linhas brutas e uma linha Desconto (linhas − desconto = total)', async () => {
     const cab = await logado();
     await chamar('POST', '/api/comando', { comando: abrir }, cab);

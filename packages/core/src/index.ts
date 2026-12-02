@@ -18,3 +18,4 @@ export * from './fiado';
 export * from './fornecedor';
 export * from './nfe';
 export * from './compra';
+export * from './fabricoNaHora';

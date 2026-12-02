@@ -264,6 +264,27 @@ describe('executarComando: fila da cozinha', () => {
     expect(conteudo(fila()[0]!.conteudo).itens[0].escolhas).toEqual(['Vodka']);
   });
 
+  it('o que o cliente tirou sai como removidos (nome do insumo), depois das escolhas; sem removidos, sem o campo', () => {
+    repo.salvarInsumo(db, insumo({ id: 'sal', nome: 'Sal', unidade: 'g' }));
+    repo.salvarProduto(db, produto({
+      id: 'p-batata', nome: 'Batata frita', categoria: 'Porções', precoCentavos: 3000,
+      ficha: { fixos: [{ insumoId: 'batata', quantidade: 300 }, { insumoId: 'sal', quantidade: 5 }], grupos: [], removiveis: ['sal'] },
+    }));
+    abrir('c1', 10);
+    const lancarComRemovidos = (loteId: string, itemId: string, removidos?: string[]) => exec({
+      tipo: 'lancar', comandaId: 'c1', loteId, itens: [{ id: itemId, produtoId: 'p-batata', quantidade: 1, escolhas: {}, observacao: '',
+        escolhasCombo: null, ...(removidos ? { removidos } : {}) }],
+    });
+    lancarComRemovidos('lote1', 'i1', ['sal']);
+    expect(conteudo(fila()[0]!.conteudo).itens).toEqual([{ produto: 'Batata frita', quantidade: 1, escolhas: [], removidos: ['Sal'], observacao: '' }]);
+    // não baixa o sal
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'i1' }).map((m) => m.insumoId)).toEqual(['batata']);
+    lancarComRemovidos('lote2', 'i2');
+    expect(conteudo(fila()[1]!.conteudo).itens[0]).not.toHaveProperty('removidos');
+    expect(repo.listarMovimentos(db, { lojaId: 'L1', referencia: 'i2' }).map((m) => m.insumoId)).toEqual(['batata', 'sal']);
+    expect(() => lancarComRemovidos('lote3', 'i3', ['batata'])).toThrow('Não dá para tirar esse ingrediente');
+  });
+
   it('lote sem item de cozinha não cria linha', () => {
     abrir('c1', 10);
     lancar('c1', 'lote1', [{ id: 'i1' }]);

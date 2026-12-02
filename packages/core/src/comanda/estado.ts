@@ -74,7 +74,8 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         const { item } = t;
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
-          observacao: item.observacao, escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
+          observacao: item.observacao, ...(item.removidos ? { removidos: [...item.removidos] } : {}),
+          escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
           pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, cancelado: false, pagas: [],
           origemIds: [...item.origemIds, item.id], reducoes: item.reducoes ? structuredClone(item.reducoes) : Array.from({ length: t.quantidade }, () => []) });
       }

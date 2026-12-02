@@ -18,7 +18,8 @@ export interface PedidoCozinha {
   comanda: string;
   garcom: string;
   hora: string;
-  itens: { quantidade: number; nome: string; escolhas: string[]; observacao: string }[];
+  /** `removidos`: nomes do que o cliente tirou (cada um sai "- sem X" depois das escolhas); ausente = nenhum */
+  itens: { quantidade: number; nome: string; escolhas: string[]; removidos?: string[]; observacao: string }[];
 }
 
 export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Array {
@@ -28,6 +29,7 @@ export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Ar
   for (const i of p.itens) {
     m.comando(NEGRITO_LIGA).linhas(quebrar(`${i.quantidade}x ${i.nome}`, max)).comando(NEGRITO_DESLIGA);
     for (const e of i.escolhas) m.linhas(quebrar(`- ${e}`, max, '   '));
+    for (const r of i.removidos ?? []) m.linhas(quebrar(`- sem ${r}`, max, '   '));
     if (i.observacao) m.linhas(quebrar(`OBS: ${i.observacao}`, max, '   '));
     m.linhas(['']);
   }
@@ -53,8 +55,8 @@ export function montarCancelamento(p: Cancelamento, largura: Largura): Uint8Arra
 
 export interface Conferencia {
   comanda: string;
-  /** valor bruto de cada linha (antes dos descontos) */
-  linhas: { quantidade: number; nome: string; totalCentavos: number }[];
+  /** valor bruto de cada linha (antes dos descontos); `removidos`: o que o cliente tirou, "- sem X" abaixo da linha */
+  linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[] }[];
   /** soma dos descontos; sai numa linha `Desconto` (linhas − desconto = total). Ausente ou 0: sem a linha */
   descontoCentavos?: number;
   totalCentavos: number;
@@ -70,7 +72,10 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
   m.comando(CENTRO).linhas(['CONFERENCIA']);
   m.comando(DUPLA).linhas(quebrar(tituloComanda(p.comanda), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
   m.separador(max);
-  for (const l of p.linhas) m.linhas([colunaDupla(`${l.quantidade}x ${l.nome}`, reais(l.totalCentavos), max)]);
+  for (const l of p.linhas) {
+    m.linhas([colunaDupla(`${l.quantidade}x ${l.nome}`, reais(l.totalCentavos), max)]);
+    for (const r of l.removidos ?? []) m.linhas(quebrar(`- sem ${r}`, max, '   '));
+  }
   if (p.descontoCentavos) m.linhas([colunaDupla('Desconto', `-${reais(p.descontoCentavos)}`, max)]);
   m.separador(max);
   m.linhas([colunaDupla('Total', reais(p.totalCentavos), max), colunaDupla('Pago', reais(p.pagoCentavos), max)]);

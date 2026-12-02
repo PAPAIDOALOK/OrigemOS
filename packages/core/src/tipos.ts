@@ -14,8 +14,26 @@ export type Tarja = 'zero_acucar' | 'zero_gluten' | 'zero_lactose';
 /** Ingredientes de um lote e quanto o lote rende, na unidade do insumo fabricado. */
 export interface ReceitaInsumo { componentes: ComponenteFicha[]; rendimento: number }
 export interface OpcaoEscolha { id: string; nome: string; componentes: ComponenteFicha[]; acrescimoCentavos: number }
-export interface GrupoEscolha { id: string; nome: string; min: number; max: number; opcoes: OpcaoEscolha[] }
-export interface FichaTecnica { fixos: ComponenteFicha[]; grupos: GrupoEscolha[] }
+export interface GrupoEscolha {
+  id: string; nome: string; min: number; max: number; opcoes: OpcaoEscolha[];
+  /** grupo montado pelo assistente Fabrico na hora; ausente nos grupos antigos */
+  papel?: 'tamanho' | 'adicionais';
+}
+export interface FichaTecnica {
+  fixos: ComponenteFicha[]; grupos: GrupoEscolha[];
+  /** insumoIds da receita que o cliente pode pedir "sem"; ausente nas fichas antigas (= nenhum) */
+  removiveis?: string[];
+  /** medidas do assistente Fabrico na hora (só para reabrir o assistente; a baixa usa fixos e grupos); ausente nas outras */
+  fabrico?: MedidasFabrico;
+}
+/**
+ * Tamanhos na ordem das opções do grupo `tamanho` (o primeiro é a unidade; sem tamanhos extras não há grupo e o único
+ * tamanho fica só aqui); `embalagem` é a de cada tamanho.
+ */
+export interface MedidasFabrico {
+  unidade: Unidade; quantidadeUnidade: number;
+  tamanhos: { nome: string; quantidade: number; embalagem: ComponenteFicha | null }[];
+}
 export interface FaixaPreco { aPartirDe: number; precoUnitarioCentavos: number }
 export interface Combo {
   componentes: { produtoId: string; quantidade: number }[];

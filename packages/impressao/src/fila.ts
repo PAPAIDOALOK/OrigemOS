@@ -22,7 +22,8 @@ export function esperaAposErroMs(tentativas: number): number {
 const aguardando = (l: LinhaFila, agora: number): boolean =>
   l.estado === 'erro' && l.tentado_em !== null && agora < Date.parse(l.tentado_em) + esperaAposErroMs(l.tentativas);
 
-interface ItemPayload { produto: string; quantidade: number; escolhas: string[]; observacao: string }
+/** `removidos`: nomes do que o cliente tirou; ausente nos pedidos antigos e quando não tirou nada */
+interface ItemPayload { produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; observacao: string }
 type Payload =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemPayload[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemPayload[]; motivo: string }
@@ -51,7 +52,9 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
   if (p.tipo === 'pedido') {
     return montarPedidoCozinha({
       comanda: p.comanda, garcom: p.garcom, hora: horaLocal(p.hora),
-      itens: p.itens.map((i) => ({ quantidade: i.quantidade, nome: i.produto, escolhas: i.escolhas, observacao: i.observacao })),
+      itens: p.itens.map((i) => ({
+        quantidade: i.quantidade, nome: i.produto, escolhas: i.escolhas, removidos: i.removidos ?? [], observacao: i.observacao,
+      })),
     }, largura);
   }
   if (p.tipo === 'cancelamento') {

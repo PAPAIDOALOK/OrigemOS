@@ -41,6 +41,16 @@ describe('montarPedidoCozinha', () => {
   });
 });
 
+describe('montarPedidoCozinha com o que tira', () => {
+  it('cada removido vira "- sem X" depois das escolhas e antes da observação', () => {
+    const t = linhas(montarPedidoCozinha({ ...pedido, itens: [
+      { quantidade: 1, nome: 'Suco de laranja', escolhas: ['500 ml'], removidos: ['Açúcar', 'Gelo'], observacao: 'bem gelado' },
+    ] }, 80));
+    const k = t.indexOf('   - 500 ml');
+    expect(t.slice(k, k + 4)).toEqual(['   - 500 ml', '   - sem Acucar', '   - sem Gelo', '   OBS: bem gelado']);
+  });
+});
+
 describe('montarCancelamento', () => {
   it('avisa o cancelamento com item e motivo e corta', () => {
     const b = montarCancelamento({ comanda: 'Mesa 4', garcom: 'Ana', hora: '20:20', item: '1x Pastel', motivo: 'cliente desistiu' }, 58);
@@ -74,6 +84,19 @@ describe('montarConferencia com desconto', () => {
     expect(desconto).toBeGreaterThan(t.findIndex((l) => l.startsWith('2x Cerveja')));
     expect(desconto).toBeLessThan(t.findIndex((l) => l.startsWith('Total')));
     expect(linhas(montarConferencia(p, 58)).some((l) => l.startsWith('Desconto'))).toBe(false);
+  });
+});
+
+describe('montarConferencia com o que tira', () => {
+  it('"- sem X" logo abaixo da linha do item', () => {
+    const t = linhas(montarConferencia({
+      comanda: 'Mesa 4', linhas: [{ quantidade: 1, nome: 'Suco', totalCentavos: 1500, removidos: ['Açúcar'] },
+        { quantidade: 1, nome: 'Cerveja', totalCentavos: 800 }],
+      totalCentavos: 2300, pagoCentavos: 0, restanteCentavos: 2300,
+    }, 58));
+    const k = t.findIndex((l) => l.startsWith('1x Suco'));
+    expect(t[k + 1]).toBe('   - sem Acucar');
+    expect(t[k + 2]).toMatch(/^1x Cerveja/);
   });
 });
 

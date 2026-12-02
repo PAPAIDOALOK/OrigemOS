@@ -1,3 +1,4 @@
+import { semRemovidos } from './baixa';
 import type { ComponenteFicha, Insumo, Movimento, Produto } from './tipos';
 
 /**
@@ -25,17 +26,21 @@ export function custoPorUnidadeBase(insumo: Insumo, custoMedioCentavos: number):
   return custoMedioCentavos / ml;
 }
 
-/** Custo teórico da ficha com as escolhas dadas, em centavos (arredondado só no fim). Não valida min/max. */
+/**
+ * Custo teórico da ficha com as escolhas dadas, em centavos (arredondado só no fim). Não valida min/max. Os
+ * `removidos` saem como na baixa (dos fixos e do tamanho, não dos adicionais).
+ */
 export function custoTeorico(
   produto: Produto,
   escolhas: Record<string, string[]>,
   insumos: Map<string, Insumo>,
   custoBase: Map<string, number>,
+  removidos?: string[],
 ): number {
-  const componentes: ComponenteFicha[] = [...produto.ficha.fixos];
+  const componentes: ComponenteFicha[] = [...semRemovidos(produto.ficha.fixos, removidos, null)];
   for (const g of produto.ficha.grupos) {
     const ids = escolhas[g.id] ?? [];
-    for (const o of g.opcoes) if (ids.includes(o.id)) componentes.push(...o.componentes);
+    for (const o of g.opcoes) if (ids.includes(o.id)) componentes.push(...semRemovidos(o.componentes, removidos, g));
   }
   let total = 0;
   for (const c of componentes) {

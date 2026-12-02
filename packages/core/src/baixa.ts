@@ -1,9 +1,22 @@
-import type { Aviso, ComponenteFicha, Contexto, Insumo, Movimento, Produto, Saldo, TipoMovimento } from './tipos';
+import type { Aviso, ComponenteFicha, Contexto, GrupoEscolha, Insumo, Movimento, Produto, Saldo, TipoMovimento } from './tipos';
 
 export interface ItemVenda {
   produto: Produto;
   quantidade: number;
   escolhas: Record<string, string[]>; // grupoId -> opcaoIds
+  /** insumos que o cliente tirou; ausente = nenhum */
+  removidos?: string[];
+}
+
+/**
+ * Os componentes que de fato saem: o que o cliente tirou não sai dos fixos nem das opções do grupo `tamanho`
+ * (a receita); dos adicionais e dos outros grupos sai normalmente.
+ */
+export function semRemovidos(
+  componentes: ComponenteFicha[], removidos: readonly string[] | undefined, grupo: GrupoEscolha | null,
+): ComponenteFicha[] {
+  if (!removidos || removidos.length === 0 || (grupo !== null && grupo.papel !== 'tamanho')) return componentes;
+  return componentes.filter((c) => !removidos.includes(c.insumoId));
 }
 
 export class ErroEscolha extends Error {
@@ -34,7 +47,7 @@ export function calcularBaixa(
   }
 
   // Componentes em ordem determinística: fixos, depois grupos na ordem do produto.
-  const componentes: ComponenteFicha[] = [...ficha.fixos];
+  const componentes: ComponenteFicha[] = [...semRemovidos(ficha.fixos, item.removidos, null)];
   for (const grupo of ficha.grupos) {
     const escolhidas = item.escolhas[grupo.id] ?? [];
     if (escolhidas.length < grupo.min || escolhidas.length > grupo.max) {
@@ -43,7 +56,7 @@ export function calcularBaixa(
     for (const opcaoId of escolhidas) {
       const opcao = grupo.opcoes.find((o) => o.id === opcaoId);
       if (!opcao) throw new ErroEscolha(grupo.id, `Opção ${opcaoId} não existe em ${grupo.nome}`);
-      componentes.push(...opcao.componentes);
+      componentes.push(...semRemovidos(opcao.componentes, item.removidos, grupo));
     }
   }
 

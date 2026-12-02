@@ -143,6 +143,7 @@ function instantaneo(item: ItemComanda, quantidade: number, novoItemId: string):
       id: item.id, produtoId: item.produtoId, quantidade,
       escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
       observacao: item.observacao,
+      ...(item.removidos ? { removidos: [...item.removidos] } : {}),
       // as unidades transferidas são as últimas: levam só as escolhas e os acréscimos do combo delas
       ...fatiaDoItem(item, item.quantidade - quantidade, item.quantidade),
       pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, origemIds: [...item.origemIds],
@@ -175,6 +176,21 @@ function validarEscolhasCombo(s: Situacao, produto: Produto, item: ItemLancadoEn
     if (!componente) throw new ErroComando('Produto não encontrado');
     calcularBaixa({ produto: componente, quantidade: 1, escolhas: e.escolhas }, new Map(), new Map(), loteId, ctx);
   }
+}
+
+export const MSG_REMOVIDO = 'Não dá para tirar esse ingrediente';
+
+/**
+ * Os removidos que vêm do aparelho: cada um tem de estar nos `removiveis` da ficha. Devolve sem repetir; ausente ou
+ * vazio vira undefined (o evento fica sem o campo, como nos itens antigos).
+ */
+function removidosValidos(produto: Produto, removidos: unknown): string[] | undefined {
+  if (removidos === undefined) return undefined;
+  if (!Array.isArray(removidos)) throw new ErroComando(MSG_REMOVIDO);
+  const pode = produto.ficha.removiveis ?? [];
+  for (const r of removidos) if (typeof r !== 'string' || !pode.includes(r)) throw new ErroComando(MSG_REMOVIDO);
+  const unicos = [...new Set(removidos as string[])];
+  return unicos.length > 0 ? unicos : undefined;
 }
 
 const liquido = (u: { precoCentavos: number; reducaoCentavos: number }): number => u.precoCentavos - u.reducaoCentavos;
@@ -261,18 +277,22 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       comandaAberta(s, cmd.comandaId);
       if (cmd.itens.length === 0) throw new ErroComando('Nenhum item para lançar');
       exigirIdsNovos(s, cmd.itens.map((i) => i.id));
-      for (const item of cmd.itens) {
+      const removidos = cmd.itens.map((item) => {
         if (!quantidadeValida(item.quantidade)) throw new ErroComando('Quantidade inválida');
         const produto = s.produtos.get(item.produtoId);
         if (!produto) throw new ErroComando('Produto não encontrado');
         // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
         calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
         validarEscolhasCombo(s, produto, item, cmd.loteId, ctx);
-      }
+        return removidosValidos(produto, item.removidos);
+      });
       return [evento(cmd.comandaId, {
         tipo: 'itens_lancados', loteId: cmd.loteId,
-        // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia)
-        itens: cmd.itens.map((i) => ({ ...i, retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora) })),
+        // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia); os removidos não mudam o preço
+        itens: cmd.itens.map(({ removidos: _removidos, ...i }, k) => ({
+          ...i, ...(removidos[k] ? { removidos: removidos[k] } : {}),
+          retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora),
+        })),
       })];
     }
 

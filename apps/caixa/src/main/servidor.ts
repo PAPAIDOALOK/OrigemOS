@@ -11,8 +11,8 @@ import {
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  comandasAbertas, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, repo, sessaoAberta,
-  type SqlDriver,
+  comandasAbertas, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, nomesDosRemovidos, repo,
+  sessaoAberta, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
 import { MSG_RESTAURANDO } from '../shared/api';
@@ -60,9 +60,10 @@ export function pedirConferencia(
     linhas: conta.linhas.flatMap((l) => {
       const item = ativos.get(l.itemId);
       if (!item) return [];
+      const removidos = nomesDosRemovidos(db, lojaId, item.removidos);
       return [{
         quantidade: item.quantidade, nome: produtos.get(item.produtoId)?.nome ?? item.produtoId,
-        totalCentavos: brutoDaLinha(item, l),
+        totalCentavos: brutoDaLinha(item, l), ...(removidos.length > 0 ? { removidos } : {}),
       }];
     }),
     ...(descontoCentavos > 0 ? { descontoCentavos } : {}),
@@ -102,7 +103,9 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
     textos: ['loteId'],
     ok: (c) => listaDe(c['itens'], (i) => ehTexto(i['id']) && ehTexto(i['produtoId']) && ehNumero(i['quantidade'])
       && ehTexto(i['observacao']) && ehObjeto(i['escolhas'])
-      && Object.values(i['escolhas']).every((v) => Array.isArray(v) && v.every(ehTexto))),
+      && Object.values(i['escolhas']).every((v) => Array.isArray(v) && v.every(ehTexto))
+      // o que o cliente tirou: opcional (o celular antigo não manda)
+      && (i['removidos'] === undefined || (Array.isArray(i['removidos']) && i['removidos'].every(ehTexto)))),
   },
   cancelar_item: { textos: ['itemId', 'motivo'] },
   transferir: {
