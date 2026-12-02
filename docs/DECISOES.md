@@ -278,3 +278,29 @@ Desenho: `docs/specs/2026-12-02-producao-em-lote-design.md`. Prints: `docs/telas
 - Ruling: a conferência do gerente no `Fabricar produto` segue a do caixa: o operador só conta se o cadastro de agora dele está ativo e é gerente — cost: nenhum.
 - Ruling (passo de liberação): aplicar a migração `supabase/migrations/0006_fabricacao.sql` no Supabase ANTES de sincronizar esta versão. Sem as colunas `receita` e `tarjas` na nuvem, a sincronização de insumos falha ou apaga a receita — cost: um passo manual na atualização.
 - Ruling: o recado depois de produzir diz quando a produção já estava registrada (repetir o mesmo `producaoId`) e lista os ingredientes que entraram sem custo — cost: nenhum.
+
+## Fabrico na hora
+
+Desenho: `docs/specs/2026-12-02-fabrico-na-hora-design.md`. Prints: `docs/telas/fabrico-na-hora-1.jpg` a `fabrico-na-hora-4.jpg` (os 4 passos) e, lado a lado com o 360giro, `docs/telas/lado-fabrico-na-hora-1.jpg` a `lado-fabrico-na-hora-4.jpg`.
+
+Modelo:
+- Os `fixos` guardam a receita do **primeiro tamanho** (receita de uma unidade × tamanho₀/unidade). Com mais de um tamanho, o grupo `papel: 'tamanho'` (`fabrico:tamanho`, escolha 1) tem uma opção por tamanho: a primeira leva só a embalagem dela; as outras levam o que falta além do primeiro (receita × (tamanhoₖ − tamanho₀)/unidade) mais a embalagem delas, com acréscimo = preço do tamanho − preço do primeiro. `Produto.precoCentavos` é o preço do primeiro tamanho.
+- Os adicionais são o grupo `papel: 'adicionais'` (`fabrico:adicionais`, mínimo 0, máximo = número de opções).
+- `FichaTecnica.removiveis` lista o que o cliente pode pedir "sem"; o item lançado leva `removidos`. Um removido não sai **nem dos fixos nem das opções do tamanho**, mas os adicionais saem normalmente. Os removidos não mudam o preço. O servidor (e o `registrarVenda`/`simularVenda`) recusa removido fora de `removiveis` com `Não dá para tirar esse ingrediente`. Itens, fichas e eventos antigos, sem esses campos, funcionam como antes.
+
+- Ruling 1: a embalagem fica na opção do tamanho (com um tamanho só, vai no fim dos fixos) — cost: nenhum.
+- Ruling 2: `FichaTecnica.fabrico` guarda o que a ficha sozinha não guarda (unidade, quantidade e embalagem de cada tamanho e as tarjas) e marca a ficha que veio do assistente; a baixa não lê esse campo — cost: um campo a mais na ficha.
+- Ruling 3: os tamanhos crescem do menor para o maior (`Os tamanhos devem crescer do menor para o maior`) e os fixos são a receita escalada para o primeiro tamanho, então nenhuma opção tem quantidade negativa — cost: não dá para cadastrar um tamanho menor que o primeiro.
+- Ruling 4: o bipe de um produto que só tem removíveis lança direto; os botões `Sem X` aparecem ao tocar o produto no Catálogo. Produto com tamanho abre a escolha no bipe, porque o tamanho é obrigatório — cost: no bipe não dá para tirar ingrediente.
+- Ruling 5: a revisão da Task 3 (assistente) entrou na revisão final da etapa — cost: nenhum.
+- Ruling 6: o atacado vale só para o primeiro tamanho: num produto com grupo `tamanho`, só as unidades do primeiro tamanho (ou sem escolha de tamanho) contam para a faixa e pegam o preço dela; os outros tamanhos pagam balcão + acréscimo e não contam. Produto sem tamanhos fica como antes — cost: 5 de 300 ml + 5 de 500 ml não alcançam uma faixa de 10.
+- Ruling 7: `lerFichaFabricoNaHora` é estrita: só lê a ficha se montar de novo o que foi lido der os mesmos fixos, as mesmas opções de tamanho e o grupo de adicionais no formato dele. Uma ficha mexida fora do assistente cai no caminho da ficha antiga (receita de um tamanho, grupos em "Outras escolhas"); se ela já tem os grupos do assistente, o assistente avisa `Este produto foi alterado fora do assistente. Edite a ficha em Produtos.` e não grava — cost: depois de mexer na ficha pelo editor de produto, o assistente não abre mais essa ficha.
+- Ruling: ao editar, renomear um tamanho ou um adicional mantém o id da opção (as comandas abertas continuam valendo); um tamanho novo com o nome de um id que ficou ganha ` (2)` — cost: o id deixa de bater com o nome.
+- Ruling: o assistente só cuida do atacado quando o produto tem uma faixa só; com várias faixas (da tela Preço de atacado), elas ficam como estão e o assistente avisa — cost: nesse caso o atacado se muda só pela tela Preço de atacado.
+- Ruling: o nome de tamanho deixado em branco grava o padrão (`500 ml`, `0,5 un`) e volta em branco ao editar — cost: quem digitar exatamente o padrão também vê o campo em branco.
+
+Limites conhecidos:
+- Tirar um tamanho ou um adicional (ou voltar para um tamanho só) apaga a opção; comanda aberta com ela fica como quando se apaga uma opção no editor de produto.
+- O assistente edita um insumo por adicional; insumos a mais que a ficha já tinha ficam e aparecem só como aviso.
+- Combo não aceita `removidos` nos componentes.
+- Caixa antigo que não manda `nomesRemoviveis` faz o celular mostrar o id no botão `Sem`.
