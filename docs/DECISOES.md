@@ -308,3 +308,34 @@ Limites conhecidos:
 - O cartão `Assim o seu cliente vê` mostra o nome do primeiro tamanho; no print do 360giro aparece `Unidade`.
 - Os nomes dos insumos (`Sem X`) são recarregados por tela (PDV, Fechamento, Comandas); só custo de IPC, sem efeito na venda.
 - Item antigo de comanda cujo ingrediente deixou de ser removível mostra o id no celular.
+
+## Combinar (meio a meio)
+
+Desenho: `docs/specs/2026-12-02-combinar-design.md`. Prints: `docs/telas/combinar-vazio.jpg`, `combinar-lista.jpg`, `nova-combinacao-1.jpg` a `nova-combinacao-3.jpg`, `combinar-lancar.jpg`, `combinar-carrinho.jpg` e, lado a lado com o 360giro, `docs/telas/lado-combinar-vista.jpg` e `lado-nova-combinacao.jpg`.
+
+Modelo:
+- `FichaTecnica.combinacao?: { categorias; partes: 2 | 3 | 4; preco: 'mais_cara' | 'media'; utensilios; explicacao? }`. Na ficha da combinação, `fixos` = a embalagem e os utensílios (`utensilios` lista os insumoIds dos fixos que são utensílios, só para a tela separar), `grupos` = os opcionais; `precoCentavos` = 0 e `faixasPreco` = []. Fichas sem o campo funcionam como antes.
+- `ItemLancado.sabores?: string[]`: `partes × quantidade` produtoIds, unidade a unidade. O `decidir` confere o tamanho da lista, sabor ativo e de categoria marcada, nenhum combo nem combinação, nenhum repetido na mesma unidade (`Escolha um sabor diferente para cada parte`).
+- Receita do sabor (`receitaDoSabor`): os `fixos` dele, sem a embalagem do Fabrico na hora (com um tamanho só ela é o último fixo) e sem os grupos (tamanhos, adicionais, escolhas): o sabor entra no tamanho base.
+- Baixa por unidade: os fixos da combinação (embalagem e utensílios), os opcionais escolhidos e a receita de cada sabor × 1/partes.
+- Preço por unidade: "A parte mais cara" = o maior preço de balcão dos sabores; "A média das partes" = a média arredondada ao centavo (meio centavo para cima). Promoção e atacado dos sabores (e a promoção da combinação) não entram. O retrato guarda `precosBasePorUnidadeCentavos` (uma entrada por unidade, sem os opcionais), então editar um sabor depois não muda um item já lançado. Os opcionais somam uma vez por unidade.
+- Texto da linha: `½ Batata + ½ Calabresa`; 3 partes `⅓`, 4 partes `¼` (no papel, `1/2`, `1/3`, `1/4`).
+- Leve N: a combinação conta pelo próprio produto e pela categoria dela.
+
+- Ruling P1: a combinação nunca mostra `R$ 0,00`; onde há preço de produto aparece `a partir de R$ X`, com os `partes` sabores mais baratos (`precoMinimoDaCombinacao`); sem sabores bastantes, não mostra preço — cost: nenhum.
+- Ruling R2: `Simular venda` (`registrarVenda`/`simularVenda`) e `custoTeorico` não conhecem os sabores — cost: a tela de teste não simula uma combinação.
+- Ruling R3: com quantidade maior que 1, as unidades repetem os mesmos sabores (o `*` do PDV também repete os da 1ª unidade) — cost: para sabores diferentes, lança de novo.
+- Ruling R4: os opcionais se agrupam pelo nome da categoria (um grupo por categoria, mínimo 0, máximo = opções); ao editar, os ids dos grupos e das opções ficam (por nome, ou pela linha ao renomear). A `Uma linha de explicação` fica em `ficha.combinacao.explicacao` (o produto não tem campo de descrição) e aparece embaixo do nome ao lançar — cost: nenhum.
+- Ruling R5: a revisão da Task 3 entrou na revisão final da etapa — cost: nenhum.
+- Ruling R6: a combinação não entra num combo (`Combo não pode conter uma combinação`), não vai junto num Leve N e não ganha preço promocional (as telas não a oferecem; o main recusa) — cost: para promover, cadastre outra combinação.
+- Ruling R7: a validação pede pelo menos `partes` sabores ativos somando as categorias marcadas (o desenho falava em "uma categoria com 2 ou mais") — cost: nenhum.
+- Ruling R8: os textos de 3 e 4 partes (`Três terços`, `Quatro quartos`) seguem o molde do de 2; não estão na transcrição — cost: nenhum.
+- Ruling R9: os utensílios nunca vêm preenchidos, porque o sabor não tem utensílios no modelo; o texto literal do print fica — cost: o texto promete algo que não acontece.
+
+Limites conhecidos:
+- Exportar CSV do Estoque mostra preço 0 para a combinação.
+- "Dá para fazer N" e o custo da combinação contam só a embalagem e os opcionais.
+- O que foi puxado de uma categoria fica na tela ao desmarcá-la.
+- Uma linha puxada e tirada pode voltar ao marcar a categoria numa edição seguinte.
+- Não há "Sem X" dentro da combinação.
+- Celular antigo não lança combinação (o servidor recusa).
