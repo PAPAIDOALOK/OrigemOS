@@ -59,12 +59,13 @@ const fazer = (n: number | null) => (n === null ? null : `dá para fazer ${n}`);
 
 /**
  * Os produtos em cartões ou em lista: nome, categoria, preço, custo teórico e "dá para fazer N". A combinação (sem preço
- * próprio) mostra "a partir de R$ X" pelos sabores mais baratos da lista, ou nada.
+ * próprio) mostra "a partir de R$ X" pelos sabores mais baratos de `catalogo` (todos os produtos, sem os filtros da
+ * tela; sem ele, os da lista), ou nada.
  */
-export function ListaProdutos({ itens, vista, aoAbrir, rotulo }: {
-  itens: readonly ItemProduto[]; vista: Vista; aoAbrir: (id: string) => void; rotulo?: string;
+export function ListaProdutos({ itens, vista, aoAbrir, rotulo, catalogo }: {
+  itens: readonly ItemProduto[]; vista: Vista; aoAbrir: (id: string) => void; rotulo?: string; catalogo?: readonly Produto[];
 }) {
-  const todos = itens.map((i) => i.produto);
+  const todos = catalogo ?? itens.map((i) => i.produto);
   return vista === 'cartoes' ? (
     <ul className="est-cartoes" aria-label={rotulo}>
       {itens.map(({ produto: p, custo: c, fazer: n }) => (
@@ -153,7 +154,7 @@ export function AbaProdutos({ vista, aoVista, aoAbrir, aoContagem, aoEtiquetas, 
       {erro && <p className="erro" role="alert">{erro}</p>}
       {itens === null ? null : visiveis.length === 0 ? (
         <div className="est-vazio">{todos.length > 0 ? 'Nenhum item com estes filtros.' : 'Nenhum item em estoque ainda.'}</div>
-      ) : <ListaProdutos itens={visiveis} vista={vista} aoAbrir={aoAbrir} />}
+      ) : <ListaProdutos itens={visiveis} vista={vista} aoAbrir={aoAbrir} catalogo={todos.map((i) => i.produto)} />}
     </>
   );
 }

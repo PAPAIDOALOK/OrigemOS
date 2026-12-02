@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { precoDaCombinacao, precoMinimoDaCombinacao, saboresPossiveis } from '@origem/core';
 import type { EscolhaComponente, GrupoEscolha, ItemLancadoEntrada, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
@@ -100,6 +100,7 @@ function escolherSabor(sabores: (string | null)[], k: number, id: string): (stri
 function Partes({ partes, candidatos, sabores, aoMudar }: {
   partes: number; candidatos: Produto[]; sabores: (string | null)[]; aoMudar: (s: (string | null)[]) => void;
 }) {
+  const id = useId(); // o name dos radios é desta escolha: duas na mesma página não dividem o grupo
   return Array.from({ length: partes }, (_, k) => {
     const antes = new Set(sabores.slice(0, k));
     return (
@@ -107,7 +108,7 @@ function Partes({ partes, candidatos, sabores, aoMudar }: {
         <legend>{`Parte ${k + 1}`}</legend>
         {candidatos.filter((c) => !antes.has(c.id)).map((c) => (
           <label key={c.id} style={OPCAO}>
-            <input type="radio" name={`parte${k}`} checked={sabores[k] === c.id} onChange={() => aoMudar(escolherSabor(sabores, k, c.id))} />
+            <input type="radio" name={`${id}parte${k}`} checked={sabores[k] === c.id} onChange={() => aoMudar(escolherSabor(sabores, k, c.id))} />
             {c.nome}
           </label>
         ))}

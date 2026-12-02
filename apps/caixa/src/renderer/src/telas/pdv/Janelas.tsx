@@ -76,7 +76,8 @@ export function JanelaConsultarPreco({ produtos, aoFechar }: { produtos: Map<str
         : achados.length === 0 ? <p className="pdv-janela-dica">Nenhum produto encontrado.</p> : (
           <ul className="pdv-precos">
             {achados.map((p) => {
-              const promo = promocaoVigente(p.promocao, agora) ? p.promocao : null;
+              // a promoção da própria combinação não vale nesta etapa: nem linha de promoção nem preço riscado
+              const promo = !p.ficha.combinacao && promocaoVigente(p.promocao, agora) ? p.promocao : null;
               return (
                 <li key={p.id}>
                   <div className="pdv-preco-nome">

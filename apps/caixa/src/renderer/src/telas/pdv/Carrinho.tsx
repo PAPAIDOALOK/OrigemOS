@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
+import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, saboresPorUnidade, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
 import { msgErro, reais, textoEscolhasCombo, textoRegras, textoRemovidos, textoSabores } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
@@ -17,11 +17,17 @@ export interface LinhaCarrinho {
   itens: ItemDaComanda[];
 }
 
+/** Chave dos sabores: os blocos por unidade (todos iguais: um só), na ordem das partes; '' sem sabores. */
+function chaveDosSabores(i: ItemDaComanda): string {
+  const blocos = saboresPorUnidade(i.sabores ?? [], i.quantidade).map((b) => b.join('+'));
+  return (blocos.every((b) => b === blocos[0]) ? blocos.slice(0, 1) : blocos).join('|');
+}
+
 const chaveDe = (i: ItemDaComanda): string => {
   if (i.escolhasCombo !== null) return `item:${i.id}`; // combo: cada lançamento é uma linha
   const escolhas = Object.keys(i.escolhas).sort().map((g) => [g, [...(i.escolhas[g] ?? [])].sort()]);
   // combinação: os mesmos sabores na mesma ordem (½ Batata + ½ Calabresa ≠ ½ Calabresa + ½ Batata, a 1ª parte é outra)
-  const sabores = i.sabores ? textoSabores(i.sabores, i.quantidade, new Map()) : '';
+  const sabores = chaveDosSabores(i);
   return JSON.stringify([i.produtoId, escolhas, [...(i.removidos ?? [])].sort(), i.observacao, ...(sabores ? [sabores] : [])]);
 };
 

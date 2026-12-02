@@ -91,10 +91,12 @@ describe('tela Cozinha: combinação', () => {
       filaImpressao: vi.fn(async () => [linha('p1', { conteudo: { tipo: 'pedido', comanda: 'Mesa 1', garcom: 'Ana', hora: '', itens: [
         { produto: 'Meio a meio', quantidade: 2, escolhas: [], sabores: ['½ Batata + ½ Calabresa', '½ Frango + ½ Batata'], observacao: '' },
         { produto: 'Meio a meio', quantidade: 2, escolhas: [], removidos: ['Cebola'], sabores: ['½ Batata + ½ Calabresa', '½ Batata + ½ Calabresa'], observacao: '' },
+        { produto: 'Meio a meio', quantidade: 3, escolhas: [], sabores: ['½ A + ½ B', '½ C + ½ D', '½ A + ½ B'], observacao: '' },
       ] } })]),
     };
     render(<Cozinha />);
     expect(await screen.findByText(
-      '2x Meio a meio (½ Batata + ½ Calabresa · ½ Frango + ½ Batata), 2x Meio a meio (½ Batata + ½ Calabresa, sem Cebola)')).toBeTruthy();
+      '2x Meio a meio (½ Batata + ½ Calabresa · ½ Frango + ½ Batata), 2x Meio a meio (½ Batata + ½ Calabresa, sem Cebola), '
+      + '3x Meio a meio (½ A + ½ B · ½ C + ½ D · ½ A + ½ B)')).toBeTruthy();
   });
 });

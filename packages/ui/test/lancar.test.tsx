@@ -436,6 +436,16 @@ describe('LancarItem: combinação (Parte 1, Parte 2…)', () => {
     expect(temEscolhas(semOpcionais, new Map())).toBe(true);
   });
 
+  it('duas escolhas na mesma página não dividem os radios das partes', async () => {
+    const u = userEvent.setup();
+    render(<><div data-testid="a"><LancarItem produtos={todos} produtoInicial={meio} aoLancar={async () => {}} /></div>
+      <div data-testid="b"><LancarItem produtos={todos} produtoInicial={meio} aoLancar={async () => {}} /></div></>);
+    const parteEm = (t: string) => within(within(screen.getByTestId(t)).getByRole('group', { name: 'Parte 1' }));
+    await u.click(parteEm('a').getByRole('radio', { name: 'Batata' }));
+    await u.click(parteEm('b').getByRole('radio', { name: 'Calabresa' }));
+    expect((parteEm('a').getByRole('radio', { name: 'Batata' }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it('textoPreco: a combinação mostra "a partir de" ou nada, nunca R$ 0,00', () => {
     expect(textoPreco(meio, todos)).toBe('a partir de R$ 32,00');
     expect(textoPreco(meio, [meio, batata])).toBe('');

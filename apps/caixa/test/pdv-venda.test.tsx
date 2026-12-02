@@ -36,14 +36,19 @@ const comanda = (id: string, itens: Item[] = [], abertaEm = '2026-01-01T10:00:00
   id, mesaId: null, cartao: null, balcao: true, situacao: 'aberta', abertaEm, abertaPor: 'g1', fechadaNaSessao: null, nome: null, numeroNome: null, contaPedidaEm: null, clienteId: null,
   itens, pagamentos: [], final: null, descontos: [],
 });
+/** o preço de cada unidade; combinação (mais cara de 2 partes): o maior preço entre os sabores da unidade */
+const precosDasUnidades = (i: Item): number[] => Array.from({ length: i.quantidade }, (_, k) => (i.sabores
+  ? Math.max(...i.sabores.slice(k * 2, k * 2 + 2).map((s) => preco.get(s) ?? 0))
+  : preco.get(i.produtoId) ?? 0));
 const contaDe = (c: EstadoComanda): Conta => {
   const ativos = c.itens.filter((i) => !i.cancelado);
-  const total = ativos.reduce((t, i) => t + i.quantidade * (preco.get(i.produtoId) ?? 0), 0);
+  const total = ativos.reduce((t, i) => t + precosDasUnidades(i).reduce((a, b) => a + b, 0), 0);
   const pago = c.pagamentos.filter((p) => !p.estornado).reduce((t, p) => t + p.valorCentavos, 0);
   return {
     linhas: ativos.map((i) => {
-      const u = preco.get(i.produtoId) ?? 0;
-      return { itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: u, unidades: Array.from({ length: i.quantidade }, () => ({ precoCentavos: u, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: i.quantidade * u, totalPagoPorItemCentavos: 0 };
+      const us = precosDasUnidades(i);
+      const soma = us.reduce((a, b) => a + b, 0);
+      return { itemId: i.id, quantidadeAberta: i.quantidade, precoUnitarioCentavos: us[0] ?? 0, unidades: us.map((u) => ({ precoCentavos: u, reducaoCentavos: 0, regra: 'Normal' })), totalAbertoCentavos: soma, totalPagoPorItemCentavos: 0 };
     }),
     totalCentavos: total, pagoCentavos: pago, restanteCentavos: Math.max(0, total - pago), creditoCentavos: Math.max(0, pago - total), descontoCentavos: 0, grupos: [],
   };
@@ -255,6 +260,8 @@ describe('venda no PDV: combinação', () => {
   const calabresa = produto('calabresa', 'Calabresa', 3500, { categoria: 'Porções' });
   const meio = produto('meio', 'Meio a meio', 0, { codigo: '333', categoria: 'Combinações',
     ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Porções'], partes: 2, preco: 'mais_cara', utensilios: [] } } });
+  preco.set('batata', 3000);
+  preco.set('calabresa', 3500);
   const comCombinacao = () => instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, batata, calabresa, meio]) });
   const parte = (n: number) => screen.getByRole('group', { name: `Parte ${n}` });
   async function escolherSabores(user: ReturnType<typeof userEvent.setup>, a: string, b: string) {
@@ -289,7 +296,7 @@ describe('venda no PDV: combinação', () => {
     await escolherSabores(user, 'Calabresa', 'Batata');
     await waitFor(() => expect(within(carrinho()).getByText('2 itens')).toBeTruthy());
     const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
-    expect(linhas.map((l) => l.textContent)).toEqual(['1xMeio a meio½ Batata + ½ CalabresaR$ 0,00', '1xMeio a meio½ Calabresa + ½ BatataR$ 0,00']);
+    expect(linhas.map((l) => l.textContent)).toEqual(['1xMeio a meio½ Batata + ½ CalabresaR$ 35,00', '1xMeio a meio½ Calabresa + ½ BatataR$ 35,00']);
     sairDoCampo();
     await user.keyboard('*');
     const janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
