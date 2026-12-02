@@ -24,11 +24,13 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
  * montadas e escondidas, para não perder o que estava sendo lançado.
  * `bloqueado`: uma janela está aberta por cima (nada se bipa). `caixaFechado`: a busca, o ↶ e o Bipe/Catálogo ficam desligados.
  */
-export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false }: {
+export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false, nomesInsumos }: {
   produtos: Map<string, Produto>; modo: ModoVenda; aoTrocarModo: () => void;
   lancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   buscaRef: RefObject<HTMLInputElement | null>; botoes: ReactNode; outra?: { faixa: ReactNode; conteudo: ReactNode }; aoDevolucao: () => void;
   bloqueado?: boolean; caixaFechado?: boolean;
+  /** nome de cada insumo, para os botões "Sem Cebola" da escolha */
+  nomesInsumos?: Map<string, string>;
 }) {
   const [texto, setTexto] = useState('');
   /** o texto da busca já, sem esperar o React (o leitor digita e manda o Enter no mesmo instante) */
@@ -68,8 +70,8 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
     const p = produtoDoCodigo(ativos, t);
     if (!p) { setErro('Produto não encontrado'); return; }
     mudarTexto('');
-    // combo com escolhas dentro sempre abre a escolha; produto comum, só com escolha obrigatória
-    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.grupos.some((g) => g.min > 0));
+    // combo com escolhas dentro sempre abre a escolha; produto comum, com escolha obrigatória (o tamanho, inclusive) ou com o que dá para tirar
+    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.grupos.some((g) => g.min > 0) || (p.ficha.removiveis?.length ?? 0) > 0);
   }
 
   async function lancarEscolhido(itens: ItemLancadoEntrada[]) {
@@ -130,12 +132,13 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
         <div className="pdv-venda" hidden={outra !== undefined}>
           {escolhendo ? (
             <div className="tela pdv-escolha">
-              <LancarItem key={escolhendo.vez} produtos={ativos} componentes={produtos} produtoInicial={escolhendo.produto} imediato aoLancar={lancarEscolhido} />
+              <LancarItem key={escolhendo.vez} produtos={ativos} componentes={produtos} produtoInicial={escolhendo.produto} imediato aoLancar={lancarEscolhido}
+                nomesInsumos={nomesInsumos} />
               <button type="button" onClick={() => { setEscolhendo(null); focarBusca(); }}>Voltar</button>
             </div>
           ) : modo === 'catalogo' ? (
             <div className="tela pdv-catalogo">
-              <LancarItem produtos={ativos} componentes={produtos} imediato consulta={texto} aoLancar={lancarDoCatalogo} />
+              <LancarItem produtos={ativos} componentes={produtos} imediato consulta={texto} aoLancar={lancarDoCatalogo} nomesInsumos={nomesInsumos} />
             </div>
           ) : (
             <div className="pdv-bipe">

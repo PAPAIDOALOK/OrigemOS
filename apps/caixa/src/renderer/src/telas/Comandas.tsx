@@ -3,7 +3,7 @@ import type { Conta, EstadoComanda, ItemLancadoEntrada, Mesa, Pessoa, Produto } 
 import { ComandaView, LancarItem, MapaMesas, msgErro, reais } from '@origem/ui';
 import { Fechamento } from './Fechamento';
 import { ClienteDaComanda } from './clientes/ParaQuemFicaAConta';
-import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor, useRegrasLeveN } from './comum';
+import { PedirDados, rotuloComanda, useAtualizar, useComanda, useExecutor, useNomesInsumos, useRegrasLeveN } from './comum';
 import './telas.css';
 
 interface Cadastros { mesas: Mesa[]; produtos: Map<string, Produto>; pessoas: Map<string, Pessoa> }
@@ -25,6 +25,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
   const [qtds, setQtds] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState<string | null>(null);
   const regras = useRegrasLeveN();
+  const nomesInsumos = useNomesInsumos();
   const { mesas, produtos, pessoas } = cadastros;
 
   if (!dados) {
@@ -112,7 +113,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
         </form>
       )}
       <ClienteDaComanda estado={estado} recarregar={recarregar} />
-      <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas} regras={regras}
+      <ComandaView estado={estado} conta={conta} produtos={produtos} pessoas={pessoas} regras={regras} nomesInsumos={nomesInsumos}
         acoes={aberta ? {
           cancelar: (itemId) => { ex.limparErro(); setPainel({ tipo: 'cancelar_item', itemId }); },
           transferir: () => { ex.limparErro(); setPainel({ tipo: 'transferir', destinoId: null, juntar: false }); },
@@ -194,7 +195,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
       {aberta && (
         <section>
           <h3>Lançar itens</h3>
-          <LancarItem produtos={[...produtos.values()].filter((p) => p.ativo)} componentes={produtos} aoLancar={lancar} />
+          <LancarItem produtos={[...produtos.values()].filter((p) => p.ativo)} componentes={produtos} aoLancar={lancar} nomesInsumos={nomesInsumos} />
         </section>
       )}
       <Fechamento estado={estado} conta={conta} produtos={produtos} recarregar={recarregar} />

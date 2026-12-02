@@ -168,6 +168,9 @@ function textoFila(estado: EstadoFila, n: number, falha: FalhaFila | null): stri
 const textoItens = (itens: ItemLancadoEntrada[], produtos: Produto[]): string =>
   itens.map((i) => `${i.quantidade}x ${produtos.find((p) => p.id === i.produtoId)?.nome ?? i.produtoId}`).join(', ');
 
+/** id → nome dos insumos que dá para tirar, para o "Sem Cebola"; um caixa antigo não manda e aparece o id */
+const nomesDosInsumos = (d: Dados): Map<string, string> => new Map(Object.entries(d.nomesRemoviveis ?? {}));
+
 interface Recusa { texto: string; itens?: string }
 /** itens que não chegaram ao caixa; `comandaId` quando o lançamento recusado era de uma comanda que existe */
 interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; nome?: string | null; itens: ItemLancadoEntrada[] }
@@ -304,7 +307,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
         <>
           <h2>{titulo}</h2>
           <LancarItem key={tela.id} produtos={dados.produtos.filter((p) => p.ativo)}
-            componentes={new Map(dados.produtos.map((p) => [p.id, p]))} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancadoEntrada[]) => {
+            componentes={new Map(dados.produtos.map((p) => [p.id, p]))} nomesInsumos={nomesDosInsumos(dados)} carrinhoInicial={tela.inicial} aoLancar={async (itens: ItemLancadoEntrada[]) => {
             fila.adicionar({ tipo: 'lancar', comandaId: tela.id, loteId: novoId(), itens });
             voltar();
           }} />
@@ -461,6 +464,7 @@ function ComandaTela({ id, titulo, cliente, dados, versao, pendentes, ir, aoMuda
       {atual && !aberta && <p>Comanda {atual.estado.situacao}</p>}
       {atual && (
         <ComandaView estado={atual.estado} conta={atual.conta} produtos={produtos} pessoas={pessoas} regras={dados.regras}
+          nomesInsumos={nomesDosInsumos(dados)}
           acoes={aberta ? {
             cancelar: (itemId) => setCancelando(itemId),
             transferir: () => ir({ nome: 'transferir', id }),

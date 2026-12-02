@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { EscolhaComponente, GrupoEscolha, ItemLancadoEntrada, Produto } from '@origem/core';
 import { BuscaProdutos } from './BuscaProdutos';
 import { msgErro } from './formato';
-import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo } from './estilo';
+import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo, textoRemovidos } from './estilo';
 
 type Escolhas = Record<string, string[]>;
 
@@ -18,9 +18,9 @@ export function unidadesDoCombo(p: Produto, produtos: Map<string, Produto>): Uni
   });
 }
 
-/** O produto tem algo a escolher: grupos na ficha ou, no combo, em algum produto de dentro. */
+/** O produto tem algo a escolher: grupos na ficha (o tamanho, inclusive), ingredientes que dá para tirar ou, no combo, escolhas em algum produto de dentro. */
 export function temEscolhas(p: Produto, produtos: Map<string, Produto>): boolean {
-  return p.ficha.grupos.length > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
+  return p.ficha.grupos.length > 0 || (p.ficha.removiveis?.length ?? 0) > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
 }
 
 /** `escolhasCombo` de `quantidade` combos iguais (um bloco por combo); null se não é combo. */
@@ -64,6 +64,26 @@ function Grupos({ grupos, escolhas, nome, aoMudar }: {
   ));
 }
 
+/** Os botões "Sem <ingrediente>" dos removíveis da ficha: cada toque liga ou desliga (aria-pressed). */
+function Removiveis({ removiveis, removidos, nomesInsumos, aoMudar }: {
+  removiveis: string[]; removidos: string[]; nomesInsumos?: Map<string, string>; aoMudar: (r: string[]) => void;
+}) {
+  if (removiveis.length === 0) return null;
+  return (
+    <div className="removiveis" role="group" aria-label="Tirar ingrediente">
+      {removiveis.map((id) => {
+        const ligado = removidos.includes(id);
+        return (
+          <button key={id} type="button" style={BOTAO} aria-pressed={ligado} className={ligado ? 'ligado' : undefined}
+            onClick={() => aoMudar(ligado ? removidos.filter((x) => x !== id) : [...removidos, id])}>
+            Sem {nomesInsumos?.get(id) ?? id}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEscolha | null =>
   grupos.find((g) => (escolhas?.[g.id]?.length ?? 0) < g.min) ?? null;
 
@@ -74,7 +94,7 @@ const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEsc
  * (sem trava: `aoLancar` deve enfileirar). Combo: uma seção por unidade de componente ("Copão 1", "Copão 2", "Batata 500g")
  * com as escolhas de cada uma; a quantidade repete o combo inteiro. Combo com alguma escolha nunca lança direto.
  */
-export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta }: {
+export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta, nomesInsumos }: {
   produtos: Produto[];
   /**
    * todos os produtos (inativos inclusive) para achar os de dentro do combo: um produto vendido só no combo pode estar
@@ -89,11 +109,15 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   produtoInicial?: Produto | null;
   /** texto da busca de quem tem o próprio campo (ver `BuscaProdutos`) */
   consulta?: string;
+  /** nome de cada insumo (id → nome), para os botões "Sem Cebola" e o "sem Cebola" do carrinho; sem ele, o id */
+  nomesInsumos?: Map<string, string>;
 }) {
   const [prod, setProd] = useState<Produto | null>(produtoInicial);
   const [escolhas, setEscolhas] = useState<Escolhas>({});
   /** escolhas de cada unidade de componente do combo (índice = posição em `unidadesDoCombo`) */
   const [escolhasCombo, setEscolhasCombo] = useState<Escolhas[]>([]);
+  /** os insumos removíveis que o cliente pediu para tirar */
+  const [removidos, setRemovidos] = useState<string[]>([]);
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
   const [carrinho, setCarrinho] = useState<ItemLancadoEntrada[]>(() => carrinhoInicial ?? []);
@@ -115,7 +139,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
       aoLancar([itemSemEscolhas(p, porId)]).catch((e: unknown) => setErro(msgErro(e)));
       return;
     }
-    setProd(p); setEscolhas({}); setEscolhasCombo([]); setQuantidade(1); setObservacao(''); setErro(null);
+    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setQuantidade(1); setObservacao(''); setErro(null);
   }
 
   /** modo imediato: lança agora, sem passar pelo carrinho; volta para a lista se deu certo */
@@ -138,7 +162,9 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   function adicionar() {
     if (!prod || faltando) return;
     const item: ItemLancadoEntrada = { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(),
-      escolhasCombo: escolhasDoCombo(prod, porId, escolhasCombo, quantidade) };
+      escolhasCombo: escolhasDoCombo(prod, porId, escolhasCombo, quantidade),
+      // na ordem da ficha; sem nada tirado, o item vai sem o campo (como antes)
+      ...(removidos.length > 0 ? { removidos: (prod.ficha.removiveis ?? []).filter((id) => removidos.includes(id)) } : {}) };
     if (imediato) { void lancarJa([item]); return; }
     setCarrinho([...carrinho, item]);
     setProd(null);
@@ -168,6 +194,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>
           <h3>{prod.nome}</h3>
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
+          <Removiveis removiveis={prod.ficha.removiveis ?? []} removidos={removidos} nomesInsumos={nomesInsumos} aoMudar={setRemovidos} />
           {unidades.map((u, k) => ((u.produto?.ficha.grupos.length ?? 0) === 0 ? (
             <p key={k} className="combo-unidade">{u.rotulo}</p>
           ) : (
@@ -197,7 +224,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <ul aria-label="Carrinho">
             {carrinho.map((i) => {
               const p = porId.get(i.produtoId);
-              const detalhe = [p ? textoEscolhas(p, i.escolhas) : '', textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
+              const detalhe = [p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
                 .filter((t) => t !== '').join(' · ');
               return (
                 <li key={i.id}>

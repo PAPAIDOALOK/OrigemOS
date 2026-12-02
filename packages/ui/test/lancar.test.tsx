@@ -233,3 +233,91 @@ describe('LancarItem: combo', () => {
     expect(itemSemEscolhas(kit, porId).escolhasCombo).toEqual([{ produtoId: 'agua', escolhas: {} }, { produtoId: 'agua', escolhas: {} }]);
   });
 });
+
+describe('LancarItem: "Sem" ingrediente e tamanho', () => {
+  const tamanho = { id: 'fabrico:tamanho', nome: 'Tamanho', min: 1, max: 1, papel: 'tamanho' as const,
+    opcoes: [opcao('tamanho:300 ml', '300 ml'), opcao('tamanho:500 ml', '500 ml')] };
+  const suco: Produto = {
+    ...agua, id: 'suco', nome: 'Suco', categoria: 'Sucos',
+    ficha: { fixos: [{ insumoId: 'laranja', quantidade: 200 }, { insumoId: 'acucar', quantidade: 50 }, { insumoId: 'gelo', quantidade: 1 }],
+      grupos: [], removiveis: ['acucar', 'gelo'] },
+  };
+  const sucoTamanho: Produto = { ...suco, id: 'suco2', nome: 'Suco grande', ficha: { ...suco.ficha, grupos: [tamanho] } };
+  const nomes = new Map([['acucar', 'Açúcar'], ['gelo', 'Gelo'], ['laranja', 'Laranja']]);
+
+  it('os botões "Sem" ligam e desligam (aria-pressed) e o item sai com removidos; o carrinho mostra "sem X"', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[suco]} nomesInsumos={nomes} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    expect(screen.queryByRole('button', { name: 'Sem Laranja' })).toBeNull(); // só o que é removível
+    const acucar = screen.getByRole('button', { name: 'Sem Açúcar' });
+    const gelo = screen.getByRole('button', { name: 'Sem Gelo' });
+    expect(acucar.getAttribute('aria-pressed')).toBe('false');
+    await u.click(acucar);
+    await u.click(gelo);
+    expect(acucar.getAttribute('aria-pressed')).toBe('true');
+    await u.click(gelo); // desliga
+    expect(gelo.getAttribute('aria-pressed')).toBe('false');
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(screen.getByRole('list', { name: 'Carrinho' }).textContent).toContain('1x Suco (sem Açúcar)');
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({ produtoId: 'suco', removidos: ['acucar'] });
+  });
+
+  it('sem tirar nada, o item não leva removidos; ao trocar de produto os "Sem" voltam desligados', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[suco]} nomesInsumos={nomes} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    await u.click(screen.getByRole('button', { name: 'Sem Gelo' }));
+    await u.click(screen.getByRole('button', { name: 'Trocar produto' }));
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    expect(screen.getByRole('button', { name: 'Sem Gelo' }).getAttribute('aria-pressed')).toBe('false');
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).not.toHaveProperty('removidos');
+  });
+
+  it('sem o nome do insumo, o botão usa o id', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={[suco]} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    expect(screen.getByRole('button', { name: 'Sem gelo' })).toBeTruthy();
+  });
+
+  it('o tamanho é obrigatório: Adicionar só depois de escolher', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[sucoTamanho]} nomesInsumos={nomes} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Suco grande' }));
+    const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
+    expect(adicionar.disabled).toBe(true);
+    expect(screen.getByText('Escolha 1 em Tamanho')).toBeTruthy();
+    await u.click(screen.getByRole('radio', { name: '500 ml' }));
+    await u.click(screen.getByRole('button', { name: 'Sem Gelo' }));
+    await u.click(adicionar);
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0][0]).toMatchObject({ escolhas: { 'fabrico:tamanho': ['tamanho:500 ml'] }, removidos: ['gelo'] });
+  });
+
+  it('imediato: produto com tamanho ou com removíveis abre a escolha em vez de lançar direto', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    const soTamanho: Produto = { ...agua, id: 'cafe', nome: 'Café', ficha: { fixos: [], grupos: [tamanho] } };
+    render(<LancarItem produtos={[suco, soTamanho]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Café' }));
+    expect(aoLancar).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: '300 ml' })).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Trocar produto' }));
+    await u.click(screen.getByRole('button', { name: 'Suco' }));
+    expect(aoLancar).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Sem gelo' })).toBeTruthy();
+    const porId = new Map([suco, soTamanho, agua].map((p) => [p.id, p]));
+    expect(temEscolhas(suco, porId)).toBe(true);
+    expect(temEscolhas(soTamanho, porId)).toBe(true);
+    expect(temEscolhas(agua, porId)).toBe(false);
+  });
+});

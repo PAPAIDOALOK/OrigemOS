@@ -14,6 +14,11 @@ export function textoEscolhas(p: Produto, escolhas: Record<string, string[]>): s
   return nomes.join(', ');
 }
 
+/** o que o cliente pediu para tirar: "sem Cebola, sem Gelo" (o id, se não há o nome do insumo) */
+export function textoRemovidos(removidos: string[] | undefined, nomesInsumos?: Map<string, string>): string {
+  return (removidos ?? []).map((id) => `sem ${nomesInsumos?.get(id) ?? id}`).join(', ');
+}
+
 /**
  * Escolhas de dentro do combo, uma por unidade de componente que tem escolha: "Copão (Vodka, Red Bull) · Copão (Gin)".
  * Combo com quantidade > 1 e todas as unidades iguais mostra uma unidade só.

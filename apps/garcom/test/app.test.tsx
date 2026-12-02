@@ -27,6 +27,8 @@ function servidorFalso() {
     comandos: [] as CorpoComando[],
     produtos: [lata],
     regras: [] as RegraLeveN[],
+    /** os nomes dos insumos removíveis (um caixa antigo não manda) */
+    nomesRemoviveis: undefined as Record<string, string> | undefined,
     /** quando definida, as unidades abertas entram no grupo Leve N desta regra (como o motor marca) */
     grupoDe: null as RegraLeveN | null,
   };
@@ -54,7 +56,8 @@ function servidorFalso() {
     }
     if (!/^Bearer s-/.test(h.get('authorization') ?? '')) return resp(401, { erro: 'Entre com seu PIN' });
     const quem = h.get('authorization') === 'Bearer s-p2' ? bia : ana;
-    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: s.produtos, categorias: ['Bar'], pessoas: [ana, bia], regras: s.regras });
+    if (caminho === '/api/dados') return resp(200, { mesas: [mesa('m4', 4), mesa('m5', 5)], produtos: s.produtos, categorias: ['Bar'], pessoas: [ana, bia], regras: s.regras,
+      ...(s.nomesRemoviveis ? { nomesRemoviveis: s.nomesRemoviveis } : {}) });
     if (caminho === '/api/comandas') return resp(200, [...s.comandas.values()].filter((c) => c.situacao === 'aberta').map((c) => ({ estado: c, conta: conta(c) })));
     const m = /^\/api\/comandas\/(.+)$/.exec(caminho);
     if (m) {
@@ -160,6 +163,45 @@ afterEach(() => {
   cleanup();
   fila?.parar();
   fila = undefined;
+});
+
+describe('app do garçom: "sem" ingrediente', () => {
+  const suco: Produto = { ...lata, id: 'suco', nome: 'Suco', ficha: { fixos: [{ insumoId: 'gelo', quantidade: 1 }], grupos: [], removiveis: ['gelo'] } };
+
+  it('"Sem Gelo" liga e desliga, o lançamento leva removidos e a comanda mostra "sem Gelo"', async () => {
+    comandaImpressa();
+    srv.s.produtos = [lata, suco];
+    srv.s.nomesRemoviveis = { gelo: 'Gelo' };
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Suco' }));
+    const sem = screen.getByRole('button', { name: 'Sem Gelo' });
+    await userEvent.click(sem);
+    expect(sem.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(srv.s.comandos.some((c) => c.comando.tipo === 'lancar')).toBe(true));
+    const lancar = srv.s.comandos.find((c) => c.comando.tipo === 'lancar')!.comando;
+    expect(lancar).toMatchObject({ itens: [{ produtoId: 'suco', removidos: ['gelo'] }] });
+    expect(await screen.findByText(/1x Suco \(sem Gelo\)/)).toBeTruthy();
+  });
+
+  it('caixa antigo (sem nomesRemoviveis em /api/dados): o celular continua lançando, sem tirar nada leva o item como antes', async () => {
+    comandaImpressa();
+    srv.s.produtos = [lata, suco];
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Suco' }));
+    expect(screen.getByRole('button', { name: 'Sem gelo' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(srv.s.comandos.some((c) => c.comando.tipo === 'lancar')).toBe(true));
+    const lancar = srv.s.comandos.find((c) => c.comando.tipo === 'lancar')!.comando;
+    expect(lancar.tipo === 'lancar' && lancar.itens[0]).not.toHaveProperty('removidos');
+    expect(await screen.findByText(/1x Suco/)).toBeTruthy();
+  });
 });
 
 describe('app do garçom', () => {

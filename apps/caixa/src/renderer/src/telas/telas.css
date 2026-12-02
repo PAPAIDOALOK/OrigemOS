@@ -100,3 +100,6 @@
 .tela .mapa-mesas .comanda-nome .titulo { text-align: center; font-size: 17px; }
 .tela .mapa-mesas .comanda-nome .titulo small { font-size: 11px; font-weight: 600; }
 .tela .mapa-mesas .comanda-nome .tempo, .tela .mapa-mesas .comanda-nome .total { font-size: 13px; }
+/* "Sem <ingrediente>" ao lançar: ligado = o cliente pediu para tirar */
+.removiveis { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.removiveis button[aria-pressed='true'] { background: var(--cor); color: var(--cor-texto); border-color: var(--cor); }

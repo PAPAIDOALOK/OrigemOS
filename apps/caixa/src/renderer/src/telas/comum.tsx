@@ -65,6 +65,23 @@ export function useRegrasLeveN(): RegraLeveN[] {
   return regras;
 }
 
+/**
+ * O nome de cada insumo (id → nome), para o "Sem Cebola" ao lançar e o "sem Cebola" nas linhas; relido como as comandas.
+ * Sem resposta, vazio: aparece o id.
+ */
+export function useNomesInsumos(): Map<string, string> {
+  const [nomes, setNomes] = useState<Map<string, string>>(new Map());
+  const carregar = useCallback(async () => {
+    try {
+      setNomes(new Map((await window.api.listarInsumos()).map((i) => [i.id, i.nome])));
+    } catch {
+      // sem os nomes, aparece o id
+    }
+  }, []);
+  useAtualizar(carregar, null);
+  return nomes;
+}
+
 /** Nome do produto do item da comanda (o id, se o produto sumiu). */
 export function nomeDoItem(estado: EstadoComanda, produtos: Map<string, Produto>, itemId: string): string {
   const it = estado.itens.find((i) => i.id === itemId);

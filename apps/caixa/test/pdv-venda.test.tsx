@@ -20,7 +20,10 @@ const caipi = produto('caipi', 'Caipirinha', 1500, {
     { id: 'lim', nome: 'Limão', componentes: [], acrescimoCentavos: 0 }, { id: 'mor', nome: 'Morango', componentes: [], acrescimoCentavos: 0 },
   ] }] },
 });
-const PRODUTOS = [chopp, agua, caipi];
+const suco = produto('suco', 'Suco', 800, {
+  codigo: '555', ficha: { fixos: [{ insumoId: 'laranja', quantidade: 200 }, { insumoId: 'gelo', quantidade: 1 }], grupos: [], removiveis: ['gelo'] },
+});
+const PRODUTOS = [chopp, agua, caipi, suco];
 const preco = new Map(PRODUTOS.map((p) => [p.id, p.precoCentavos]));
 
 type Item = EstadoComanda['itens'][number];
@@ -62,8 +65,8 @@ function aplicar(cmd: Record<string, unknown>, pin?: string) {
   switch (cmd['tipo']) {
     case 'abrir': banco.set(id, comanda(id, [], new Date().toISOString())); break;
     case 'lancar': {
-      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]> }[])
-        .map((i) => item(i.id, i.produtoId, i.quantidade, i.escolhas));
+      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] }[])
+        .map((i) => ({ ...item(i.id, i.produtoId, i.quantidade, i.escolhas), ...(i.removidos ? { removidos: i.removidos } : {}) }));
       banco.set(id, { ...c!, itens: [...c!.itens, ...novos] });
       break;
     }
@@ -101,6 +104,7 @@ function instalar(over: Record<string, unknown> = {}) {
     listarClientes: vi.fn(async () => []), categoriasCozinha: vi.fn(async () => []),
     aparelhosPendentes: vi.fn(async () => []), aparelhosAprovados: vi.fn(async () => []),
     lerConfigLoja: vi.fn(async () => configLoja({ atacado: SEMPRE })),
+    listarInsumos: vi.fn(async () => [{ id: 'gelo', nome: 'Gelo' }, { id: 'laranja', nome: 'Laranja' }]),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -188,6 +192,51 @@ describe('venda no PDV: catálogo', () => {
     // clicar no botão do modo volta para o Bipe
     await user.click(screen.getByRole('button', { name: 'Modo Catálogo' }));
     expect(screen.getByText('Bipe um produto para adicionar ao carrinho')).toBeTruthy();
+  });
+});
+
+describe('venda no PDV: "sem" ingrediente', () => {
+  it('bipar um produto com removíveis abre a escolha; "Sem Gelo" vai no item e o carrinho separa a linha "sem Gelo" da comum', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '555');
+    await user.click(await screen.findByRole('button', { name: 'Sem Gelo' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await within(carrinho()).findByText('Suco');
+    expect(cmds(api)[1]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
+    await bipar(user, '555');
+    await user.click(await screen.findByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(within(carrinho()).getByText('2 itens')).toBeTruthy());
+    expect((cmds(api)[2]!['itens'] as object[])[0]).not.toHaveProperty('removidos');
+    const linhas = within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem');
+    expect(linhas.map((l) => l.textContent)).toEqual(['1xSucosem GeloR$ 8,00', '1xSucoR$ 8,00']);
+  });
+
+  it('no Catálogo, tocar num produto com removíveis abre a escolha (não lança direto)', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Suco' }));
+    expect(screen.getByRole('button', { name: 'Sem Gelo' })).toBeTruthy();
+    expect(cmds(api).filter((c) => c['tipo'] === 'lancar')).toEqual([]);
+  });
+
+  it('* Mudar quantidade de uma linha "sem Gelo" lança as unidades novas também sem gelo', async () => {
+    const api = instalar();
+    const user = await abrirPdv();
+    await bipar(user, '555');
+    await user.click(await screen.findByRole('button', { name: 'Sem Gelo' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await within(carrinho()).findByText('Suco');
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar quantidade' });
+    expect(within(janela).getByText(/sem Gelo/)).toBeTruthy();
+    await user.clear(within(janela).getByLabelText('Quantidade'));
+    await user.type(within(janela).getByLabelText('Quantidade'), '2{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cmds(api)[2]).toMatchObject({ tipo: 'lancar', itens: [{ produtoId: 'suco', quantidade: 1, removidos: ['gelo'] }] });
+    await waitFor(() => expect(within(carrinho()).getByText('2x')).toBeTruthy());
   });
 });
 

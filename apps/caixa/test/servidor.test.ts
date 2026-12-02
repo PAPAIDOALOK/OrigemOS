@@ -275,6 +275,20 @@ describe('comandas pelo celular', () => {
     ]);
   });
 
+  it('dados: nomesRemoviveis traz o nome de cada insumo removível (só deles); celular antigo lança sem removidos', async () => {
+    const insumo = (id: string, nome: string) => ({ id, lojaId: 'origem', nome, unidade: 'un' as const, tipo: 'simples' as const, volumeMl: null,
+      embalagens: [], estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
+    repo.salvarInsumo(db, insumo('gelo', 'Gelo'));
+    repo.salvarInsumo(db, insumo('limao', 'Limão'));
+    repo.salvarProduto(db, { ...produto(), ficha: { fixos: [{ insumoId: 'gelo', quantidade: 1 }, { insumoId: 'limao', quantidade: 1 }], grupos: [], removiveis: ['gelo'] } });
+    const cab = await logado();
+    const r = await chamar('GET', '/api/dados', undefined, cab);
+    expect(r.json.nomesRemoviveis).toEqual({ gelo: 'Gelo' });
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    const antigo = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1')] } }, cab);
+    expect(antigo.status).toBe(200);
+  });
+
   it('conferência com desconto: linhas brutas e uma linha Desconto (linhas − desconto = total)', async () => {
     const cab = await logado();
     await chamar('POST', '/api/comando', { comando: abrir }, cab);

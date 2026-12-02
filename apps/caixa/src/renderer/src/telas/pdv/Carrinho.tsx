@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
-import { msgErro, reais, textoEscolhasCombo, textoRegras } from '@origem/ui';
+import { msgErro, reais, textoEscolhasCombo, textoRegras, textoRemovidos } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
 import { ClienteDaComanda } from '../clientes/ParaQuemFicaAConta';
@@ -8,7 +8,7 @@ import { PedirDados, useExecutor } from '../comum';
 
 type ItemDaComanda = EstadoComanda['itens'][number];
 
-/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas e observação) somados; `totalCentavos` é o bruto (antes dos descontos). */
+/** Uma linha do carrinho: os lançamentos iguais (produto, escolhas, o que tirou e observação) somados; `totalCentavos` é o bruto (antes dos descontos). */
 export interface LinhaCarrinho {
   chave: string; produtoId: string; nome: string; detalhe: string; quantidade: number; totalCentavos: number;
   /** a regra de preço das unidades abertas da linha ("Leve 3 por R$ 25", "Promoção"); '' no preço normal */
@@ -20,14 +20,16 @@ export interface LinhaCarrinho {
 const chaveDe = (i: ItemDaComanda): string => {
   if (i.escolhasCombo !== null) return `item:${i.id}`; // combo: cada lançamento é uma linha
   const escolhas = Object.keys(i.escolhas).sort().map((g) => [g, [...(i.escolhas[g] ?? [])].sort()]);
-  return JSON.stringify([i.produtoId, escolhas, i.observacao]);
+  return JSON.stringify([i.produtoId, escolhas, [...(i.removidos ?? [])].sort(), i.observacao]);
 };
 
-function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<string, Produto>): string {
+function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<string, Produto>, nomesInsumos: Map<string, string>): string {
   const nomes: string[] = [];
   for (const g of p?.ficha.grupos ?? []) {
     for (const oId of i.escolhas[g.id] ?? []) nomes.push(g.opcoes.find((o) => o.id === oId)?.nome ?? oId);
   }
+  const sem = textoRemovidos(i.removidos, nomesInsumos);
+  if (sem) nomes.push(sem);
   const combo = textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos);
   if (combo) nomes.push(combo);
   if (i.observacao) nomes.push(i.observacao);
@@ -36,10 +38,10 @@ function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<strin
 
 /**
  * As linhas do carrinho (sem os itens cancelados) e a chave da linha do último lançamento. `regras`: as regras Leve N,
- * para o rótulo da vitrine ("Leve 3 por R$ 25") na linha.
+ * para o rótulo da vitrine ("Leve 3 por R$ 25") na linha. `nomesInsumos`: para o "sem Cebola" da linha (sem o nome, o id).
  */
 export function linhasDoCarrinho(
-  estado: EstadoComanda, conta: Conta, produtos: Map<string, Produto>, regras: RegraLeveN[] = [],
+  estado: EstadoComanda, conta: Conta, produtos: Map<string, Produto>, regras: RegraLeveN[] = [], nomesInsumos: Map<string, string> = new Map(),
 ): { linhas: LinhaCarrinho[]; ultima: string | null } {
   const contaDoItem = new Map(conta.linhas.map((l) => [l.itemId, l]));
   const porChave = new Map<string, LinhaCarrinho>();
@@ -59,7 +61,7 @@ export function linhasDoCarrinho(
     } else {
       const p = produtos.get(i.produtoId);
       porChave.set(chave, {
-        chave, produtoId: i.produtoId, nome: p?.nome ?? i.produtoId, detalhe: detalheDe(p, i, produtos), quantidade: i.quantidade, totalCentavos: total,
+        chave, produtoId: i.produtoId, nome: p?.nome ?? i.produtoId, detalhe: detalheDe(p, i, produtos, nomesInsumos), quantidade: i.quantidade, totalCentavos: total,
         regra: '', itens: [i],
       });
     }
@@ -136,12 +138,14 @@ function useCancelarLancamentos(venda: VendaBalcao) {
  * Coluna da direita do PDV: a venda de balcão aberta (cada linha com a regra de preço), os descontos, cancelar item e
  * o TOTAL. As linhas mostram o bruto e os descontos subtraem: Σ linhas − Σ descontos = TOTAL. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
  */
-export function Carrinho({ venda, produtos, regras }: { venda: VendaBalcao; produtos: Map<string, Produto>; regras?: RegraLeveN[] }) {
+export function Carrinho({ venda, produtos, regras, nomesInsumos }: {
+  venda: VendaBalcao; produtos: Map<string, Produto>; regras?: RegraLeveN[]; nomesInsumos?: Map<string, string>;
+}) {
   const { estado, conta } = venda;
   const { ex, cancelarTodos } = useCancelarLancamentos(venda);
   const [cancelando, setCancelando] = useState<LinhaCarrinho | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const { linhas } = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras) : { linhas: [] };
+  const { linhas } = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras, nomesInsumos) : { linhas: [] };
   const descontos = estado ? descontosDaComanda(estado) : [];
   const quantidade = linhas.reduce((t, l) => t + l.quantidade, 0);
 
@@ -292,6 +296,7 @@ export function MudarQuantidade({ venda, linha, aoFechar }: { venda: VendaBalcao
         await venda.lancar([{
           id: crypto.randomUUID(), produtoId: modelo.produtoId, quantidade: n, escolhas: structuredClone(modelo.escolhas),
           observacao: modelo.observacao, escolhasCombo: maisEscolhasCombo(modelo, n),
+          ...(modelo.removidos ? { removidos: [...modelo.removidos] } : {}),
         }]);
         aoFechar();
       } catch (err) {

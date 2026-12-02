@@ -105,3 +105,15 @@ describe('ComandaView: regras e descontos', () => {
     expect(screen.queryByRole('list', { name: 'Descontos' })).toBeNull();
   });
 });
+
+describe('ComandaView: "sem X"', () => {
+  it('a linha mostra "sem <nome>" com os nomes dos insumos (o id, sem o nome)', () => {
+    const estado = comanda([item('i1', 1, { removidos: ['acucar', 'gelo'] }), item('i2', 1)]);
+    const c = conta([linha('i1', [un(1000, 'Normal')]), linha('i2', [un(1000, 'Normal')])]);
+    const { container } = render(<ComandaView estado={estado} conta={c} produtos={produtos} pessoas={pessoas} acoes={{}}
+      nomesInsumos={new Map([['acucar', 'Açúcar']])} />);
+    const linhas = [...container.querySelectorAll('.comanda-view > ul > li')].map((l) => l.textContent ?? '');
+    expect(linhas[0]).toContain('1x Lata (sem Açúcar, sem gelo)');
+    expect(linhas[1]).not.toContain('sem');
+  });
+});

@@ -25,7 +25,10 @@ export class ErroHttp extends Error {
  * `produtos`: os ativos e os inativos que vão dentro de um combo ativo (com `ativo: false`; não entram no cardápio).
  * `regras`: as regras Leve N ativas, para o rótulo "Leve 3 por R$ 25" nas linhas (caixa antigo não manda).
  */
-export interface Dados { mesas: Mesa[]; produtos: Produto[]; categorias: string[]; pessoas: Pessoa[]; regras?: RegraLeveN[] }
+/** `nomesRemoviveis`: id → nome dos insumos que dá para tirar ("Sem Cebola"); um caixa antigo não manda (aparece o id). */
+export interface Dados {
+  mesas: Mesa[]; produtos: Produto[]; categorias: string[]; pessoas: Pessoa[]; regras?: RegraLeveN[]; nomesRemoviveis?: Record<string, string>;
+}
 export interface ComandaComConta { estado: EstadoComanda; conta: Conta }
 /** sem_aparelho: nunca pediu acesso (ou foi recusado); pendente: falta aprovar no caixa; aprovado: falta o PIN. */
 export type Acesso = 'sem_aparelho' | 'pendente' | 'aprovado' | 'logado';

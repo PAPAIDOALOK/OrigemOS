@@ -9,7 +9,7 @@ import { useProdutosDaVenda, useVendaBalcao, type VendaBalcao } from '../Balcao'
 import { Comandas } from '../Comandas';
 import { AvisoImpressao, Cozinha } from '../Cozinha';
 import { Fechamento } from '../Fechamento';
-import { ErroTela, PedirDados, useExecutor, useRegrasLeveN } from '../comum';
+import { ErroTela, PedirDados, useExecutor, useNomesInsumos, useRegrasLeveN } from '../comum';
 import { RodapeAtalhos, useAtalhos, type Atalho } from './Atalhos';
 import { AreaVenda, type ModoVenda } from './AreaVenda';
 import { Carrinho, CarrinhoCaixaFechado, linhasDoCarrinho, MudarQuantidade } from './Carrinho';
@@ -86,10 +86,11 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
   const venda = useVendaBalcao();
   const { produtos, erro: erroProdutos } = useProdutosDaVenda();
   const regras = useRegrasLeveN();
+  const nomesInsumos = useNomesInsumos();
   const buscaRef = useRef<HTMLInputElement | null>(null);
 
   const { estado, conta } = venda;
-  const carrinho = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras) : null;
+  const carrinho = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras, nomesInsumos) : null;
   const ultimaLinha = carrinho?.linhas.find((l) => l.chave === carrinho.ultima) ?? null;
 
   // a venda acabou (ou sumiu): as janelas dela fecham
@@ -151,7 +152,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
           {erroProdutos && <p className="erro" role="alert">{erroProdutos}</p>}
           <AreaVenda produtos={produtos} modo={modo} aoTrocarModo={trocarModo}
             lancar={venda.lancar} buscaRef={buscaRef} outra={outra} aoDevolucao={() => setJanela('devolucao')}
-            bloqueado={janela !== null} caixaFechado={caixaFechado}
+            bloqueado={janela !== null} caixaFechado={caixaFechado} nomesInsumos={nomesInsumos}
             botoes={(
               <>
                 {botaoVista('pedidos', 'Pedidos', 'pedidos')}
@@ -161,7 +162,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
               </>
             )} />
         </section>
-        {caixaFechado ? <CarrinhoCaixaFechado /> : <Carrinho venda={venda} produtos={produtos} regras={regras} />}
+        {caixaFechado ? <CarrinhoCaixaFechado /> : <Carrinho venda={venda} produtos={produtos} regras={regras} nomesInsumos={nomesInsumos} />}
       </div>
       <RodapeAtalhos mapa={mapa} />
       {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}

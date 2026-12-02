@@ -1,7 +1,7 @@
 import { brutoDaLinha, descontosDaComanda, rotuloLeveN } from '@origem/core';
 import type { Conta, EstadoComanda, Pessoa, Produto, RegraLeveN, UnidadeAberta } from '@origem/core';
 import { reais } from './formato';
-import { BOTAO, textoEscolhas, textoEscolhasCombo } from './estilo';
+import { BOTAO, textoEscolhas, textoEscolhasCombo, textoRemovidos } from './estilo';
 
 export interface AcoesComanda {
   cancelar?: (itemId: string) => void;
@@ -39,10 +39,11 @@ export function textoRegras(unidades: UnidadeAberta[], regras: RegraLeveN[] = []
 /**
  * Itens da comanda (com a regra de preço de cada linha), as linhas de desconto, total/pago/restante e só os botões
  * das ações recebidas. As linhas mostram o valor bruto e os descontos subtraem: Σ linhas − Σ descontos = Total. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
+ * `nomesInsumos`: nome de cada insumo, para o "sem Cebola" da linha (sem ele, o id).
  */
-export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras }: {
+export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras, nomesInsumos }: {
   estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; pessoas: Map<string, Pessoa>; acoes: AcoesComanda;
-  regras?: RegraLeveN[];
+  regras?: RegraLeveN[]; nomesInsumos?: Map<string, string>;
 }) {
   const linhas = new Map(conta.linhas.map((l) => [l.itemId, l]));
   const descontos = descontosDaComanda(estado);
@@ -52,7 +53,7 @@ export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras }:
         {estado.itens.map((i) => {
           const p = produtos.get(i.produtoId);
           const linha = linhas.get(i.id);
-          const detalhe = [p ? textoEscolhas(p, i.escolhas) : '', textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos)]
+          const detalhe = [p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos)]
             .filter((t) => t !== '').join(' · ');
           const regra = linha && !i.cancelado ? textoRegras(linha.unidades, regras) : '';
           const texto = (

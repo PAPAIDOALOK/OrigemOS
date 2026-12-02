@@ -39,6 +39,13 @@ export function comandaComConta(
   return { estado, conta: contaComanda(db, lojaId, estado, produtos) };
 }
 
+/** id → nome dos insumos removíveis destes produtos (só deles: o celular não precisa do resto do estoque). */
+function nomesRemoviveis(db: SqlDriver, lojaId: string, produtos: Produto[]): Record<string, string> {
+  const ids = new Set(produtos.flatMap((p) => p.ficha.removiveis ?? []));
+  if (ids.size === 0) return {};
+  return Object.fromEntries(repo.listarInsumos(db, lojaId).filter((i) => ids.has(i.id)).map((i) => [i.id, i.nome]));
+}
+
 function mapaProdutos(db: SqlDriver, lojaId: string): Map<string, Produto> {
   return new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
 }
@@ -403,6 +410,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
         pessoas: listarPessoas(db, lojaId).filter((p) => p.ativo),
         // as regras Leve N ativas, para o celular mostrar "Leve 3 por R$ 25" nas linhas
         regras: repo.listarRegrasLeveN(db, lojaId).filter((r) => r.ativa),
+        // o nome de cada insumo que dá para tirar (só desses), para o "Sem Cebola" do celular
+        nomesRemoviveis: nomesRemoviveis(db, lojaId, produtos),
       };
     }
     if (rota === 'painel') {
