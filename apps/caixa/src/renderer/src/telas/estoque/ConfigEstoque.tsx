@@ -3,6 +3,7 @@ import type { Insumo, Produto } from '@origem/core';
 import { MSG_RESTAURANDO } from '../../../../shared/api';
 import { SimularVenda } from '../SimularVenda';
 import { fmtNum, msgErro, num } from '../formato';
+import { itensDaFabricacao } from './AbaFabricacao';
 
 type AbaMinimo = 'Produtos' | 'Insumos' | 'Fabricação própria' | 'Balança';
 const ABAS_MINIMO: readonly AbaMinimo[] = ['Produtos', 'Insumos', 'Fabricação própria', 'Balança'];
@@ -41,9 +42,10 @@ export function ConfigEstoque({ restaurando, aoVoltar }: { restaurando: boolean;
 
   const ativos = (insumos ?? []).filter((i) => i.ativo);
   const produtosAtivos = produtos.filter((p) => p.ativo);
-  const fabricados = produtos.filter((p) => p.ficha.fixos.length >= 2);
+  // a mesma regra da aba Fabricação própria: os fabricados (produto pronto conta uma vez) e os montados na hora
+  const fabricacao = itensDaFabricacao(produtos, insumos ?? []);
   const quantos: Record<AbaMinimo, number> = {
-    Produtos: produtosAtivos.length, Insumos: ativos.length, 'Fabricação própria': fabricados.length, Balança: 0,
+    Produtos: produtosAtivos.length, Insumos: ativos.length, 'Fabricação própria': fabricacao.fabricados.length + fabricacao.montados.length, Balança: 0,
   };
   const n = quantos[aba];
   const minimo = num(valor);

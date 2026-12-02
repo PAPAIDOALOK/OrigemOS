@@ -175,6 +175,11 @@
 .fab-previa-status { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 10.5px; color: var(--aviso); }
 .fab-previa-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--aviso); }
 
+/* PIN do gerente antes de cadastrar o produto */
+.fab-gerente { border-color: var(--cor); }
+.fab-pagina .fab-gerente input { width: 160px; }
+.fab-pagina .fab-gerente button { height: 40px; padding: 0 16px; border-radius: 8px; font-weight: 700; }
+
 @media (max-width: 760px) {
   .fab-modos, .fab-colunas { grid-template-columns: 1fr; }
 }

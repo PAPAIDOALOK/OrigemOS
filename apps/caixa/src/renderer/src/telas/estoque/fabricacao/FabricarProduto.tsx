@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { custoDaReceita, parseReais, type FaixaPreco, type Insumo, type Produto, type ReceitaInsumo, type Tarja } from '@origem/core';
 import { MSG_RESTAURANDO } from '../../../../../shared/api';
 import { usePagina } from '../../../casca/navegacao';
+import { EVENTO_OPERADOR } from '../../comum';
 import { msgErro, num, reais } from '../../formato';
 import {
   CabecaFabricar, CartaoProducao, CustoDaReceita, faltaNaProducao, IconeChef, positivo, producaoInicial, recadoDaProducao, RodapeFabricar,
@@ -44,8 +45,9 @@ function Escolha({ aoPronto, aoNaHora }: { aoPronto: () => void; aoNaHora: () =>
  * Fabricar grava duas coisas ligadas e então produz:
  * - o insumo pronto (`un`, receita de 1 unidade, tarjas, aviso de reposição);
  * - o produto, com a ficha fixa `[{ insumoId: pronto, quantidade: 1 }]` — cada venda tira 1 do pronto.
- * Os ids (insumo, produto, produção) nascem uma vez por abertura: se o produto ou a produção falharem, o insumo fica e
- * tentar de novo regrava os mesmos ids e repete a mesma produção. O "‹" do topo volta um passo.
+ * Cadastrar pede o gerente: sem o operador gerente (e com gerente ativo na loja), o PIN de um gerente vem antes de gravar.
+ * Os ids (insumo, produto, produção) nascem uma vez por abertura: se algo falhar no meio, tentar de novo regrava os
+ * mesmos ids e repete a mesma produção. O "‹" do topo volta um passo.
  */
 export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
   restaurando: boolean; aoVoltar: () => void; aoConcluir: (recado: string) => void;
@@ -72,6 +74,8 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
   const [nota, setNota] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [pedirGerente, setPedirGerente] = useState(false);
+  const [pinGerente, setPinGerente] = useState('');
   const insumoId = useRef(crypto.randomUUID());
   const produtoId = useRef(crypto.randomUUID());
   const producaoId = useRef(crypto.randomUUID());
@@ -115,29 +119,14 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
   function ir(e: Etapa) { setNota(null); setEtapa(e); }
   function emConstrucao(o: string) { setNota(`${o}: em construção.`); }
 
-  async function fabricar() {
-    if (ocupado.current || restaurando || falta1 || falta3 || falta4 || balcaoCentavos === null) return;
+  /** Uma operação por vez; o erro aparece embaixo e libera para tentar de novo. */
+  async function executar(fazer: () => Promise<void>) {
+    if (ocupado.current) return;
     ocupado.current = true;
     setSalvando(true);
     setErro(null);
     try {
-      const agora = new Date().toISOString();
-      const insumo: Insumo = {
-        id: insumoId.current, lojaId: '', nome: nome.trim(), unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [],
-        estoqueMinimo: minimoNum, ativo: true, atualizadoEm: agora, receita, tarjas: tarjasEmOrdem(tarjas),
-      };
-      const faixas: FaixaPreco[] = atacado && atacadoCentavos !== null ? [{ aPartirDe: deN, precoUnitarioCentavos: atacadoCentavos }] : [];
-      const produto: Produto = {
-        id: produtoId.current, lojaId: '', nome: insumo.nome, categoria: categoria.trim(), precoCentavos: balcaoCentavos, codigo: null,
-        faixasPreco: faixas, ficha: { fixos: [{ insumoId: insumo.id, quantidade: 1 }], grupos: [] },
-        combo: null, promocao: null, ativo: true, atualizadoEm: agora,
-      };
-      await window.api.salvarInsumo(insumo);
-      await window.api.salvarProduto(produto);
-      const r = await window.api.produzir({
-        producaoId: producaoId.current, insumoId: insumo.id, quantidade: positivo(producao.quantidade), modo: producao.modo, fabricadoEm: producao.fabricadoEm,
-      });
-      aoConcluir(recadoDaProducao(produto.nome, r, insumos));
+      await fazer();
     } catch (e) {
       setErro(msgErro(e));
     } finally {
@@ -146,6 +135,61 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
     }
   }
 
+  /**
+   * Fabricar cadastra um produto, e cadastro pede o gerente (como o `salvarProduto` do caixa): com o operador gerente,
+   * ou sem gerente ativo na loja, grava direto; senão pede o PIN de um gerente antes de gravar qualquer coisa (o insumo
+   * pronto não fica órfão).
+   */
+  async function fabricar() {
+    if (restaurando || falta1 || falta3 || falta4) return;
+    await executar(async () => {
+      const [operador, pessoas] = await Promise.all([window.api.operadorAtual(), window.api.listarPessoas()]);
+      if (operador?.gerente || !pessoas.some((p) => p.ativo && p.gerente)) await gravar();
+      else setPedirGerente(true);
+    });
+  }
+
+  async function comGerente() {
+    if (restaurando || falta1 || falta3 || falta4 || pinGerente.trim() === '') return;
+    await executar(async () => {
+      try {
+        const gerente = await window.api.entrarOperador(pinGerente.trim(), { exigirGerente: true });
+        window.dispatchEvent(new CustomEvent(EVENTO_OPERADOR, { detail: gerente }));
+      } finally {
+        setPinGerente('');
+      }
+      setPedirGerente(false);
+      await gravar();
+    });
+  }
+
+  async function gravar() {
+    if (balcaoCentavos === null) return;
+    const agora = new Date().toISOString();
+    const insumo: Insumo = {
+      id: insumoId.current, lojaId: '', nome: nome.trim(), unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [],
+      estoqueMinimo: minimoNum, ativo: true, atualizadoEm: agora, receita, tarjas: tarjasEmOrdem(tarjas),
+    };
+    const faixas: FaixaPreco[] = atacado && atacadoCentavos !== null ? [{ aPartirDe: deN, precoUnitarioCentavos: atacadoCentavos }] : [];
+    const produto: Produto = {
+      id: produtoId.current, lojaId: '', nome: insumo.nome, categoria: categoria.trim(), precoCentavos: balcaoCentavos, codigo: null,
+      faixasPreco: faixas, ficha: { fixos: [{ insumoId: insumo.id, quantidade: 1 }], grupos: [] },
+      combo: null, promocao: null, ativo: true, atualizadoEm: agora,
+    };
+    await window.api.salvarInsumo(insumo);
+    await window.api.salvarProduto(produto);
+    const r = await window.api.produzir({
+      producaoId: producaoId.current, insumoId: insumo.id, quantidade: positivo(producao.quantidade), modo: producao.modo, fabricadoEm: producao.fabricadoEm,
+    });
+    aoConcluir(recadoDaProducao(produto.nome, r, insumos));
+  }
+
+  const recados = (
+    <>
+      {nota && <p className="fab-nota">{nota}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+    </>
+  );
   const avancar = (falta: string | null, proxima: Etapa) => (
     <button type="button" className="primario" disabled={falta !== null} onClick={() => { if (!falta) ir(proxima); }}>Avançar<Icone nome="seta" /></button>
   );
@@ -156,8 +200,7 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
       <div className="fab-pagina" ref={pagina}>
         <CabecaFabricar titulo="Fabricar produto" subtitulo="Como este produto é vendido?" />
         <Escolha aoPronto={() => ir(1)} aoNaHora={() => emConstrucao('Fabrico na hora')} />
-        {nota && <p className="fab-nota">{nota}</p>}
-        {erro && <p className="erro" role="alert">{erro}</p>}
+        {recados}
       </div>
     );
   }
@@ -199,10 +242,6 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
               </div>
             </div>
           </section>
-          <RodapeFabricar dica={falta1}>
-            <button type="button" className="fab-secundario" onClick={aoVoltar}>Cancelar</button>
-            {avancar(falta1, 2)}
-          </RodapeFabricar>
         </>
       ) : etapa === 2 ? (
         <>
@@ -222,10 +261,6 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
             </div>
             <p className="fab-ajuda">O número abre a embalagem e os outros tamanhos.</p>
           </section>
-          <RodapeFabricar dica={falta1}>
-            {voltar(1)}
-            {avancar(falta1, 3)}
-          </RodapeFabricar>
         </>
       ) : etapa === 3 ? (
         <>
@@ -238,10 +273,6 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
           <div className="fab-metade">
             <CartaoTarjas titulo="Tarjas do produto" sub="O que a receita garante. Marcada fica verde e aparece no card." marcadas={tarjas} aoMudar={setTarjas} />
           </div>
-          <RodapeFabricar dica={Number.isNaN(tam) ? null : falta3}>
-            {voltar(2)}
-            {avancar(falta3, 4)}
-          </RodapeFabricar>
         </>
       ) : (
         <>
@@ -313,18 +344,37 @@ export function FabricarProduto({ restaurando, aoVoltar, aoConcluir }: {
               </div>
             </div>
           </div>
-          {nota && <p className="fab-nota">{nota}</p>}
-          {erro && <p className="erro" role="alert">{erro}</p>}
-          <RodapeFabricar dica={falta4}>
-            {voltar(3)}
-            <button type="button" className="primario" disabled={restaurando || salvando || falta4 !== null} onClick={() => void fabricar()}>
-              {restaurando ? MSG_RESTAURANDO : 'Fabricar'}
-            </button>
-          </RodapeFabricar>
+          {pedirGerente && (
+            <form className="fab-cartao fab-gerente" onSubmit={(e) => { e.preventDefault(); void comGerente(); }}>
+              <h4>Gerente</h4>
+              <p className="fab-sub">Cadastrar o produto precisa do PIN de um gerente.</p>
+              <span className="fab-com-unidade">
+                <input type="password" inputMode="numeric" autoComplete="off" aria-label="PIN do gerente" value={pinGerente} autoFocus
+                  onChange={(e) => setPinGerente(e.target.value)} />
+                <button type="submit" className="primario" disabled={salvando || pinGerente.trim() === ''}>Confirmar e fabricar</button>
+              </span>
+            </form>
+          )}
         </>
       )}
-      {etapa !== 4 && nota && <p className="fab-nota">{nota}</p>}
-      {etapa !== 4 && erro && <p className="erro" role="alert">{erro}</p>}
+      {recados}
+      {etapa === 1 ? (
+        <RodapeFabricar dica={falta1}>
+          <button type="button" className="fab-secundario" onClick={aoVoltar}>Cancelar</button>
+          {avancar(falta1, 2)}
+        </RodapeFabricar>
+      ) : etapa === 2 ? (
+        <RodapeFabricar dica={falta1}>{voltar(1)}{avancar(falta1, 3)}</RodapeFabricar>
+      ) : etapa === 3 ? (
+        <RodapeFabricar dica={Number.isNaN(tam) ? null : falta3}>{voltar(2)}{avancar(falta3, 4)}</RodapeFabricar>
+      ) : (
+        <RodapeFabricar dica={falta4}>
+          {voltar(3)}
+          <button type="button" className="primario" disabled={restaurando || salvando || falta4 !== null} onClick={() => void fabricar()}>
+            {restaurando ? MSG_RESTAURANDO : 'Fabricar'}
+          </button>
+        </RodapeFabricar>
+      )}
     </div>
   );
 }

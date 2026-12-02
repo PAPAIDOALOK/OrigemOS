@@ -21,6 +21,29 @@ function prontoDe(p: Produto, insumos: Map<string, Insumo>): string | null {
   return insumos.get(c.insumoId)?.receita ? c.insumoId : null;
 }
 
+/**
+ * O que a aba Fabricação própria lista (a mesma regra conta os itens nas Configurações do Estoque):
+ * - fabricados: os insumos ativos com receita, cada um com o produto pronto que vende 1 dele (ou nenhum);
+ * - montados: os produtos ativos com 2 ou mais insumos na ficha fixa.
+ */
+export function itensDaFabricacao(ps: readonly Produto[], is: readonly Insumo[]): {
+  fabricados: { insumo: Insumo & { receita: ReceitaInsumo }; produto: Produto | null }[]; montados: Produto[];
+} {
+  const insumos = new Map(is.map((i) => [i.id, i]));
+  const ativos = ps.filter((p) => p.ativo);
+  const produtoDoPronto = new Map<string, Produto>();
+  for (const p of ativos) {
+    const id = prontoDe(p, insumos);
+    if (id && !produtoDoPronto.has(id)) produtoDoPronto.set(id, p);
+  }
+  return {
+    fabricados: is
+      .filter((i): i is Insumo & { receita: ReceitaInsumo } => i.ativo && !!i.receita)
+      .map((i) => ({ insumo: i, produto: produtoDoPronto.get(i.id) ?? null })),
+    montados: ativos.filter((p) => p.ficha.fixos.length >= 2),
+  };
+}
+
 const nomeDe = (f: Fabricado) => f.produto?.nome ?? f.insumo.nome;
 const textoFazer = (f: Fabricado) => `dá para fazer ${fmtNum(f.fazer)}${f.insumo.unidade === 'un' ? '' : ` ${f.insumo.unidade}`}`;
 
@@ -47,23 +70,16 @@ export function AbaFabricacao({ vista, aoVista, aoAbrirProduto, aoAbrirInsumo, a
       const insumos = new Map(is.map((i) => [i.id, i]));
       const saldos = new Map(ss.map((s) => [s.insumoId, s]));
       const custos = new Map(Object.entries(cs));
-      const ativos = ps.filter((p) => p.ativo);
-      const produtoDoPronto = new Map<string, Produto>();
-      for (const p of ativos) {
-        const id = prontoDe(p, insumos);
-        if (id && !produtoDoPronto.has(id)) produtoDoPronto.set(id, p);
-      }
+      const itens = itensDaFabricacao(ps, is);
       const porNome = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
-      const fabricados = is
-        .filter((i): i is Insumo & { receita: ReceitaInsumo } => i.ativo && !!i.receita)
-        .map((i): Fabricado => ({
-          insumo: i, produto: produtoDoPronto.get(i.id) ?? null, saldo: saldos.get(i.id),
+      const fabricados = itens.fabricados
+        .map(({ insumo: i, produto }): Fabricado => ({
+          insumo: i, produto, saldo: saldos.get(i.id),
           custo: custoDaReceita(i.receita, custos, insumos).porUnidadeCentavos,
           fazer: daParaProduzir(i.receita, saldos, insumos) * i.receita.rendimento,
         }))
         .sort((a, b) => porNome(nomeDe(a), nomeDe(b)));
-      const montados = ativos
-        .filter((p) => p.ficha.fixos.length >= 2)
+      const montados = itens.montados
         .map((p) => itemDoProduto(p, insumos, saldos, custos))
         .sort((a, b) => porNome(a.produto.nome, b.produto.nome));
       if (vivo) setDados({ fabricados, montados });

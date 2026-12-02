@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Aviso, Insumo, Produto } from '@origem/core';
+import type { Aviso, Insumo, Pessoa, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
 import { criarApi } from '../src/main/api';
 import { Estoque } from '../src/renderer/src/telas/estoque/Estoque';
@@ -33,6 +33,9 @@ const caipirinha: Produto = {
 // tomate R$ 5/kg (0,5 c/g), pão R$ 1,00
 const CUSTOS = { tomate: 0.5, pao: 100 };
 
+const ana: Pessoa = { id: 'ana', lojaId: 'origem', nome: 'Ana', gerente: true, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+const beto: Pessoa = { ...ana, id: 'beto', nome: 'Beto', gerente: false };
+
 type Resultado = { movimentos: unknown[]; avisos: Aviso[]; semCusto: string[]; jaExecutado: boolean };
 const ok = (avisos: Aviso[] = []): Resultado => ({ movimentos: [], avisos, semCusto: [], jaExecutado: false });
 
@@ -49,6 +52,10 @@ function fakeApi(over: Record<string, unknown> = {}) {
     ]),
     custosBase: vi.fn(async () => CUSTOS),
     listarMovimentos: vi.fn(async () => []),
+    // o operador é gerente: cadastrar o produto passa direto
+    operadorAtual: vi.fn(async (): Promise<Pessoa | null> => ana),
+    listarPessoas: vi.fn(async () => [ana, beto]),
+    entrarOperador: vi.fn(async (_pin: string, _o?: { exigirGerente?: boolean }): Promise<Pessoa> => ana),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -279,30 +286,52 @@ describe('Fabricar produto — passo 4 (Produção) e Fabricar', () => {
     expect(api.produzir.mock.calls[0]![0]).toMatchObject({ quantidade: 12, modo: 'agora' });
   });
 
-  it('se gravar o produto falhar, mostra o erro e deixa o insumo; tentar de novo reaproveita os mesmos ids', async () => {
-    const salvarProduto = vi.fn(async (_p: Produto): Promise<void> => { throw new Error('Só o gerente altera cadastros'); });
-    const api = fakeApi({ salvarProduto });
+  it('operador sem gerente: pede o PIN do gerente antes de gravar qualquer coisa', async () => {
+    const api = fakeApi({ operadorAtual: vi.fn(async () => beto) });
+    api.entrarOperador.mockImplementationOnce(async () => { throw new Error('Este PIN não é de gerente'); });
     const user = userEvent.setup();
     await abrirProdutoPronto(user);
     await ateProducao(user);
     await user.type(screen.getByLabelText('Quantidade produzida'), '12');
     await user.type(screen.getByLabelText('Preço de balcão'), '25');
     await user.click(botao('Fabricar'));
-    expect((await screen.findByRole('alert')).textContent).toBe('Só o gerente altera cadastros');
-    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    // sem o PIN, nada é gravado (o insumo pronto não fica órfão)
+    expect(await screen.findByText('Cadastrar o produto precisa do PIN de um gerente.')).toBeTruthy();
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+    expect(api.salvarProduto).not.toHaveBeenCalled();
     expect(api.produzir).not.toHaveBeenCalled();
-    salvarProduto.mockImplementation(async () => undefined);
+    // PIN que não é de gerente: recusa, e continua sem gravar
+    await user.type(screen.getByLabelText('PIN do gerente'), '1111');
+    await user.click(botao('Confirmar e fabricar'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Este PIN não é de gerente');
+    expect(api.salvarInsumo).not.toHaveBeenCalled();
+    // com o PIN do gerente: grava os dois e produz
+    await user.type(screen.getByLabelText('PIN do gerente'), '1234');
+    await user.click(botao('Confirmar e fabricar'));
+    await waitFor(() => expect(api.produzir).toHaveBeenCalledTimes(1));
+    expect(api.entrarOperador).toHaveBeenLastCalledWith('1234', { exigirGerente: true });
+    expect(api.salvarInsumo).toHaveBeenCalledTimes(1);
+    expect(api.salvarProduto).toHaveBeenCalledTimes(1);
+    expect(api.entrarOperador.mock.invocationCallOrder.at(-1)!).toBeLessThan(api.salvarInsumo.mock.invocationCallOrder[0]!);
+    expect((await screen.findByRole('status')).textContent).toBe('Hambúrguer: produção registrada.');
+  });
+
+  it('loja sem gerente ativo: grava direto, sem pedir PIN', async () => {
+    const api = fakeApi({ operadorAtual: vi.fn(async () => beto), listarPessoas: vi.fn(async () => [beto, { ...ana, ativo: false }]) });
+    const user = userEvent.setup();
+    await abrirProdutoPronto(user);
+    await ateProducao(user);
+    await user.type(screen.getByLabelText('Quantidade produzida'), '12');
+    await user.type(screen.getByLabelText('Preço de balcão'), '25');
     await user.click(botao('Fabricar'));
     await waitFor(() => expect(api.produzir).toHaveBeenCalledTimes(1));
-    const [i1, i2] = api.salvarInsumo.mock.calls.map((c) => c[0].id);
-    expect(i2).toBe(i1);
-    const [p1, p2] = salvarProduto.mock.calls.map((c) => c[0].id);
-    expect(p2).toBe(p1);
+    expect(api.entrarOperador).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('PIN do gerente')).toBeNull();
   });
 
   it('se produzir falhar, tentar de novo repete a mesma produção', async () => {
     const produzir = vi.fn(async (): Promise<Resultado> => { throw new Error('Entre com seu PIN'); });
-    fakeApi({ produzir });
+    const api = fakeApi({ produzir });
     const user = userEvent.setup();
     await abrirProdutoPronto(user);
     await ateProducao(user);
@@ -315,6 +344,11 @@ describe('Fabricar produto — passo 4 (Produção) e Fabricar', () => {
     await waitFor(() => expect(produzir).toHaveBeenCalledTimes(2));
     const [a, b] = produzir.mock.calls as unknown as [[{ producaoId: string }], [{ producaoId: string }]];
     expect(b[0].producaoId).toBe(a[0].producaoId);
+    // tentar de novo regrava o mesmo insumo e o mesmo produto
+    const [i1, i2] = api.salvarInsumo.mock.calls.map((c) => c[0].id);
+    expect(i2).toBe(i1);
+    const [p1, p2] = api.salvarProduto.mock.calls.map((c) => c[0].id);
+    expect(p2).toBe(p1);
     expect((await screen.findByRole('status')).textContent).toBe('Hambúrguer: produção registrada. Estoque de Tomate ficou negativo.');
   });
 
@@ -390,6 +424,16 @@ describe('aba Fabricação própria', () => {
     expect(linha.textContent).toContain('dá para fazer 10');
     await user.click(within(linha).getByRole('button', { name: 'Produzir' }));
     expect(titulo()).toBe('Produzir');
+  });
+
+  it('as Configurações contam a Fabricação própria pela mesma regra da aba (pronto uma vez, mais os montados)', async () => {
+    fakeApi();
+    const user = userEvent.setup();
+    await abrirAba(user);
+    await user.click(await screen.findByRole('button', { name: 'Configurações do Estoque' }));
+    await user.click(await screen.findByRole('tab', { name: 'Fabricação própria' }));
+    await user.type(screen.getByLabelText('Valor do mínimo'), '5');
+    expect(await screen.findByRole('button', { name: 'Aplicar aos 3 itens de fabricação própria' })).toBeTruthy();
   });
 
   it('vazia: o texto do print', async () => {
