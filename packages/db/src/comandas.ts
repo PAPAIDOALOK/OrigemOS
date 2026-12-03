@@ -1,6 +1,7 @@
 import {
-  calcularBaixa, calcularBaixaCombinacao, calcularBaixaCombo, calcularConta, chaveNomeComanda, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
-  saldoFiado, textoDoItemPorPeso, textosDosSabores, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
+  calcularBaixa, calcularBaixaCombinacao, calcularBaixaCombo, calcularConta, chaveNomeComanda, componentesDaCozinha, decidir, decidirCaixa,
+  derivarPedidos, ErroComando, estadoComanda, gruposLeveN, MSG_PEDIDO_CANCELADO, MSG_PEDIDO_FINALIZADO, proximoStatus, resumoSessao, vaiParaCozinha,
+  type PedidoDerivado, type StatusPedido, saldoFiado, textoDoItemPorPeso, textosDosSabores, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -223,6 +224,15 @@ function itensExistentes(db: SqlDriver, lojaId: string, ids: string[]): Set<stri
   return new Set(linhas.map((l) => l.id));
 }
 
+/** Maior número de pedido da cozinha já usado na loja (0 se nenhum): o próximo é este + 1. */
+function maiorNumeroPedido(db: SqlDriver, lojaId: string): number {
+  const l = db.get<{ maior: number | null }>(
+    "SELECT MAX(CAST(json_extract(dados, '$.numeroPedido') AS INTEGER)) AS maior FROM eventos WHERE loja_id = ? AND tipo = 'itens_lancados'",
+    [lojaId],
+  );
+  return l?.maior ?? 0;
+}
+
 /** Maior número de comanda por nome já usado na loja (0 se nenhum): o próximo é este + 1. */
 function maiorNumeroComanda(db: SqlDriver, lojaId: string): number {
   const l = db.get<{ maior: number | null }>(
@@ -264,6 +274,11 @@ function montarSituacao(db: SqlDriver, cmd: Comando, lojaId: string): Situacao {
     descontoMaximoPercentual: config.descontoMaximoPercentual,
     atacado: config.atacado,
     atacadoPermitido: atacadoPermitido(db, lojaId, config, comandas.get(cmd.comandaId)),
+    // só o lançamento gasta número de pedido (e só quando tem item da cozinha)
+    ...(cmd.tipo === 'lancar' ? { cozinha: new Set(categoriasCozinha(db, lojaId)), maiorNumeroPedido: maiorNumeroPedido(db, lojaId) } : {}),
+    ...(cmd.tipo === 'mudar_status_pedido' ? { pedidosDaComanda: new Map(
+      derivadosDe(db, lojaId, [cmd.comandaId]).map((p) => [p.loteId, { numero: p.numero, cancelado: p.status === 'cancelado' }]),
+    ) } : {}),
   };
 }
 
@@ -397,17 +412,6 @@ export function nomesDosRemovidos(db: SqlDriver, lojaId: string): NomesDosRemovi
   };
 }
 
-/** Unidades de componente de um combo cujo produto é de categoria da cozinha (na ordem das escolhas). */
-function componentesDaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinha: Set<string>): EscolhaComponente[] {
-  if (!i.retrato?.combo) return [];
-  return (i.escolhasCombo ?? []).filter((e) => cozinha.has(produtos.get(e.produtoId)?.categoria ?? ''));
-}
-
-/** O item vai para a cozinha: o produto é de categoria da cozinha ou é um combo com algum componente dela. */
-function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinha: Set<string>): boolean {
-  return cozinha.has(produtos.get(i.produtoId)?.categoria ?? '') || componentesDaCozinha(i, produtos, cozinha).length > 0;
-}
-
 /**
  * Linha do pedido; `removidos` (os nomes do que o cliente tirou) só quando há; combinação leva `sabores` (um texto por
  * unidade, "½ Batata + ½ Calabresa"); combo leva `componentes` (os da cozinha, um por unidade de componente, com as
@@ -415,7 +419,7 @@ function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinh
  */
 function itemDoPedido(
   i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>, nomesRemovidos: NomesDosRemovidos,
-) {
+): ItemDoPedido {
   const removidos = nomesRemovidos(i.removidos);
   const sabores = textosDosSabores(i.sabores, i.quantidade, produtos);
   const peso = textoDoItemPorPeso(i, produtos);
@@ -430,6 +434,12 @@ function itemDoPedido(
     return { produto: componente.nome, escolhas: nomesDasEscolhas(componente, e.escolhas) };
   });
   return { ...linha, componentes };
+}
+
+/** Uma linha do papel da cozinha (e do quadro de pedidos), já com os textos para mostrar. */
+export interface ItemDoPedido {
+  produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; observacao: string; sabores?: string[];
+  peso?: string; componentes?: { produto: string; escolhas: string[] }[];
 }
 
 /** Até a Task 7, o conteúdo da fila é o JSON do pedido (depois vira bytes ESC/POS). */
@@ -619,6 +629,7 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
         if (daCozinha.length > 0 && antes) {
           enfileirar(db, e.loteId, daCozinha.map((i) => i.id), {
             tipo: 'pedido', comanda: nomeComanda(antes, s.mesas), garcom: autor.pessoa.nome, hora: ctx.agora,
+            ...(e.numeroPedido !== undefined ? { numeroPedido: e.numeroPedido } : {}),
             itens: daCozinha.map((i) => itemDoPedido(i, s.produtos.get(i.produtoId)!, s.produtos, cozinha, nomesRemovidos)),
           }, ctx);
         }
@@ -637,7 +648,7 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
     }
 
     // itens, pagamentos ou fechamento mudaram: o acompanha segue a diferença de grupos Leve N de cada comanda envolvida
-    if (eventos.length > 0 && cmd.tipo !== 'abrir' && cmd.tipo !== 'trocar_mesa' && cmd.tipo !== 'renomear') {
+    if (eventos.length > 0 && cmd.tipo !== 'abrir' && cmd.tipo !== 'trocar_mesa' && cmd.tipo !== 'renomear' && cmd.tipo !== 'mudar_status_pedido') {
       for (const [id, c] of s.comandas) {
         avisos.push(...ajustarAcompanha(db, id, gruposDa(c, s), gruposDa(lerComanda(db, ctx.lojaId, id), s), s, ctx));
       }
@@ -645,5 +656,114 @@ export function executarComando(db: SqlDriver, cmd: Comando, autor: Autor, ctx: 
 
     const comandasAlteradas = [...new Set(eventos.map((e) => e.comandaId).filter((id): id is string => id !== null))];
     return { eventos, avisos: semRepetir(avisos), jaExecutado: false, comandasAlteradas };
+  });
+}
+
+/** Um pedido da cozinha como o quadro mostra: os itens da cozinha do lançamento com os textos prontos. */
+export interface PedidoDoQuadro extends Omit<PedidoDerivado, 'itens'> {
+  itens: (ItemDoPedido & { itemId: string })[];
+}
+
+/** Pedidos derivados (sem textos) das comandas informadas. */
+function derivadosDe(db: SqlDriver, lojaId: string, comandaIds: string[]): PedidoDerivado[] {
+  if (comandaIds.length === 0) return [];
+  const eventos = db.all<LinhaEvento>(
+    `SELECT * FROM eventos WHERE loja_id = ? AND comanda_id IN (${comandaIds.map(() => '?').join(',')}) ORDER BY seq, rowid`,
+    [lojaId, ...comandaIds],
+  ).map(paraEvento);
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+  const cozinha = new Set(categoriasCozinha(db, lojaId));
+  return derivarPedidos(eventos, (i) => vaiParaCozinha(i, produtos, cozinha), listarMesas(db, lojaId));
+}
+
+function paraQuadro(db: SqlDriver, lojaId: string, ps: PedidoDerivado[]): PedidoDoQuadro[] {
+  if (ps.length === 0) return [];
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
+  const cozinha = new Set(categoriasCozinha(db, lojaId));
+  const nomes = nomesDosRemovidos(db, lojaId);
+  return ps.map((p) => ({
+    ...p,
+    itens: p.itens.map((i) => {
+      const produto = produtos.get(i.produtoId);
+      return produto
+        ? { itemId: i.id, ...itemDoPedido(i, produto, produtos, cozinha, nomes) }
+        : { itemId: i.id, produto: i.produtoId, quantidade: i.quantidade, escolhas: [], observacao: i.observacao };
+    }),
+  }));
+}
+
+/**
+ * Os pedidos da cozinha da loja, pelo número. Os em aberto (novo, em preparo, em entrega) vêm todos; os finalizados e
+ * cancelados, só os que entraram nesse status a partir de `desde` (ISO; o início do dia no fuso da loja). Lançamentos
+ * sem número (antigos, ou sem item da cozinha) nunca aparecem.
+ */
+export function pedidos(db: SqlDriver, lojaId: string, opcoes: { desde: string }): PedidoDoQuadro[] {
+  // candidatas: comandas com lote numerado recente ou ainda sem 'finalizado' (o cancelado é conferido depois)
+  const ids = db.all<{ comanda_id: string }>(
+    `SELECT DISTINCT e.comanda_id FROM eventos e
+     WHERE e.loja_id = ? AND e.tipo = 'itens_lancados' AND json_extract(e.dados, '$.numeroPedido') IS NOT NULL
+       AND (e.criado_em >= ? OR NOT EXISTS (
+         SELECT 1 FROM eventos s WHERE s.loja_id = e.loja_id AND s.comanda_id = e.comanda_id AND s.tipo = 'pedido_status'
+           AND json_extract(s.dados, '$.loteId') = json_extract(e.dados, '$.loteId')
+           AND json_extract(s.dados, '$.status') = 'finalizado'))`,
+    [lojaId, opcoes.desde],
+  ).map((r) => r.comanda_id);
+  const fechado = (s: StatusPedido): boolean => s === 'finalizado' || s === 'cancelado';
+  return paraQuadro(db, lojaId, derivadosDe(db, lojaId, ids).filter((p) => !fechado(p.status) || p.statusEm >= opcoes.desde));
+}
+
+/** O comanda_id e o loteId do pedido de número `numero`, ou undefined. */
+function loteDoNumero(db: SqlDriver, lojaId: string, numero: number): { comandaId: string; loteId: string } | undefined {
+  const l = db.get<{ comanda_id: string; lote: string }>(
+    `SELECT comanda_id, json_extract(dados, '$.loteId') AS lote FROM eventos
+     WHERE loja_id = ? AND tipo = 'itens_lancados' AND CAST(json_extract(dados, '$.numeroPedido') AS INTEGER) = ? LIMIT 1`,
+    [lojaId, numero],
+  );
+  return l ? { comandaId: l.comanda_id, loteId: l.lote } : undefined;
+}
+
+function loteDoId(db: SqlDriver, lojaId: string, loteId: string): { comandaId: string; loteId: string } | undefined {
+  const l = db.get<{ comanda_id: string }>(
+    `SELECT comanda_id FROM eventos WHERE loja_id = ? AND tipo = 'itens_lancados' AND json_extract(dados, '$.loteId') = ?
+       AND json_extract(dados, '$.numeroPedido') IS NOT NULL LIMIT 1`,
+    [lojaId, loteId],
+  );
+  return l ? { comandaId: l.comanda_id, loteId } : undefined;
+}
+
+function pedidoDoLote(db: SqlDriver, lojaId: string, lote: { comandaId: string; loteId: string }): PedidoDoQuadro | undefined {
+  const p = derivadosDe(db, lojaId, [lote.comandaId]).find((x) => x.loteId === lote.loteId);
+  return p ? paraQuadro(db, lojaId, [p])[0] : undefined;
+}
+
+/** O pedido de número `numero` (qualquer dia e status), ou undefined. */
+export function pedidoPorNumero(db: SqlDriver, lojaId: string, numero: number): PedidoDoQuadro | undefined {
+  const lote = Number.isInteger(numero) ? loteDoNumero(db, lojaId, numero) : undefined;
+  return lote ? pedidoDoLote(db, lojaId, lote) : undefined;
+}
+
+export interface Avanco { pedido: PedidoDoQuadro; de: StatusPedido; para: StatusPedido; jaExecutado: boolean }
+
+/**
+ * Avança o pedido (pelo número, ou pelo loteId) para o próximo status do caminho do tipo dele (config da loja). Erros
+ * (ErroComando): `Pedido N não encontrado`, `Este pedido já está finalizado`, `Este pedido foi cancelado`.
+ * Repetir o mesmo `comandoId` não grava de novo: devolve o pedido como está, com `de` = `para` = o status atual e
+ * `jaExecutado: true`.
+ */
+export function avancarPedido(
+  db: SqlDriver, lojaId: string, alvo: number | string, autor: Autor, ctx: Contexto, comandoId: string,
+): Avanco {
+  return db.transaction(() => {
+    const lote = typeof alvo === 'number' ? (Number.isInteger(alvo) ? loteDoNumero(db, lojaId, alvo) : undefined) : loteDoId(db, lojaId, alvo);
+    const antes = lote ? pedidoDoLote(db, lojaId, lote) : undefined;
+    if (!lote || !antes) throw new ErroComando(`Pedido ${alvo} não encontrado`);
+    if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [lojaId, `comando:${comandoId}`])) {
+      return { pedido: antes, de: antes.status, para: antes.status, jaExecutado: true };
+    }
+    if (antes.status === 'cancelado') throw new ErroComando(MSG_PEDIDO_CANCELADO);
+    const para = proximoStatus(lerConfigLoja(db, lojaId).fluxoPedidos, antes.tipo, antes.status);
+    if (para === null) throw new ErroComando(MSG_PEDIDO_FINALIZADO);
+    executarComando(db, { tipo: 'mudar_status_pedido', comandaId: lote.comandaId, loteId: lote.loteId, status: para }, autor, { ...ctx, lojaId }, comandoId);
+    return { pedido: pedidoDoLote(db, lojaId, lote)!, de: antes.status, para, jaExecutado: false };
   });
 }

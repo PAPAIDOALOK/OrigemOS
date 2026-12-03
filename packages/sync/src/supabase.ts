@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  ATACADO_PADRAO, type Balanca, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
+  ATACADO_PADRAO, normalizarFluxo, type Balanca, type FluxoPedidos, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
   type Produto, type PromocaoProduto, type ReceitaInsumo, type RegraLeveN, type Tarja, type TipoMovimento, type Unidade,
 } from '@origem/core';
 import type { CodigoInsumo, LinhaEvento } from '@origem/db';
@@ -21,6 +21,8 @@ export interface LinhaProduto {
 export interface LinhaRegra { id: string; loja_id: string; dados: RegraLeveN; atualizado_em: string }
 export interface LinhaConfig {
   loja_id: string; desconto_maximo_percentual: number; atacado: ConfigAtacado; atacado_para_todos?: boolean; atualizado_em: string;
+  /** 0008; null = nunca salvo (vale o padrão); ausente na nuvem sem a coluna */
+  fluxo_pedidos?: FluxoPedidos | null;
 }
 export interface LinhaCliente {
   id: string; loja_id: string; nome: string; telefone: string; email: string | null; aniversario_dia: number | null;
@@ -74,14 +76,18 @@ export const regraParaLinha = (r: RegraLeveN): LinhaRegra => ({ id: r.id, loja_i
 export const linhaParaRegra = (l: LinhaRegra): RegraLeveN => ({
   ...(typeof l.dados === 'object' && l.dados !== null ? l.dados : ({} as RegraLeveN)), id: l.id, lojaId: l.loja_id, atualizadoEm: l.atualizado_em,
 });
-// `atacado_para_todos` ausente (config sem a flag, ou nuvem sem a coluna) não é enviado nem lido: o valor guardado fica
+// `atacado_para_todos` e `fluxo_pedidos` ausentes (config sem o campo, ou nuvem sem a coluna) não são enviados nem
+// lidos: o valor guardado fica. `fluxo_pedidos` exige a 0008 aplicada quando o caixa já salvou um caminho.
 export const configParaLinha = (c: ConfigLojaSalva): LinhaConfig => ({
   loja_id: c.lojaId, desconto_maximo_percentual: c.descontoMaximoPercentual, atacado: c.atacado,
-  ...(typeof c.atacadoParaTodos === 'boolean' ? { atacado_para_todos: c.atacadoParaTodos } : {}), atualizado_em: c.atualizadoEm,
+  ...(typeof c.atacadoParaTodos === 'boolean' ? { atacado_para_todos: c.atacadoParaTodos } : {}),
+  ...(c.fluxoPedidos ? { fluxo_pedidos: c.fluxoPedidos } : {}), atualizado_em: c.atualizadoEm,
 });
 export const linhaParaConfig = (l: LinhaConfig): ConfigLojaSalva => ({
   lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual, atacado: { ...ATACADO_PADRAO, ...l.atacado },
-  ...(typeof l.atacado_para_todos === 'boolean' ? { atacadoParaTodos: l.atacado_para_todos } : {}), atualizadoEm: l.atualizado_em,
+  ...(typeof l.atacado_para_todos === 'boolean' ? { atacadoParaTodos: l.atacado_para_todos } : {}),
+  ...(typeof l.fluxo_pedidos === 'object' && l.fluxo_pedidos !== null ? { fluxoPedidos: normalizarFluxo(l.fluxo_pedidos) } : {}),
+  atualizadoEm: l.atualizado_em,
 });
 export const clienteParaLinha = (c: Cliente): LinhaCliente => ({
   id: c.id, loja_id: c.lojaId, nome: c.nome, telefone: c.telefone, email: c.email, aniversario_dia: c.aniversarioDia,

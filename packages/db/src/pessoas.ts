@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { ATACADO_PADRAO, type ConfigAtacado, type Mesa, type Pessoa } from '@origem/core';
+import { ATACADO_PADRAO, FLUXO_PADRAO, fluxoValido, normalizarFluxo, type ConfigAtacado, type FluxoPedidos, type Mesa, type Pessoa } from '@origem/core';
 import type { SqlDriver } from './driver';
 
 export interface Impressora {
@@ -152,6 +152,8 @@ export interface ConfigLoja {
   atacado: ConfigAtacado;
   /** faixas de atacado valem para qualquer venda (padrão); desligado, só para cliente com atacado liberado */
   atacadoParaTodos: boolean;
+  /** caminho dos pedidos da cozinha por tipo de venda (nunca salvo = `FLUXO_PADRAO`) */
+  fluxoPedidos: FluxoPedidos;
   atualizadoEm: string | null;
 }
 
@@ -159,36 +161,61 @@ export interface ConfigLoja {
  * Config da loja já salva (com data), como vai e vem da nuvem e como as telas salvam. `atacadoParaTodos` ausente
  * (nuvem ainda sem a coluna, ou tela que não mexe nela) mantém o que já está gravado.
  */
-export type ConfigLojaSalva = Omit<ConfigLoja, 'atacadoParaTodos' | 'atualizadoEm'> & { atacadoParaTodos?: boolean; atualizadoEm: string };
+export type ConfigLojaSalva = Omit<ConfigLoja, 'atacadoParaTodos' | 'fluxoPedidos' | 'atualizadoEm'> & {
+  atacadoParaTodos?: boolean;
+  /** ausente (nunca salvo, nuvem sem a coluna, ou tela que não mexe nele) mantém o que já está gravado */
+  fluxoPedidos?: FluxoPedidos;
+  atualizadoEm: string;
+};
 
 interface LinhaConfigLoja {
   loja_id: string; desconto_maximo_percentual: number; atacado: string; atacado_para_todos: number; atualizado_em: string;
+  /** v9: JSON do fluxo; NULL = nunca salvo (vale o padrão) */
+  fluxo_pedidos: string | null;
 }
 
-const paraConfig = (l: LinhaConfigLoja): ConfigLoja & { atualizadoEm: string } => ({
-  lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual,
-  atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) },
-  atacadoParaTodos: l.atacado_para_todos !== 0, atualizadoEm: l.atualizado_em,
-});
+function fluxoGravado(l: LinhaConfigLoja): unknown {
+  if (l.fluxo_pedidos == null) return undefined;
+  try {
+    return JSON.parse(l.fluxo_pedidos);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A config como vai para a nuvem: o fluxo só quando já foi salvo. */
+const paraConfig = (l: LinhaConfigLoja): ConfigLojaSalva & { atacadoParaTodos: boolean } => {
+  const fluxo = fluxoGravado(l);
+  return {
+    lojaId: l.loja_id, descontoMaximoPercentual: l.desconto_maximo_percentual,
+    atacado: { ...ATACADO_PADRAO, ...(JSON.parse(l.atacado) as Partial<ConfigAtacado>) },
+    atacadoParaTodos: l.atacado_para_todos !== 0,
+    ...(fluxo !== undefined ? { fluxoPedidos: normalizarFluxo(fluxo) } : {}),
+    atualizadoEm: l.atualizado_em,
+  };
+};
 
 export function lerConfigLoja(db: SqlDriver, lojaId: string): ConfigLoja {
   const l = db.get<LinhaConfigLoja>('SELECT * FROM config_loja WHERE loja_id = ?', [lojaId]);
-  if (!l) return { lojaId, descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO }, atacadoParaTodos: true, atualizadoEm: null };
-  return paraConfig(l);
+  if (!l) {
+    return { lojaId, descontoMaximoPercentual: 0, atacado: { ...ATACADO_PADRAO }, atacadoParaTodos: true, fluxoPedidos: normalizarFluxo(FLUXO_PADRAO), atualizadoEm: null };
+  }
+  return { ...paraConfig(l), fluxoPedidos: normalizarFluxo(fluxoGravado(l)) };
 }
 
-/** `atacadoParaTodos` null = mantém o gravado (linha nova: ligado). */
+/** `atacadoParaTodos` e `fluxo` null = mantém o gravado (linha nova: ligado e o fluxo padrão). */
 function gravarConfig(
   db: SqlDriver, lojaId: string, desconto: number, atacado: string, atacadoParaTodos: boolean | null, atualizadoEm: string,
+  fluxo: string | null = null,
 ): void {
   const paraTodos = atacadoParaTodos === null ? null : atacadoParaTodos ? 1 : 0;
   db.run(
-    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atacado_para_todos, atualizado_em)
-     VALUES (?, ?, ?, COALESCE(?, 1), ?)
+    `INSERT INTO config_loja (loja_id, desconto_maximo_percentual, atacado, atacado_para_todos, fluxo_pedidos, atualizado_em)
+     VALUES (?, ?, ?, COALESCE(?, 1), ?, ?)
      ON CONFLICT(loja_id) DO UPDATE SET desconto_maximo_percentual = excluded.desconto_maximo_percentual,
        atacado = excluded.atacado, atacado_para_todos = COALESCE(?, config_loja.atacado_para_todos),
-       atualizado_em = excluded.atualizado_em`,
-    [lojaId, desconto, atacado, paraTodos, atualizadoEm, paraTodos],
+       fluxo_pedidos = COALESCE(?, config_loja.fluxo_pedidos), atualizado_em = excluded.atualizado_em`,
+    [lojaId, desconto, atacado, paraTodos, fluxo, atualizadoEm, paraTodos, fluxo],
   );
 }
 
@@ -218,8 +245,16 @@ export function salvarConfigLoja(db: SqlDriver, c: ConfigLojaSalva, manter: { de
     throw new Error('Horário de atacado inválido');
   }
   if (c.atacadoParaTodos !== undefined && typeof c.atacadoParaTodos !== 'boolean') throw new Error('Atacado para todos inválido');
+  if (c.fluxoPedidos !== undefined && !fluxoValido(c.fluxoPedidos)) throw new Error('Caminho dos pedidos inválido');
   const atacado: ConfigAtacado = { modo: a.modo, inicio: a.inicio, fim: a.fim, fuso: a.fuso };
-  gravarConfig(db, c.lojaId, p, JSON.stringify(atacado), c.atacadoParaTodos ?? null, c.atualizadoEm);
+  const fluxo = c.fluxoPedidos === undefined ? null : JSON.stringify(normalizarFluxo(c.fluxoPedidos));
+  gravarConfig(db, c.lojaId, p, JSON.stringify(atacado), c.atacadoParaTodos ?? null, c.atualizadoEm, fluxo);
+}
+
+/** Tela Configurar dos pedidos: grava só o caminho (o resto da config fica como está). */
+export function salvarFluxoPedidos(db: SqlDriver, lojaId: string, fluxo: FluxoPedidos, atualizadoEm: string): void {
+  const atual = lerConfigLoja(db, lojaId);
+  salvarConfigLoja(db, { ...atual, fluxoPedidos: fluxo, atualizadoEm }, { desconto: true, atacado: true });
 }
 
 /** Configs alteradas depois de `iso` (estrito), de todas as lojas, como os cadastros. */
@@ -230,5 +265,6 @@ export function configsLojaAlteradasDesde(db: SqlDriver, iso: string): ConfigLoj
 /** Config vinda da nuvem: gravada como veio, sem validar e sem lançar erro (`salvarConfigLoja` é o caminho das telas). */
 export function receberConfigLoja(db: SqlDriver, c: ConfigLojaSalva): void {
   const paraTodos = typeof c.atacadoParaTodos === 'boolean' ? c.atacadoParaTodos : null;
-  gravarConfig(db, c.lojaId, c.descontoMaximoPercentual ?? 0, JSON.stringify(c.atacado ?? {}), paraTodos, c.atualizadoEm);
+  const fluxo = typeof c.fluxoPedidos === 'object' && c.fluxoPedidos !== null ? JSON.stringify(c.fluxoPedidos) : null;
+  gravarConfig(db, c.lojaId, c.descontoMaximoPercentual ?? 0, JSON.stringify(c.atacado ?? {}), paraTodos, c.atualizadoEm, fluxo);
 }

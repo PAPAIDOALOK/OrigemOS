@@ -6,7 +6,8 @@ import { chaveNomeComanda, fatiaDoItem, type EstadoComanda, type ItemComanda } f
 import { retratoDe } from '../promocao';
 import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
 import { pesoPorValor } from '../balanca';
-import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
+import { STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
+import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancado, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
 
@@ -29,7 +30,9 @@ export type Comando =
   | { tipo: 'cancelar_comanda'; comandaId: string; motivo: string }
   | { tipo: 'aplicar_desconto'; comandaId: string; descontoId: string; alvo: 'conta' | 'item'; itemId: string | null;
       modo: 'reais' | 'percentual'; valor: number; motivo: string }
-  | { tipo: 'remover_desconto'; comandaId: string; descontoId: string; motivo: string };
+  | { tipo: 'remover_desconto'; comandaId: string; descontoId: string; motivo: string }
+  /** só o caixa: o pedido da cozinha (o lançamento `loteId` da comanda) vai para `status` (avançar ou voltar) */
+  | { tipo: 'mudar_status_pedido'; comandaId: string; loteId: string; status: StatusGravado };
 
 export interface Situacao {
   comandas: Map<string, EstadoComanda>; // as comandas envolvidas no comando
@@ -49,6 +52,12 @@ export interface Situacao {
   atacado?: ConfigAtacado;
   /** o cliente da comanda pode ter preço de atacado; ausente = pode */
   atacadoPermitido?: boolean;
+  /** categorias de produto da cozinha; ausente = nenhuma (o lançamento não vira pedido). Só precisa no lançar */
+  cozinha?: Set<string>;
+  /** maior `numeroPedido` já usado na loja; ausente = 0. Só precisa no lançar */
+  maiorNumeroPedido?: number;
+  /** pedidos da cozinha da comanda do comando, por loteId; ausente = nenhum. Só precisa no mudar_status_pedido */
+  pedidosDaComanda?: Map<string, { numero: number; cancelado: boolean }>;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -339,16 +348,19 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         validarEscolhasCombo(s, produto, item, cmd.loteId, ctx);
         return { removidos: removidosValidos(produto, item.removidos), sabores: saboresValidos(s, produto, item), peso: pesoValido(produto, item) };
       });
+      // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia); os removidos não mudam o preço
+      const itens: ItemLancado[] = cmd.itens.map(({ removidos: _removidos, sabores: _sabores, pesoGramas: _peso, valorEtiquetaCentavos: _etiqueta, ...i }, k) => {
+        const { removidos, sabores, peso } = extras[k]!;
+        return {
+          ...i, ...(removidos ? { removidos } : {}), ...(sabores ? { sabores } : {}), ...peso,
+          retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora, sabores, peso),
+        };
+      });
+      // pedido da cozinha: o lançamento com algum item dela ganha o próximo número da loja
+      const cozinha = s.cozinha ?? new Set<string>();
+      const temCozinha = itens.some((i) => vaiParaCozinha(i, s.produtos, cozinha));
       return [evento(cmd.comandaId, {
-        tipo: 'itens_lancados', loteId: cmd.loteId,
-        // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia); os removidos não mudam o preço
-        itens: cmd.itens.map(({ removidos: _removidos, sabores: _sabores, pesoGramas: _peso, valorEtiquetaCentavos: _etiqueta, ...i }, k) => {
-          const { removidos, sabores, peso } = extras[k]!;
-          return {
-            ...i, ...(removidos ? { removidos } : {}), ...(sabores ? { sabores } : {}), ...peso,
-            retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora, sabores, peso),
-          };
-        }),
+        tipo: 'itens_lancados', loteId: cmd.loteId, itens, ...(temCozinha ? { numeroPedido: (s.maiorNumeroPedido ?? 0) + 1 } : {}),
       })];
     }
 
@@ -564,5 +576,18 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       if (!existe) throw new ErroComando('Desconto não encontrado');
       return [evento(cmd.comandaId, { tipo: 'desconto_removido', descontoId: cmd.descontoId, motivo: cmd.motivo })];
     }
+
+    case 'mudar_status_pedido': {
+      exigirCaixa(autor);
+      comandaDe(s, cmd.comandaId);
+      if (!STATUS_GRAVAVEIS.includes(cmd.status)) throw new ErroComando('Status inválido');
+      const pedido = s.pedidosDaComanda?.get(cmd.loteId);
+      if (!pedido) throw new ErroComando('Pedido não encontrado');
+      if (pedido.cancelado) throw new ErroComando(MSG_PEDIDO_CANCELADO);
+      return [evento(cmd.comandaId, { tipo: 'pedido_status', loteId: cmd.loteId, status: cmd.status })];
+    }
   }
 }
+
+export const MSG_PEDIDO_CANCELADO = 'Este pedido foi cancelado';
+export const MSG_PEDIDO_FINALIZADO = 'Este pedido já está finalizado';

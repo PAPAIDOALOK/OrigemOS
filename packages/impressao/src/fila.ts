@@ -31,7 +31,8 @@ interface ItemPayload {
   produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; sabores?: string[]; peso?: string; observacao: string;
 }
 type Payload =
-  | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemPayload[] }
+  /** `numeroPedido`: o número do pedido da cozinha (código de barras); ausente nos pedidos antigos */
+  | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; numeroPedido?: number; itens: ItemPayload[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemPayload[]; motivo: string }
   | ({ tipo: 'conferencia' } & Conferencia)
   | {
@@ -58,6 +59,7 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
   if (p.tipo === 'pedido') {
     return montarPedidoCozinha({
       comanda: p.comanda, garcom: p.garcom, hora: horaLocal(p.hora),
+      ...(typeof p.numeroPedido === 'number' && Number.isInteger(p.numeroPedido) && p.numeroPedido >= 0 ? { numeroPedido: p.numeroPedido } : {}),
       itens: p.itens.map((i) => ({
         quantidade: i.quantidade, nome: i.produto, escolhas: i.escolhas, removidos: i.removidos ?? [], sabores: i.sabores ?? [],
         ...(i.peso ? { peso: i.peso } : {}), observacao: i.observacao,

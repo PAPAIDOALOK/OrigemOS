@@ -20,6 +20,19 @@ export const CORTAR = [GS, 0x56, 0x00];
 /** Pulso para abrir a gaveta de dinheiro ligada à impressora: ESC p 0 25 250 (pino 2, 50 ms ligado, 500 ms desligado). */
 export const ABRIR_GAVETA: Readonly<Uint8Array> = Uint8Array.from([ESC, 0x70, 0x00, 0x19, 0xfa]);
 
+/**
+ * Código de barras CODE128 (conjunto B) só com dígitos ASCII: GS h (altura em pontos), GS w (largura do módulo),
+ * GS H 0 (sem o texto embaixo: o papel já traz `Pedido N`) e GS k 73 n {B dados.
+ */
+export function codigoBarras128(dados: string, larguraModulo: 2 | 3 = 2, altura = 80): number[] {
+  if (!/^[0-9]{1,30}$/.test(dados)) throw new Error('Código de barras só com dígitos');
+  const bytes = [0x7b, 0x42, ...[...dados].map((c) => c.charCodeAt(0))];
+  return [GS, 0x68, altura, GS, 0x77, larguraModulo, GS, 0x48, 0x00, GS, 0x6b, 0x49, bytes.length, ...bytes];
+}
+
+/** O conteúdo do código do papel da cozinha: o número do pedido com 6 dígitos (123 → "000123"). */
+export const codigoDoPedido = (numero: number): string => String(numero).padStart(6, '0');
+
 export function semAcentos(texto: string): string {
   return texto
     // as frações da combinação ("½ Batata + ½ Calabresa") não existem em ASCII
@@ -66,6 +79,12 @@ export class Montador {
   /** Uma ou mais linhas já quebradas (cada uma termina em LF). */
   linhas(ls: string[]): this {
     for (const l of ls) this.partes.push(...Buffer.from(semAcentos(l), 'latin1'), 0x0a);
+    return this;
+  }
+
+  /** Código de barras CODE128 numa linha própria (termina em LF). */
+  codigoBarras(dados: string, larguraModulo: 2 | 3 = 2): this {
+    this.partes.push(...codigoBarras128(dados, larguraModulo), 0x0a);
     return this;
   }
 

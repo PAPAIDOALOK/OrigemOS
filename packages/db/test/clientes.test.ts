@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ATACADO_PADRAO, calcularConta, type Autor, type Cliente, type Comando, type ComandoCaixa, type Contexto, type Pessoa, type Produto,
+  FLUXO_PADRAO,
 } from '@origem/core';
 import {
   anonimizarCliente, arquivarCliente, buscarClientePorId, clienteAtualizadoEm, clientesAlteradosDesde, comprasDoCliente,
@@ -82,7 +83,7 @@ describe('migração v5', () => {
     expect(repo.listarProdutos(v4, 'L1').map((p) => [p.id, p.precoCentavos])).toEqual([['p1', 800]]);
     expect(lerConfigLoja(v4, 'L1')).toEqual({
       lojaId: 'L1', descontoMaximoPercentual: 15, atacado: { modo: 'horario', inicio: '10:00', fim: '12:00', fuso: 'America/Sao_Paulo' },
-      atacadoParaTodos: true, atualizadoEm: AGORA,
+      atacadoParaTodos: true, fluxoPedidos: FLUXO_PADRAO, atualizadoEm: AGORA,
     });
     expect(lerComanda(v4, 'L1', 'c1')?.cartao).toBe(7);
     expect(listarClientes(v4, 'L1')).toEqual([]);
@@ -92,7 +93,7 @@ describe('migração v5', () => {
 
   it('config nunca salva: atacado para todos ligado por padrão', () => {
     expect(lerConfigLoja(db, 'L1')).toEqual({
-      lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atacadoParaTodos: true, atualizadoEm: null,
+      lojaId: 'L1', descontoMaximoPercentual: 0, atacado: ATACADO_PADRAO, atacadoParaTodos: true, fluxoPedidos: FLUXO_PADRAO, atualizadoEm: null,
     });
   });
 });

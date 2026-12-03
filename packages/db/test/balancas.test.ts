@@ -41,8 +41,7 @@ describe('Review Focus 5: migração v8', () => {
     v7.exec('PRAGMA user_version = 7');
     repo.salvarProduto(v7, picanha);
     migrar(v7);
-    expect(VERSAO_SCHEMA).toBe(8);
-    expect(versao(v7)).toBe(8);
+    expect(versao(v7)).toBe(VERSAO_SCHEMA);
     expect(repo.buscarProduto(v7, 'L1', 'p-picanha')).toEqual(picanha);
     expect(listarBalancas(v7, 'L1')).toEqual([]);
   });

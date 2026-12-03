@@ -79,7 +79,10 @@ export type Evento = {
   | { tipo: 'comanda_renomeada'; nome: string }
   /** a conferência da comanda foi pedida (o cliente pediu a conta) */
   | { tipo: 'conta_pedida' }
-  | { tipo: 'itens_lancados'; loteId: string; itens: ItemLancado[] }
+  /** `numeroPedido`: só no lançamento com item da cozinha (sequencial da loja, dado pelo caixa); ausente nos eventos antigos */
+  | { tipo: 'itens_lancados'; loteId: string; itens: ItemLancado[]; numeroPedido?: number }
+  /** o pedido da cozinha (o lançamento `loteId` desta comanda) mudou de status; o atual é o do último evento */
+  | { tipo: 'pedido_status'; loteId: string; status: 'novo' | 'em_preparo' | 'em_entrega' | 'finalizado' }
   | { tipo: 'item_cancelado'; itemId: string; motivo: string; gerenteId: string | null }
   | { tipo: 'itens_transferidos'; itens: { itemId: string; quantidade: number; novoItemId: string; item: ItemLancado & { pessoaId: string; lancadoEm: string; origemIds: string[]; reducoes: { descontoId: string; centavos: number }[][] } }[]; paraComandaId: string }
   | { tipo: 'mesa_trocada'; mesaId: string | null }

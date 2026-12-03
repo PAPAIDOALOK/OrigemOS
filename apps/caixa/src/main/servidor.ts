@@ -146,6 +146,8 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
     ok: (c) => textoOuNulo(c['itemId']) && ehNumero(c['valor']),
   },
   remover_desconto: { textos: ['descontoId', 'motivo'] },
+  // só o caixa (o core recusa o celular); está aqui porque a tabela cobre todos os comandos
+  mudar_status_pedido: { textos: ['loteId', 'status'] },
 };
 
 /** Formato do comando (tipos e ids); as regras de negócio ficam no core. */

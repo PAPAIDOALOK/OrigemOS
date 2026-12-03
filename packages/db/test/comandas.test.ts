@@ -252,7 +252,7 @@ describe('executarComando: fila da cozinha', () => {
     expect(f.map((l) => [l.id, l.papel, l.estado])).toEqual([['lote1', 'cozinha', 'pendente']]);
     expect(JSON.parse(f[0]!.itens)).toEqual(['i2']);
     expect(conteudo(f[0]!.conteudo)).toEqual({
-      tipo: 'pedido', comanda: 'Mesa 5 · Cartão 10', garcom: 'Ana', hora: AGORA,
+      tipo: 'pedido', comanda: 'Mesa 5 · Cartão 10', garcom: 'Ana', hora: AGORA, numeroPedido: 1,
       itens: [{ produto: 'Batata frita', quantidade: 1, escolhas: [], observacao: 'sem sal' }],
     });
   });

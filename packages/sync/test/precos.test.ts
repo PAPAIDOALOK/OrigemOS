@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
+import { FLUXO_PADRAO, type Insumo, type Movimento, type Produto, type RegraLeveN } from '@origem/core';
 import { driverNodeSqlite, lerConfigLoja, migrar, repo, salvarConfigLoja, type SqlDriver } from '@origem/db';
 import { receberCadastros, sincronizar, type Cadastros, type ConfigLojaSalva, type Remoto } from '../src';
 import {
@@ -136,7 +136,7 @@ describe('regras Leve N na nuvem', () => {
     const n = await receberCadastros(db, remoto);
     expect(n).toBe(2);
     expect(repo.listarRegrasLeveN(db, 'L1')).toEqual([regra({ atualizadoEm: '2026-03-01T00:00:00.000Z' })]);
-    expect(lerConfigLoja(db, 'L1')).toEqual({ ...config({ atualizadoEm: '2026-03-01T00:00:00.000Z' }), atacadoParaTodos: true });
+    expect(lerConfigLoja(db, 'L1')).toEqual({ ...config({ atualizadoEm: '2026-03-01T00:00:00.000Z' }), atacadoParaTodos: true, fluxoPedidos: FLUXO_PADRAO });
   });
 });
 
@@ -159,6 +159,17 @@ describe('produto com combo e promoção na nuvem', () => {
 });
 
 describe('config da loja na nuvem', () => {
+  it('Review Focus 4: o fluxo dos pedidos salvo no aparelho sobe e o da nuvem desce', async () => {
+    const fluxo = { ...FLUXO_PADRAO, mesa: { preparo: true, entrega: false } };
+    salvarConfigLoja(db, config({ fluxoPedidos: fluxo }));
+    await sincronizar(db, remoto, AGORA);
+    expect(remoto.configs.get('c:L1')!.fluxoPedidos).toEqual(fluxo);
+    const novo = { ...FLUXO_PADRAO, comanda: { preparo: false, entrega: false } };
+    remoto.semearConfig(config({ fluxoPedidos: novo, atualizadoEm: '2026-07-01T00:00:00.000Z' }));
+    await sincronizar(db, remoto, '2026-07-02T00:00:00.000Z');
+    expect(lerConfigLoja(db, 'L1').fluxoPedidos).toEqual(novo);
+  });
+
   it('config salva no aparelho sobe; mais nova da nuvem vence; mais antiga não sobrescreve', async () => {
     salvarConfigLoja(db, config());
     await sincronizar(db, remoto, AGORA);
@@ -193,6 +204,18 @@ describe('mapeamento de regras e config do Supabase', () => {
       loja_id: 'L1', desconto_maximo_percentual: 10, atacado: c.atacado, atualizado_em: c.atualizadoEm,
     });
     expect(linhaParaConfig(configParaLinha(c))).toEqual(c);
+  });
+
+  it('Review Focus 4: fluxo_pedidos vai e volta; ausente não é enviado nem lido; null da nuvem é ignorado', () => {
+    const fluxo = { ...FLUXO_PADRAO, balcao: { preparo: true, entrega: true } };
+    const l = configParaLinha(config({ fluxoPedidos: fluxo }));
+    expect(l.fluxo_pedidos).toEqual(fluxo);
+    expect(linhaParaConfig(l).fluxoPedidos).toEqual(fluxo);
+    expect(configParaLinha(config())).not.toHaveProperty('fluxo_pedidos');
+    expect(linhaParaConfig({ ...configParaLinha(config()), fluxo_pedidos: null })).not.toHaveProperty('fluxoPedidos');
+    // incompleto da nuvem: completa com o padrão
+    expect(linhaParaConfig({ ...configParaLinha(config()), fluxo_pedidos: { mesa: { preparo: false } } as never }).fluxoPedidos)
+      .toEqual({ ...FLUXO_PADRAO, mesa: { preparo: false, entrega: true } });
   });
 
   it('linha de regra com dados estranhos não quebra: colunas mandam em id, loja e data', () => {
