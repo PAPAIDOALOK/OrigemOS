@@ -1,11 +1,13 @@
 import type { CodigoInsumo, ConfigLojaSalva, LinhaEvento } from '@origem/db';
-import type { Cliente, Fornecedor, Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
+import type { Balanca, Cliente, Fornecedor, Insumo, Movimento, Produto, RegraLeveN } from '@origem/core';
 
 export type { ConfigLojaSalva };
 
 /** Cadastros que sobem e descem por "última edição vence" (`atualizadoEm`). */
 export interface Cadastros { insumos: Insumo[]; produtos: Produto[]; regrasLeveN: RegraLeveN[]; configsLoja: ConfigLojaSalva[]; clientes: Cliente[];
   fornecedores: Fornecedor[]; codigosInsumo: CodigoInsumo[];
+  /** 0007; opcional para quem ainda não manda (ausente = nenhuma) */
+  balancas?: Balanca[];
 }
 
 export interface Remoto {

@@ -270,6 +270,25 @@ CREATE INDEX idx_codigos_insumo_atualizado ON codigos_insumo (atualizado_em);
 ALTER TABLE insumos ADD COLUMN receita TEXT;
 ALTER TABLE insumos ADD COLUMN tarjas TEXT NOT NULL DEFAULT '[]';
 `,
+  // v8: balanças (vender por peso). O produto por quilo fica na ficha (JSON `porQuilo`) e o peso do item no evento:
+  // nenhuma coluna nova em produtos. Só acrescenta.
+  `
+CREATE TABLE balancas (
+  id TEXT PRIMARY KEY,
+  loja_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  marca TEXT NOT NULL DEFAULT '',
+  modelo TEXT NOT NULL DEFAULT '',
+  tipo TEXT NOT NULL,
+  prefixo TEXT NOT NULL,
+  digitos INTEGER NOT NULL,
+  ativo INTEGER NOT NULL DEFAULT 1,
+  atualizado_em TEXT NOT NULL,
+  sincronizado INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_balancas_loja ON balancas (loja_id);
+CREATE INDEX idx_balancas_atualizado ON balancas (atualizado_em);
+`,
 ];
 
 export const VERSAO_SCHEMA = MIGRACOES.length;

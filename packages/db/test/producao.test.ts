@@ -152,8 +152,8 @@ describe('migração v7', () => {
        VALUES ('gelo', 'L1', 'Gelo', 'g', 'simples', NULL, '[{"nome":"saco","fator":5000}]', 1000, 1, '2026-11-30T00:00:00Z')`,
     );
     migrar(v6);
-    expect(VERSAO_SCHEMA).toBe(7);
-    expect(v6.get<{ user_version: number }>('PRAGMA user_version')!.user_version).toBe(7);
+    expect(VERSAO_SCHEMA).toBeGreaterThanOrEqual(7);
+    expect(v6.get<{ user_version: number }>('PRAGMA user_version')!.user_version).toBe(VERSAO_SCHEMA);
     expect(repo.listarInsumos(v6, 'L1')).toEqual([{
       id: 'gelo', lojaId: 'L1', nome: 'Gelo', unidade: 'g', tipo: 'simples', volumeMl: null,
       embalagens: [{ nome: 'saco', fator: 5000 }], estoqueMinimo: 1000, ativo: true, atualizadoEm: '2026-11-30T00:00:00Z',

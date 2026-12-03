@@ -27,7 +27,14 @@ export interface FichaTecnica {
   fabrico?: MedidasFabrico;
   /** produto feito de outros (meio a meio): na venda, um sabor por parte; ausente nas fichas comuns */
   combinacao?: Combinacao;
+  /**
+   * produto vendido por quilo: `Produto.precoCentavos` é o preço do quilo e a ficha vale para 1 kg (a baixa é a ficha ×
+   * gramas ÷ 1000). `codigoBalanca` é o código do produto na balança (único entre os por quilo ativos da loja);
+   * `balancaId` = a balança deste item (null = nenhuma escolhida). Ausente nas fichas comuns.
+   */
+  porQuilo?: PorQuilo;
 }
+export interface PorQuilo { codigoBalanca: number; balancaId: string | null }
 /**
  * Uma combinação: o cliente escolhe `partes` sabores diferentes (produtos ativos das `categorias`) por unidade, e cada
  * sabor baixa a receita dele × 1/partes. Na ficha da combinação, `fixos` = a embalagem e os utensílios (`utensilios`

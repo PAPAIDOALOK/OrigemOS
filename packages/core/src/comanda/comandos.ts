@@ -5,6 +5,7 @@ import { aplicarPagamento, brutoDaLinha, calcularConta, reducoesDoItem, type Con
 import { chaveNomeComanda, fatiaDoItem, type EstadoComanda, type ItemComanda } from './estado';
 import { retratoDe } from '../promocao';
 import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
+import { pesoPorValor } from '../balanca';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
@@ -219,6 +220,32 @@ function saboresValidos(s: Situacao, produto: Produto, item: ItemLancadoEntrada)
   return [...lista];
 }
 
+export const MSG_PESO = 'Informe quanto pesou';
+export const MSG_NAO_E_POR_PESO = 'Este produto não é vendido por peso';
+
+const inteiroPositivo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
+
+/**
+ * O peso que vem do aparelho. Produto por quilo: `quantidade` 1 e `pesoGramas` inteiro > 0; com `valorEtiquetaCentavos`
+ * (etiqueta de preço, inteiro > 0) o peso é derivado dele pelo preço do quilo de balcão (o que veio em `pesoGramas` é
+ * ignorado). Produto comum com peso ou etiqueta é recusado. Devolve só os campos que o item leva.
+ */
+function pesoValido(produto: Produto, item: ItemLancadoEntrada): { pesoGramas?: number; valorEtiquetaCentavos?: number } {
+  const peso: unknown = item.pesoGramas;
+  const etiqueta: unknown = item.valorEtiquetaCentavos;
+  if (!produto.ficha.porQuilo) {
+    if (peso === undefined && etiqueta === undefined) return {};
+    throw new ErroComando(MSG_NAO_E_POR_PESO);
+  }
+  if (item.quantidade !== 1) throw new ErroComando(MSG_PESO);
+  if (etiqueta !== undefined) {
+    if (!inteiroPositivo(etiqueta) || !(produto.precoCentavos > 0)) throw new ErroComando(MSG_PESO);
+    return { pesoGramas: pesoPorValor(etiqueta, produto.precoCentavos), valorEtiquetaCentavos: etiqueta };
+  }
+  if (!inteiroPositivo(peso)) throw new ErroComando(MSG_PESO);
+  return { pesoGramas: peso };
+}
+
 const liquido = (u: { precoCentavos: number; reducaoCentavos: number }): number => u.precoCentavos - u.reducaoCentavos;
 
 /**
@@ -310,16 +337,16 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
         // reusa a validação de escolhas da baixa (lança ErroEscolha); sem insumos nem saldos
         calcularBaixa({ produto, quantidade: item.quantidade, escolhas: item.escolhas }, new Map(), new Map(), cmd.loteId, ctx);
         validarEscolhasCombo(s, produto, item, cmd.loteId, ctx);
-        return { removidos: removidosValidos(produto, item.removidos), sabores: saboresValidos(s, produto, item) };
+        return { removidos: removidosValidos(produto, item.removidos), sabores: saboresValidos(s, produto, item), peso: pesoValido(produto, item) };
       });
       return [evento(cmd.comandaId, {
         tipo: 'itens_lancados', loteId: cmd.loteId,
         // o retrato do preço é tirado aqui, na hora do lançamento (o aparelho não o envia); os removidos não mudam o preço
-        itens: cmd.itens.map(({ removidos: _removidos, sabores: _sabores, ...i }, k) => {
-          const { removidos, sabores } = extras[k]!;
+        itens: cmd.itens.map(({ removidos: _removidos, sabores: _sabores, pesoGramas: _peso, valorEtiquetaCentavos: _etiqueta, ...i }, k) => {
+          const { removidos, sabores, peso } = extras[k]!;
           return {
-            ...i, ...(removidos ? { removidos } : {}), ...(sabores ? { sabores } : {}),
-            retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora, sabores),
+            ...i, ...(removidos ? { removidos } : {}), ...(sabores ? { sabores } : {}), ...peso,
+            retrato: retratoDe(s.produtos.get(i.produtoId)!, i.escolhas, i.escolhasCombo, s.produtos, ctx.agora, sabores, peso),
           };
         }),
       })];

@@ -24,9 +24,12 @@ const aguardando = (l: LinhaFila, agora: number): boolean =>
 
 /**
  * `removidos`: nomes do que o cliente tirou; ausente nos pedidos antigos e quando não tirou nada. `sabores`: só
- * combinação, um texto por unidade ("½ Batata + ½ Calabresa"); ausente nos outros itens e nos pedidos antigos
+ * combinação, um texto por unidade ("½ Batata + ½ Calabresa"); ausente nos outros itens e nos pedidos antigos. `peso`:
+ * só item por quilo ("0,679 kg × R$ 59,90/kg"); ausente nos outros
  */
-interface ItemPayload { produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; sabores?: string[]; observacao: string }
+interface ItemPayload {
+  produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; sabores?: string[]; peso?: string; observacao: string;
+}
 type Payload =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; itens: ItemPayload[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemPayload[]; motivo: string }
@@ -57,7 +60,7 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
       comanda: p.comanda, garcom: p.garcom, hora: horaLocal(p.hora),
       itens: p.itens.map((i) => ({
         quantidade: i.quantidade, nome: i.produto, escolhas: i.escolhas, removidos: i.removidos ?? [], sabores: i.sabores ?? [],
-        observacao: i.observacao,
+        ...(i.peso ? { peso: i.peso } : {}), observacao: i.observacao,
       })),
     }, largura);
   }
@@ -65,7 +68,8 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
     const i = p.itens[0];
     return montarCancelamento({
       comanda: p.comanda, garcom: p.garcom, hora: horaLocal(p.hora),
-      item: i ? `${i.quantidade}x ${i.produto}` : '', ...(i?.sabores ? { sabores: i.sabores } : {}), motivo: p.motivo,
+      item: i ? `${i.quantidade}x ${i.produto}` : '', ...(i?.sabores ? { sabores: i.sabores } : {}),
+      ...(i?.peso ? { peso: i.peso } : {}), motivo: p.motivo,
     }, largura);
   }
   if (p.tipo === 'conferencia') return montarConferencia(p, largura);

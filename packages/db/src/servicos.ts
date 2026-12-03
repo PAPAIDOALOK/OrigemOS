@@ -5,8 +5,13 @@ import {
 import type { SqlDriver } from './driver';
 import { repo } from './repo';
 
-/** `removidos`: insumos que o cliente tirou (não saem da receita); ausente = nenhum */
-export interface VendaEntrada { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] }
+/**
+ * `removidos`: insumos que o cliente tirou (não saem da receita); ausente = nenhum. `pesoGramas`: só produto por quilo
+ * (sai a ficha × gramas ÷ 1000); ausente = por unidade.
+ */
+export interface VendaEntrada {
+  produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[]; pesoGramas?: number;
+}
 
 function achar<T extends { id: string }>(lista: T[], id: string, erro: string): T {
   const r = lista.find((x) => x.id === id);
@@ -32,8 +37,8 @@ function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: C
   }
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));
   const saldos = repo.saldos(db, ctx.lojaId, idsDaFicha(produto));
-  const baixa = calcularBaixa({ produto, quantidade: venda.quantidade, escolhas: venda.escolhas, removidos: venda.removidos },
-    insumos, saldos, referencia, ctx);
+  const baixa = calcularBaixa({ produto, quantidade: venda.quantidade, escolhas: venda.escolhas, removidos: venda.removidos,
+    ...(venda.pesoGramas !== undefined ? { pesoGramas: venda.pesoGramas } : {}) }, insumos, saldos, referencia, ctx);
   return { produto, insumos, ...baixa };
 }
 
@@ -71,7 +76,8 @@ export function simularVenda(
       if (i) custoBase.set(id, custoBaseDe(db, i, ctx));
     }
     const unitario = custoTeorico(produto, venda.escolhas, insumos, custoBase, venda.removidos);
-    return { movimentos, avisos, custoTeoricoCentavos: unitario * venda.quantidade };
+    const fator = venda.pesoGramas !== undefined ? venda.pesoGramas / 1000 : 1;
+    return { movimentos, avisos, custoTeoricoCentavos: unitario * venda.quantidade * fator };
   });
 }
 

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  ATACADO_PADRAO, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
+  ATACADO_PADRAO, type Balanca, type Cliente, type Combo, type ConfigAtacado, type Embalagem, type Endereco, type FaixaPreco, type FichaTecnica, type Fornecedor, type Insumo, type Movimento,
   type Produto, type PromocaoProduto, type ReceitaInsumo, type RegraLeveN, type Tarja, type TipoMovimento, type Unidade,
 } from '@origem/core';
 import type { CodigoInsumo, LinhaEvento } from '@origem/db';
@@ -35,6 +35,10 @@ export interface LinhaFornecedor {
 export interface LinhaCodigo {
   id: string; loja_id: string; tipo: CodigoInsumo['tipo']; codigo: string; insumo_id: string | null; embalagem: string | null;
   atualizado_em: string;
+}
+export interface LinhaBalanca {
+  id: string; loja_id: string; nome: string; marca: string; modelo: string; tipo: Balanca['tipo']; prefixo: string;
+  digitos: number; ativo: boolean; atualizado_em: string;
 }
 export interface LinhaMovimento {
   id: string; loja_id: string; insumo_id: string; parte: 'principal' | 'aberta'; quantidade: number; tipo: TipoMovimento;
@@ -107,6 +111,15 @@ export const codigoParaLinha = (c: CodigoInsumo): LinhaCodigo => ({
 export const linhaParaCodigo = (l: LinhaCodigo): CodigoInsumo => ({
   id: l.id, lojaId: l.loja_id, tipo: l.tipo, codigo: l.codigo, insumoId: l.insumo_id, embalagem: l.embalagem, atualizadoEm: l.atualizado_em,
 });
+export const balancaParaLinha = (b: Balanca): LinhaBalanca => ({
+  id: b.id, loja_id: b.lojaId, nome: b.nome, marca: b.marca, modelo: b.modelo, tipo: b.tipo, prefixo: b.prefixo,
+  digitos: b.digitos, ativo: b.ativo, atualizado_em: b.atualizadoEm,
+});
+// sem validar aqui: isso é do `receberBalanca`, que grava o que a nuvem mandar
+export const linhaParaBalanca = (l: LinhaBalanca): Balanca => ({
+  id: l.id, lojaId: l.loja_id, nome: l.nome, marca: l.marca, modelo: l.modelo, tipo: l.tipo, prefixo: l.prefixo,
+  digitos: l.digitos as Balanca['digitos'], ativo: l.ativo, atualizadoEm: l.atualizado_em,
+});
 export const movimentoParaLinha = (m: Movimento): LinhaMovimento => ({
   id: m.id, loja_id: m.lojaId, insumo_id: m.insumoId, parte: m.parte, quantidade: m.quantidade, tipo: m.tipo,
   custo_unitario_centavos: m.custoUnitarioCentavos, custo_total_centavos: m.custoTotalCentavos,
@@ -133,7 +146,7 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
   };
   // pagina por recebido_em (cursor do servidor) até uma página curta; PostgREST limita 1000 linhas por resposta
   async function buscarTabela<L extends { recebido_em: string }>(
-    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja' | 'clientes' | 'fornecedores' | 'codigos_insumo', cursor: string,
+    tabela: 'insumos' | 'produtos' | 'regras_leve_n' | 'config_loja' | 'clientes' | 'fornecedores' | 'codigos_insumo' | 'balancas', cursor: string,
   ): Promise<L[]> {
     const todas: L[] = [];
     for (let de = 0; ; de += PAGINA) {
@@ -186,6 +199,11 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
         const { error } = await cliente.from('codigos_insumo').upsert(c.codigosInsumo.map(codigoParaLinha), { onConflict: 'loja_id,tipo,codigo' });
         conferir(error);
       }
+      if (c.balancas && c.balancas.length > 0) {
+        // exige a 0007 aplicada
+        const { error } = await cliente.from('balancas').upsert(c.balancas.map(balancaParaLinha), { onConflict: 'loja_id,id' });
+        conferir(error);
+      }
     },
     async buscarMovimentos(desde, pagina) {
       let q = cliente.from('movimentos').select('*');
@@ -223,13 +241,14 @@ export function remotoSupabase(cliente: SupabaseClient): Remoto {
       const cli = await buscarTabela<LinhaCliente & { recebido_em: string }>('clientes', cursor);
       const forn = await buscarTabela<LinhaFornecedor & { recebido_em: string }>('fornecedores', cursor);
       const cod = await buscarTabela<LinhaCodigo & { recebido_em: string }>('codigos_insumo', cursor);
+      const bal = await buscarTabela<LinhaBalanca & { recebido_em: string }>('balancas', cursor);
       let maior = cursor; // nunca anda para trás
-      for (const l of [...ins, ...pro, ...reg, ...cfg, ...cli, ...forn, ...cod]) if (l.recebido_em > maior) maior = l.recebido_em;
+      for (const l of [...ins, ...pro, ...reg, ...cfg, ...cli, ...forn, ...cod, ...bal]) if (l.recebido_em > maior) maior = l.recebido_em;
       return {
         insumos: ins.map(linhaParaInsumo), produtos: pro.map(linhaParaProduto),
         regrasLeveN: reg.map(linhaParaRegra), configsLoja: cfg.map(linhaParaConfig),
         clientes: cli.map(linhaParaCliente), fornecedores: forn.map(linhaParaFornecedor),
-        codigosInsumo: cod.map(linhaParaCodigo), cursor: maior,
+        codigosInsumo: cod.map(linhaParaCodigo), balancas: bal.map(linhaParaBalanca), cursor: maior,
       };
     },
   };

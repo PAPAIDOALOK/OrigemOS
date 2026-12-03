@@ -33,17 +33,29 @@ export interface EstadoComanda {
   descontos: { id: string; alvo: 'conta' | 'item'; itemId: string | null; motivo: string }[];
 }
 
+/** Os campos do peso do item (só os que ele tem). */
+export function pesoDoItem(item: Pick<ItemLancado, 'pesoGramas' | 'valorEtiquetaCentavos'>): Pick<ItemLancado, 'pesoGramas' | 'valorEtiquetaCentavos'> {
+  return {
+    ...(item.pesoGramas !== undefined ? { pesoGramas: item.pesoGramas } : {}),
+    ...(item.valorEtiquetaCentavos !== undefined ? { valorEtiquetaCentavos: item.valorEtiquetaCentavos } : {}),
+  };
+}
+
 /**
  * Parte de um item das unidades [inicio, fim): no combo, as escolhas dos componentes e os acréscimos só dessas unidades;
  * na combinação, os sabores e os preços base delas (para transferir ou devolver exatamente o que elas são). Produto comum
- * e retrato antigo: cópia sem cortar o acréscimo (e sem `sabores`).
+ * e retrato antigo: cópia sem cortar o acréscimo (e sem `sabores`). Item por quilo (quantidade 1, vai inteiro): leva o
+ * peso e o valor da etiqueta.
  */
 export function fatiaDoItem(
-  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato' | 'sabores'>, inicio: number, fim: number,
-): { escolhasCombo: ItemLancado['escolhasCombo']; retrato: ItemLancado['retrato']; sabores?: string[] } {
+  item: Pick<ItemLancado, 'quantidade' | 'escolhasCombo' | 'retrato' | 'sabores' | 'pesoGramas' | 'valorEtiquetaCentavos'>,
+  inicio: number, fim: number,
+): { escolhasCombo: ItemLancado['escolhasCombo']; retrato: ItemLancado['retrato']; sabores?: string[] } & Pick<ItemLancado, 'pesoGramas' | 'valorEtiquetaCentavos'> {
   const escolhas = item.escolhasCombo ?? null;
   const retrato = structuredClone(item.retrato);
-  const fatia: ReturnType<typeof fatiaDoItem> = { escolhasCombo: structuredClone(escolhas), retrato };
+  const fatia: ReturnType<typeof fatiaDoItem> = {
+    escolhasCombo: structuredClone(escolhas), retrato, ...pesoDoItem(item),
+  };
   if (item.quantidade <= 0) return fatia;
   if (item.sabores) {
     const partes = item.sabores.length / item.quantidade;
@@ -85,7 +97,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
         estado.itens.push({ id: t.novoItemId, produtoId: item.produtoId, quantidade: t.quantidade,
           escolhas: Object.fromEntries(Object.entries(item.escolhas).map(([k, v]) => [k, [...v]])),
           observacao: item.observacao, ...(item.removidos ? { removidos: [...item.removidos] } : {}),
-          ...(item.sabores ? { sabores: [...item.sabores] } : {}),
+          ...(item.sabores ? { sabores: [...item.sabores] } : {}), ...pesoDoItem(item),
           escolhasCombo: structuredClone(item.escolhasCombo ?? null), retrato: structuredClone(item.retrato),
           pessoaId: item.pessoaId, lancadoEm: item.lancadoEm, cancelado: false, pagas: [],
           origemIds: [...item.origemIds, item.id], reducoes: item.reducoes ? structuredClone(item.reducoes) : Array.from({ length: t.quantidade }, () => []) });

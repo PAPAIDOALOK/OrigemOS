@@ -10,3 +10,4 @@ export * from './compras';
 export * from './fornecedores';
 export * from './metricas';
 export * from './codigos';
+export * from './balancas';

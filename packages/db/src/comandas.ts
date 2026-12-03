@@ -1,6 +1,6 @@
 import {
   calcularBaixa, calcularBaixaCombinacao, calcularBaixaCombo, calcularConta, chaveNomeComanda, decidir, decidirCaixa, ErroComando, estadoComanda, gruposLeveN, resumoSessao,
-  saldoFiado, textosDosSabores, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
+  saldoFiado, textoDoItemPorPeso, textosDosSabores, type Autor, type Aviso, type Comando, type ComandoCaixa, type Conta, type Contexto, type EscolhaComponente, type EstadoComanda, type Evento, type Insumo,
   type ItemComanda, type ItemLancado, type Mesa, type Movimento, type Produto, type ResumoSessao, type Situacao,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -381,7 +381,7 @@ function nomesDasEscolhas(produto: Produto, escolhas: Record<string, string[]>):
 }
 
 /** O que a cozinha precisa de um item (lançado ou da comanda; eventos antigos não têm retrato nem escolhas de combo). */
-type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao' | 'removidos' | 'sabores'> &
+type ItemDaCozinha = Pick<ItemLancado, 'produtoId' | 'quantidade' | 'escolhas' | 'observacao' | 'removidos' | 'sabores' | 'pesoGramas'> &
   { escolhasCombo?: EscolhaComponente[] | null; retrato?: ItemLancado['retrato'] };
 
 /** Dá o nome de cada insumo que o cliente tirou ("Açúcar"), na ordem do item; insumo que não existe mais sai pelo id. */
@@ -411,16 +411,18 @@ function vaiParaCozinha(i: ItemDaCozinha, produtos: Map<string, Produto>, cozinh
 /**
  * Linha do pedido; `removidos` (os nomes do que o cliente tirou) só quando há; combinação leva `sabores` (um texto por
  * unidade, "½ Batata + ½ Calabresa"); combo leva `componentes` (os da cozinha, um por unidade de componente, com as
- * escolhas de cada um).
+ * escolhas de cada um); item por quilo leva `peso` ("0,679 kg × R$ 59,90/kg").
  */
 function itemDoPedido(
   i: ItemDaCozinha, produto: Produto, produtos: Map<string, Produto>, cozinha: Set<string>, nomesRemovidos: NomesDosRemovidos,
 ) {
   const removidos = nomesRemovidos(i.removidos);
   const sabores = textosDosSabores(i.sabores, i.quantidade, produtos);
+  const peso = textoDoItemPorPeso(i, produtos);
   const linha = {
     produto: produto.nome, quantidade: i.quantidade, escolhas: nomesDasEscolhas(produto, i.escolhas),
     ...(removidos.length > 0 ? { removidos } : {}), observacao: i.observacao, ...(sabores.length > 0 ? { sabores } : {}),
+    ...(peso !== null ? { peso } : {}),
   };
   if (!i.retrato?.combo) return linha;
   const componentes = componentesDaCozinha(i, produtos, cozinha).map((e) => {
@@ -492,12 +494,12 @@ function avisarCancelamento(
 /**
  * Baixa de um item lançado (referencia = id do item): combo pela composição do retrato, cada unidade de componente
  * com a sua escolha, mais os utensílios; combinação pelos sabores (receita de cada um × 1/partes) mais a própria ficha;
- * produto comum pela ficha. Estoque negativo só avisa.
+ * produto comum pela ficha (por quilo: a ficha × gramas ÷ 1000). Estoque negativo só avisa.
  */
 function baixarItem(db: SqlDriver, i: ItemLancado, s: Situacao, ctx: Contexto): Aviso[] {
   if (!i.retrato.combo && !i.sabores) {
     return registrarVenda(db, { id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas,
-      ...(i.removidos ? { removidos: i.removidos } : {}) }, ctx).avisos;
+      ...(i.removidos ? { removidos: i.removidos } : {}), ...(i.pesoGramas !== undefined ? { pesoGramas: i.pesoGramas } : {}) }, ctx).avisos;
   }
   if (repo.listarMovimentos(db, { lojaId: ctx.lojaId, referencia: i.id }).length > 0) return [];
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((x) => [x.id, x]));

@@ -24,6 +24,8 @@ export function semAcentos(texto: string): string {
   return texto
     // as frações da combinação ("½ Batata + ½ Calabresa") não existem em ASCII
     .replace(/½/g, '1/2').replace(/⅓/g, '1/3').replace(/¼/g, '1/4')
+    // o "×" do peso ("0,679 kg × R$ 59,90/kg")
+    .replace(/×/g, 'x')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\x20-\x7e]/g, '?');

@@ -1,3 +1,4 @@
+import { precoPorPeso } from './balanca';
 import { precosDasUnidades } from './combinacao';
 import type { EscolhaComponente, RetratoPreco } from './comanda/tipos';
 import type { ConfigAtacado, Produto, PromocaoProduto, RegraLeveN } from './tipos';
@@ -112,13 +113,18 @@ export function atacadoValeEm(cfg: ConfigAtacado, iso: string): boolean {
 
 /**
  * Foto do preço no momento do lançamento (`em` = hora do lançamento). Combinação com `sabores`: o preço base de cada
- * unidade vem dos sabores dela (`precosBasePorUnidadeCentavos`) e a promoção da combinação não entra.
+ * unidade vem dos sabores dela (`precosBasePorUnidadeCentavos`) e a promoção da combinação não entra. Produto por quilo
+ * com `peso`: o preço do peso vai em `precosBasePorUnidadeCentavos[0]` — o valor da etiqueta de preço (sem promoção), ou
+ * o preço do quilo (o da promoção vigente, que fica em `promocao`) × gramas ÷ 1000.
  */
 export function retratoDe(
   p: Produto, escolhas: Record<string, string[]>, escolhasCombo: EscolhaComponente[] | null,
   produtos: Map<string, Produto>, em: string, sabores?: readonly string[] | null,
+  peso?: { pesoGramas?: number; valorEtiquetaCentavos?: number } | null,
 ): RetratoPreco {
   const combinacao = p.ficha.combinacao && sabores ? p.ficha.combinacao : null;
+  const pesoGramas = p.ficha.porQuilo ? peso?.pesoGramas : undefined;
+  const etiqueta = p.ficha.porQuilo ? peso?.valorEtiquetaCentavos : undefined;
   // combo: as escolhas vêm em blocos, um por unidade de combo (na ordem dos componentes)
   let acrescimos: number[] | null = null;
   if (p.combo) {
@@ -132,12 +138,17 @@ export function retratoDe(
       }, 0));
     }
   }
+  const promocao = !combinacao && etiqueta === undefined && promocaoVigente(p.promocao, em) ? structuredClone(p.promocao) : null;
+  let porUnidade: number[] | null = null;
+  if (combinacao && sabores) porUnidade = precosDasUnidades(combinacao, sabores, produtos);
+  else if (etiqueta !== undefined) porUnidade = [etiqueta];
+  else if (pesoGramas !== undefined) porUnidade = [precoPorPeso(promocao?.precoCentavos ?? p.precoCentavos, pesoGramas)];
   return {
     precoBaseCentavos: p.precoCentavos,
-    promocao: !combinacao && promocaoVigente(p.promocao, em) ? structuredClone(p.promocao) : null,
+    promocao,
     combo: structuredClone(p.combo),
     acrescimoCentavos: acrescimoPorUnidade(p, escolhas),
     acrescimosPorUnidadeCentavos: acrescimos,
-    ...(combinacao && sabores ? { precosBasePorUnidadeCentavos: precosDasUnidades(combinacao, sabores, produtos) } : {}),
+    ...(porUnidade ? { precosBasePorUnidadeCentavos: porUnidade } : {}),
   };
 }

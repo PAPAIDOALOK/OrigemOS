@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -117,6 +117,10 @@ export function criarApi(
       if (p.combo && !igual(p.combo, antes?.combo)) validarCombo(p, new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])));
       // o preço conta: o motor cobra qualquer promoção dentro da janela, então baixar o preço abaixo dela é recusado
       if (p.promocao && (!igual(p.promocao, antes?.promocao) || p.precoCentavos !== antes?.precoCentavos)) validarPromocao(p);
+      // por quilo: o código da balança é único entre os por quilo ativos (confere quando ele, ou o ativo, muda)
+      if (p.ficha.porQuilo && p.ativo && !(antes?.ativo && igual(p.ficha.porQuilo.codigoBalanca, antes.ficha.porQuilo?.codigoBalanca))) {
+        exigirCodigoBalancaLivre({ ...p, lojaId }, repo.listarProdutos(db, lojaId));
+      }
       repo.salvarProduto(db, { ...p, lojaId });
     },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },

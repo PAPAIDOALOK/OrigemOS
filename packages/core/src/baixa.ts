@@ -6,6 +6,8 @@ export interface ItemVenda {
   escolhas: Record<string, string[]>; // grupoId -> opcaoIds
   /** insumos que o cliente tirou; ausente = nenhum */
   removidos?: string[];
+  /** só produto por quilo: quanto pesou (a ficha vale para 1 kg, então sai ficha × gramas ÷ 1000); ausente = por unidade */
+  pesoGramas?: number;
 }
 
 /**
@@ -36,10 +38,13 @@ export function calcularBaixa(
   ctx: Contexto,
 ): { movimentos: Movimento[]; avisos: Aviso[] } {
   const componentes = componentesDaUnidade(item);
-  // Soma por insumo, na ordem da primeira aparição.
+  const peso = item.pesoGramas;
+  if (peso !== undefined && !(Number.isInteger(peso) && peso > 0)) throw new Error(`Peso inválido: ${peso}`);
+  // Soma por insumo, na ordem da primeira aparição. Por quilo: multiplica antes de dividir (1000 × 679 ÷ 1000 = 679 exato).
   const totais = new Map<string, number>();
   for (const c of componentes) {
-    totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
+    const q = peso === undefined ? c.quantidade * item.quantidade : (c.quantidade * item.quantidade * peso) / 1000;
+    totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + q);
   }
   return baixarTotais(totais, insumos, saldos, 'venda', referencia, ctx);
 }

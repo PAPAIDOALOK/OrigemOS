@@ -31,6 +31,8 @@ export interface RetratoPreco {
    * Só combinação: o preço base de cada unidade, pelos sabores dela (a parte mais cara ou a média dos `precoCentavos` de
    * balcão), uma entrada por unidade, na ordem de `sabores`. Substitui `precoBaseCentavos` (que fica o do produto, 0);
    * os opcionais continuam em `acrescimoCentavos`, e a unidade não tem promoção nem atacado. Ausente nos outros itens.
+   * Item por quilo: uma entrada só, o preço do peso (o valor da etiqueta de preço, ou o preço do quilo — o da promoção
+   * vigente, que fica em `promocao` — × gramas ÷ 1000); sem atacado nem Leve N.
    */
   precosBasePorUnidadeCentavos?: number[];
 }
@@ -47,6 +49,13 @@ export interface ItemLancado {
    * ausente nos itens comuns e nos eventos antigos.
    */
   sabores?: string[];
+  /** Só produto por quilo: quanto pesou, em gramas (inteiro > 0; `quantidade` é sempre 1). Ausente nos outros itens. */
+  pesoGramas?: number;
+  /**
+   * Só item por quilo lido de uma etiqueta de preço: o valor da etiqueta (centavos), que é o que se cobra; aí o peso é
+   * derivado (valor ÷ preço do quilo × 1000). Ausente nos outros itens.
+   */
+  valorEtiquetaCentavos?: number;
 }
 /** O que o aparelho envia: o retrato é preenchido pelo servidor antes de decidir. */
 export type ItemLancadoEntrada = Omit<ItemLancado, 'retrato'>;

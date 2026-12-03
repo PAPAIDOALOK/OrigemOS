@@ -125,8 +125,11 @@ function baseDa(retrato: RetratoPreco, indice: number): number {
 
 function precoSemGrupo(u: Unidade, contagem: Map<string, number>): { precoCentavos: number; regra: string } {
   const acrescimo = acrescimoDa(u.retrato, u.indice);
-  // combinação: sem promoção nem atacado
-  if (u.retrato.precosBasePorUnidadeCentavos) return { precoCentavos: baseDa(u.retrato, u.indice) + acrescimo, regra: 'Normal' };
+  // combinação e item por quilo: sem atacado (o preço já está no retrato; no por quilo, com a promoção, se valeu)
+  if (u.retrato.precosBasePorUnidadeCentavos) {
+    const promocao = u.item.pesoGramas !== undefined && u.retrato.promocao !== null;
+    return { precoCentavos: baseDa(u.retrato, u.indice) + acrescimo, regra: promocao ? 'Promoção' : 'Normal' };
+  }
   const promocao = u.retrato.promocao && promocaoVigente(u.retrato.promocao, u.item.lancadoEm) ? u.retrato.promocao : null;
   const semFaixa = promocao ? promocao.precoCentavos : u.retrato.precoBaseCentavos;
   const faixa = u.atacado ? faixaAlcancada(u.produto, contagem.get(u.produto.id) ?? 0) : null;
@@ -179,9 +182,9 @@ const maisAntiga = (a: RegraLeveN, b: RegraLeveN): number =>
 const regraUtil = (r: RegraLeveN): boolean =>
   Number.isInteger(r.n) && r.n >= 2 && Number.isInteger(r.precoGrupoCentavos) && r.precoGrupoCentavos >= 0;
 
-/** Candidata da regra: fora de combo, lançada na vigência, com o produto na lista ou a categoria atual na lista. */
+/** Candidata da regra: fora de combo e de item por quilo, lançada na vigência, com o produto ou a categoria atual na lista. */
 const candidata = (r: RegraLeveN, u: Unidade): boolean =>
-  !u.combo && regraVigente(r, u.item.lancadoEm) && (r.produtos.includes(u.produto.id) || r.categorias.includes(u.produto.categoria));
+  !u.combo && u.item.pesoGramas === undefined && regraVigente(r, u.item.lancadoEm) && (r.produtos.includes(u.produto.id) || r.categorias.includes(u.produto.categoria));
 
 /** Regras com o mesmo conjunto de unidades candidatas (o inicial; as que já estão em grupo saem na hora). */
 interface Familia { regras: RegraLeveN[]; unidades: Unidade[]; maisAntiga: RegraLeveN }
@@ -372,9 +375,9 @@ export function calcularConta(
     const produto = produtos.get(item.produtoId);
     if (!produto) throw new Error(`Produto não encontrado: ${item.produtoId}`);
     // eventos antigos não têm retrato: usa o produto atual na hora do lançamento
-    const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm, item.sabores);
+    const retrato = item.retrato ?? retratoDe(produto, item.escolhas, item.escolhasCombo ?? null, produtos, item.lancadoEm, item.sabores, item);
     const atacado = opcoes.atacadoPermitido !== false && (!opcoes.atacado || atacadoValeEm(opcoes.atacado, item.lancadoEm))
-      && tamanhoTemAtacado(produto, item.escolhas);
+      && tamanhoTemAtacado(produto, item.escolhas) && item.pesoGramas === undefined;
     const precosPagos = item.pagas.flatMap((p) => Array(p.quantidade).fill(p) as ItemComanda['pagas']);
     const lista: Unidade[] = [];
     for (let indice = 0; indice < item.quantidade; indice++) {
