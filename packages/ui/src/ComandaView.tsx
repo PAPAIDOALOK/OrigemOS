@@ -2,6 +2,7 @@ import { brutoDaLinha, descontosDaComanda, rotuloLeveN } from '@origem/core';
 import type { Conta, EstadoComanda, Pessoa, Produto, RegraLeveN, UnidadeAberta } from '@origem/core';
 import { reais } from './formato';
 import { BOTAO, textoEscolhas, textoEscolhasCombo, textoRemovidos, textoSabores } from './estilo';
+import { textoPeso } from './QuantoPesou';
 
 export interface AcoesComanda {
   cancelar?: (itemId: string) => void;
@@ -40,6 +41,7 @@ export function textoRegras(unidades: UnidadeAberta[], regras: RegraLeveN[] = []
  * Itens da comanda (com a regra de preço de cada linha), as linhas de desconto, total/pago/restante e só os botões
  * das ações recebidas. As linhas mostram o valor bruto e os descontos subtraem: Σ linhas − Σ descontos = Total. `regras`: as regras Leve N, para o rótulo da vitrine nas linhas.
  * `nomesInsumos`: nome de cada insumo, para o "sem Cebola" da linha (sem ele, o id). Combinação: "½ Batata + ½ Calabresa" na linha.
+ * Por quilo: "0,679 kg × R$ 59,90/kg" na linha.
  */
 export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras, nomesInsumos }: {
   estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; pessoas: Map<string, Pessoa>; acoes: AcoesComanda;
@@ -53,7 +55,7 @@ export function ComandaView({ estado, conta, produtos, pessoas, acoes, regras, n
         {estado.itens.map((i) => {
           const p = produtos.get(i.produtoId);
           const linha = linhas.get(i.id);
-          const detalhe = [textoSabores(i.sabores, i.quantidade, produtos), p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos)]
+          const detalhe = [textoPeso(i, produtos), textoSabores(i.sabores, i.quantidade, produtos), p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, produtos)]
             .filter((t) => t !== '').join(' · ');
           const regra = linha && !i.cancelado ? textoRegras(linha.unidades, regras) : '';
           const texto = (

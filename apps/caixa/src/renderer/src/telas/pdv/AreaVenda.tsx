@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { createMenuSearch, type ItemLancadoEntrada, type Produto } from '@origem/core';
+import { createMenuSearch, lerEtiqueta, pesoPorValor, type Balanca, type ItemLancadoEntrada, type Produto } from '@origem/core';
 import { LancarItem, itemSemEscolhas, msgErro, temEscolhas } from '@origem/ui';
 import { Icone, Logo } from '../../casca/Menu';
 import { emCampo } from './Atalhos';
@@ -15,6 +15,15 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
 }
 
 /**
+ * O item de uma etiqueta de balança lida (produto por quilo, quantidade 1): etiqueta de peso leva `pesoGramas`; de preço,
+ * `valorEtiquetaCentavos` e o peso derivado dele pelo preço do quilo (como o servidor faz).
+ */
+export function itemDaEtiqueta(p: Produto, tipo: 'peso' | 'preco', valor: number): ItemLancadoEntrada {
+  const base = { id: crypto.randomUUID(), produtoId: p.id, quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null };
+  return tipo === 'peso' ? { ...base, pesoGramas: valor } : { ...base, valorEtiquetaCentavos: valor, pesoGramas: pesoPorValor(valor, p.precoCentavos) };
+}
+
+/**
  * Coluna da esquerda do PDV (print `painel caixa`): a barra (busca, ↶, Bipe/Catálogo e os botões de `botoes`)
  * e a área. No Bipe, Enter na busca lança 1 unidade do produto com aquele código; com escolhas obrigatórias,
  * abre a escolha do `LancarItem`. No Catálogo, a grade de produtos por categoria (filtrada pela mesma busca), e Enter
@@ -23,9 +32,12 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
  * `outra`: a faixa que toma o lugar da barra e o que ocupa a área no lugar da venda (Pedidos, Mesas…); a barra e a venda ficam
  * montadas e escondidas, para não perder o que estava sendo lançado.
  * `bloqueado`: uma janela está aberta por cima (nada se bipa). `caixaFechado`: a busca, o ↶ e o Bipe/Catálogo ficam desligados.
+ * Etiqueta de balança (`balancas`): o bipe lança direto o produto por quilo com o peso (ou o valor); etiqueta que não
+ * dá para ler mostra o motivo. Um produto cujo código é exatamente o texto ganha da etiqueta ilegível (como antes).
+ * Produto por quilo bipado pelo próprio código, ou tocado no Catálogo, abre "Quanto pesou?".
  */
-export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false, nomesInsumos }: {
-  produtos: Map<string, Produto>; modo: ModoVenda; aoTrocarModo: () => void;
+export function AreaVenda({ produtos, balancas = [], modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false, nomesInsumos }: {
+  produtos: Map<string, Produto>; balancas?: Balanca[]; modo: ModoVenda; aoTrocarModo: () => void;
   lancar: (itens: ItemLancadoEntrada[]) => Promise<void>;
   buscaRef: RefObject<HTMLInputElement | null>; botoes: ReactNode; outra?: { faixa: ReactNode; conteudo: ReactNode }; aoDevolucao: () => void;
   bloqueado?: boolean; caixaFechado?: boolean;
@@ -60,6 +72,15 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
     const t = textoAgora.current;
     if (bloqueado || caixaFechado || t.trim() === '') return;
     setErro(null);
+    const etiqueta = lerEtiqueta(t, balancas, ativos);
+    if (etiqueta?.ok) {
+      const p = produtos.get(etiqueta.produtoId!);
+      if (p) {
+        mudarTexto('');
+        lancar([itemDaEtiqueta(p, etiqueta.tipo, etiqueta.valor)]).catch((e: unknown) => setErro(msgErro(e)));
+        return;
+      }
+    }
     if (modo === 'catalogo') {
       const achados = buscaCatalogo.search(t).categories.flatMap((c) => c.items as Produto[]);
       if (achados.length !== 1) return; // vários ou nenhum: a grade já mostra
@@ -68,11 +89,12 @@ export function AreaVenda({ produtos, modo, aoTrocarModo, lancar, buscaRef, boto
       return;
     }
     const p = produtoDoCodigo(ativos, t);
-    if (!p) { setErro('Produto não encontrado'); return; }
+    if (!p) { setErro(etiqueta && !etiqueta.ok ? etiqueta.motivo : 'Produto não encontrado'); return; }
     mudarTexto('');
-    // combo com escolhas dentro sempre abre a escolha; combinação sempre (os sabores); produto comum, só com escolha
-    // obrigatória (o tamanho, inclusive). Só ingredientes que dá para tirar não abrem: o bipe lança direto (o "Sem" fica para o toque no Catálogo)
-    lancarUm(p, p.combo ? temEscolhas(p, produtos) : p.ficha.combinacao !== undefined || p.ficha.grupos.some((g) => g.min > 0));
+    // combo com escolhas dentro sempre abre a escolha; combinação sempre (os sabores); por quilo sempre (o peso); produto
+    // comum, só com escolha obrigatória (o tamanho, inclusive). Só ingredientes que dá para tirar não abrem: o bipe lança direto (o "Sem" fica para o toque no Catálogo)
+    lancarUm(p, p.combo ? temEscolhas(p, produtos)
+      : p.ficha.combinacao !== undefined || p.ficha.porQuilo !== undefined || p.ficha.grupos.some((g) => g.min > 0));
   }
 
   async function lancarEscolhido(itens: ItemLancadoEntrada[]) {

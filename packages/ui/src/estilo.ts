@@ -48,10 +48,11 @@ export function textoSabores(sabores: readonly string[] | undefined, quantidade:
 }
 
 /**
- * O preço de um produto para mostrar: o de balcão; na combinação (que não tem preço próprio), "a partir de R$ X" pelos
+ * O preço de um produto para mostrar: o de balcão ("R$ 59,90/kg" no por quilo); na combinação (que não tem preço próprio), "a partir de R$ X" pelos
  * sabores mais baratos de `produtos`, ou '' se não há sabores bastantes (nunca "R$ 0,00").
  */
 export function textoPreco(p: Produto, produtos: Iterable<Produto>): string {
+  if (p.ficha.porQuilo) return `${reais(p.precoCentavos)}/kg`;
   const c = p.ficha.combinacao;
   if (!c) return reais(p.precoCentavos);
   const minimo = precoMinimoDaCombinacao(c, produtos);

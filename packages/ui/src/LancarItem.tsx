@@ -4,6 +4,7 @@ import type { EscolhaComponente, GrupoEscolha, ItemLancadoEntrada, Produto } fro
 import { BuscaProdutos } from './BuscaProdutos';
 import { msgErro, reais } from './formato';
 import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo, textoRemovidos, textoSabores } from './estilo';
+import { gramasDigitadas, PESO_VAZIO, precoDoQuilo, QuantoPesou, textoPeso, type PesoDigitado } from './QuantoPesou';
 
 type Escolhas = Record<string, string[]>;
 
@@ -21,10 +22,10 @@ export function unidadesDoCombo(p: Produto, produtos: Map<string, Produto>): Uni
 
 /**
  * O produto tem algo a escolher: grupos na ficha (o tamanho, inclusive), ingredientes que dá para tirar, os sabores
- * (combinação: sempre) ou, no combo, escolhas em algum produto de dentro.
+ * (combinação: sempre), o peso (por quilo: sempre) ou, no combo, escolhas em algum produto de dentro.
  */
 export function temEscolhas(p: Produto, produtos: Map<string, Produto>): boolean {
-  return p.ficha.grupos.length > 0 || p.ficha.combinacao !== undefined || (p.ficha.removiveis?.length ?? 0) > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
+  return p.ficha.grupos.length > 0 || p.ficha.combinacao !== undefined || p.ficha.porQuilo !== undefined || (p.ficha.removiveis?.length ?? 0) > 0 || unidadesDoCombo(p, produtos).some((u) => (u.produto?.ficha.grupos.length ?? 0) > 0);
 }
 
 /** `escolhasCombo` de `quantidade` combos iguais (um bloco por combo); null se não é combo. */
@@ -129,6 +130,7 @@ const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEsc
  * Combinação: "Parte 1", "Parte 2"… com os sabores (os ativos das categorias marcadas, sem combo nem combinação; o
  * escolhido sai das partes seguintes), depois os opcionais e o preço já calculado; nunca lança direto. A quantidade
  * repete os mesmos sabores em cada unidade.
+ * Por quilo: "Quanto pesou?" (g ou kg, com o preço na hora), sem quantidade (sempre 1); não adiciona sem peso.
  */
 export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta, nomesInsumos }: {
   produtos: Produto[];
@@ -156,6 +158,8 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   const [removidos, setRemovidos] = useState<string[]>([]);
   /** combinação: o sabor de cada parte (null = ainda não escolhido) */
   const [sabores, setSabores] = useState<(string | null)[]>([]);
+  /** por quilo: o peso digitado */
+  const [peso, setPeso] = useState<PesoDigitado>(PESO_VAZIO);
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
   const [carrinho, setCarrinho] = useState<ItemLancadoEntrada[]>(() => carrinhoInicial ?? []);
@@ -171,7 +175,10 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   const candidatos = combinacao ? saboresPossiveis(combinacao, produtos) : [];
   const partes = combinacao ? Array.from({ length: combinacao.partes }, (_, k) => sabores[k] ?? null) : [];
   const parteVazia = partes.indexOf(null);
-  const faltando = parteVazia >= 0 ? `Escolha o sabor da Parte ${parteVazia + 1}`
+  const porQuilo = prod?.ficha.porQuilo !== undefined;
+  const gramas = gramasDigitadas(peso);
+  const faltando = porQuilo && !(gramas > 0) ? 'Informe quanto pesou'
+    : parteVazia >= 0 ? `Escolha o sabor da Parte ${parteVazia + 1}`
     : faltaProprio ? `Escolha ${faltaProprio.min} em ${faltaProprio.nome}`
     : faltaCombo?.g ? `Escolha ${faltaCombo.g.min} em ${faltaCombo.g.nome} (${faltaCombo.u.rotulo})` : null;
 
@@ -182,7 +189,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
       aoLancar([itemSemEscolhas(p, porId)]).catch((e: unknown) => setErro(msgErro(e)));
       return;
     }
-    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setSabores([]); setQuantidade(1); setObservacao(''); setErro(null);
+    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setSabores([]); setPeso(PESO_VAZIO); setQuantidade(1); setObservacao(''); setErro(null);
   }
 
   /** modo imediato: lança agora, sem passar pelo carrinho; volta para a lista se deu certo */
@@ -204,12 +211,14 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
 
   function adicionar() {
     if (!prod || faltando) return;
-    const item: ItemLancadoEntrada = { id: crypto.randomUUID(), produtoId: prod.id, quantidade, escolhas, observacao: observacao.trim(),
+    const item: ItemLancadoEntrada = { id: crypto.randomUUID(), produtoId: prod.id, quantidade: porQuilo ? 1 : quantidade, escolhas, observacao: observacao.trim(),
       escolhasCombo: escolhasDoCombo(prod, porId, escolhasCombo, quantidade),
       // na ordem da ficha; sem nada tirado, o item vai sem o campo (como antes)
       ...(removidos.length > 0 ? { removidos: (prod.ficha.removiveis ?? []).filter((id) => removidos.includes(id)) } : {}),
       // combinação: os mesmos sabores em cada unidade (partes × quantidade)
-      ...(combinacao ? { sabores: Array.from({ length: quantidade }, () => partes as string[]).flat() } : {}) };
+      ...(combinacao ? { sabores: Array.from({ length: quantidade }, () => partes as string[]).flat() } : {}),
+      // por quilo: uma pesagem é um item (quantidade 1)
+      ...(porQuilo ? { pesoGramas: gramas } : {}) };
     if (imediato) { void lancarJa([item]); return; }
     setCarrinho([...carrinho, item]);
     setProd(null);
@@ -240,6 +249,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <h3>{prod.nome}</h3>
           {/* a "linha de explicação" da combinação é a observação do card */}
           {combinacao?.explicacao && <p className="lancar-explicacao" style={{ margin: '0 0 8px', color: 'var(--apagado)' }}>{combinacao.explicacao}</p>}
+          {porQuilo && <QuantoPesou precoKgCentavos={precoDoQuilo(prod)} valor={peso} aoMudar={setPeso} autoFocus />}
           {combinacao && <Partes partes={combinacao.partes} candidatos={candidatos} sabores={partes} aoMudar={setSabores} />}
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
           {combinacao && <PrecoCombinacao produto={prod} candidatos={candidatos} sabores={partes} escolhas={escolhas} />}
@@ -253,11 +263,13 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
                 aoMudar={(e) => setEscolhasCombo((atual) => { const novo = [...atual]; novo[k] = e; return novo; })} />
             </fieldset>
           )))}
-          <div className="quantidade">
-            <button type="button" style={BOTAO} aria-label="Menos" disabled={quantidade <= 1} onClick={() => setQuantidade(quantidade - 1)}>−</button>
-            <output aria-label="Quantidade">{quantidade}</output>
-            <button type="button" style={BOTAO} aria-label="Mais" onClick={() => setQuantidade(quantidade + 1)}>+</button>
-          </div>
+          {!porQuilo && (
+            <div className="quantidade">
+              <button type="button" style={BOTAO} aria-label="Menos" disabled={quantidade <= 1} onClick={() => setQuantidade(quantidade - 1)}>−</button>
+              <output aria-label="Quantidade">{quantidade}</output>
+              <button type="button" style={BOTAO} aria-label="Mais" onClick={() => setQuantidade(quantidade + 1)}>+</button>
+            </div>
+          )}
           <label>Observação
             <input type="text" style={BOTAO} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
           </label>
@@ -273,7 +285,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <ul aria-label="Carrinho">
             {carrinho.map((i) => {
               const p = porId.get(i.produtoId);
-              const detalhe = [textoSabores(i.sabores, i.quantidade, porId), p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
+              const detalhe = [textoPeso(i, porId), textoSabores(i.sabores, i.quantidade, porId), p ? textoEscolhas(p, i.escolhas) : '', textoRemovidos(i.removidos, nomesInsumos), textoEscolhasCombo(i.escolhasCombo, i.quantidade, porId)]
                 .filter((t) => t !== '').join(' · ');
               return (
                 <li key={i.id}>

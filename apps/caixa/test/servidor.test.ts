@@ -292,6 +292,30 @@ describe('comandas pelo celular', () => {
     ]);
   });
 
+  it('por quilo: peso ou valor da etiqueta que não é inteiro positivo: 400; com pesoGramas lança e cobra o peso', async () => {
+    repo.salvarProduto(db, { ...produto(), id: 'picanha', nome: 'Picanha', categoria: 'Açougue', precoCentavos: 5990,
+      ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } });
+    const cab = await logado();
+    await chamar('POST', '/api/comando', { comando: abrir }, cab);
+    let k = 0;
+    for (const extra of [{ pesoGramas: 0 }, { pesoGramas: -5 }, { pesoGramas: 1.5 }, { pesoGramas: '679' }, { pesoGramas: null },
+      { valorEtiquetaCentavos: 0 }, { valorEtiquetaCentavos: 40.5 }, { valorEtiquetaCentavos: '4067' }]) {
+      const r = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: `lp${k++}`,
+        itens: [{ ...item(`ip${k}`), produtoId: 'picanha', ...extra }] } }, cab);
+      expect(r).toEqual({ status: 400, json: { erro: 'Comando inválido' } });
+    }
+    expect(await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'lsem',
+      itens: [{ ...item('isem'), produtoId: 'picanha' }] } }, cab)).toEqual({ status: 422, json: { erro: 'Informe quanto pesou' } });
+    const ok = await chamar('POST', '/api/comando', { comando: { tipo: 'lancar', comandaId: 'c1', loteId: 'lok',
+      itens: [{ ...item('iok'), produtoId: 'picanha', pesoGramas: 679 }] } }, cab);
+    expect(ok.status).toBe(200);
+    expect((await chamar('POST', '/api/conferencia/c1', {}, cab)).status).toBe(200);
+    const linha = db.get<{ conteudo: Uint8Array }>("SELECT conteudo FROM fila_impressao WHERE papel = 'caixa'");
+    expect(JSON.parse(new TextDecoder().decode(linha!.conteudo)).linhas).toEqual([
+      { quantidade: 1, nome: 'Picanha', totalCentavos: 4067, peso: '0,679 kg × R$ 59,90/kg' },
+    ]);
+  });
+
   it('combinação: sabores que não é lista de texto: 400; celular antigo sem sabores recebe o erro dos sabores', async () => {
     repo.salvarProduto(db, { ...produto(), id: 'batata', nome: 'Batata', categoria: 'Porções', precoCentavos: 3000 });
     repo.salvarProduto(db, { ...produto(), id: 'calabresa', nome: 'Calabresa', categoria: 'Porções', precoCentavos: 3500 });

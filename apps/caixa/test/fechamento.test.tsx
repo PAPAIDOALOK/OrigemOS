@@ -272,3 +272,17 @@ describe('Fechamento', () => {
     expect((b![0] as { pagamentoId: string }).pagamentoId).toBe((a![0] as { pagamentoId: string }).pagamentoId);
   });
 });
+
+describe('Fechamento: por quilo', () => {
+  it('pagar por itens: a linha da pesagem mostra o peso', async () => {
+    const user = userEvent.setup();
+    const picanha = { ...prod('picanha', 'Picanha', 5990), ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } };
+    const ps = new Map([...produtos, ['picanha', picanha]]);
+    const estado = comanda([{ ...item('k1', 'picanha', 1), pesoGramas: 679,
+      retrato: { precoBaseCentavos: 5990, promocao: null, combo: null, acrescimoCentavos: 0, precosBasePorUnidadeCentavos: [4067] } }]);
+    const c = conta([{ itemId: 'k1', quantidadeAberta: 1, precoUnitarioCentavos: 4067, totalAbertoCentavos: 4067, totalPagoPorItemCentavos: 0 }], 4067, 0);
+    render(<Fechamento estado={estado} conta={c} produtos={ps} recarregar={async () => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Pagar por itens' }));
+    expect(await screen.findByLabelText('Quantidade de Picanha (0,679 kg × R$ 59,90/kg)')).toBeTruthy();
+  });
+});

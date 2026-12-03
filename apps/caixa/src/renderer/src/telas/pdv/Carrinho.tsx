@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, saboresPorUnidade, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
-import { msgErro, reais, textoEscolhasCombo, textoRegras, textoRemovidos, textoSabores } from '@origem/ui';
+import { gramasDigitadas, msgErro, precoDoQuilo, QuantoPesou, reais, textoDasGramas, textoEscolhasCombo, textoPeso, textoRegras, textoRemovidos, textoSabores, type PesoDigitado } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
 import { ClienteDaComanda } from '../clientes/ParaQuemFicaAConta';
@@ -24,7 +24,8 @@ function chaveDosSabores(i: ItemDaComanda): string {
 }
 
 const chaveDe = (i: ItemDaComanda): string => {
-  if (i.escolhasCombo !== null) return `item:${i.id}`; // combo: cada lançamento é uma linha
+  // combo e por quilo: cada lançamento é uma linha (cada pesagem é a sua)
+  if (i.escolhasCombo !== null || i.pesoGramas !== undefined) return `item:${i.id}`;
   const escolhas = Object.keys(i.escolhas).sort().map((g) => [g, [...(i.escolhas[g] ?? [])].sort()]);
   // combinação: os mesmos sabores na mesma ordem (½ Batata + ½ Calabresa ≠ ½ Calabresa + ½ Batata, a 1ª parte é outra)
   const sabores = chaveDosSabores(i);
@@ -33,6 +34,8 @@ const chaveDe = (i: ItemDaComanda): string => {
 
 function detalheDe(p: Produto | undefined, i: ItemDaComanda, produtos: Map<string, Produto>, nomesInsumos: Map<string, string>): string {
   const nomes: string[] = [];
+  const peso = textoPeso(i, produtos);
+  if (peso) nomes.push(peso);
   const sabores = textoSabores(i.sabores, i.quantidade, produtos);
   if (sabores) nomes.push(sabores);
   for (const g of p?.ficha.grupos ?? []) {
@@ -290,8 +293,87 @@ function maisSabores(i: ItemDaComanda, n: number): string[] {
 /**
  * `*` Mudar quantidade da última linha: para mais, lança as unidades que faltam (iguais à linha);
  * para menos, cancela lançamentos inteiros dela (com motivo e PIN, como cancelar item). Se não dá, diz o motivo.
+ * Linha por quilo: muda o peso (`MudarPeso`).
  */
-export function MudarQuantidade({ venda, linha, aoFechar }: { venda: VendaBalcao; linha: LinhaCarrinho; aoFechar: () => void }) {
+export function MudarQuantidade({ venda, linha, produtos, aoFechar }: {
+  venda: VendaBalcao; linha: LinhaCarrinho; produtos?: Map<string, Produto>; aoFechar: () => void;
+}) {
+  const modelo = linha.itens[linha.itens.length - 1];
+  if (modelo?.pesoGramas !== undefined) return <MudarPeso venda={venda} linha={linha} item={modelo} produtos={produtos ?? new Map()} aoFechar={aoFechar} />;
+  return <MudarUnidades venda={venda} linha={linha} aoFechar={aoFechar} />;
+}
+
+export const MSG_ETIQUETA_DE_PRECO = 'Item de etiqueta de preço não muda o peso';
+
+/**
+ * `*` numa pesagem: "Quanto pesou?" com o peso de agora; confirmar cancela a pesagem (motivo `Peso mudou`; o PIN do
+ * gerente só se ela já saiu na cozinha) e lança a nova, com o mesmo produto, escolhas e observação. A etiqueta de preço
+ * não muda o peso (o valor dela é o que se cobra).
+ */
+function MudarPeso({ venda, linha, item, produtos, aoFechar }: {
+  venda: VendaBalcao; linha: LinhaCarrinho; item: ItemDaComanda; produtos: Map<string, Produto>; aoFechar: () => void;
+}) {
+  const { ex, cancelarTodos } = useCancelarLancamentos(venda);
+  const [peso, setPeso] = useState<PesoDigitado>({ texto: textoDasGramas(item.pesoGramas ?? 0, 'kg'), unidade: 'kg' });
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const p = produtos.get(item.produtoId);
+  const etiqueta = item.valorEtiquetaCentavos !== undefined;
+
+  async function confirmar(e: FormEvent) {
+    e.preventDefault();
+    if (ocupado) return;
+    setErro(null);
+    const gramas = gramasDigitadas(peso);
+    if (!(gramas > 0)) { setErro('Informe quanto pesou'); return; }
+    if (gramas === item.pesoGramas) { aoFechar(); return; }
+    setOcupado(true);
+    try {
+      if (!(await cancelarTodos([item], { motivo: 'Peso mudou', pin: pin.trim() === '' ? undefined : pin.trim() }))) return;
+      await venda.lancar([{
+        id: crypto.randomUUID(), produtoId: item.produtoId, quantidade: 1, escolhas: structuredClone(item.escolhas),
+        observacao: item.observacao, escolhasCombo: null, ...(item.removidos ? { removidos: [...item.removidos] } : {}), pesoGramas: gramas,
+      }]);
+      aoFechar();
+    } catch (err) {
+      setErro(msgErro(err));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="pdv-fundo-janela" onMouseDown={(e) => { if (e.target === e.currentTarget) aoFechar(); }}>
+      <div className="pdv-janela pdv-janela-pequena tela" role="dialog" aria-modal="true" aria-labelledby="janela-peso-titulo">
+        <button type="button" className="pdv-janela-x" aria-label="Fechar" onClick={aoFechar}>×</button>
+        <h2 id="janela-peso-titulo" className="pdv-janela-titulo">Mudar o peso</h2>
+        <p className="pdv-janela-linha"><strong>{linha.nome}</strong>{linha.detalhe && ` (${linha.detalhe})`}</p>
+        {etiqueta ? (
+          <>
+            <p className="erro">{MSG_ETIQUETA_DE_PRECO}</p>
+            <div className="acoes"><button type="button" onClick={aoFechar}>Voltar</button></div>
+          </>
+        ) : (
+          <form className="form" onSubmit={(e) => void confirmar(e)}>
+            <QuantoPesou precoKgCentavos={p ? precoDoQuilo(p) : 0} valor={peso} aoMudar={setPeso} autoFocus />
+            <label>PIN do gerente (se o item já saiu na cozinha)
+              <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
+            </label>
+            <div className="acoes">
+              <button type="submit" className="primario" disabled={ocupado}>Confirmar</button>
+              <button type="button" onClick={aoFechar}>Voltar</button>
+            </div>
+          </form>
+        )}
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {ex.erro && <p className="erro" role="alert">{ex.erro}</p>}
+      </div>
+    </div>
+  );
+}
+
+function MudarUnidades({ venda, linha, aoFechar }: { venda: VendaBalcao; linha: LinhaCarrinho; aoFechar: () => void }) {
   const { ex, cancelarTodos } = useCancelarLancamentos(venda);
   const [texto, setTexto] = useState(String(linha.quantidade));
   const [erro, setErro] = useState<string | null>(null);

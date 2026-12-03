@@ -100,6 +100,8 @@ export function pedirConferencia(
 const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const ehTexto = (x: unknown): x is string => typeof x === 'string';
 const ehNumero = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+/** inteiro maior que 0, ou ausente (campo opcional) */
+const inteiroPositivoOuAusente = (x: unknown): boolean => x === undefined || (typeof x === 'number' && Number.isInteger(x) && x > 0);
 const textoOuNulo = (x: unknown): boolean => x === null || ehTexto(x);
 const listaDe = (x: unknown, ok: (i: Record<string, unknown>) => boolean): boolean => Array.isArray(x) && x.every((i) => ehObjeto(i) && ok(i));
 
@@ -118,7 +120,9 @@ const REGRAS: Record<Comando['tipo'], { textos: string[]; ok?: (c: Record<string
       // o que o cliente tirou: opcional (o celular antigo não manda)
       && (i['removidos'] === undefined || (Array.isArray(i['removidos']) && i['removidos'].every(ehTexto)))
       // os sabores da combinação: opcional (o celular antigo não manda; o core recusa a combinação sem eles)
-      && (i['sabores'] === undefined || (Array.isArray(i['sabores']) && i['sabores'].every(ehTexto)))),
+      && (i['sabores'] === undefined || (Array.isArray(i['sabores']) && i['sabores'].every(ehTexto)))
+      // por quilo: o peso (g) e o valor da etiqueta de preço (centavos), inteiros > 0; opcionais (o core exige no produto por quilo)
+      && inteiroPositivoOuAusente(i['pesoGramas']) && inteiroPositivoOuAusente(i['valorEtiquetaCentavos'])),
   },
   cancelar_item: { textos: ['itemId', 'motivo'] },
   transferir: {

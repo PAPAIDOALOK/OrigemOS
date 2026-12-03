@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Conta, EstadoComanda, ItemLancadoEntrada, Produto } from '@origem/core';
+import type { Balanca, Conta, EstadoComanda, ItemLancadoEntrada, Produto } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import { useAtualizar, useComanda, useExecutor } from './comum';
 
@@ -86,8 +86,9 @@ export function useVendaBalcao(): VendaBalcao {
 }
 
 /** Os produtos da loja (todos, inclusive os desativados, para mostrar o nome do que já foi lançado). */
-export function useProdutosDaVenda(): { produtos: Map<string, Produto>; erro: string | null } {
+export function useProdutosDaVenda(): { produtos: Map<string, Produto>; balancas: Balanca[]; erro: string | null } {
   const [produtos, setProdutos] = useState<Map<string, Produto>>(new Map());
+  const [balancas, setBalancas] = useState<Balanca[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   useAtualizar(async () => {
     try {
@@ -96,6 +97,12 @@ export function useProdutosDaVenda(): { produtos: Map<string, Produto>; erro: st
     } catch (e) {
       setErro(msgErro(e));
     }
+    // as balanças ativas, para ler as etiquetas no bipe; sem elas, o bipe só acha produto pelo código (nunca trava a venda)
+    try {
+      setBalancas(await window.api.listarBalancas());
+    } catch {
+      setBalancas((b) => (b.length === 0 ? b : []));
+    }
   }, null);
-  return { produtos, erro };
+  return { produtos, balancas, erro };
 }

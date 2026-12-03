@@ -84,7 +84,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
   const [focarBusca, setFocarBusca] = useState(0);
   const [cheia, trocarTelaCheia] = useTelaCheia();
   const venda = useVendaBalcao();
-  const { produtos, erro: erroProdutos } = useProdutosDaVenda();
+  const { produtos, balancas, erro: erroProdutos } = useProdutosDaVenda();
   const regras = useRegrasLeveN();
   const nomesInsumos = useNomesInsumos();
   const buscaRef = useRef<HTMLInputElement | null>(null);
@@ -150,7 +150,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
         <section className="pdv-esquerda" aria-label="Venda">
           <div className="pdv-aviso"><AvisoImpressao aoAbrir={() => setVista('pedidos')} /></div>
           {erroProdutos && <p className="erro" role="alert">{erroProdutos}</p>}
-          <AreaVenda produtos={produtos} modo={modo} aoTrocarModo={trocarModo}
+          <AreaVenda produtos={produtos} balancas={balancas} modo={modo} aoTrocarModo={trocarModo}
             lancar={venda.lancar} buscaRef={buscaRef} outra={outra} aoDevolucao={() => setJanela('devolucao')}
             bloqueado={janela !== null} caixaFechado={caixaFechado} nomesInsumos={nomesInsumos}
             botoes={(
@@ -168,7 +168,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
       {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}
       {janela === 'fechamento' && <JanelaFechamento venda={venda} produtos={produtos} aoFechar={fechar} />}
       {janela === 'cancelar' && temVenda && <JanelaCancelarVenda venda={venda} aoFechar={fechar} />}
-      {janela === 'quantidade' && ultimaLinha && <MudarQuantidade venda={venda} linha={ultimaLinha} aoFechar={fechar} />}
+      {janela === 'quantidade' && ultimaLinha && <MudarQuantidade venda={venda} linha={ultimaLinha} produtos={produtos} aoFechar={fechar} />}
       {janela === 'ajuda' && <JanelaAjuda aoFechar={fechar} />}
       {janela === 'preco' && <JanelaConsultarPreco produtos={produtos} aoFechar={fechar} />}
       {janela === 'receber' && <JanelaContasAReceber aoFechar={fechar} aoAbrirCliente={(id) => aoAbrirModulo('clientes', { clienteId: id })} />}

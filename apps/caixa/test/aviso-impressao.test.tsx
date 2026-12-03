@@ -100,3 +100,15 @@ describe('tela Cozinha: combinação', () => {
       + '3x Meio a meio (½ A + ½ B · ½ C + ½ D · ½ A + ½ B)')).toBeTruthy();
   });
 });
+
+describe('tela Cozinha: por quilo', () => {
+  it('o detalhe mostra o peso do item', async () => {
+    (window as unknown as { api: unknown }).api = {
+      filaImpressao: vi.fn(async () => [linha('p1', { conteudo: { tipo: 'pedido', comanda: 'Mesa 1', garcom: 'Ana', hora: '', itens: [
+        { produto: 'Picanha', quantidade: 1, escolhas: [], peso: '0,679 kg × R$ 59,90/kg', observacao: '' },
+      ] } })]),
+    };
+    render(<Cozinha />);
+    expect(await screen.findByText('1x Picanha (0,679 kg × R$ 59,90/kg)')).toBeTruthy();
+  });
+});

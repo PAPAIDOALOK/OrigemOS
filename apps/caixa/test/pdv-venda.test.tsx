@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ConfigAtacado, Conta, EstadoComanda, Produto } from '@origem/core';
+import { montarEtiqueta, type Balanca, type ConfigAtacado, type Conta, type EstadoComanda, type Produto } from '@origem/core';
 import { App } from '../src/renderer/src/App';
 import { Pdv } from '../src/renderer/src/telas/pdv/Pdv';
 import { paraCancelar, seloAtacado } from '../src/renderer/src/telas/pdv/Carrinho';
@@ -37,7 +37,9 @@ const comanda = (id: string, itens: Item[] = [], abertaEm = '2026-01-01T10:00:00
   itens, pagamentos: [], final: null, descontos: [],
 });
 /** o preço de cada unidade; combinação (mais cara de 2 partes): o maior preço entre os sabores da unidade */
-const precosDasUnidades = (i: Item): number[] => Array.from({ length: i.quantidade }, (_, k) => (i.sabores
+const precosDasUnidades = (i: Item): number[] => Array.from({ length: i.quantidade }, (_, k) => (i.pesoGramas !== undefined
+  ? i.valorEtiquetaCentavos ?? Math.floor(((preco.get(i.produtoId) ?? 0) * i.pesoGramas + 500) / 1000)
+  : i.sabores
   ? Math.max(...i.sabores.slice(k * 2, k * 2 + 2).map((s) => preco.get(s) ?? 0))
   : preco.get(i.produtoId) ?? 0));
 const contaDe = (c: EstadoComanda): Conta => {
@@ -70,9 +72,12 @@ function aplicar(cmd: Record<string, unknown>, pin?: string) {
   switch (cmd['tipo']) {
     case 'abrir': banco.set(id, comanda(id, [], new Date().toISOString())); break;
     case 'lancar': {
-      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[]; sabores?: string[] }[])
+      const novos = (cmd['itens'] as { id: string; produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[]; sabores?: string[];
+        pesoGramas?: number; valorEtiquetaCentavos?: number }[])
         .map((i) => ({ ...item(i.id, i.produtoId, i.quantidade, i.escolhas), ...(i.removidos ? { removidos: i.removidos } : {}),
-          ...(i.sabores ? { sabores: i.sabores } : {}) }));
+          ...(i.sabores ? { sabores: i.sabores } : {}),
+          ...(i.pesoGramas !== undefined ? { pesoGramas: i.pesoGramas } : {}),
+          ...(i.valorEtiquetaCentavos !== undefined ? { valorEtiquetaCentavos: i.valorEtiquetaCentavos } : {}) }));
       banco.set(id, { ...c!, itens: [...c!.itens, ...novos] });
       break;
     }
@@ -899,5 +904,114 @@ describe('combo e regras no PDV', () => {
     });
     await abrirPdv();
     expect(await within(carrinho()).findByText('Leve 3 por R$ 25')).toBeTruthy();
+  });
+});
+
+describe('venda no PDV: por quilo', () => {
+  const picanha = produto('picanha', 'Picanha', 5990, { codigo: '444', categoria: 'Açougue',
+    ficha: { fixos: [{ insumoId: 'pic-g', quantidade: 1000 }], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } });
+  const balanca = (id: string, tipo: Balanca['tipo'], prefixo: string, digitos: 4 | 5 | 6): Balanca => ({
+    id, lojaId: 'origem', nome: id, marca: 'Toledo', modelo: 'Prix 4 Uno', tipo, prefixo, digitos, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
+  const comBalancas = () => {
+    preco.set('picanha', 5990);
+    const listarBalancas = vi.fn(async () => [balanca('peso', 'peso', '2', 6), balanca('preco', 'preco', '21', 5)]);
+    return Object.assign(instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, picanha]), listarBalancas }), { listarBalancas });
+  };
+  const lancamentos = (api: ReturnType<typeof instalar>) => cmds(api).filter((c) => c['tipo'] === 'lancar');
+  const linhas = () => within(within(carrinho()).getByRole('list', { name: 'Itens do carrinho' })).getAllByRole('listitem').map((l) => l.textContent);
+
+  it('bipar a etiqueta de peso lança direto com o peso; duas pesagens ficam em duas linhas', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'picanha', quantidade: 1, pesoGramas: 679 }] });
+    expect((lancamentos(api).at(-1)!['itens'] as Record<string, unknown>[])[0]).not.toHaveProperty('valorEtiquetaCentavos');
+    expect(busca().value).toBe('');
+    await bipar(user, '2000109006796');
+    await waitFor(() => expect(linhas()).toHaveLength(2));
+    expect(linhas()).toEqual(['1xPicanha0,679 kg × R$ 59,90/kgR$ 40,67', '1xPicanha0,679 kg × R$ 59,90/kgR$ 40,67']);
+  });
+
+  it('etiqueta de preço: lança com o valor da etiqueta e o peso derivado', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, montarEtiqueta({ prefixo: '21', digitos: 5 }, 109, 4067));
+    await within(carrinho()).findByText('Picanha');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'picanha', quantidade: 1, valorEtiquetaCentavos: 4067, pesoGramas: 679 }] });
+  });
+
+  it('etiqueta com dígito errado ou de produto que não existe mostra o motivo e não lança', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006797');
+    expect((await screen.findByRole('alert')).textContent).toBe('Etiqueta com dígito verificador errado');
+    await user.clear(busca());
+    await bipar(user, montarEtiqueta({ prefixo: '2', digitos: 6 }, 555, 100));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Nenhum produto da balança com o código 555'));
+    expect(lancamentos(api)).toEqual([]);
+  });
+
+  it('um produto com código de 13 dígitos começando com 2 continua sendo vendido pelo código', async () => {
+    const api = comBalancas();
+    const pao = produto('pao', 'Pão', 100, { codigo: '2000109006797' });
+    api.listarProdutos.mockResolvedValue([...PRODUTOS, picanha, pao]);
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006797');
+    await within(carrinho()).findByText('Pão');
+  });
+
+  it('bipar o código do produto ou tocar nele no Catálogo abre "Quanto pesou?"', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await bipar(user, '444');
+    expect(await screen.findByRole('group', { name: 'Quanto pesou?' })).toBeTruthy();
+    expect(lancamentos(api)).toEqual([]);
+    await user.type(screen.getByRole('textbox', { name: 'Peso' }), '0,5');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 29,95');
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await within(carrinho()).findByText('Picanha');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'picanha', quantidade: 1, pesoGramas: 500 }] });
+    await user.keyboard('{F2}');
+    await user.click(screen.getByRole('button', { name: 'Picanha' }));
+    expect(screen.getByRole('group', { name: 'Quanto pesou?' })).toBeTruthy();
+    expect(lancamentos(api)).toHaveLength(1);
+  });
+
+  it('* num item por quilo muda o peso: cancela a pesagem e lança a nova', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar o peso' });
+    const campo = within(janela).getByRole('textbox', { name: 'Peso' }) as HTMLInputElement;
+    expect(campo.value).toBe('0,679');
+    await user.clear(campo);
+    await user.type(campo, '0,7{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const antigo = (lancamentos(api)[0]!['itens'] as { id: string }[])[0]!.id;
+    expect(cmds(api).filter((c) => c['tipo'] === 'cancelar_item')).toEqual([expect.objectContaining({ itemId: antigo, motivo: 'Peso mudou' })]);
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'picanha', quantidade: 1, pesoGramas: 700 }] });
+    await waitFor(() => expect(linhas()).toEqual(['1xPicanha0,700 kg × R$ 59,90/kgR$ 41,93']));
+  });
+
+  it('* num item de etiqueta de preço não muda o peso', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, montarEtiqueta({ prefixo: '21', digitos: 5 }, 109, 4067));
+    await within(carrinho()).findByText('Picanha');
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar o peso' });
+    expect(within(janela).getByText('Item de etiqueta de preço não muda o peso')).toBeTruthy();
+    expect(within(janela).queryByRole('textbox', { name: 'Peso' })).toBeNull();
   });
 });

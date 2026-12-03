@@ -256,3 +256,24 @@ describe('Comandas: comanda por nome', () => {
     expect(cmds()).toEqual([{ tipo: 'renomear', comandaId: 'n1', nome: 'walter cavalo' }]);
   });
 });
+
+describe('Comandas (Mesas): por quilo', () => {
+  it('um produto por quilo abre "Quanto pesou?" e lança com pesoGramas', async () => {
+    const picanha: Produto = { ...lata, id: 'picanha', nome: 'Picanha', categoria: 'Açougue', precoCentavos: 5990,
+      ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } };
+    instalar({ listarProdutos: vi.fn(async () => [lata, picanha]) });
+    const user = userEvent.setup();
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    await user.click(await screen.findByRole('button', { name: /Picanha/ }));
+    expect(screen.getByRole('group', { name: 'Quanto pesou?' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'g' }));
+    await user.type(screen.getByRole('textbox', { name: 'Peso' }), '350');
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(cmds().some((c) => c['tipo'] === 'lancar')).toBe(true));
+    expect(cmds().find((c) => c['tipo'] === 'lancar')).toMatchObject({
+      comandaId: 'c1', itens: [expect.objectContaining({ produtoId: 'picanha', quantidade: 1, pesoGramas: 350 })],
+    });
+  });
+});

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { Insumo, Saldo } from '@origem/core';
+import type { Insumo, Produto, Saldo } from '@origem/core';
 import { fmtNum, msgErro, textoSaldo } from '../formato';
 import { SubAbas } from './BarraEstoque';
+import { textoKg } from './balanca/PorPesoPartes';
 
 const SUBABAS = ['Tudo', 'Produtos', 'Insumos', 'Fabricação própria', 'Balança'] as const;
 type SubAba = (typeof SUBABAS)[number];
@@ -25,36 +26,64 @@ export function situacaoDoInsumo(i: Insumo, s: Saldo | undefined): Situacao | nu
   return saldo < i.estoqueMinimo ? 'abaixo' : null;
 }
 
-interface Item { insumo: Insumo; saldo: Saldo | undefined; situacao: Situacao }
+interface Item { id: string; nome: string; saldo: string; minimo: string; situacao: Situacao }
 
-/** Aba Precisa de atenção: o que atingiu o mínimo do cadastro, na ordem em que pede ação (zerados, abaixo, no mínimo). */
+const ordenar = (lista: Item[]): Item[] =>
+  lista.sort((a, b) => ORDEM[a.situacao] - ORDEM[b.situacao] || a.nome.localeCompare(b.nome, 'pt-BR'));
+
+/**
+ * Os produtos por quilo ativos cujo insumo (o da ficha de 1 kg) atingiu o mínimo, pela mesma regra dos insumos; o
+ * saldo e o mínimo em kg.
+ */
+export function produtosPorQuiloNoMinimo(produtos: Produto[], insumos: Map<string, Insumo>, saldos: Map<string, Saldo>): Item[] {
+  const lista: Item[] = [];
+  for (const p of produtos) {
+    if (!p.ativo || !p.ficha.porQuilo) continue;
+    const insumo = insumos.get(p.ficha.fixos[0]?.insumoId ?? '');
+    if (!insumo) continue;
+    const saldo = saldos.get(insumo.id);
+    const situacao = situacaoDoInsumo(insumo, saldo);
+    if (situacao) {
+      lista.push({ id: p.id, nome: p.nome, saldo: `${textoKg(saldo?.principal ?? 0)} kg`, minimo: `Mínimo ${textoKg(insumo.estoqueMinimo)} kg`, situacao });
+    }
+  }
+  return ordenar(lista);
+}
+
+/**
+ * Aba Precisa de atenção: o que atingiu o mínimo do cadastro, na ordem em que pede ação (zerados, abaixo, no mínimo).
+ * Tudo e Insumos: os insumos; Balança: os produtos por quilo (pelo insumo deles).
+ */
 export function AbaAtencao() {
   const [subaba, setSubaba] = useState<SubAba>('Tudo');
   const [itens, setItens] = useState<Item[] | null>(null);
+  const [porQuilo, setPorQuilo] = useState<Item[]>([]);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
-    Promise.all([window.api.listarInsumos(), window.api.saldos()]).then(
-      ([is, ss]) => {
+    Promise.all([window.api.listarInsumos(), window.api.saldos(), Promise.resolve().then(() => window.api.listarProdutos()).catch(() => [] as Produto[])]).then(
+      ([is, ss, ps]) => {
         if (!vivo) return;
         const saldos = new Map(ss.map((s) => [s.insumoId, s]));
         const lista: Item[] = [];
         for (const insumo of is) {
           const saldo = saldos.get(insumo.id);
           const situacao = situacaoDoInsumo(insumo, saldo);
-          if (situacao) lista.push({ insumo, saldo, situacao });
+          if (situacao) {
+            lista.push({ id: insumo.id, nome: insumo.nome, saldo: textoSaldo(insumo, saldo), minimo: `Mínimo ${fmtNum(insumo.estoqueMinimo)}`, situacao });
+          }
         }
-        lista.sort((a, b) => ORDEM[a.situacao] - ORDEM[b.situacao] || a.insumo.nome.localeCompare(b.insumo.nome, 'pt-BR'));
-        setItens(lista);
+        setItens(ordenar(lista));
+        setPorQuilo(produtosPorQuiloNoMinimo(ps, new Map(is.map((i) => [i.id, i])), saldos));
       },
       (e: unknown) => { if (vivo) setErro(msgErro(e)); },
     );
     return () => { vivo = false; };
   }, []);
 
-  // o mínimo só existe nos insumos do Origem: as outras sub-abas ficam sem itens
-  const lista = subaba === 'Tudo' || subaba === 'Insumos' ? (itens ?? []) : [];
+  // o mínimo só existe nos insumos do Origem (Balança: os produtos por quilo, pelo insumo deles); as outras sub-abas ficam sem itens
+  const lista = subaba === 'Tudo' || subaba === 'Insumos' ? (itens ?? []) : subaba === 'Balança' ? porQuilo : [];
   const conta = (s: Situacao) => lista.filter((it) => it.situacao === s).length;
 
   return (
@@ -80,11 +109,11 @@ export function AbaAtencao() {
         <div className="est-vazio est-ok">Nada precisa de atenção agora: nenhum item no piso.</div>
       ) : (
         <ul className="est-atencao-lista">
-          {lista.map(({ insumo, saldo, situacao }) => (
-            <li key={insumo.id} className={`est-atencao-item ${situacao}`}>
-              <span className="est-atencao-nome">{insumo.nome}</span>
-              <span className="est-atencao-saldo">{textoSaldo(insumo, saldo)}</span>
-              <span className="est-apagado">{`Mínimo ${fmtNum(insumo.estoqueMinimo)}`}</span>
+          {lista.map(({ id, nome, saldo, minimo, situacao }) => (
+            <li key={id} className={`est-atencao-item ${situacao}`}>
+              <span className="est-atencao-nome">{nome}</span>
+              <span className="est-atencao-saldo">{saldo}</span>
+              <span className="est-apagado">{minimo}</span>
               <span className={`est-selo${situacao === 'no-minimo' ? ' neutro' : ''}`}>{ROTULO[situacao]}</span>
             </li>
           ))}

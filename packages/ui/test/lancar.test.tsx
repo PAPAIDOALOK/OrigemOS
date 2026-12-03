@@ -466,3 +466,69 @@ describe('LancarItem: combinação (Parte 1, Parte 2…)', () => {
     expect(textoPreco(agua, todos)).toBe('R$ 5,00');
   });
 });
+
+describe('LancarItem: por quilo (Quanto pesou?)', () => {
+  const picanha: Produto = {
+    ...agua, id: 'picanha', nome: 'Picanha', categoria: 'Açougue', precoCentavos: 5990,
+    ficha: { fixos: [{ insumoId: 'pic-g', quantidade: 1000 }], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } },
+  };
+  const peso = () => screen.getByRole('textbox', { name: 'Peso' }) as HTMLInputElement;
+
+  it('temEscolhas: o produto por quilo sempre pede o peso', () => {
+    expect(temEscolhas(picanha, new Map())).toBe(true);
+  });
+
+  it('abre "Quanto pesou?" em kg (aceita "0,679"), mostra R$ 59,90/kg e o preço ao vivo; sem quantidade; não adiciona com 0', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[picanha, agua]} aoLancar={aoLancar} />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    expect(screen.getByRole('group', { name: 'Quanto pesou?' })).toBeTruthy();
+    expect(screen.getByText('R$ 59,90/kg')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'kg' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByLabelText('Quantidade')).toBeNull();
+    const adicionar = screen.getByRole('button', { name: 'Adicionar' }) as HTMLButtonElement;
+    expect(adicionar.disabled).toBe(true);
+    expect(screen.getByText('Informe quanto pesou')).toBeTruthy();
+    await u.type(peso(), '0');
+    expect(adicionar.disabled).toBe(true);
+    await u.clear(peso());
+    await u.type(peso(), '0,679');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 40,67');
+    expect(adicionar.disabled).toBe(false);
+    await u.click(adicionar);
+    expect(screen.getByRole('list', { name: 'Carrinho' }).textContent).toContain('1x Picanha (0,679 kg × R$ 59,90/kg)');
+    await u.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(aoLancar.mock.calls[0]![0]).toEqual([expect.objectContaining({ produtoId: 'picanha', quantidade: 1, pesoGramas: 679 })]);
+  });
+
+  it('em gramas: "679" g dá o mesmo; trocar a unidade converte o número', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[picanha]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    expect(aoLancar).not.toHaveBeenCalled(); // por quilo nunca lança direto
+    await u.click(screen.getByRole('button', { name: 'g' }));
+    await u.type(peso(), '679');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 40,67');
+    await u.click(screen.getByRole('button', { name: 'kg' }));
+    expect(peso().value).toBe('0,679');
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0]).toEqual([expect.objectContaining({ produtoId: 'picanha', quantidade: 1, pesoGramas: 679 })]);
+  });
+
+  it('promoção vigente: o preço do quilo é o da promoção', async () => {
+    const u = userEvent.setup();
+    const promo: Produto = { ...picanha, promocao: { precoCentavos: 4990, inicio: '2026-01-01T00:00:00Z', fim: '2099-01-01T00:00:00Z' } };
+    render(<LancarItem produtos={[promo]} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    expect(screen.getByText('R$ 49,90/kg')).toBeTruthy();
+    await u.type(peso(), '1');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 49,90');
+  });
+
+  it('textoPreco: por quilo mostra "R$ 59,90/kg"', () => {
+    expect(textoPreco(picanha, [picanha])).toBe('R$ 59,90/kg');
+  });
+});

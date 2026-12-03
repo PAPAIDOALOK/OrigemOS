@@ -62,7 +62,7 @@ function detalhe(i: ItemFila): string {
     const porUnidade = x.sabores ?? [];
     const sabores = (porUnidade.every((t) => t === porUnidade[0]) ? porUnidade.slice(0, 1) : porUnidade).join(' · ');
     const sem = (x.removidos ?? []).map((n) => `sem ${n}`).join(', ');
-    const detalhe = [sabores, sem].filter((t) => t !== '').join(', ');
+    const detalhe = [x.peso ?? '', sabores, sem].filter((t) => t !== '').join(', ');
     return `${x.quantidade}x ${x.produto}${detalhe ? ` (${detalhe})` : ''}`;
   }).join(', ');
 }

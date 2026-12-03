@@ -246,6 +246,29 @@ describe('app do garçom: combinação', () => {
   });
 });
 
+describe('app do garçom: por quilo', () => {
+  const picanha: Produto = { ...lata, id: 'picanha', nome: 'Picanha', categoria: 'Açougue', precoCentavos: 5990,
+    ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } };
+
+  it('"Quanto pesou?": lança com pesoGramas; sem conexão, o pendente mostra "0,679 kg × R$ 59,90/kg"', async () => {
+    comandaImpressa();
+    srv.s.produtos = [lata, picanha];
+    await entrar();
+    await userEvent.click(screen.getByRole('button', { name: /^Mesa 5/ }));
+    await screen.findByRole('heading', { name: 'Mesa 5' });
+    trocarComando(() => Promise.reject(new TypeError('Failed to fetch')));
+    await userEvent.click(screen.getByRole('button', { name: 'Lançar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Picanha' }));
+    expect(screen.getByRole('group', { name: 'Quanto pesou?' })).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Peso' }), '0,679');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 40,67');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const pendentes = await screen.findByRole('list', { name: 'Aguardando envio' });
+    expect(pendentes.textContent).toBe('1x Picanha (0,679 kg × R$ 59,90/kg)');
+  });
+});
+
 describe('app do garçom', () => {
   it('com as regras de /api/dados, a linha do grupo mostra "Leve 2 por R$ 9"', async () => {
     const regra: RegraLeveN = { id: 'r1', lojaId: 'origem', nome: 'Latas', categorias: ['Bar'], produtos: [], n: 2, precoGrupoCentavos: 900,

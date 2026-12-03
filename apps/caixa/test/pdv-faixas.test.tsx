@@ -238,6 +238,18 @@ describe('F6 Consultar preço: combinação', () => {
   });
 });
 
+describe('F6 Consultar preço: por quilo', () => {
+  it('o produto por quilo mostra "R$ 59,90/kg"', async () => {
+    instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, produto('picanha', 'Picanha', 5990, { categoria: 'Açougue',
+      ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } })]) });
+    const user = await entrarNoPdv();
+    await user.keyboard('{F6}');
+    const janela = screen.getByRole('dialog', { name: 'Consultar preço' });
+    await user.type(within(janela).getByRole('searchbox', { name: 'Produto ou código' }), 'picanha');
+    expect(within(janela).getByRole('listitem').textContent).toContain('R$ 59,90/kg');
+  });
+});
+
 describe('F8 Contas a receber', () => {
   it('lista quem deve (nome e valor); tocar sai do PDV e abre o perfil do cliente', async () => {
     const api = instalar();

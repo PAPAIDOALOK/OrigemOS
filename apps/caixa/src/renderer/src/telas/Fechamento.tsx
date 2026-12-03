@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { descontosDaComanda, dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
-import { reais, textoRemovidos, textoSabores } from '@origem/ui';
+import { reais, textoPeso, textoRemovidos, textoSabores } from '@origem/ui';
 import { BotaoGaveta, nomeDoItem, PedirDados, useExecutor, useNomesInsumos } from './comum';
 import { Desconto } from './Desconto';
 import { ParaQuemFicaAConta } from './clientes/ParaQuemFicaAConta';
@@ -53,10 +53,10 @@ export function Fechamento({ estado, conta, produtos, recarregar, descontos = fa
 
   // ---- por itens
   const nomesInsumos = useNomesInsumos();
-  /** "Suco", "Suco (sem Gelo)" ou "Meio a meio (½ Batata + ½ Calabresa)" */
+  /** "Suco", "Suco (sem Gelo)", "Meio a meio (½ Batata + ½ Calabresa)" ou "Picanha (0,679 kg × R$ 59,90/kg)" */
   const nomeDe = (itemId: string) => {
     const i = estado.itens.find((x) => x.id === itemId);
-    const detalhe = [textoSabores(i?.sabores, i?.quantidade ?? 0, produtos), textoRemovidos(i?.removidos, nomesInsumos)]
+    const detalhe = [i ? textoPeso(i, produtos) : '', textoSabores(i?.sabores, i?.quantidade ?? 0, produtos), textoRemovidos(i?.removidos, nomesInsumos)]
       .filter((t) => t !== '').join(', ');
     return `${nomeDoItem(estado, produtos, itemId)}${detalhe ? ` (${detalhe})` : ''}`;
   };

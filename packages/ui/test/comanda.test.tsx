@@ -138,3 +138,16 @@ describe('ComandaView: sabores da combinação', () => {
     expect(linhas[2]).toContain('2x Meio a meio (½ Batata + ½ Calabresa · ½ Frango + ½ Batata)');
   });
 });
+
+describe('ComandaView: item por quilo', () => {
+  it('a linha mostra "0,679 kg × R$ 59,90/kg" pelo retrato', () => {
+    const picanha = { ...produto('picanha', 'Picanha', 5990), ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } };
+    const ps = new Map([['lata', lata], ['picanha', picanha]]);
+    const estado = comanda([item('i1', 1, { produtoId: 'picanha', pesoGramas: 679,
+      retrato: { precoBaseCentavos: 5990, promocao: null, combo: null, acrescimoCentavos: 0, precosBasePorUnidadeCentavos: [4067] } })]);
+    const c = conta([linha('i1', [un(4067, 'Normal')])]);
+    const { container } = render(<ComandaView estado={estado} conta={c} produtos={ps} pessoas={pessoas} acoes={{}} />);
+    const linhas = [...container.querySelectorAll('.comanda-view > ul > li')].map((l) => l.textContent ?? '');
+    expect(linhas[0]).toContain('1x Picanha (0,679 kg × R$ 59,90/kg)');
+  });
+});

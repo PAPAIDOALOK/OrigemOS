@@ -279,3 +279,35 @@ describe('Histórico', () => {
     await waitFor(() => expect(screen.getByRole('cell', { name: 'Venda' })).toBeTruthy());
   });
 });
+
+describe('Precisa de atenção › Balança', () => {
+  const prodBase = { lojaId: 'origem', atualizadoEm: '2026-01-01T00:00:00Z', categoria: 'Açougue', codigo: null, faixasPreco: [], combo: null, promocao: null };
+  const porQuilo = (id: string, nome: string, insumoId: string, codigo: number, ativo = true) => ({
+    ...prodBase, id, nome, precoCentavos: 5990, ativo,
+    ficha: { fixos: [{ insumoId, quantidade: 1000 }], grupos: [], porQuilo: { codigoBalanca: codigo, balancaId: null } },
+  });
+  const comum = { ...prodBase, id: 'lata', nome: 'Lata', precoCentavos: 500, ativo: true, ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] } };
+
+  it('lista os produtos por quilo cujo insumo está abaixo do mínimo, com o saldo e o mínimo em kg', async () => {
+    fakeApi({
+      listarProdutos: vi.fn(async () => [porQuilo('picanha', 'Picanha', 'pic-g', 109), porQuilo('alcatra', 'Alcatra', 'alc-g', 110),
+        porQuilo('velha', 'Fraldinha', 'fra-g', 111, false), comum]),
+      listarInsumos: vi.fn(async () => [...insumos, insumo('pic-g', 'Picanha', 2000, { unidade: 'g' }), insumo('alc-g', 'Alcatra', 1000, { unidade: 'g' }),
+        insumo('fra-g', 'Fraldinha', 1000, { unidade: 'g' })]),
+      saldos: vi.fn(async () => [...saldos, sal('pic-g', 500), sal('alc-g', 3000)]),
+    });
+    const user = userEvent.setup();
+    await abrirAba(user, 'Precisa de atenção');
+    await screen.findByText('Gelo');
+    await user.click(within(screen.getByRole('group', { name: 'Itens' })).getByRole('button', { name: 'Balança' }));
+    await waitFor(() => expect(screen.queryByText('Gelo')).toBeNull());
+    const nomes = Array.from(document.querySelectorAll('.est-atencao-nome')).map((e) => e.textContent);
+    expect(nomes).toEqual(['Picanha']);
+    const linha = document.querySelector('.est-atencao-item')!;
+    expect(linha.textContent).toContain('0,5 kg');
+    expect(linha.textContent).toContain('Mínimo 2 kg');
+    expect(linha.textContent).toContain('Abaixo do mínimo');
+    expect(numeroDo('Abaixo do mínimo')).toBe('1');
+    expect(numeroDo('Zerado')).toBe('0');
+  });
+});
