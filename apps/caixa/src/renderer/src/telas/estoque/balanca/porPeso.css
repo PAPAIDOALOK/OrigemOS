@@ -1,0 +1,103 @@
+/* Cadastrar por peso (print balanca_novo): seções com título grande e subtítulo na linha, o cartão POR QUILO na metade
+   esquerda, as chaves de preço e as duas prévias. Só variáveis do tema: o rosa do print vira --cor/--tinta. */
+
+.pp-pagina { max-width: 1100px; }
+.pp-secao { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; font: 800 17px var(--fonte-titulo); color: var(--texto); }
+.pp-secao-sub { font: 400 12.5px var(--fonte, inherit); color: var(--apagado); }
+.pp-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pp-ja-tenho {
+  display: flex; align-items: flex-start; gap: 10px; max-width: 290px; padding: 10px 12px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; font-size: 12px;
+}
+.pp-ja-tenho strong { display: block; font-size: 12.5px; color: var(--texto); }
+.pp-ja-tenho-texto { display: block; margin-top: 2px; font-size: 10.5px; color: var(--apagado); }
+.pp-nome-marca { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+
+/* a chave (switch) do print */
+.fab-pagina input.pp-chave {
+  appearance: none; flex-shrink: 0; width: 38px; height: 22px; margin: 0; padding: 0; border-radius: 999px; position: relative; cursor: pointer;
+  background: var(--superficie-2); border: 1px solid var(--borda-forte);
+}
+.fab-pagina input.pp-chave::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--apagado); transition: left .15s;
+}
+.fab-pagina input.pp-chave:checked { background: var(--cor); border-color: var(--cor); }
+.fab-pagina input.pp-chave:checked::after { left: 18px; background: var(--cor-texto); }
+.fab-pagina input.pp-chave:disabled { cursor: default; }
+.fab-pagina input.pp-chave:disabled:not(:checked) { opacity: .6; }
+
+/* POR QUILO */
+.pp-por-quilo { width: min(100%, 600px); }
+.pp-codigo-linha { display: flex; align-items: flex-start; gap: 12px; }
+.fab-pagina .pp-foto {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 52px; flex-shrink: 0;
+  padding: 2px; border: 1px dashed var(--cor); border-radius: 8px; background: none; color: var(--tinta); font-size: 9px; font-weight: 700; line-height: 1.1;
+}
+.pp-foto .icone { width: 14px; height: 14px; }
+.pp-codigo { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pp-por-quilo-titulo { margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; color: var(--apagado); }
+.pp-codigo .fab-rotulo { margin-top: 4px; font-size: 12.5px; }
+.pp-codigo .fab-com-unidade input { flex: 1; }
+.fab-pagina .pp-sugerir { color: var(--texto); white-space: nowrap; }
+.pp-erro { margin: 4px 0 0; font-size: 12px; color: var(--perigo); }
+.pp-comprei {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 6px 8px;
+  border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie-2); font-size: 12px; color: var(--apagado);
+}
+.pp-comprei-botoes { display: flex; gap: 6px; }
+.fab-pagina .pp-comprei-botoes button {
+  height: 30px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); font-size: 12px; font-weight: 700;
+}
+.fab-pagina .pp-comprei-botoes button.ativa { border-color: var(--cor); color: var(--tinta); background: var(--cor-suave); }
+.fab-pagina .pp-comprei-botoes button:disabled { opacity: .55; cursor: not-allowed; }
+
+.pp-quantos { display: flex; align-items: stretch; margin-top: 10px; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; background: var(--superficie-2); }
+.fab-pagina .pp-quantos input { flex: 1; min-width: 0; border: 0; border-radius: 0; background: none; text-align: center; font-weight: 700; }
+.fab-pagina .pp-mais-menos { width: 40px; border: 0; border-radius: 0; background: var(--cor); color: var(--cor-texto); font-size: 18px; font-weight: 800; }
+.pp-unidades { display: flex; align-items: center; gap: 2px; padding: 0 6px; }
+.fab-pagina .pp-unidades button { height: 24px; padding: 0 7px; border: 0; border-radius: 4px; background: none; color: var(--apagado); font-size: 11px; font-weight: 700; }
+.fab-pagina .pp-unidades button.ativa { background: var(--cor); color: var(--cor-texto); }
+.fab-pagina .pp-sem-estoque { align-self: flex-start; margin: 8px 0 4px; }
+
+.pp-precos { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--borda); }
+.pp-linha-preco { display: grid; grid-template-columns: 38px 90px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.pp-linha-preco > :nth-child(3):last-child { grid-column: 3 / 5; }
+.pp-rotulo-preco { font-size: 13px; font-weight: 700; }
+.pp-rotulo-preco.desligado { font-weight: 400; color: var(--apagado); }
+.fab-pagina .pp-novo-preco {
+  height: 36px; padding: 0 10px; border: 1px dashed var(--cor); border-radius: 8px; background: none; color: var(--tinta); font-size: 12px; font-weight: 700;
+}
+.pp-apagado { margin: 0; font-size: 12px; color: var(--apagado); }
+
+.pp-minimo input { flex: 1; }
+.pp-sem-balanca {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 10px 12px; border: 1px dashed var(--borda-forte); border-radius: 8px;
+  font-size: 13.5px;
+}
+.fab-pagina .pp-sem-balanca .fab-link { font-size: 13.5px; }
+.pp-compra { border-color: var(--cor); }
+
+/* as prévias */
+.pp-previas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pp-previa-bloco .fab-rotulo { margin-top: 0; }
+.pp-previa-bloco .fab-previa .icone { width: 22px; height: 22px; color: var(--apagado); }
+.pp-perfil { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; }
+.pp-perfil-topo { display: flex; align-items: center; gap: 14px; }
+.pp-perfil-foto { display: grid; place-items: center; width: 68px; height: 68px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); color: var(--apagado); }
+.pp-perfil-foto .icone { width: 24px; height: 24px; }
+.pp-perfil-nome { margin: 0 0 6px; font: 800 20px var(--fonte-titulo); }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-chip { padding: 2px 8px; border-radius: 999px; background: var(--superficie-2); font: 600 11px ui-monospace, 'Consolas', monospace; color: var(--apagado); }
+.pp-chip.estoque { background: var(--sucesso-suave); color: var(--sucesso); font-family: inherit; font-weight: 700; }
+.pp-perfil-preco { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 8px; font-size: 11.5px; color: var(--apagado); }
+.pp-perfil-aviso { color: var(--aviso); font-weight: 700; }
+
+/* o rodapé fica preso embaixo, como no print */
+.pp-rodape { position: sticky; bottom: 0; z-index: 2; background: var(--fundo); }
+
+@media (max-width: 900px) {
+  .pp-topo { flex-direction: column; }
+  .pp-nome-marca, .pp-previas { grid-template-columns: 1fr; }
+  .pp-linha-preco { grid-template-columns: 38px 80px minmax(0, 1fr); }
+  .pp-novo-preco { grid-column: 3; }
+}
