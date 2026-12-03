@@ -416,3 +416,80 @@ Aceito como está (sem código):
 - O modo 0600 dos arquivos do leitor não tem efeito no Windows.
 - Um pedido com mais de 24 h cancelado hoje não aparece em Cancelados.
 - Teste num celular de verdade (câmera, aviso do certificado) ainda pendente.
+
+# Financeiro (03/12/2026)
+
+Desenho: `docs/specs/2026-12-03-financeiro-design.md`. Plano: `docs/plans/2026-12-03-financeiro.md`. Prints: `docs/telas/financeiro-lancamentos.jpg`, `financeiro-a-receber.jpg`, `financeiro-a-pagar.jpg`, `financeiro-lancar.jpg`, `financeiro-por-foto.jpg`, `financeiro-confira-a-pagar.jpg`, `financeiro-confira-a-receber.jpg` e, lado a lado com o 360giro, `docs/telas/lado-financeiro.jpg`, `lado-financeiro-lancar.jpg`, `lado-financeiro-por-foto.jpg`, `lado-financeiro-confira-a-pagar.jpg` e `lado-financeiro-confira-a-receber.jpg`.
+
+Sem migração: tudo são eventos novos na tabela de eventos que já existe (e sincronizam como os outros, com `comandaId`/`sessaoId` nulos). DRE e Fluxo de caixa ficam para Relatórios. Ler a conta por foto ou PDF (IA) aparece como "em construção".
+
+Modelo (eventos):
+- `financeiro_lancado { lancamentoId, natureza: 'a_receber' | 'a_pagar' | 'pago', itens, clienteId, fornecedorId, fornecedorNome, emitidoEm, parcelas, forma, pagoEm, observacao, comprovante, totalCentavos }`. O tipo do lançamento se chama `natureza`, porque `tipo` já é o do evento. O Pago não tem parcelas; o A receber não tem forma.
+- `financeiro_quitado { quitacaoId, lancamentoId, parcela, valorCentavos, forma, em }`: receber (A receber) ou pagar (A pagar e recorrente), no todo ou em parte.
+- `financeiro_quitacao_estornada { quitacaoId, motivo, gerenteId }` e `financeiro_estornado { lancamentoId, motivo, gerenteId }`. O estorno do lançamento é recusado enquanto houver quitação valendo (`Estorne os recebimentos antes.` / `Estorne os pagamentos antes.`).
+- `financeiro_recorrente_criado { recorrenteId, descricao, categoria, valorCentavos, dia, fornecedor…, forma, desde: AAAA-MM }` e `financeiro_recorrente_encerrado { recorrenteId, em }`.
+  - Cada mês gera uma ocorrência com o id `recorrente:<id>:<AAAA-MM>`. Ela é paga pelo `quitarFinanceiro` com esse id e a parcela 1.
+  - O dia que passa do fim do mês cai no último dia.
+  - Encerrado, o mês de `em` ainda tem a ocorrência; os seguintes não.
+  - Só dá para pagar até o mês atual.
+- Todo comando passa pelo caixa com autor e idempotência em `comandos_executados`, como em compras. As chaves são `financeiro:<id>`, `financeiro-lote:<id>`, `financeiro-quitacao:<id>` e `recorrente:<id>`.
+
+Cards do período (Lançamentos e Pagos usam o mesmo período, `[de, ate)`, calculado no main em America/Sao_Paulo):
+- **Entradas:**
+  - pagamentos do caixa que não são fiado, sem os estornados (o estorno tira a qualquer tempo);
+  - fiado recebido;
+  - quitações de A receber.
+- **Saídas:**
+  - `conta_paga` de fornecedores (inclusive a compra à vista);
+  - Pagos do Financeiro;
+  - quitações de A pagar e de recorrente.
+- Sangria e suprimento nunca contam, nem os que o Financeiro e as compras geram.
+- **Custo (CMV):** o que saiu como `venda` no período × o custo médio atual, por `custosBaseDaLoja` (o mesmo de Métricas; garrafa por ml). Devolução e cancelamento se anulam, e o `teste:` do Simular venda fica de fora.
+- **Lucro recebido:** a parte de venda das entradas menos o CMV. Caixa e fiado entram inteiros; a quitação de A receber entra na proporção dos itens de categoria "Vendas".
+- Fatos com só a data (pago em, recebido em) ficam no instante do registro se forem do mesmo dia da loja; se não, às 03:00Z daquele dia.
+
+Lançar:
+- **A pagar e Pago:** um lançamento por categoria numa chamada (`<id>` se só uma; `<id>:1`, `<id>:2`… se várias).
+  - Cada um leva as mesmas datas de parcela, com o valor na proporção do seu total, arredondado para baixo e a sobra na última.
+  - Uma parcela que daria R$ 0,00 sai, e as outras são renumeradas.
+  - O A receber não se divide.
+- **Parcelas:** A pagar a cada 30 dias; A receber mensal, no mesmo dia (o que passa do mês cai no último dia). Datas e valores são editáveis, e a soma tem de bater com o total.
+- **Itens:** cada um precisa de valor maior que zero (`Informe o valor de cada item`), para nada sumir calado do total.
+- **Fornecedor digitado:** se o nome for igual a um cadastrado ativo (sem diferença de maiúsculas e espaços), liga ao cadastro, na tela e no banco (`resolverFornecedor`). Outro nome vai só como texto.
+- **A receber com produto:** baixa o estoque como venda (a ficha × a quantidade, como o caixa), com movimentos `venda` na referência `financeiro:<id>` e o preço do balcão.
+  - O estorno devolve com movimentos opostos (`estorno-financeiro:<id>`).
+  - Combo, combinação, por quilo e produto com escolha obrigatória são recusados com `Este produto não pode ser lançado aqui` (`produtoLancaNoFinanceiro`, o mesmo teste na tela e no banco).
+  - "Valor avulso" não mexe no estoque.
+  - Os avisos de estoque do A receber não aparecem na tela, como no PDV.
+- **Cliente:** um A receber com cliente soma no "devendo" dele (Clientes e o selo do menu) e aparece no perfil, no cartão "A receber (Financeiro)", separado do fiado.
+  - O Receber e o WhatsApp do perfil são só do fiado.
+  - Com o fiado zerado, o cartão Fiado fica `Em dia`, mesmo com A receber aberto.
+  - Arquivar ou anonimizar é recusado enquanto o cliente deve no Financeiro.
+  - Sem cliente, o lançamento fica em Outros a receber.
+- **Comprovante do A receber:** sai pela fila do papel do caixa (`comprovante_a_receber`), com os itens, o bloco "A prazo" e a assinatura na 1ª via; em 2 vias, "1ª via — loja" e "2ª via — cliente".
+  - As duas chaves ficam lembradas no aparelho.
+  - Dá para tirar de novo pelo botão `Comprovante` na aba A receber (2 vias).
+  - Se a impressão falhar, o lançamento não se desfaz, e o recado com o erro fica até ser fechado.
+- **Dinheiro do caixa:** pagar (Pago, A pagar, recorrente) com dinheiro do caixa vira sangria; receber A receber vira suprimento; os estornos desfazem. Precisa do caixa aberto.
+  - No Pago, só aparece com Pago em = hoje, e o main recusa outra data (`Dinheiro do caixa só para pagamento de hoje.`).
+- **Datas:** Pago em não pode passar de hoje (`A data do pagamento não pode ser depois de hoje.`). Receber ou pagar uma parcela também não (`A data não pode ser depois de hoje.`): o campo tem `max` e o main recusa. "Hoje" é o dia de São Paulo no relógio do main.
+- **Permissões:** lançar, quitar e ver exigem operador. Estornar e encerrar recorrente exigem o PIN de um gerente.
+
+- Ruling P1: os comandos financeiros passam pelo caixa (funções do banco com autor e idempotência em `comandos_executados`), como compras — cost: nenhum.
+- Ruling P2: o CMV usa o mesmo custo médio de Métricas (`custosBaseDaLoja`, compartilhado) — cost: nenhum.
+- Ruling R3: o A receber recusa combo, combinação, por quilo e escolha obrigatória — cost: esses só se vendem pelo caixa.
+- Ruling R4: o estorno tira o lançamento do período original; o CMV volta na hora do cancelamento — cost: o lucro de um período fechado pode mudar depois.
+- Ruling R5: o período é calculado no main (America/Sao_Paulo); a tela manda só a chave — cost: nenhum.
+- Ruling R6: "Dinheiro do caixa" só no Pago e com o caixa aberto; parcelas do A pagar a cada 30 dias, editáveis — cost: nenhum.
+- Ruling R7: a revisão da Task 3 entrou na revisão final — cost: os achados vieram uma rodada depois.
+- Ruling R8: a falha da impressão nunca desfaz o lançamento do A receber — cost: nenhum.
+- Ruling R9: a revisão da Task 4 entrou na revisão final — cost: os achados vieram uma rodada depois.
+- Ruling F2: receber ou pagar uma parcela só até hoje (tela e main) — cost: um recebimento de amanhã só se lança amanhã.
+- Ruling F3: "Dinheiro do caixa" no Pago só com Pago em = hoje (tela e main) — cost: um pagamento esquecido de ontem com dinheiro da gaveta vira sangria hoje, lançado como de hoje.
+
+Aceito como está (sem código):
+- Os avisos de estoque do A receber com produto não aparecem.
+- A receber parcela mês a mês; A pagar a cada 30 dias.
+- "Itens" no TOTAL do A receber conta linhas, não unidades.
+- Recorrente encerrado ainda tem a ocorrência do mês do encerramento.
+- Sem verificação visual no Electron rodando, além dos prints acima.
