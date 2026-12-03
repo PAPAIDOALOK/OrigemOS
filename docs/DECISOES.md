@@ -339,3 +339,36 @@ Limites conhecidos:
 - Uma linha puxada e tirada pode voltar ao marcar a categoria numa edição seguinte.
 - Não há "Sem X" dentro da combinação.
 - Celular antigo não lança combinação (o servidor recusa).
+
+## Balança (vender por peso)
+
+Desenho: `docs/specs/2026-12-02-balanca-design.md`. Prints: `docs/telas/balanca-aba.jpg`, `balanca-cadastrar.jpg`, `balanca-pdv-etiqueta.jpg`, `balanca-quanto-pesou.jpg` e, lado a lado com o 360giro, `docs/telas/lado-balanca-aba.jpg` e `lado-balanca-cadastrar.jpg`.
+
+Modelo:
+- Tabela `balancas` (SQLite v8, Supabase `0007_balancas.sql`), sincronizada como os fornecedores (a edição mais nova ganha): `id`, `lojaId`, `nome`, `marca`, `modelo`, `tipo: 'peso' | 'preco' | 'visor'`, `prefixo` (`'2'` = qualquer código começando com 2, ou `'20'` a `'29'`), `digitos: 4 | 5 | 6` do código do produto, `ativo`, `atualizadoEm`.
+- Etiqueta EAN-13: `prefixo` + código do produto (`digitos`) + valor (os `12 − prefixo − digitos` que sobram) + verificador (módulo 10). No tipo `peso` o valor é em gramas; no `preco`, em centavos. Quando várias balanças batem, ganha o prefixo mais longo. `visor` e inativa nunca leem etiqueta.
+- Produto por quilo: `FichaTecnica.porQuilo?: { codigoBalanca; balancaId | null }` (JSON na ficha, sem migração de produtos). `precoCentavos` é o preço do quilo; a ficha vale para 1 kg, com `fixos = [{ insumo em g, 1000 }]`. O `codigoBalanca` é único entre os por quilo ativos da loja.
+- Item vendido: `ItemLancado.pesoGramas?` (inteiro > 0) e `valorEtiquetaCentavos?` (só da etiqueta de preço); o item por quilo tem sempre `quantidade` 1.
+- Preço: preço do quilo × gramas ÷ 1000, meio centavo para cima (`precoPorPeso`); na etiqueta de preço vale o valor dela e o peso é derivado (`round(valor ÷ preço/kg × 1000)`, pelo menos 1 g). Fica no retrato em `precosBasePorUnidadeCentavos[0]`.
+- Promoção: a vigente vale por kg; na etiqueta de preço não (manda a etiqueta).
+- Baixa: a ficha × gramas ÷ 1000, cada componente arredondado ao grama inteiro; o insumo `g` sai exatamente o peso vendido.
+- Peso digitado: `pesoDigitadoEmGramas` / `kgDigitadoParaGramas` (core). Sem vírgula, um único ponto é sempre a casa decimal (`1.500` kg = 1500 g); com vírgula vale o padrão brasileiro. Acima de 50 kg, "Quanto pesou?" e o `*` pedem `Confirmar N kg?`.
+- Texto da linha: `0,679 kg × R$ 59,90/kg` no carrinho, na comanda, na cozinha, na conferência, no fechamento e na impressão.
+
+- Ruling P1: o código da balança é conferido no main ao salvar (`exigirCodigoBalancaLivre`), só quando o código ou o ativo mudam, para um repetido vindo da nuvem não travar outras edições — cost: um repetido da nuvem fica até alguém editar.
+- Ruling P2: antes de rodar a v8, fazer backup de `%APPDATA%\caixa\origem.db`; aplicar no Postgres as migrações 0004 a 0007 antes de sincronizar — cost: passo manual.
+- Ruling R3: mensagens a mais, além de `Informe quanto pesou`: `Este produto não é vendido por peso`, `Etiqueta sem peso` / `Etiqueta sem preço` e `Nenhum produto da balança com o código N` — cost: nenhum.
+- Ruling R4: produto por quilo não entra em combo, não é combo nem combinação e não vai junto num Leve N — cost: kit de carne fica para depois.
+- Ruling R5: os acréscimos das opções não são multiplicados pelo peso (somam uma vez por item) — cost: opção "por kg" não existe.
+- Ruling R6: `Já tenho aqui` só muda o texto; a entrada é sempre gravada com o custo. A Marca é texto livre e não é gravada; o Fornecedor aparece mas só é gravado quando vier o Financeiro/a compra — cost: a marca e o fornecedor digitados se perdem.
+- Ruling R7: as revisões das Tasks 3 e 4 entraram na revisão final da etapa — cost: nenhum.
+- Ruling R8: linhas por quilo nunca se juntam no carrinho (cada pesagem é uma linha); a linha de etiqueta de preço não muda o peso (`Item de etiqueta de preço não muda o peso`) — cost: nenhum.
+- Ruling R9: no bipe, um produto cujo código é exatamente o texto ganha de qualquer etiqueta; códigos antigos começando com 2 seguem vendendo — cost: um produto com código igual a uma etiqueta esconde a etiqueta.
+- Ruling R10: o `*` numa linha por quilo lança a nova pesagem e depois cancela a antiga (motivo `Peso mudou`; PIN do gerente se ela já saiu na cozinha) — cost: fica uma linha cancelada no histórico.
+- Fora desta etapa: atacado e Leve N por peso, loja online, "Em unidades", "A compra" e a balança ligada na serial.
+
+Limites conhecidos:
+- Trocar códigos entre dois produtos pelo `Subir a tabela da balança` falha (salva um por um, e o código tem de ser único a cada gravação).
+- `Aplicar` com o PIN do gerente pendente aceita um segundo toque.
+- `Testar uma etiqueta` calcula o peso da etiqueta de preço pelo preço de balcão (como o servidor), sem a promoção.
+- Cadastrar por peso grava o insumo antes do produto (tentar de novo reaproveita os ids); `Cancelar` depois de o produto ser recusado deixa um insumo `g` sem uso.
