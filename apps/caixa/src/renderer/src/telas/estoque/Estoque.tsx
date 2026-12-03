@@ -17,6 +17,7 @@ import { AbaInsumos } from './AbaInsumos';
 import { AbaMetricas } from './AbaMetricas';
 import { AbaProdutos } from './AbaProdutos';
 import { AbaTrocas } from './AbaTrocas';
+import { AbaBalanca } from './balanca/AbaBalanca';
 import { IconeEst, type Vista } from './BarraEstoque';
 import { CadastrarLancar } from './CadastrarLancar';
 import { ConfigEstoque } from './ConfigEstoque';
@@ -42,7 +43,9 @@ export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string |
   /** um "Montado na hora" da aba Fabricação própria, aberto no assistente */
   | { tipo: 'montado'; id: string }
   /** Nova combinação (id nulo) ou editar uma, da vista Combinar */
-  | { tipo: 'combinacao'; id: string | null };
+  | { tipo: 'combinacao'; id: string | null }
+  /** Cadastrar por peso, do topo da aba Balança (a página vem na etapa seguinte; por ora, em construção) */
+  | { tipo: 'por-peso' };
 
 /** As que saem de "Cadastrar / Lançar produto" (o Cadastro manual é o produto sem id) voltam para ela; as outras voltam para a aba. */
 const DE_CADASTRAR: readonly SubEstoque['tipo'][] = ['nota', 'compra-sem-nota', 'importar', 'catalogo'];
@@ -142,6 +145,8 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
             </Pagina>
           ) : sub.tipo === 'perda' ? (
             <Pagina titulo="Registrar perda" voltar={voltar}><Perdas restaurando={restaurando} /></Pagina>
+          ) : sub.tipo === 'por-peso' ? (
+            <Pagina titulo="Cadastrar por peso" voltar={voltar}><EmConstrucao nome="Cadastrar por peso" icone="estoque" /></Pagina>
           ) : sub.tipo === 'catalogo' ? (
             <Pagina titulo="Do catálogo Origem" voltar={voltar}><EmConstrucao nome="Do catálogo Origem" icone="estoque" /></Pagina>
           ) : sub.tipo === 'nota' ? (
@@ -163,6 +168,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
       {aba === 'Insumos' && <TituloDaAba titulo="Insumos" />}
       {/* a vista Combinar mostra "Fabricação própria" no topo, como o print */}
       {aba === 'Fabricação própria' && combinar && <TituloDaAba titulo="Fabricação própria" />}
+      {aba === 'Balança' && <TituloDaAba titulo="Balança" />}
       <div className="est-topo">
         <div className="abas" role="tablist" aria-label="Estoque">
           {ABAS_ESTOQUE.map((a) => (
@@ -170,10 +176,15 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
               onClick={() => { setAba(a); setAviso(null); setCombinar(false); }}>{a}</button>
           ))}
         </div>
-        {/* os botões do canto, como nos prints: Produtos, Insumos e Fabricação própria */}
-        {(aba === 'Produtos' || aba === 'Insumos' || aba === 'Fabricação própria') && (
+        {/* os botões do canto, como nos prints: Produtos, Insumos, Fabricação própria e Balança */}
+        {(aba === 'Produtos' || aba === 'Insumos' || aba === 'Fabricação própria' || aba === 'Balança') && (
           <div className="est-botoes">
-            {aba === 'Fabricação própria' ? (
+            {aba === 'Balança' ? (
+              <>
+                <button type="button" className="primario" onClick={() => { setAviso(null); setAba('Produtos'); }}><IconeEst nome="devolver" />Voltar para itens</button>
+                <button type="button" className="primario" onClick={() => abrir({ tipo: 'por-peso' })}><IconeEst nome="mais" />Cadastrar por peso</button>
+              </>
+            ) : aba === 'Fabricação própria' ? (
               <>
                 {combinar ? (
                   <button type="button" className="primario" onClick={() => { setAviso(null); setCombinar(false); }}><IconeEst nome="devolver" />Voltar para fabricados</button>
@@ -211,6 +222,7 @@ export function Estoque({ restaurando, exigirOperador = () => null }: { restaura
         : aba === 'Trocas e devoluções' ? <AbaTrocas aoRegistrarPerda={() => abrir({ tipo: 'perda' })} aoEmConstrucao={emConstrucao} />
         : aba === 'Métricas' ? (exigirOperador() ?? <AbaMetricas />)
         : aba === 'Histórico' ? <AbaHistorico />
+        : aba === 'Balança' ? <AbaBalanca restaurando={restaurando} />
         : <EmConstrucao nome={aba} icone="estoque" />}
     </div>
   );

@@ -36,7 +36,12 @@ export function csvProdutos(itens: readonly LinhaCsv[]): string {
 }
 
 function baixarCsv(nome: string, texto: string): void {
-  const url = URL.createObjectURL(new Blob(['﻿', texto], { type: 'text/csv;charset=utf-8' }));
+  baixarArquivo(nome, texto);
+}
+
+/** Baixa um texto como CSV por um link no documento. `bom: false` tira a marca do UTF-8 (para programas que não a leem). */
+export function baixarArquivo(nome: string, texto: string, { bom = true }: { bom?: boolean } = {}): void {
+  const url = URL.createObjectURL(new Blob(bom ? ['﻿', texto] : [texto], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = nome;

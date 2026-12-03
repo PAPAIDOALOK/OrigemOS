@@ -79,3 +79,19 @@ describe('conferência com item por quilo', () => {
     ]);
   });
 });
+
+describe('IPC das balanças', () => {
+  const balanca = { id: 'b1', lojaId: '', nome: ' Açougue ', marca: 'Toledo', modelo: 'Prix 4 Uno', tipo: 'peso' as const, prefixo: '2', digitos: 6 as const, ativo: true, atualizadoEm: AGORA };
+  it('salvarBalanca grava na loja do caixa; arquivar é salvar com ativo false', async () => {
+    await api.salvarBalanca(balanca);
+    expect(await api.listarBalancas()).toEqual([{ ...balanca, lojaId: 'origem', nome: 'Açougue' }]);
+    await api.salvarBalanca({ ...balanca, ativo: false });
+    expect(await api.listarBalancas()).toEqual([]);
+    expect((await api.listarBalancas({ arquivadas: true })).map((b) => b.id)).toEqual(['b1']);
+  });
+  it('salvar exige o operador gerente', async () => {
+    await api.entrarOperador('1234');
+    await expect(api.salvarBalanca(balanca)).rejects.toThrow('Precisa do PIN de um gerente');
+    expect(await api.listarBalancas()).toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@ import {
   custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
+  acharCodigo, aPagarPorFornecedor, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
@@ -321,6 +321,9 @@ export function criarApi(
       );
       opcoes.aoImprimir?.();
     },
+
+    async listarBalancas(o) { return listarBalancas(db, lojaId, o); },
+    async salvarBalanca(b) { gerenteNoCaixa(); salvarBalanca(db, { ...b, lojaId }); },
 
     async listarFornecedores(o) { exigirOperador(); return listarFornecedores(db, lojaId, o); },
     async salvarFornecedor(f) { exigirOperador(); salvarFornecedor(db, { ...f, lojaId }); },

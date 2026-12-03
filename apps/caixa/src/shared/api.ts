@@ -1,6 +1,6 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Aviso, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Aviso, Balanca, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo,
 } from '@origem/core';
 import type {
@@ -178,6 +178,12 @@ export interface ApiCaixa {
   /** só com o PIN de um gerente */
   estornarCompra(compraId: string, motivo: string, gerentePin: string): Promise<{ avisos: Aviso[] }>;
   estornarPagamentoConta(pagamentoId: string, motivo: string, gerentePin: string): Promise<void>;
+
+  // ---- balanças (a loja vem do caixa) ----
+  /** padrão: só as ativas; `arquivadas: true`: só as arquivadas */
+  listarBalancas(opcoes?: { arquivadas?: boolean }): Promise<Balanca[]>;
+  /** só o operador gerente (como os cadastros); arquivar é salvar com `ativo: false` */
+  salvarBalanca(b: Balanca): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -193,6 +199,7 @@ export const NOMES_API = [
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
+  'listarBalancas', 'salvarBalanca',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

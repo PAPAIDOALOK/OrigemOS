@@ -290,12 +290,13 @@ describe('Estoque — abas do 360giro', () => {
     }
   });
 
-  it('Balança fica em construção', async () => {
+  it('Balança não está mais em construção: abre o guia (o resto em balanca-tela.test)', async () => {
     fakeApi();
     const user = userEvent.setup();
     render(<Estoque restaurando={false} />);
     await user.click(await screen.findByRole('tab', { name: 'Balança' }));
-    expect(screen.getByText(/está sendo construído/)).toBeTruthy();
+    expect(screen.getByText('Já tem balança na loja? São quatro passos.')).toBeTruthy();
+    expect(screen.queryByText(/está sendo construído/)).toBeNull();
   });
 
   it('a engrenagem abre Configurações do Estoque', async () => {
