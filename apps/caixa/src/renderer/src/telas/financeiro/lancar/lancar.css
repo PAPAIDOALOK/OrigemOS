@@ -99,3 +99,61 @@
   .lan-cartoes-2, .lan-grade { grid-template-columns: 1fr; }
   .lan-item-linha { grid-template-columns: 1fr 1fr; }
 }
+
+/* Confira e lance do A receber (print 1) */
+.lan-bloco-cabeca h3 { margin: 0; font: 800 15px var(--fonte-titulo); color: var(--texto); }
+.lan-bloco-cabeca p { margin: 4px 0 0; color: var(--apagado); font-size: 12.5px; }
+.lan-busca { position: relative; }
+.lan-busca-campo {
+  display: flex; align-items: center; gap: 10px; padding-left: 12px; min-height: 44px; box-sizing: border-box;
+  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); color: var(--apagado);
+}
+.lan .lan-busca-campo input { border: 0; background: transparent; padding-left: 0; min-width: 0; }
+.lan-produtos { max-height: 320px; overflow: auto; }
+.lan-produtos h3 { margin: 6px 4px 2px; font-size: 11px; text-transform: uppercase; color: var(--apagado); }
+.lan-produtos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.lan-produtos li > button { width: 100%; text-align: left; }
+.lan-levando { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lan-levando-linha { display: grid; grid-template-columns: minmax(0, 1fr) 80px 120px 120px 36px; gap: 8px; align-items: center; }
+.lan-levando-avulso { grid-template-columns: minmax(0, 1fr) 160px 36px; }
+.lan-levando-nome { font-weight: 700; color: var(--texto); }
+.lan-preco { padding-right: 10px; }
+.lan-avulso { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lan-avulso button, .lan-cliente button { display: inline-flex; align-items: center; gap: 8px; }
+.tela.financeiro button.lan-vincular {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; text-align: left;
+  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); color: var(--texto); box-shadow: none; font-weight: 400;
+}
+.lan-cliente {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; box-sizing: border-box;
+  border: 1px solid var(--cor); border-radius: var(--raio); background: var(--cor-suave); color: var(--tinta);
+}
+.lan-cliente strong { flex: 1; color: var(--texto); }
+.lan-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.tela.financeiro .lan-chips > button {
+  min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borda); background: var(--superficie);
+  color: var(--texto); box-shadow: none; font-size: 13px;
+}
+.tela.financeiro .lan-chips > button.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+.lan-chave { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.lan-chave strong { color: var(--texto); }
+.tela.financeiro button.lan-interruptor {
+  flex: none; position: relative; width: 44px; min-height: 0; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--borda); background: var(--controle); box-shadow: none;
+}
+.lan-interruptor > span {
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: var(--apagado); transition: left 0.15s;
+}
+.tela.financeiro button.lan-interruptor.ligado { background: var(--cor); border-color: var(--cor); }
+.lan-interruptor.ligado > span { left: 23px; background: var(--cor-texto); }
+.tela.financeiro button.lan-interruptor:disabled { opacity: 0.5; }
+.lan-resumo { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px dashed var(--borda); font-size: 13px; }
+.lan-resumo > div { display: flex; justify-content: space-between; gap: 12px; }
+.lan-resumo dt { color: var(--apagado); }
+.lan-resumo dd { margin: 0; color: var(--texto); font-weight: 700; text-align: right; }
+
+@media (max-width: 760px) {
+  .lan-levando-linha { grid-template-columns: minmax(0, 1fr) 64px 100px 36px; }
+  .lan-levando-avulso { grid-template-columns: minmax(0, 1fr) 120px 36px; }
+  .lan-levando-linha .lan-preco { display: none; }
+}

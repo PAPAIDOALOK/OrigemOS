@@ -18,6 +18,10 @@ export const TRACOS_LANCAR = {
   mais: 'M12 5v14M5 12h14',
   lixeira: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   salvar: 'M5 3h11l3 3v15H5zM8 3v5h7V3M8 14h8v7H8z',
+  imprimir: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+  lupa: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
+  pessoa: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  fechar: 'M6 6l12 12M18 6L6 18',
 } as const;
 
 export function Traco({ d }: { d: string }) {
@@ -180,9 +184,13 @@ export function Campo({ rotulo, para, children, nota }: { rotulo: string; para: 
   );
 }
 
-/** O painel TOTAL (à direita no print) com o botão de lançar, a pendência e o erro. */
-export function PainelTotal({ totalTexto, botao, pendencia, erro, ocupado, aoLancar }: {
+/**
+ * O painel TOTAL (à direita no print) com o botão de lançar, a pendência e o erro. `linhas`: o resumo abaixo do total
+ * (A receber: Itens, Cliente, Prazo, Comprovante); `rodape`: o texto pequeno embaixo do botão; `icone`: o do botão.
+ */
+export function PainelTotal({ totalTexto, botao, pendencia, erro, ocupado, aoLancar, linhas, rodape, icone = TRACOS_LANCAR.salvar }: {
   totalTexto: string; botao: string; pendencia: string | null; erro: string | null; ocupado: boolean; aoLancar: () => void;
+  linhas?: readonly (readonly [string, string])[]; rodape?: string | null; icone?: string;
 }) {
   return (
     <aside className="lan-total">
@@ -190,11 +198,22 @@ export function PainelTotal({ totalTexto, botao, pendencia, erro, ocupado, aoLan
         <span>TOTAL</span>
         <strong data-testid="total">{totalTexto}</strong>
       </div>
+      {linhas && linhas.length > 0 && (
+        <dl className="lan-resumo">
+          {linhas.map(([rotulo, valor]) => (
+            <div key={rotulo}>
+              <dt>{rotulo}</dt>
+              <dd data-testid={`resumo-${rotulo}`}>{valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <button type="button" className="primario" disabled={pendencia !== null || ocupado} onClick={aoLancar}>
-        <Traco d={TRACOS_LANCAR.salvar} />{botao}
+        <Traco d={icone} />{botao}
       </button>
       {pendencia && <p className="lan-pendencia">{pendencia}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
+      {rodape && <p className="lan-nota">{rodape}</p>}
     </aside>
   );
 }

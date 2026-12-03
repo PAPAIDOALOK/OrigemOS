@@ -1,6 +1,6 @@
 import {
   baixarTotais, categoriasFinanceiro, componentesDaUnidade, dataValida, diaDaLoja, dividirPorCategoria, exigirGerente,
-  exigirMotivo, lancamentosFinanceiros, montarEvento, movimentosDoPeriodo, MSG_PRODUTO_NAO_LANCA, ocorrenciasRecorrentes, parcelaVenceEmBreve,
+  exigirMotivo, lancamentosFinanceiros, montarEvento, movimentosDoPeriodo, MSG_PRODUTO_NAO_LANCA, ocorrenciasRecorrentes, produtoLancaNoFinanceiro, parcelaVenceEmBreve,
   parcelaVencida, PREFIXO_RECORRENTE, proximaOcorrencia, quitacoesFinanceiras, recorrentesDe, resumirPeriodo, saldoFiado,
   totalDosItens, validarLancamento, validarRecorrente, contasAPagar,
   type Autor, type Aviso, type Devedor, type Evento, type FormaPagamentoCompra, type LancamentoFinanceiro,
@@ -75,9 +75,7 @@ function baixaDoAReceber(db: SqlDriver, l: NovoLancamento, ctx: Contexto): { mov
     algum = true;
     const produto = repo.buscarProduto(db, ctx.lojaId, item.produtoId);
     if (!produto) throw new Error('Produto não encontrado');
-    if (produto.combo || produto.ficha.combinacao || produto.ficha.porQuilo || produto.ficha.grupos.some((g) => g.min > 0)) {
-      throw new Error(MSG_PRODUTO_NAO_LANCA);
-    }
+    if (!produtoLancaNoFinanceiro(produto)) throw new Error(MSG_PRODUTO_NAO_LANCA);
     for (const c of componentesDaUnidade({ produto, quantidade: item.quantidade, escolhas: {} })) {
       totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + c.quantidade * item.quantidade);
     }

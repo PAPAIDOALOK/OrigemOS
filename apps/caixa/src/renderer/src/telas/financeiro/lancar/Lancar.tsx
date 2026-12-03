@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { EmConstrucao } from '../../../casca/EmConstrucao';
 import { usePagina } from '../../../casca/navegacao';
 import type { AbaFinanceiro } from '../Financeiro';
-import { ABA_DO_TIPO, Cabeca, PilulaTipo, VoltarLink, type TipoLancar } from './comum';
+import { ABA_DO_TIPO, type TipoLancar } from './comum';
+import { ConfiraAReceber } from './ConfiraAReceber';
 import { ConfiraAPagar } from './ConfiraAPagar';
 import { ConfiraRecorrente } from './ConfiraRecorrente';
 import { EscolherTipo } from './EscolherTipo';
@@ -46,13 +46,8 @@ export function Lancar({ aoSair, aoLancado }: { aoSair: () => void; aoLancado: (
   if (etapa.tipo === 'a_pagar' || etapa.tipo === 'pago') {
     return <ConfiraAPagar key={etapa.tipo} natureza={etapa.tipo} aoTrocar={trocar} aoVoltar={voltar} aoLancado={lancado} />;
   }
-  // A receber: o formulário do print (1) entra aqui (Task 4)
   return (
-    <div className="lan">
-      <VoltarLink aoVoltar={voltar} />
-      <Cabeca titulo="Confira e lance" texto="Confira os valores e diga a categoria." />
-      <div><PilulaTipo tipo="a_receber" aoTrocar={trocar} /></div>
-      <EmConstrucao nome="A receber" icone="financeiro" />
-    </div>
+    <ConfiraAReceber aoTrocar={trocar} aoVoltar={voltar}
+      aoLancado={(aviso) => aoLancado(ABA_DO_TIPO.a_receber, aviso ? `${recadoDoLancado('a_receber')} ${aviso}` : recadoDoLancado('a_receber'))} />
   );
 }

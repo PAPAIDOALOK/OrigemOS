@@ -31,6 +31,7 @@ function instalar(over: Record<string, unknown> = {}) {
     categoriasFinanceiro: vi.fn(async () => [...CATEGORIAS_PADRAO, 'Limpeza']),
     lancarFinanceiro: vi.fn(async (_l: unknown) => ({ lancamentos: [{}], avisos: [] })),
     criarRecorrente: vi.fn(async () => {}),
+    listarProdutos: vi.fn(async () => []),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -118,13 +119,16 @@ describe('Por foto ou na mão? (prints 3, 5 e 6)', () => {
     expect(screen.getByRole('button', { name: 'Recorrente (pago todo mês) · trocar' })).toBeTruthy();
   });
 
-  it('A receber vai direto para o formulário dele (Task 4)', async () => {
+  it('A receber vai direto para o formulário dele', async () => {
     const u = userEvent.setup();
     instalar();
     await abrirLancar(u);
     await u.click(cartao('A receber'));
     expect(screen.getByRole('button', { name: 'A receber · trocar' })).toBeTruthy();
     expect(screen.queryByText('Por foto ou na mão?')).toBeNull();
+    expect(screen.getByLabelText('Buscar produto ou bipar')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: '← Voltar' }));
+    expect(cartao('A receber')).toBeTruthy();
   });
 });
 

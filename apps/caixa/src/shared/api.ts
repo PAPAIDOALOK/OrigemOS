@@ -7,6 +7,7 @@ import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
 } from '@origem/db';
+import type { ComprovanteAReceber } from '@origem/impressao';
 
 export interface EstadoSync {
   ativo: boolean;
@@ -60,7 +61,8 @@ export type ConteudoFila =
       totalCentavos: number; pagoCentavos: number; restanteCentavos: number }
   | { tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
-      recebimentos: { em: string; valorCentavos: number; forma: string }[] };
+      recebimentos: { em: string; valorCentavos: number; forma: string }[] }
+  | ({ tipo: 'comprovante_a_receber' } & ComprovanteAReceber);
 export interface ItemFila {
   id: string; papel: 'cozinha' | 'caixa'; estado: 'pendente' | 'impresso' | 'erro'; visto: boolean; jaImpresso: boolean;
   tentativas: number; erro: string | null; impressoraId: string | null; criadoEm: string; conteudo: ConteudoFila | null;
@@ -222,6 +224,8 @@ export interface ApiCaixa {
    * chave de idempotência. Pago: `pagoEm` não pode passar de hoje (dia de São Paulo do main).
    */
   lancarFinanceiro(l: NovoLancamento): Promise<{ lancamentos: LancamentoFinanceiro[]; avisos: Aviso[] }>;
+  /** põe o comprovante do A receber (itens, bloco "A prazo", assinatura na 1ª via) na fila do papel do caixa */
+  imprimirComprovanteAReceber(lancamentoId: string, duasVias: boolean): Promise<void>;
   /** cria o recorrente (pago todo mês); `recorrenteId` é a chave de idempotência */
   criarRecorrente(r: NovoRecorrente): Promise<void>;
 
@@ -270,7 +274,7 @@ export const NOMES_API = [
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
   'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
-  'categoriasFinanceiro', 'lancarFinanceiro', 'criarRecorrente',
+  'categoriasFinanceiro', 'lancarFinanceiro', 'imprimirComprovanteAReceber', 'criarRecorrente',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

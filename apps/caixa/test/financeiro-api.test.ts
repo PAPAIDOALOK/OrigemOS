@@ -147,4 +147,41 @@ describe('Financeiro pela ponte', () => {
     await api.criarRecorrente({ recorrenteId: 'rec', descricao: 'Internet', categoria: 'Internet', valorCentavos: 9990, dia: 15, fornecedorNome: 'Vivo', forma: 'pix', desde: '2026-12' });
     expect(await api.financeiroRecorrentes()).toMatchObject([{ recorrenteId: 'rec', fornecedorNome: 'Vivo', proxima: { vencimento: '2026-12-15' } }]);
   });
+  it('comprovante do A receber: vai para a fila do caixa com itens, parcelas, cliente e as vias', async () => {
+    let avisos = 0;
+    const comFila = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoImprimir: () => { avisos++; } });
+    await expect(comFila.imprimirComprovanteAReceber('r1', true)).rejects.toThrow(/PIN/);
+    await comFila.entrarOperador('1234');
+    await comFila.lancarFinanceiro(aReceberDe('r1', 5000, '2026-12-10', {
+      itens: [
+        { descricao: 'Bolo', quantidade: 2, valorUnitarioCentavos: 2000, categoria: 'Vendas' },
+        { descricao: 'Frete', quantidade: 1, valorUnitarioCentavos: 1000, categoria: 'Vendas' },
+      ],
+      parcelas: [{ numero: 1, vencimento: '2026-12-10', valorCentavos: 2500 }, { numero: 2, vencimento: '2027-01-10', valorCentavos: 2500 }],
+      observacao: 'Entregar sábado',
+    }));
+    await comFila.imprimirComprovanteAReceber('r1', true);
+    await comFila.lancarFinanceiro(aReceberDe('r2', 900, '2026-12-10', { clienteId: null }));
+    await comFila.imprimirComprovanteAReceber('r2', false);
+    expect(avisos).toBe(2);
+    const fila = (await comFila.filaImpressao()).filter((i) => i.conteudo?.tipo === 'comprovante_a_receber');
+    expect(fila.map((i) => i.papel)).toEqual(['caixa', 'caixa']);
+    expect(fila.map((i) => i.conteudo)).toEqual(expect.arrayContaining([
+      {
+        tipo: 'comprovante_a_receber', emitidoEm: '03/12/26 12:00', cliente: 'Rita',
+        itens: [{ quantidade: 2, descricao: 'Bolo', totalCentavos: 4000 }, { quantidade: 1, descricao: 'Frete', totalCentavos: 1000 }],
+        totalCentavos: 5000,
+        parcelas: [{ numero: 1, vencimento: '10/12/26', valorCentavos: 2500 }, { numero: 2, vencimento: '10/01/27', valorCentavos: 2500 }],
+        observacao: 'Entregar sábado', duasVias: true,
+      },
+      {
+        tipo: 'comprovante_a_receber', emitidoEm: '03/12/26 12:00', cliente: null,
+        itens: [{ quantidade: 1, descricao: 'Encomenda', totalCentavos: 900 }], totalCentavos: 900,
+        parcelas: [{ numero: 1, vencimento: '10/12/26', valorCentavos: 900 }], observacao: '', duasVias: false,
+      },
+    ]));
+    await comFila.lancarFinanceiro(aPagarDe('p1', 100, '2026-12-10'));
+    await expect(comFila.imprimirComprovanteAReceber('p1', false)).rejects.toThrow('Lançamento não encontrado');
+    await expect(comFila.imprimirComprovanteAReceber('nada', false)).rejects.toThrow('Lançamento não encontrado');
+  });
 });

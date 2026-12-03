@@ -1,6 +1,7 @@
 import type { Devedor, Evento } from './comanda/tipos';
 import { dataValida, type FormaPagamentoCompra, type Parcela } from './compra';
 import { formatarReais } from './dinheiro';
+import type { Produto } from './tipos';
 
 /** O tipo do lançamento (no evento, `natureza`: o `tipo` é o do evento). */
 export type NaturezaLancamento = 'a_receber' | 'a_pagar' | 'pago';
@@ -36,6 +37,10 @@ export interface NovoLancamento {
 }
 
 export const MSG_PRODUTO_NAO_LANCA = 'Este produto não pode ser lançado aqui';
+
+/** Se o produto entra num A receber: combo, combinação, por quilo e escolha obrigatória não (a baixa pediria escolhas). */
+export const produtoLancaNoFinanceiro = (p: Pick<Produto, 'combo' | 'ficha'>): boolean =>
+  !p.combo && !p.ficha.combinacao && !p.ficha.porQuilo && !p.ficha.grupos.some((g) => g.min > 0);
 
 const reais = (c: number) => formatarReais(c).replace(/\s/g, ' ');
 

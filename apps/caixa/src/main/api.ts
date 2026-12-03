@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  daParaMontar, numeroDoCodigo, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -10,7 +10,7 @@ import {
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, produzir as produzirNoBanco, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
-  aPagar, aReceber, categoriasDoFinanceiro, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
+  aPagar, aReceber, buscarClientePorId, categoriasDoFinanceiro, listarLancamentosFinanceiros, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
   resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
@@ -85,6 +85,14 @@ export interface OpcoesApi {
 const NOME_LOJA = 'Origem';
 
 const diaCompleto = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+const fmtDataHora = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+/** "03/12/26 12:00": o instante no relógio da loja (America/Sao_Paulo), para o comprovante */
+const dataHoraDaLoja = (iso: string): string => fmtDataHora.format(new Date(iso)).replace(',', '');
+/** "10/12/26" a partir de AAAA-MM-DD */
+const diaCurto = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(2, 4)}`;
 
 interface LinhaFila {
   id: string; papel: ItemFila['papel']; estado: ItemFila['estado']; visto: number; ja_impresso: number;
@@ -506,6 +514,24 @@ export function criarApi(
       if (l.natureza === 'pago' && typeof l.pagoEm === 'string' && l.pagoEm > hoje()) throw new Error(MSG_PAGO_NO_FUTURO);
       const { lancamentos, avisos } = lancarFinanceiroPorCategoria(db, l, a, ctx());
       return { lancamentos, avisos };
+    },
+    async imprimirComprovanteAReceber(lancamentoId, duasVias) {
+      exigirOperador();
+      const l = listarLancamentosFinanceiros(db, lojaId).find((x) => x.lancamentoId === lancamentoId && x.natureza === 'a_receber');
+      if (!l) throw new Error('Lançamento não encontrado');
+      const cliente = l.clienteId ? buscarClientePorId(db, lojaId, l.clienteId)?.nome ?? null : null;
+      const comprovante: ConteudoFila = {
+        tipo: 'comprovante_a_receber', emitidoEm: dataHoraDaLoja(l.criadoEm), cliente,
+        itens: l.itens.map((i) => ({ quantidade: i.quantidade, descricao: i.descricao, totalCentavos: totalDoItem(i) })),
+        totalCentavos: l.totalCentavos,
+        parcelas: l.parcelas.map((p) => ({ numero: p.numero, vencimento: diaCurto(p.vencimento), valorCentavos: p.valorCentavos })),
+        observacao: l.observacao, duasVias,
+      };
+      db.run(
+        "INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES (?, ?, 'caixa', ?, '[]', ?)",
+        [randomUUID(), lojaId, new TextEncoder().encode(JSON.stringify(comprovante)), new Date().toISOString()],
+      );
+      opcoes.aoImprimir?.();
     },
     async criarRecorrente(r) { liberado(); criarRecorrente(db, r, autor(), ctx()); },
   };
