@@ -238,13 +238,13 @@ describe('Configurar', () => {
     expect(api2.salvarFluxoPedidos).not.toHaveBeenCalled();
   });
 
-  it('o botão do leitor abre o Modo leitor status (em construção)', async () => {
+  it('o botão do leitor abre o Modo leitor status', async () => {
     instalar([]);
     const user = userEvent.setup();
     render(<Pedidos />);
     await user.click(await screen.findByRole('button', { name: 'Modo leitor status' }));
     expect(screen.getByRole('dialog', { name: 'Modo leitor status' })).toBeTruthy();
-    await user.click(screen.getAllByRole('button', { name: 'Fechar' })[1]!);
+    await user.click(screen.getByRole('button', { name: 'CANCELAR' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

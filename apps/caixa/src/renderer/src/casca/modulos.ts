@@ -45,6 +45,9 @@ export const ICONES = {
   consignado: 'M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16',
   mesas: 'M3 2v7c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7',
   colunas: 'M3 4h18v16H3zM9 4v16M15 4v16',
+  monitor: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  teclado: 'M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
+  pausarCirculo: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6',
   lixeira: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
 } as const;
 export type NomeIcone = keyof typeof ICONES;

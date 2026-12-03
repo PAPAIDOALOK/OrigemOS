@@ -19,6 +19,7 @@ import { EmConstrucao } from './casca/EmConstrucao';
 import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
 import { CascaContexto, type DadosCasca } from './casca/contexto';
 import { Topo } from './casca/Topo';
+import { FaixaLeitor } from './casca/FaixaLeitor';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe; nos Pedidos, quem muda o status); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
@@ -226,6 +227,8 @@ function Casca() {
 
       <main className="conteudo">
         {/* fora do PDV, o aviso leva à página Caixa (com o caixa fechado, ao PDV só de mesas e pedidos, na faixa Pedidos); dentro dele, abre a faixa Pedidos */}
+        {/* o leitor Kanban, ativo neste computador, escuta em qualquer tela da casca (no PDV não: lá o leitor é o dos produtos) */}
+        <FaixaLeitor />
         <AvisoImpressao aoAbrir={abrirPedidosDoAviso} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
           <Fragment key={aberto.vez}>

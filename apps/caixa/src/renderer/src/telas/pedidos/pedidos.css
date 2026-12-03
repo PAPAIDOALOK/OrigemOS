@@ -142,3 +142,28 @@
   .ped-lista, .ped-colunas { grid-template-columns: minmax(0, 1fr); }
   .ped-faixa { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- Modo leitor status (prints `Leitor Kanban.PNG` e `Leitor pelo Celular.PNG`) ---------- */
+.leitor-janela { gap: 0; padding: 0; }
+.leitor-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 4px; }
+.leitor-cabeca h3 { margin: 0; font-size: 20px; }
+.leitor-selo {
+  padding: 3px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--apagado); font-size: 11px; font-weight: 800;
+  letter-spacing: .04em;
+}
+.leitor-selo.ativo { background: var(--sucesso-suave); color: var(--sucesso); }
+.leitor-subtitulo { margin: 0; padding: 0 22px 14px; color: var(--apagado); font-size: 13px; }
+.leitor-abas { display: flex; border-bottom: 1px solid var(--borda); padding: 0 8px; }
+.leitor-abas button {
+  padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--apagado);
+  font-size: 13px; font-weight: 600; letter-spacing: .02em;
+}
+.leitor-abas button.ativa { color: var(--cor); border-bottom-color: var(--cor); }
+.leitor-painel { padding: 16px 22px; }
+.leitor-como { margin: 0 0 12px; font-weight: 600; }
+.leitor-itens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+.leitor-itens li { display: flex; gap: 10px; align-items: flex-start; }
+.leitor-itens .icone { width: 16px; height: 16px; margin-top: 1px; color: var(--cor); }
+.leitor-botoes { padding: 4px 22px 18px; align-items: center; }
+.leitor-texto { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--apagado); font-weight: 700; }
+.leitor-texto:hover { background: var(--superficie-2); color: var(--texto); }

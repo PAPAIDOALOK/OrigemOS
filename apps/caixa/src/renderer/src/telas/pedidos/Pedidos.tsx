@@ -5,8 +5,9 @@ import { Icone } from '../../casca/Menu';
 import { msgErro } from '../formato';
 import { Colunas } from './Colunas';
 import { Configurar } from './Configurar';
-import { LeitorStatus } from './LeitorStatus';
+import { EVENTO_PEDIDO_LIDO } from './leitorKanban';
 import { Lista } from './Lista';
+import { ModoLeitor } from './ModoLeitor';
 import { doFiltro, FILTROS, textoAoVivo, textoResumo, type Filtro } from './pecas';
 import './pedidos.css';
 
@@ -66,7 +67,10 @@ export function Pedidos() {
     // ao vivo: lê de novo a cada 3 s (só com a janela à vista) e quando o main avisa que comandas mudaram
     const t = setInterval(() => { if (!document.hidden) void carregar(); }, AO_VIVO_MS);
     const parar = window.eventos?.aoMudarComandas(() => { void carregar(); });
-    return () => { vivo.current = false; clearInterval(t); parar?.(); };
+    // o leitor Kanban (na casca) avançou um pedido: lê já, sem esperar os 3 s
+    const aoLer = () => { void carregar(); };
+    window.addEventListener(EVENTO_PEDIDO_LIDO, aoLer);
+    return () => { vivo.current = false; clearInterval(t); parar?.(); window.removeEventListener(EVENTO_PEDIDO_LIDO, aoLer); };
   }, [carregar, carregarFluxo]);
 
   async function agir(acao: () => Promise<string | null>) {
@@ -168,7 +172,7 @@ export function Pedidos() {
         <Configurar fluxo={fluxo} aoFechar={() => setJanela(null)}
           aoSalvar={() => { setJanela(null); setAviso('Caminho dos pedidos salvo'); void carregarFluxo(); }} />
       )}
-      {janela === 'leitor' && <LeitorStatus aoFechar={() => setJanela(null)} />}
+      {janela === 'leitor' && <ModoLeitor aoFechar={() => setJanela(null)} />}
     </div>
   );
 }
