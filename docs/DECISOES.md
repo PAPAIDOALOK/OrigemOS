@@ -373,3 +373,46 @@ Limites conhecidos:
 - `Testar uma etiqueta` calcula o peso da etiqueta de preço pelo preço de balcão (como o servidor), sem a promoção.
 - Cadastrar por peso grava o insumo antes do produto (tentar de novo reaproveita os ids); `Cancelar` depois de o produto ser recusado deixa um insumo `g` sem uso.
 - `*` (Mudar o peso) lança o peso novo antes de cancelar o antigo: se o cancelamento falhar (PIN errado) e a janela for fechada, as duas linhas ficam no carrinho (as duas aparecem; basta cancelar a velha).
+
+## Pedidos & Delivery
+
+Desenho: `docs/specs/2026-12-03-pedidos-leitor-design.md`. Plano: `docs/plans/2026-12-03-pedidos-leitor.md`. Prints: `docs/telas/pedidos-lista.jpg`, `pedidos-colunas.jpg`, `pedidos-leitor-kanban.jpg`, `pedidos-leitor-celular.jpg` e, lado a lado com o 360giro, `docs/telas/lado-pedidos-lista.jpg`, `lado-pedidos-colunas.jpg`, `lado-pedidos-leitor-kanban.jpg` e `lado-pedidos-leitor-celular.jpg`.
+
+Antes de rodar a v9: fazer backup de `%APPDATA%\caixa\origem.db`; aplicar no Postgres as migrações 0004 a 0008 antes de sincronizar.
+
+Modelo:
+- Pedido da cozinha = um lançamento (`itens_lancados`) com item da cozinha. O `decidir` grava no evento `numeroCozinha` (sequencial da loja) e `itensPedido` (os ids dos itens que foram para a cozinha, pela mesma conferência que dá o número). Os itens do pedido vêm só dessa lista: mudar as categorias da cozinha depois não muda pedidos antigos. Cancelado = todos os `itensPedido` cancelados.
+- Status: eventos `pedido_status { loteId, status }`, status `novo | em_preparo | em_entrega | finalizado` (cancelado é derivado). Comando `mudar_status_pedido`, só do caixa (`Só o caixa pode fazer isso`), idempotente pelo `comandoId`.
+- Tipos: `mesa` (comanda com mesa), `balcao` e `comanda` (o resto). Rótulos `Mesa 4`, `C: 24 Walter`, `Cartão 12`, `Balcão`.
+- Caminho por tipo (Configurar): `FluxoPedidos` com `preparo` e `entrega` por tipo; padrão mesa e comanda com os dois, balcão sem entrega. `config_loja.fluxo_pedidos` (SQLite v9, Supabase `0008_fluxo_pedidos.sql`; nulo = padrão). Salvar pede o gerente.
+- Quadro: abertos lançados nas últimas 24 h, e finalizados e cancelados de hoje (meia-noite em America/Sao_Paulo, calculada no main). Lista (6 abas) e Colunas (arrastar muda o status, pode voltar; clique no cartão abre o detalhe com Avançar e Mover para). Ao vivo a cada 3 s.
+- Papel da cozinha: `Pedido N` e o CODE128 com o número em 6 dígitos ou mais (`000123`), só dígitos.
+
+Leitor Kanban (leitor USB/Bluetooth em modo teclado), ativado por computador (guardado no aparelho):
+- Escuta na casca inteira. Leitura = pelo menos 4 dígitos com menos de 50 ms entre as teclas (medido em `e.timeStamp`) e Enter, fora de campos de texto. O Enter da leitura não aperta o botão com foco; o Enter extra de leitores CR+LF (até 150 ms depois, sem dígitos) é engolido.
+- Qualquer ação manual pausa (tecla lenta, letra, digitar num campo, clique fora da faixa verde); a pausa por tecla lenta vem na tecla seguinte. Com uma janela modal aberta a escuta não faz nada. A faixa verde diz `Leitor ativo` / `Leitor pausado — clique para reativar`.
+- Cada leitura avança para o próximo status do caminho e mostra `Pedido 123 → Em preparo` ou o erro.
+
+Leitor no celular (segurança):
+- QR com `https://<ip da rede>:<porta do garçom + 1>/leitor#t=<token>`. Token aleatório de 32 bytes (base64url); o caixa guarda só o sha256 no userData (`leitor-celular.json`) e compara com `timingSafeEqual`. O token vai no fragmento (não aparece em linha de log) e a página o manda em `Authorization: Bearer`. Gerar um QR novo troca o hash: os celulares antigos recebem 401 (`QR code inválido — leia de novo no caixa`).
+- Servidor HTTPS próprio (a câmera exige HTTPS), certificado autoassinado gerado pelo caixa (pacote `selfsigned`) e guardado no userData; gerado de novo quando o IP da rede não está no certificado. Serve só a página, o JS, o CSS e `POST /api/leitor/avancar`, com CSP só `'self'`. Porta ocupada não derruba o caixa (a aba diz `Não foi possível abrir o leitor no celular (porta N ocupada)`); sem rede a aba diz `Sem rede: conecte o caixa ao Wi-Fi para usar o leitor no celular`.
+- `POST /api/leitor/avancar`: no máximo 10 por segundo por IP (antes do token), corpo `{ codigo: 1–15 dígitos, comandoId }` (o caixa põe o prefixo `leitor:` no id). Avança em nome do operador logado no caixa, origem `caixa`; sem operador, `Abra o caixa com um operador para usar o leitor`.
+- Página: câmera traseira com `BarcodeDetector` (CODE128), o mesmo código ignorado por 3 s; sem `BarcodeDetector` (iPhone), campo do número e `Avançar`.
+
+- Ruling P1: a mudança de status passa por um comando do caixa (`executarComando`, idempotente pelo `comandoId`), o mesmo caminho para garçom e celular — cost: nenhum.
+- Ruling P2: o certificado HTTPS é gerado com um pacote pequeno e muito usado (`selfsigned` 5.5.0), pois o Node não gera X.509 — cost: uma dependência nova.
+- Ruling R3: pedidos abertos com mais de 24 h saem do quadro — cost: um pedido esquecido de ontem só aparece no histórico.
+- Ruling R4: `pedido_status` aceita `novo` (arrastar de volta) — cost: nenhum.
+- Ruling R5: status fora do caminho do tipo é recusado no banco (`Este pedido não passa por X`) — cost: nenhum.
+- Ruling R6: o leitor Kanban escuta na casca inteira; leitura = 4 ou mais dígitos com menos de 50 ms entre eles + Enter, fora de campos — cost: alguém digitando muito rápido fora de um campo poderia disparar.
+- Ruling R7: o leitor Kanban não roda dentro do PDV em tela cheia (o PDV manda as teclas soltas para a busca) — cost: o terminal da cozinha não pode ficar na tela do PDV.
+- Ruling R8: leitor no celular = HTTPS autoassinado em porta própria, token de 32 bytes com hash no fragmento do QR, operador logado no caixa — cost: aviso do navegador uma vez no celular.
+- Ruling R9: a revisão da Task 4 entrou na revisão final, com checklist de segurança — cost: os achados vieram uma rodada depois.
+- Ruling F3: o mesmo pedido lido de novo em até 3 s por qualquer leitor (Kanban ou celular, de qualquer aparelho) é ignorado com `Pedido N já foi lido agora`; o clique no quadro não passa por essa trava — cost: um pedido que precisa andar dois status pelo leitor espera 3 s.
+
+Aceito como está (sem código):
+- Gerar um QR novo pede só um operador, não o gerente.
+- Depois de reabrir o caixa, o QR em uso não pode ser mostrado de novo (só o hash ficou): a aba mostra `Selecione para recarregar o QR code`, e ligar mais um celular então exige um QR novo.
+- O modo 0600 dos arquivos do leitor não tem efeito no Windows.
+- Um pedido com mais de 24 h cancelado hoje não aparece em Cancelados.
+- Teste num celular de verdade (câmera, aviso do certificado) ainda pendente.
