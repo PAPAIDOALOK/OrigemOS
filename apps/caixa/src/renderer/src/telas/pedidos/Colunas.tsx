@@ -13,9 +13,11 @@ const COLUNAS: readonly { status: StatusGravado; nome: string }[] = [
  * outra coluna põe o pedido naquele status (pode voltar); quem decide se o status está no caminho do tipo é `aoMover`.
  * Cancelados não aparecem aqui. Cada cartão aberto tem `Avançar`.
  */
-export function Colunas({ pedidos, fluxo, agora, ocupado, aoAvancar, aoMover }: {
+export function Colunas({ pedidos, fluxo, agora, ocupado, aoAvancar, aoMover, aoAbrir }: {
   pedidos: PedidoDoQuadro[]; fluxo: FluxoPedidos; agora: number; ocupado: boolean;
   aoAvancar: (p: PedidoDoQuadro) => void; aoMover: (p: PedidoDoQuadro, status: StatusGravado) => void;
+  /** clique (ou Enter) no cartão: abre o detalhe, com Avançar e Mover para (o caminho de quem usa só o teclado) */
+  aoAbrir?: (p: PedidoDoQuadro) => void;
 }) {
   const arrastando = useRef<PedidoDoQuadro | null>(null);
   const [sobre, setSobre] = useState<StatusGravado | null>(null);
@@ -52,6 +54,7 @@ export function Colunas({ pedidos, fluxo, agora, ocupado, aoAvancar, aoMover }: 
                   const proximo = proximoStatus(fluxo, p.tipo, p.status);
                   return (
                     <CartaoPedido key={p.loteId} pedido={p} agora={agora} arrastavel aoArrastar={() => { arrastando.current = p; }}
+                      aoEscolher={aoAbrir && (() => aoAbrir(p))}
                       extra={proximo && (
                         <button type="button" className="ped-avancar" disabled={ocupado} title={`Avançar para ${NOME_STATUS[proximo]}`}
                           onClick={() => aoAvancar(p)}>Avançar</button>

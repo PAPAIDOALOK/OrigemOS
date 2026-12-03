@@ -11,7 +11,8 @@ import { lerEnv } from './env';
 import { prepararJanela } from './janela';
 import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
 import {
-  certificadoLeitor, criarChaveLeitor, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor, type ServidorLeitor,
+  certificadoCobre, certificadoLeitor, criarChaveLeitor, ehLoopback, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor,
+  type ServidorLeitor,
 } from './leitorCelular';
 import { iniciarServidor, ipLocal, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
@@ -56,6 +57,15 @@ void app.whenReady().then(() => {
   const chaveLeitor = criarChaveLeitor(app.getPath('userData'));
   let leitor: ServidorLeitor | null = null;
   let erroLeitor: string | null = null;
+  // o caixa entrou numa rede (ou trocou de IP) depois de subir: certificado novo com esse IP, sem derrubar o servidor
+  let gerandoCertificado = false;
+  const trocarCertificadoSePreciso = (s: ServidorLeitor, ip: string): void => {
+    if (gerandoCertificado || ehLoopback(ip) || certificadoCobre(s.tls().cert, ip)) return;
+    gerandoCertificado = true;
+    certificadoLeitor(app.getPath('userData'), ip)
+      .then((tls) => s.trocarCertificado(tls), (e: unknown) => console.error('certificado do leitor:', e instanceof Error ? e.message : e))
+      .finally(() => { gerandoCertificado = false; });
+  };
   const avisarJanelas = (ids: string[]): void => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_COMANDAS_MUDOU, ids);
   };
@@ -71,7 +81,11 @@ void app.whenReady().then(() => {
     transportes,
     abrirExterno: (url) => shell.openExternal(url),
     fetch: globalThis.fetch,
-    leitor: () => ({ chave: chaveLeitor, base: leitor ? `https://${ipLocal()}:${leitor.porta}` : null, erro: erroLeitor }),
+    leitor: () => {
+      const ip = ipLocal();
+      if (leitor) trocarCertificadoSePreciso(leitor, ip);
+      return { chave: chaveLeitor, ip, porta: leitor?.porta ?? null, erro: erroLeitor };
+    },
   });
 
   const portaEnv = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);

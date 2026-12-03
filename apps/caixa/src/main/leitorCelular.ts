@@ -9,7 +9,7 @@
 // A câmera do navegador exige HTTPS, então este é um servidor HTTPS separado do servidor do garçom (que segue em HTTP),
 // com um certificado autoassinado gerado uma vez e guardado no userData. Ele serve só a página do leitor, o JS, o CSS e
 // `POST /api/leitor/avancar`.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -25,6 +25,10 @@ export const MSG_QR_INVALIDO = 'QR code inválido — leia de novo no caixa';
 export const MSG_SEM_OPERADOR_LEITOR = 'Abra o caixa com um operador para usar o leitor';
 export const MSG_LEITURA_INVALIDA = 'Leitura inválida';
 export const MSG_LEITURAS_DEMAIS = 'Leituras demais. Espere um segundo.';
+export const MSG_SEM_REDE = 'Sem rede: conecte o caixa ao Wi-Fi para usar o leitor no celular';
+/** o mesmo pedido lido de novo (Kanban ou celular, qualquer aparelho) dentro deste tempo é ignorado */
+export const LEITURA_REPETIDA_MS = 3000;
+export const msgJaLido = (numero: number): string => `Pedido ${numero} já foi lido agora`;
 /** leituras por IP a cada segundo */
 export const LIMITE_LEITURAS_POR_SEGUNDO = 10;
 const LIMITE_CORPO_LEITOR = 1024;
@@ -97,12 +101,28 @@ export function criarChaveLeitor(pasta: string): ChaveLeitor {
 
 export interface Tls { key: string; cert: string }
 
-/** O certificado autoassinado do leitor: gerado na primeira vez (com o IP da rede no SAN) e reaproveitado depois. */
+/** 127.x ou ::1: o caixa sem rede (o celular não alcança esse endereço). */
+export const ehLoopback = (ip: string): boolean => ip.startsWith('127.') || ip === '::1';
+
+/** O certificado vale para este IP (está no SAN)? */
+export function certificadoCobre(cert: string, ip: string): boolean {
+  try {
+    return new X509Certificate(cert).checkIP(ip) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * O certificado autoassinado do leitor, guardado no userData e reaproveitado. É gerado de novo quando o caixa está numa
+ * rede cujo IP não está no SAN do guardado (primeira vez, IP trocado, ou o guardado foi feito sem rede, só com 127.0.0.1).
+ */
 export async function certificadoLeitor(pasta: string, ip: string): Promise<Tls> {
   const arqChave = join(pasta, ARQUIVO_CHAVE_TLS);
   const arqCert = join(pasta, ARQUIVO_CERT_TLS);
   if (existsSync(arqChave) && existsSync(arqCert)) {
-    return { key: readFileSync(arqChave, 'utf8'), cert: readFileSync(arqCert, 'utf8') };
+    const guardado = { key: readFileSync(arqChave, 'utf8'), cert: readFileSync(arqCert, 'utf8') };
+    if (ehLoopback(ip) || certificadoCobre(guardado.cert, ip)) return guardado;
   }
   const { generate } = await import('selfsigned');
   const agora = new Date();
@@ -141,6 +161,10 @@ export interface OpcoesServidorLeitor {
 
 export interface ServidorLeitor {
   porta: number;
+  /** o certificado em uso */
+  tls(): Tls;
+  /** troca o certificado sem derrubar o servidor (o IP da rede mudou) */
+  trocarCertificado(tls: Tls): void;
   parar(): Promise<void>;
 }
 
@@ -193,6 +217,15 @@ function lerCorpo(req: IncomingMessage): Promise<unknown> {
   });
 }
 
+/** O caminho da URL da requisição; uma URL que não dá para ler vira 404. */
+export function caminhoDe(url: string | undefined): string {
+  try {
+    return new URL(url ?? '/', 'https://leitor').pathname;
+  } catch {
+    throw new ErroHttp(404, 'Não encontrado');
+  }
+}
+
 const CODIGO = /^\d{1,15}$/;
 const COMANDO_ID = /^[0-9A-Za-z-]{16,64}$/;
 
@@ -227,14 +260,17 @@ export function iniciarServidorLeitor(o: OpcoesServidorLeitor): Promise<Servidor
     if (typeof codigo !== 'string' || !CODIGO.test(codigo) || typeof comandoId !== 'string' || !COMANDO_ID.test(comandoId)) {
       throw new ErroHttp(400, MSG_LEITURA_INVALIDA);
     }
-    const r = await o.avancar(codigo, comandoId);
+    // prefixo: o id vindo do celular nunca colide com o de outro comando (garçom, caixa)
+    const r = await o.avancar(codigo, `leitor:${comandoId}`);
     return { numero: r.numero, de: r.de, para: r.para, texto: `Pedido ${r.numero} → ${NOME_STATUS[r.para]}` };
   }
 
   async function tratar(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const metodo = req.method ?? 'GET';
-    const caminho = new URL(req.url ?? '/', 'https://leitor').pathname;
+    let caminho = '?';
     try {
+      // linha de requisição torta (ex.: GET //) faz o URL lançar: vira 404, nunca uma rejeição solta
+      caminho = caminhoDe(req.url);
       if (metodo === 'POST' && caminho === '/api/leitor/avancar') return responder(res, 200, await avancar(req));
       const arquivo = (metodo === 'GET' || metodo === 'HEAD') ? ARQUIVOS[caminho] : undefined;
       if (!arquivo) throw new ErroHttp(404, 'Não encontrado');
@@ -251,6 +287,7 @@ export function iniciarServidorLeitor(o: OpcoesServidorLeitor): Promise<Servidor
     }
   }
 
+  let tlsAtual = o.tls;
   const servidor: Server = createServer({ key: o.tls.key, cert: o.tls.cert }, (req, res) => void tratar(req, res));
   return new Promise((resolver, rejeitar) => {
     servidor.once('error', rejeitar);
@@ -260,6 +297,11 @@ export function iniciarServidorLeitor(o: OpcoesServidorLeitor): Promise<Servidor
       const endereco = servidor.address();
       resolver({
         porta: typeof endereco === 'object' && endereco ? endereco.port : o.porta,
+        tls: () => tlsAtual,
+        trocarCertificado: (novo) => {
+          servidor.setSecureContext({ key: novo.key, cert: novo.cert });
+          tlsAtual = novo;
+        },
         parar: () => new Promise<void>((pronto) => {
           servidor.closeAllConnections();
           servidor.close(() => pronto());

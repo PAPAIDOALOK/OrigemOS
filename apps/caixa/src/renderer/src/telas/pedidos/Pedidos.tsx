@@ -4,7 +4,8 @@ import type { PedidoDoQuadro } from '@origem/db';
 import { Icone } from '../../casca/Menu';
 import { msgErro } from '../formato';
 import { Colunas } from './Colunas';
-import { Configurar } from './Configurar';
+import { Configurar, JanelaPedidos } from './Configurar';
+import { Detalhe } from './Detalhe';
 import { EVENTO_PEDIDO_LIDO } from './leitorKanban';
 import { Lista } from './Lista';
 import { ModoLeitor } from './ModoLeitor';
@@ -19,11 +20,6 @@ const CHAVE_RESUMO = 'origem.caixa.pedidos.resumo';
 type Vista = 'lista' | 'colunas';
 const lerGuardado = (chave: string): string | null => { try { return localStorage.getItem(chave); } catch { return null; } };
 const guardar = (chave: string, valor: string): void => { try { localStorage.setItem(chave, valor); } catch { /* sem Storage */ } };
-
-/** Meia-noite de hoje no relógio do caixa (o fuso da loja): os finalizados e cancelados do quadro são só do dia. */
-export function inicioDeHoje(agora = new Date()): string {
-  return new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).toISOString();
-}
 
 /**
  * Módulo Pedidos & Delivery (prints `pedidos e delivery 1` e `2` do 360giro, com a paleta da Origem): o resumo, o filtro
@@ -41,10 +37,14 @@ export function Pedidos() {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [janela, setJanela] = useState<'configurar' | 'leitor' | null>(null);
   const vivo = useRef(true);
+  // o `ocupado` do estado só chega no próximo render: o duplo clique passaria; a ref barra na hora
+  const emAndamento = useRef(false);
+  const [aberto, setAberto] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      const ps = await window.api.listarPedidos({ desde: inicioDeHoje() });
+      // os finalizados e cancelados só de hoje: o main decide o "hoje" (dia da loja em São Paulo)
+      const ps = await window.api.listarPedidos();
       if (!vivo.current) return;
       setPedidos(ps);
       setAgora(Date.now());
@@ -74,7 +74,8 @@ export function Pedidos() {
   }, [carregar, carregarFluxo]);
 
   async function agir(acao: () => Promise<string | null>) {
-    if (ocupado) return;
+    if (emAndamento.current) return;
+    emAndamento.current = true;
     setOcupado(true);
     setErro(null);
     setAviso(null);
@@ -85,7 +86,8 @@ export function Pedidos() {
     } catch (e) {
       setErro(msgErro(e));
     } finally {
-      setOcupado(false);
+      emAndamento.current = false;
+      if (vivo.current) setOcupado(false);
     }
   }
   const avancar = (p: PedidoDoQuadro) => void agir(async () => {
@@ -114,10 +116,12 @@ export function Pedidos() {
 
   const todos = pedidos ?? [];
   const mostrados = doFiltro(todos, filtro);
+  const pedidoAberto = aberto === null ? null : todos.find((p) => p.loteId === aberto) ?? null;
   return (
     <div className="pedidos">
       <header className="ped-cabeca">
-        <h2 className="ped-titulo">Pedidos &amp; Delivery</h2>
+        {/* o h2 da tela já vem da casca (só leitor de tela): aqui é só o título visível */}
+        <div className="ped-titulo" aria-hidden="true">Pedidos &amp; Delivery</div>
         <div className="ped-cabeca-botoes">
           <button type="button" className="ped-botao" onClick={() => setJanela('configurar')}><Icone nome="ajustes" />Configurar</button>
           <button type="button" className="ped-botao ped-botao-icone" aria-label="Modo leitor status" title="Modo leitor status"
@@ -167,7 +171,21 @@ export function Pedidos() {
         : vista === 'lista'
           ? <Lista pedidos={mostrados} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir} />
           : <Colunas pedidos={mostrados.filter((p) => p.status !== 'cancelado')} fluxo={fluxo} agora={agora} ocupado={ocupado}
-              aoAvancar={avancar} aoMover={mover} />}
+              aoAvancar={avancar} aoMover={mover} aoAbrir={(p) => setAberto(p.loteId)} />}
+      {vista === 'colunas' && pedidoAberto && (
+        <JanelaPedidos titulo={`Pedido ${pedidoAberto.numero}`} aoFechar={() => setAberto(null)}>
+          <Detalhe pedido={pedidoAberto} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir} />
+          {pedidoAberto.status !== 'cancelado' && (
+            <div className="ped-mover" role="group" aria-label="Mover para">
+              <span className="ped-apagado">Mover para:</span>
+              {caminhoDoTipo(fluxo, pedidoAberto.tipo).filter((s) => s !== pedidoAberto.status).map((s) => (
+                <button key={s} type="button" className="ped-botao ped-pequeno" disabled={ocupado}
+                  onClick={() => mover(pedidoAberto, s)}>{NOME_STATUS[s]}</button>
+              ))}
+            </div>
+          )}
+        </JanelaPedidos>
+      )}
       {janela === 'configurar' && (
         <Configurar fluxo={fluxo} aoFechar={() => setJanela(null)}
           aoSalvar={() => { setJanela(null); setAviso('Caminho dos pedidos salvo'); void carregarFluxo(); }} />

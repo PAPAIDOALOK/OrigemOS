@@ -21,7 +21,10 @@ import {
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
 import { buscarCep } from './cep';
-import { ErroLeitor, MSG_SEM_OPERADOR_LEITOR, urlDoLeitor, type ChaveLeitor, type LeituraFeita } from './leitorCelular';
+import {
+  ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
+  type LeituraFeita,
+} from './leitorCelular';
 import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
@@ -38,8 +41,10 @@ export interface ApiDoCaixa extends ApiCaixa {
 /** O servidor do leitor no celular, como o main o vê agora. */
 export interface SituacaoLeitor {
   chave: ChaveLeitor;
-  /** `https://<ip>:<porta>` quando o servidor está no ar; null enquanto sobe ou se falhou */
-  base: string | null;
+  /** o IP da rede agora (`ipLocal()`; 127.0.0.1 = sem rede) */
+  ip: string;
+  /** a porta do servidor no ar; null enquanto sobe ou se falhou */
+  porta: number | null;
   /** a mensagem da aba quando o servidor não subiu */
   erro: string | null;
 }
@@ -127,19 +132,32 @@ export function criarApi(
     if (!listarPessoas(db, lojaId).some((p) => p.ativo && p.gerente)) return;
     if (!operadorAtivo()?.gerente) throw new Error(MSG_GERENTE);
   };
+  // leitores (Kanban e celulares): o mesmo pedido lido de novo em até 3 s, de qualquer aparelho, é ignorado (o papel
+  // passou duas vezes na frente do leitor, ou dois leitores leram juntos). O clique no quadro não passa por aqui.
+  const lidosAgora = new Map<number, number>();
+  const conferirLeitura = (numero: number): void => {
+    const t = Date.parse(ctx().agora);
+    for (const [k, em] of lidosAgora) if (t - em >= LEITURA_REPETIDA_MS || t < em) lidosAgora.delete(k);
+    if (lidosAgora.has(numero)) throw new ErroLeitor(msgJaLido(numero));
+  };
+  const lida = (numero: number): void => { lidosAgora.set(numero, Date.parse(ctx().agora)); };
+
   /** a aba LEITOR NO CELULAR; `novo` troca o token (os celulares com o anterior recebem 401) */
   const estadoLeitor = async (novo: boolean): Promise<EstadoLeitorCelular> => {
     const l = opcoes.leitor?.();
     if (!l) return { estado: 'fora', erro: 'Não foi possível abrir o leitor no celular' };
     if (l.erro) return { estado: 'fora', erro: l.erro };
-    if (!l.base) return { estado: 'abrindo' };
+    if (l.porta === null) return { estado: 'abrindo' };
+    // sem rede o QR levaria a 127.0.0.1, que o celular não alcança
+    if (ehLoopback(l.ip)) return { estado: 'fora', erro: MSG_SEM_REDE };
+    const base = `https://${l.ip}:${l.porta}`;
     let token = novo ? null : l.chave.tokenAtual();
     if (!token) {
       // caixa reaberto com um QR já em uso: não troca sozinho (desligaria os celulares); a aba oferece recarregar
       if (!novo && l.chave.temChave()) return { estado: 'sem_qr' };
       token = l.chave.gerar();
     }
-    const url = urlDoLeitor(l.base, token);
+    const url = urlDoLeitor(base, token);
     return { estado: 'pronto', url, qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 256 }) };
   };
   return {
@@ -362,16 +380,16 @@ export function criarApi(
     async listarBalancas(o) { return listarBalancas(db, lojaId, o); },
     async salvarBalanca(b) { gerenteNoCaixa(); salvarBalanca(db, { ...b, lojaId }); },
 
-    async listarPedidos({ desde }) {
-      const agora = new Date();
-      return pedidosDoQuadro(db, lojaId, { desde: desde ?? new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).toISOString() });
+    async listarPedidos() {
+      // finalizados e cancelados só do dia da loja (America/Sao_Paulo, UTC-3 o ano todo desde 2019), no relógio do main
+      return pedidosDoQuadro(db, lojaId, { desde: new Date(`${hoje()}T00:00:00-03:00`).toISOString() });
     },
     async mudarStatusPedido({ comandaId, loteId, status, comandoId }) {
       liberado();
       const r = executarComando(db, { tipo: 'mudar_status_pedido', comandaId, loteId, status }, autor(), ctx(), comandoId);
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
     },
-    async avancarPedido({ numero, loteId, comandoId }) {
+    async avancarPedido({ numero, loteId, comandoId, leitura }) {
       liberado();
       let alvo: number | string;
       if (loteId !== undefined) alvo = loteId;
@@ -380,11 +398,16 @@ export function criarApi(
         if (n === null || n === undefined) throw new Error(`Pedido ${numero ?? ''} não encontrado`);
         alvo = n;
       }
-      const a = avancarPedidoNoBanco(db, lojaId, alvo, autor(), ctx(), comandoId);
+      const quem = autor();
+      if (leitura && typeof alvo === 'number') conferirLeitura(alvo);
+      const a = avancarPedidoNoBanco(db, lojaId, alvo, quem, ctx(), comandoId);
+      if (leitura) lida(a.pedido.numero);
       if (!a.jaExecutado) opcoes.aoMudar?.([a.pedido.comandaId]);
       return a;
     },
     async reimprimirPedido(loteId) {
+      liberado();
+      exigirOperador();
       // o papel da cozinha do pedido é a linha da fila com o id do lote
       if (!db.get("SELECT 1 FROM fila_impressao WHERE loja_id = ? AND id = ? AND papel = 'cozinha'", [lojaId, loteId])) {
         throw new Error('Papel do pedido não encontrado');
@@ -399,8 +422,10 @@ export function criarApi(
       if (!pessoa) throw new ErroLeitor(MSG_SEM_OPERADOR_LEITOR);
       const n = numeroDoCodigo(codigo);
       if (n === null) throw new ErroLeitor(`Pedido ${codigo} não encontrado`);
+      conferirLeitura(n);
       const quem: Autor = { pessoa, gerente: null, origem: 'caixa', aparelho: ctxBase.aparelho };
       const a = avancarPedidoNoBanco(db, lojaId, n, quem, ctx(), comandoId);
+      lida(a.pedido.numero);
       if (!a.jaExecutado) opcoes.aoMudar?.([a.pedido.comandaId]);
       return { numero: a.pedido.numero, de: a.de, para: a.para };
     },

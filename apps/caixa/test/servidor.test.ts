@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -576,5 +577,33 @@ describe('comanda por nome pelo celular', () => {
       .toEqual({ status: 422, json: { erro: 'Já existe uma comanda aberta com esse nome' } });
     expect((await chamar('POST', '/api/comando', { comando: { ...porNome('n3', 'x'), nome: 12 } }, cab)).status).toBe(400);
     expect((await chamar('POST', '/api/comando', { comando: { tipo: 'renomear', comandaId: 'n1' } }, cab)).status).toBe(400);
+  });
+});
+
+/** Manda bytes crus (linha de requisição torta) e devolve o que voltar até o servidor fechar ou 1 s passar. */
+function cru(texto: string): Promise<string> {
+  return new Promise((resolver, rejeitar) => {
+    const s = connect(Number(new URL(srv.endereco).port), '127.0.0.1', () => s.write(texto));
+    const partes: Buffer[] = [];
+    const fim = () => { clearTimeout(t); resolver(Buffer.concat(partes).toString('latin1')); };
+    const t = setTimeout(() => { s.destroy(); fim(); }, 1000);
+    s.on('data', (d: Buffer) => partes.push(d));
+    s.on('close', fim);
+    s.on('error', rejeitar);
+  });
+}
+
+describe('requisição torta (F1)', () => {
+  it('`GET //` (URL que não dá para ler) responde 404, sem rejeição solta, e o servidor segue no ar', async () => {
+    const r = await cru('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+    expect(r).toMatch(/^HTTP\/1\.1 404/);
+    expect((await chamar('GET', '/api/dados')).status).toBe(403);
+  });
+
+  it('upgrade de WebSocket com URL torta: a conexão cai, sem exceção, e o servidor segue no ar', async () => {
+    const r = await cru('GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n'
+      + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
+    expect(r).toBe('');
+    expect((await chamar('GET', '/api/dados')).status).toBe(403);
   });
 });

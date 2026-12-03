@@ -8,6 +8,7 @@ import { App } from '../src/renderer/src/App';
 import { Pedidos } from '../src/renderer/src/telas/pedidos/Pedidos';
 import { FaixaLeitor } from '../src/renderer/src/casca/FaixaLeitor';
 import { CHAVE_LEITOR, desativarLeitor, INTERVALO_LEITURA_MS, relerLeitor } from '../src/renderer/src/telas/pedidos/leitorKanban';
+import { ENTER_EXTRA_MS } from '../src/renderer/src/telas/pedidos/useLeitorKanban';
 
 const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: '' };
 const pedido = (numero: number): PedidoDoQuadro => ({
@@ -214,6 +215,74 @@ describe('escuta (Review Focus 5)', () => {
     expect(api.avancarPedido).toHaveBeenCalledTimes(1);
   });
 
+  it('leitor CR+LF: o segundo Enter logo depois da leitura não pausa nem aperta o botão com foco', async () => {
+    ligar();
+    const api = instalar();
+    const apertou = vi.fn();
+    render(<><FaixaLeitor /><button type="button" onKeyDown={(e) => { if (e.key === 'Enter') apertou(); }}>Outro</button></>);
+    const botao = screen.getByRole('button', { name: 'Outro' });
+    botao.focus();
+    await bipar('000123', botao);
+    const lf = fireEvent.keyDown(botao, { key: 'Enter' });
+    expect(lf).toBe(false); // preventDefault
+    expect(apertou).not.toHaveBeenCalled();
+    expect(within(faixa()).getByText('Leitor ativo')).toBeTruthy();
+    expect(api.avancarPedido).toHaveBeenCalledTimes(1);
+    expect((api.avancarPedido.mock.calls[0] as unknown as [{ leitura: boolean }])[0].leitura).toBe(true);
+    // um Enter bem depois (e sem leitura) é ação manual: pausa
+    await act(async () => { await vi.advanceTimersByTimeAsync(ENTER_EXTRA_MS + 50); });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(within(faixa()).getByText('Leitor pausado — clique para reativar')).toBeTruthy();
+  });
+
+  it('com uma janela modal aberta, o leitor não lê nem pausa', async () => {
+    ligar();
+    const api = instalar();
+    render(<><FaixaLeitor /><div role="dialog" aria-modal="true"><button type="button">Dentro</button></div></>);
+    await bipar('000123');
+    fireEvent.keyDown(document.body, { key: 'a' });
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Dentro' }));
+    expect(api.avancarPedido).not.toHaveBeenCalled();
+    expect(within(faixa()).getByText('Leitor ativo')).toBeTruthy();
+  });
+
+  it('os intervalos vêm do e.timeStamp: teclas rápidas que o JS só processou depois ainda são leitura', async () => {
+    ligar();
+    const api = instalar();
+    render(<FaixaLeitor />);
+    // eventos com carimbos 5 ms um do outro, despachados todos só agora (o JS estava ocupado)
+    const base = Date.now() - 1000;
+    [...'000123', 'Enter'].forEach((k, i) => {
+      const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'timeStamp', { value: base + i * 5 });
+      document.body.dispatchEvent(ev);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(api.avancarPedido).toHaveBeenCalledTimes(1);
+    expect(within(faixa()).getByText('Leitor ativo')).toBeTruthy();
+    // o contrário: despachadas juntas agora, mas com carimbos 60 ms um do outro = gente digitando
+    const depois = Date.now() + 1000;
+    act(() => {
+      [...'000124', 'Enter'].forEach((k, i) => {
+        const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'timeStamp', { value: depois + i * (INTERVALO_LEITURA_MS + 10) });
+        document.body.dispatchEvent(ev);
+      });
+    });
+    expect(api.avancarPedido).toHaveBeenCalledTimes(1);
+    expect(within(faixa()).getByText('Leitor pausado — clique para reativar')).toBeTruthy();
+  });
+
+  it('um dígito sozinho não pausa por timer; a pausa vem na próxima tecla lenta', async () => {
+    ligar();
+    instalar();
+    render(<FaixaLeitor />);
+    fireEvent.keyDown(document.body, { key: '1' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(within(faixa()).getByText('Leitor ativo')).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: '2' });
+    expect(within(faixa()).getByText('Leitor pausado — clique para reativar')).toBeTruthy();
+  });
   it('depois de uma leitura, o quadro aberto lê os pedidos de novo', async () => {
     ligar();
     const api = instalar();

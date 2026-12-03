@@ -235,6 +235,15 @@ function achar<T>(f: () => T): T {
   }
 }
 
+/** O caminho da URL da requisição, ou null quando ela não dá para ler (ex.: `GET //`). */
+export function caminhoDaUrl(url: string | undefined): string | null {
+  try {
+    return new URL(url ?? '/', 'http://loja').pathname;
+  } catch {
+    return null;
+  }
+}
+
 function decodificar(trecho: string): string {
   try {
     return decodeURIComponent(trecho);
@@ -492,8 +501,11 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
 
   async function tratar(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const metodo = req.method ?? 'GET';
-    const caminho = new URL(req.url ?? '/', 'http://loja').pathname;
+    let caminho = '?';
     try {
+      // linha de requisição torta (ex.: `GET //`) faz o URL lançar: vira 404, nunca uma rejeição solta
+      caminho = caminhoDaUrl(req.url) ?? '?';
+      if (caminho === '?') throw new ErroAcesso(404, 'Não encontrado');
       if (caminho.startsWith('/api/')) return responder(res, 200, await api(req, metodo, caminho));
       if (metodo === 'GET' || metodo === 'HEAD') return servirArquivo(res, metodo, caminho);
       responder(res, 404, { erro: 'Não encontrado' });
@@ -510,7 +522,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
 
   const servidor = createServer((req, res) => void tratar(req, res));
   servidor.on('upgrade', (req, socket, cabeca) => {
-    if (new URL(req.url ?? '/', 'http://loja').pathname !== '/ws') return void socket.destroy();
+    if (caminhoDaUrl(req.url) !== '/ws') return void socket.destroy();
     wss.handleUpgrade(req, socket, cabeca, (ws) => wss.emit('connection', ws, req));
   });
 

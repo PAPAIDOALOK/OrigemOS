@@ -2,12 +2,13 @@
 // confia só nesse certificado.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:https';
+import { connect as conectarTls } from 'node:tls';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErroComando } from '@origem/core';
 import {
-  ARQUIVO_TOKEN_LEITOR, certificadoLeitor, criarChaveLeitor, ErroLeitor, iniciarServidorLeitor, LIMITE_LEITURAS_POR_SEGUNDO,
+  ARQUIVO_TOKEN_LEITOR, certificadoCobre, certificadoLeitor, criarChaveLeitor, ErroLeitor, iniciarServidorLeitor, LIMITE_LEITURAS_POR_SEGUNDO,
   msgLeitorFora, MSG_QR_INVALIDO, portaDoLeitor, urlDoLeitor, type ChaveLeitor, type LeituraFeita, type ServidorLeitor, type Tls,
 } from '../src/main/leitorCelular';
 
@@ -61,8 +62,31 @@ describe('certificado do leitor', () => {
   it('é gerado uma vez e reaproveitado (a chave privada fica no userData)', async () => {
     expect(tls.cert).toContain('BEGIN CERTIFICATE');
     expect(tls.key).toContain('PRIVATE KEY');
-    const de = await certificadoLeitor(pasta, '10.0.0.9');
-    expect(de).toEqual(tls);
+    expect(await certificadoLeitor(pasta, '127.0.0.1')).toEqual(tls);
+  });
+
+  it('sem rede não fica preso a 127.0.0.1: numa rede que o guardado não cobre, gera de novo com esse IP (e guarda)', async () => {
+    const p = mkdtempSync(join(tmpdir(), 'leitor-cert-'));
+    try {
+      const semRede = await certificadoLeitor(p, '127.0.0.1');
+      expect(certificadoCobre(semRede.cert, '127.0.0.1')).toBe(true);
+      expect(certificadoCobre(semRede.cert, '192.168.0.10')).toBe(false);
+      const naRede = await certificadoLeitor(p, '192.168.0.10');
+      expect(naRede.cert).not.toBe(semRede.cert);
+      expect(certificadoCobre(naRede.cert, '192.168.0.10')).toBe(true);
+      expect(certificadoCobre(naRede.cert, '127.0.0.1')).toBe(true);
+      // depois: o mesmo IP e o caixa sem rede reaproveitam o guardado
+      expect(await certificadoLeitor(p, '192.168.0.10')).toEqual(naRede);
+      expect(await certificadoLeitor(p, '127.0.0.1')).toEqual(naRede);
+    } finally {
+      rmSync(p, { recursive: true, force: true });
+    }
+  });
+
+  it('o servidor troca o certificado sem cair', async () => {
+    srv.trocarCertificado(tls);
+    expect(srv.tls()).toEqual(tls);
+    expect((await pedir('GET', '/leitor')).status).toBe(200);
   });
 });
 
@@ -116,7 +140,8 @@ describe('POST /api/leitor/avancar', () => {
     const r = await ler(t);
     expect(r.status).toBe(200);
     expect(r.json()).toEqual({ numero: 123, de: 'novo', para: 'em_preparo', texto: 'Pedido 123 → Em preparo' });
-    expect(avancar).toHaveBeenCalledWith('000123', ID);
+    // o id vindo do celular ganha o prefixo leitor: (não colide com ids de outros comandos)
+    expect(avancar).toHaveBeenCalledWith('000123', `leitor:${ID}`);
     expect(r.headers['cache-control']).toBe('no-store');
   });
 
@@ -188,5 +213,19 @@ describe('página do leitor', () => {
   it('porta ocupada: o segundo servidor falha ao subir (o caixa mostra a mensagem na aba)', async () => {
     await expect(iniciarServidorLeitor({ porta: srv.porta, host: '127.0.0.1', chave, tls, avancar }))
       .rejects.toMatchObject({ code: 'EADDRINUSE' });
+  });
+});
+
+describe('requisição torta (F1)', () => {
+  it('GET // (URL que não dá para ler) responde 404 e o servidor segue no ar', async () => {
+    const resposta = await new Promise<string>((resolver, rejeitar) => {
+      const s = conectarTls({ host: '127.0.0.1', port: srv.porta, ca: tls.cert }, () => s.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'));
+      const partes: Buffer[] = [];
+      s.on('data', (d: Buffer) => partes.push(d));
+      s.on('end', () => resolver(Buffer.concat(partes).toString('latin1')));
+      s.on('error', rejeitar);
+    });
+    expect(resposta).toMatch(/^HTTP\/1\.1 404/);
+    expect((await pedir('GET', '/leitor')).status).toBe(200);
   });
 });

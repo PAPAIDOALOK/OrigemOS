@@ -198,14 +198,17 @@ export interface ApiCaixa {
 
   // ---- pedidos da cozinha (quadro Pedidos & Delivery; a loja vem do caixa) ----
   /**
-   * Os pedidos do quadro: os em aberto das últimas 24 h, e os finalizados e cancelados desde `desde` (ISO; padrão: a
-   * meia-noite de hoje no relógio do caixa).
+   * Os pedidos do quadro: os em aberto das últimas 24 h, e os finalizados e cancelados de hoje (meia-noite em
+   * America/Sao_Paulo, calculada no main).
    */
-  listarPedidos(opcoes: { desde?: string }): Promise<PedidoDoQuadro[]>;
+  listarPedidos(): Promise<PedidoDoQuadro[]>;
   /** põe o pedido no status (arrastar no quadro; pode voltar). Exige o operador; `comandoId` é a chave de idempotência */
   mudarStatusPedido(p: { comandaId: string; loteId: string; status: StatusGravado; comandoId: string }): Promise<void>;
-  /** o próximo status do caminho do tipo; pelo número (ou o texto lido do código) ou pelo loteId. Exige o operador */
-  avancarPedido(p: { numero?: number | string; loteId?: string; comandoId: string }): Promise<Avanco>;
+  /**
+   * o próximo status do caminho do tipo; pelo número (ou o texto lido do código) ou pelo loteId. Exige o operador.
+   * `leitura`: veio do leitor Kanban; o mesmo número lido de novo em 3 s (de qualquer leitor) é recusado.
+   */
+  avancarPedido(p: { numero?: number | string; loteId?: string; comandoId: string; leitura?: boolean }): Promise<Avanco>;
   /** põe o papel da cozinha do pedido de volta na fila de impressão */
   reimprimirPedido(loteId: string): Promise<void>;
   /** o caminho dos pedidos por tipo de venda; só o operador gerente (como os cadastros) */

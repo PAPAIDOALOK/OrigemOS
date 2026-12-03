@@ -46,11 +46,17 @@
 /* ---------- Lista ---------- */
 .ped-lista { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; min-height: 480px; }
 .ped-lista-esquerda { display: flex; flex-direction: column; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); }
-.ped-abas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 8px; border-bottom: 1px solid var(--borda); }
-.ped-aba {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 0 6px;
-  border: 1px solid var(--borda); border-radius: 999px; background: var(--fundo); color: var(--texto); font-size: 12px; font-weight: 700;
+.ped-abas {
+  /* 6 pílulas iguais ocupando a largura; se não couberem (coluna estreita), quebram em 2 linhas iguais, sem sobrepor */
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; padding: 8px; border-bottom: 1px solid var(--borda);
 }
+.ped-aba {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 30px; padding: 0 3px;
+  border: 1px solid var(--borda); border-radius: 999px; background: var(--fundo); color: var(--texto); font-size: 11px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ped-aba .ped-contagem { flex: none; min-width: 16px; height: 16px; padding: 0 3px; font-size: 10px; }
+.ped-mover { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ped-aba.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
 .ped-vazio { margin: 48px 16px; text-align: center; color: var(--texto); font-size: 14px; }
 .ped-cartoes { list-style: none; margin: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; }

@@ -58,12 +58,12 @@ beforeEach(async () => {
   definirCategoriasCozinha(db, 'origem', ['Porções']);
   salvarMesa(db, { id: 'm4', lojaId: 'origem', numero: 4, nome: null, ativo: true, atualizadoEm: AGORA });
   aoMudar = vi.fn<(ids: string[]) => void>();
-  situacao = { chave: criarChaveLeitor(pasta), base: null, erro: null };
+  situacao = { chave: criarChaveLeitor(pasta), ip: '192.168.0.10', porta: null, erro: null };
   api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoMudar, leitor: () => situacao });
   srv = await iniciarServidorLeitor({
     porta: 0, host: '127.0.0.1', chave: situacao.chave, tls, avancar: (c, id) => api.avancarPeloLeitor(c, id),
   });
-  situacao.base = `https://192.168.0.10:${srv.porta}`;
+  situacao.porta = srv.porta;
   await api.entrarOperador('9999');
   const exec = (cmd: Comando) => api.executarComando(cmd);
   await exec({ tipo: 'abrir', comandaId: 'c1', mesaId: 'm4', cartao: null });
@@ -91,7 +91,7 @@ describe('aba LEITOR NO CELULAR pela ponte', () => {
     expect(tokenDa(depois.url)).not.toBe(tokenDa(antes.url));
     const velho = await ler(tokenDa(antes.url), '000001');
     expect(velho).toEqual({ status: 401, corpo: { erro: 'QR code inválido — leia de novo no caixa' } });
-    expect((await api.listarPedidos({}))[0]!.status).toBe('novo');
+    expect((await api.listarPedidos())[0]!.status).toBe('novo');
     expect((await ler(tokenDa(depois.url), '000001')).status).toBe(200);
   });
 
@@ -106,8 +106,16 @@ describe('aba LEITOR NO CELULAR pela ponte', () => {
   });
 
   it('servidor subindo ou fora do ar (porta ocupada) e sem operador', async () => {
-    situacao.base = null;
+    const porta = situacao.porta;
+    situacao.porta = null;
     expect(await api.leitorCelular()).toEqual({ estado: 'abrindo' });
+    // sem rede: nada de QR com 127.0.0.1 (o celular não alcança), e nenhum token gerado
+    situacao.porta = porta;
+    situacao.ip = '127.0.0.1';
+    expect(await api.leitorCelular()).toEqual({ estado: 'fora', erro: 'Sem rede: conecte o caixa ao Wi-Fi para usar o leitor no celular' });
+    expect(await api.recarregarLeitorCelular()).toEqual({ estado: 'fora', erro: 'Sem rede: conecte o caixa ao Wi-Fi para usar o leitor no celular' });
+    expect(situacao.chave.temChave()).toBe(false);
+    situacao.ip = '192.168.0.10';
     situacao.erro = 'Não foi possível abrir o leitor no celular (porta 5001 ocupada)';
     expect(await api.leitorCelular()).toEqual({ estado: 'fora', erro: 'Não foi possível abrir o leitor no celular (porta 5001 ocupada)' });
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { leitor: () => situacao });
@@ -123,7 +131,7 @@ describe('leitura pelo celular', () => {
     aoMudar.mockClear();
     const r = await ler(tokenDa(e.url), '000001');
     expect(r).toEqual({ status: 200, corpo: { numero: 1, de: 'novo', para: 'em_preparo', texto: 'Pedido 1 → Em preparo' } });
-    expect((await api.listarPedidos({}))[0]!.status).toBe('em_preparo');
+    expect((await api.listarPedidos())[0]!.status).toBe('em_preparo');
     expect(aoMudar).toHaveBeenCalledWith(['c1']);
     // o evento é do operador logado e do aparelho do caixa
     const ev = db.get<{ pessoa_id: string; aparelho: string }>(
@@ -132,11 +140,39 @@ describe('leitura pelo celular', () => {
     expect((await ler(tokenDa(e.url), '99')).corpo).toEqual({ erro: 'Pedido 99 não encontrado' });
   });
 
+  it('o mesmo pedido lido de novo em 3 s por qualquer leitor (celular ou Kanban) é ignorado; depois de 3 s vale', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const e = await api.leitorCelular();
+      if (e.estado !== 'pronto') throw new Error(e.estado);
+      expect((await ler(tokenDa(e.url), '000001')).status).toBe(200);
+      // outro celular (mesmo QR) lê o mesmo papel logo depois
+      expect(await ler(tokenDa(e.url), '1')).toEqual({ status: 422, corpo: { erro: 'Pedido 1 já foi lido agora' } });
+      // o leitor Kanban (ponte, leitura: true) também
+      await expect(api.avancarPedido({ numero: '000001', comandoId: ID(), leitura: true })).rejects.toThrow('Pedido 1 já foi lido agora');
+      // o clique no quadro (sem leitura) não é leitura: avança
+      expect((await api.avancarPedido({ loteId: 'lote1', comandoId: ID() })).para).toBe('em_entrega');
+      vi.advanceTimersByTime(3000);
+      expect((await api.avancarPedido({ numero: '000001', comandoId: ID(), leitura: true })).para).toBe('finalizado');
+      // e a leitura do Kanban também bloqueia o celular
+      expect((await ler(tokenDa(e.url), '1')).corpo).toEqual({ erro: 'Pedido 1 já foi lido agora' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uma leitura que falhou não bloqueia a próxima', async () => {
+    await api.mudarStatusPedido({ comandaId: 'c1', loteId: 'lote1', status: 'finalizado', comandoId: ID() });
+    await expect(api.avancarPeloLeitor('000001', ID())).rejects.toThrow('Este pedido já está finalizado');
+    await api.mudarStatusPedido({ comandaId: 'c1', loteId: 'lote1', status: 'novo', comandoId: ID() });
+    expect((await api.avancarPeloLeitor('000001', ID())).para).toBe('em_preparo');
+  });
+
   it('sem operador no caixa: recusa com o aviso, sem inventar uma pessoa', async () => {
     const e = await api.leitorCelular();
     if (e.estado !== 'pronto') throw new Error(e.estado);
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
     await expect(sem.avancarPeloLeitor('000001', ID())).rejects.toThrow('Abra o caixa com um operador para usar o leitor');
-    expect((await api.listarPedidos({}))[0]!.status).toBe('novo');
+    expect((await api.listarPedidos())[0]!.status).toBe('novo');
   });
 });
