@@ -1,0 +1,93 @@
+/* Financeiro (print `financeiro.PNG` do 360giro), com a paleta da Origem: amarelo (--cor) no lugar do rosa. Só variáveis do tema. */
+
+.tela.financeiro { display: flex; flex-direction: column; gap: 16px; max-width: 1600px; }
+.fin-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tela.financeiro .fin-topo .abas { margin: 0; }
+.tela.financeiro .aba { min-height: 42px; padding: 0 18px; border-radius: 999px; font-weight: 700; }
+.fin-botoes { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.tela.financeiro button.fin-lancar { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; }
+.tela.financeiro button.fin-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); color: var(--texto);
+}
+.tela.financeiro button.fin-icone.ativo { border-color: var(--cor); color: var(--tinta); }
+.tela.financeiro .icone { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.fin-aba { display: flex; flex-direction: column; gap: 12px; }
+.fin-cabeca { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.fin-titulo { margin: 0; font: 800 16px var(--fonte-titulo); }
+.fin-texto { margin: 4px 0 0; color: var(--apagado); font-size: 13px; }
+.fin-aba > .fin-titulo:not(:first-child) { margin-top: 10px; }
+
+/* seletor de período e menu do filtro */
+.fin-periodo { position: relative; flex-shrink: 0; }
+.tela.financeiro button.fin-periodo-botao {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 160px; min-height: 42px; padding: 0 14px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); color: var(--texto); font-weight: 700;
+}
+.fin-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.tela.financeiro .fin-menu > button { min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--texto); font-weight: 600; text-align: left; }
+.tela.financeiro .fin-menu > button:hover, .tela.financeiro .fin-menu > button.ativa { background: var(--cor-suave); }
+
+/* os 5 cards */
+.fin-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.fin-card, .tela.financeiro button.fin-card {
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 90px; padding: 14px 14px; text-align: left;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; color: var(--texto); font-weight: 400; box-shadow: none;
+}
+.tela.financeiro button.fin-card:hover { border-color: var(--borda-forte); }
+.tela.financeiro button.fin-card.ativo { border-color: var(--cor); }
+.fin-card-rotulo { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.fin-card-seta { margin-left: auto; color: var(--apagado); display: inline-flex; }
+.fin-card-valor { font: 800 22px var(--fonte-titulo); }
+.fin-card-nota { color: var(--apagado); font-size: 11.5px; }
+.fin-positivo { color: var(--sucesso); }
+.fin-negativo { color: var(--perigo); }
+.fin-custo { color: var(--aviso); }
+.fin-card-rotulo .icone { color: var(--apagado); }
+
+.fin-filtro { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--apagado); font-size: 13px; }
+.tela.financeiro button.fin-link {
+  min-height: 0; padding: 2px 4px; border: 0; background: none; box-shadow: none; color: var(--tinta); font-weight: 700; text-decoration: underline;
+}
+
+/* listas */
+.fin-vazio {
+  margin: 0; padding: 22px 24px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; color: var(--texto);
+}
+.fin-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fin-linha {
+  display: flex; align-items: center; gap: 14px; padding: 12px 16px; flex-wrap: wrap;
+  background: var(--superficie); border: 1px solid var(--borda); border-left-width: 4px; border-radius: 10px;
+}
+.fin-linha.fin-vencida { border-left-color: var(--perigo); }
+.fin-linha.fin-vencida .fin-data { color: var(--perigo); font-weight: 700; }
+.fin-linha.fin-em-breve { border-left-color: var(--aviso); }
+.fin-linha.fin-em-breve .fin-data { color: var(--aviso); font-weight: 700; }
+.fin-data { width: 88px; flex-shrink: 0; color: var(--apagado); font-size: 13px; font-variant-numeric: tabular-nums; }
+.fin-desc { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }
+.fin-apagado { color: var(--apagado); font-size: 13px; }
+.fin-numeros { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.fin-valor { min-width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.fin-acoes { display: flex; gap: 8px; min-width: 0; }
+.fin-acoes:empty { display: none; }
+
+.fin-selo {
+  padding: 3px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--apagado); font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.fin-origem-caixa { background: var(--sucesso-suave); color: var(--sucesso); }
+.fin-origem-fiado { background: var(--aviso-suave); color: var(--aviso); }
+.fin-origem-fornecedores { background: var(--perigo-suave); color: var(--perigo); }
+.fin-origem-financeiro, .fin-origem-recorrente { background: var(--cor-suave); color: var(--tinta); }
+.fin-selo-vencida { background: var(--perigo-suave); color: var(--perigo); }
+.fin-selo-em-breve { background: var(--aviso-suave); color: var(--aviso); }
+
+.fin-dialogo { max-width: 520px; }
+
+@media (max-width: 1100px) {
+  .fin-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-topo, .fin-cabeca { flex-wrap: wrap; }
+}

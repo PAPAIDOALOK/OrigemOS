@@ -12,6 +12,8 @@ import { Clientes } from './telas/clientes/ListaClientes';
 import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
 import { Promocoes } from './telas/promocoes/Promocoes';
 import { Pedidos } from './telas/pedidos/Pedidos';
+import { Financeiro, type AbaFinanceiro } from './telas/financeiro/Financeiro';
+import type { AbaEstoque } from './telas/estoque/Estoque';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
 import { Menu } from './casca/Menu';
@@ -23,7 +25,7 @@ import { FaixaLeitor } from './casca/FaixaLeitor';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe; nos Pedidos, quem muda o status); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /**
@@ -113,9 +115,10 @@ export function App() {
 
 /**
  * Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal).
- * `clienteId`: o Clientes abre direto no perfil desse cliente (vem do Contas a receber do PDV).
+ * `clienteId`: o Clientes abre direto no perfil desse cliente (vem do Contas a receber do PDV e do Financeiro).
+ * `aba`: a aba interna ao abrir (Financeiro › A receber, vindo do perfil; Estoque › Métricas, vindo do Custo (CMV)).
  */
-interface Aberto { id: IdModulo; tela: Tela; vez: number; clienteId?: string }
+interface Aberto { id: IdModulo; tela: Tela; vez: number; clienteId?: string; aba?: string }
 const MAX_HISTORICO = 20;
 
 function Casca() {
@@ -175,18 +178,18 @@ function Casca() {
    * Abre um módulo do menu na página principal dele, na primeira tela (sem telas: Em construção). Ele monta de novo,
    * então a subpágina que estava aberta sai do topo. Trocar de módulo guarda o anterior no histórico do "‹".
    */
-  function abrir(id: IdModulo, t?: Tela, clienteId?: string) {
+  function abrir(id: IdModulo, t?: Tela, clienteId?: string, aba?: string) {
     const primeira = t ?? itemDo(id).telas[0] ?? tela;
     if (id !== aberto.id) {
       // cada módulo aparece uma vez só (o mais recente vale), para o "‹" não repetir A → B → A → B
       // o perfil aberto pelo Contas a receber (clienteId) não vai junto: voltar para o módulo mostra a lista
-      const { clienteId: _perfil, ...semPerfil } = aberto;
+      const { clienteId: _perfil, aba: _aba, ...semPerfil } = aberto;
       setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), semPerfil].slice(-MAX_HISTORICO));
       setTrocando(false);
     }
     setPdv(null);
     setFechamento(null);
-    setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}) });
+    setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}), ...(aba ? { aba } : {}) });
   }
   /** O aviso de impressão fora do PDV: a página Caixa; se o caixa está fechado (e há operador), o PDV na faixa Pedidos. */
   function abrirPedidosDoAviso() {
@@ -242,14 +245,18 @@ function Casca() {
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
             {/* Estoque, Clientes, Fornecedores e Promoções: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
               || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
                 aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
               : tela === 'Equipe' ? <Cadastros parte="equipe" />
               : tela === 'Administração' ? <Cadastros parte="administracao" />
-              : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} />
-              : tela === 'Clientes' ? <Clientes perfilInicial={aberto.clienteId} />
+              : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} abaInicial={aberto.aba as AbaEstoque | undefined} />
+              : tela === 'Clientes' ? <Clientes perfilInicial={aberto.clienteId} aoAbrirFinanceiro={() => abrir('financeiro', undefined, undefined, 'A receber')} />
+              : tela === 'Financeiro' ? (
+                <Financeiro abaInicial={aberto.aba as AbaFinanceiro | undefined} aoAbrirCliente={(clienteId) => abrir('clientes', undefined, clienteId)}
+                  aoAbrirMetricas={() => abrir('estoque', undefined, undefined, 'Métricas')} />
+              )
               : tela === 'Promoções' ? <Promocoes />
               : tela === 'Pedidos & Delivery' ? <Pedidos />
               : <Fornecedores />)}

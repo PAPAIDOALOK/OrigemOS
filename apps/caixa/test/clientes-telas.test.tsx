@@ -39,6 +39,7 @@ const perfilMaria: PerfilCliente = {
       { recebimentoId: 'r1', em: '2026-11-21T20:00:00Z', valorCentavos: 1500, forma: 'debito', observacao: 'parte', estornado: false },
     ],
   },
+  aReceber: [],
 };
 
 function instalar(over: Record<string, unknown> = {}) {

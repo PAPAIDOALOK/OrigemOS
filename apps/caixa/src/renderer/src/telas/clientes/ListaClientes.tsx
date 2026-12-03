@@ -173,7 +173,7 @@ type Vista = { tipo: 'lista' } | { tipo: 'novo' } | { tipo: 'editar'; cliente: C
  * Módulo Clientes: lista → novo/editar → perfil; o título e o "‹" de cada subpágina ficam no topo (como no 360giro).
  * `perfilInicial`: abre direto no perfil desse cliente (Contas a receber do PDV); o "‹" volta para a lista.
  */
-export function Clientes({ perfilInicial }: { perfilInicial?: string } = {}) {
+export function Clientes({ perfilInicial, aoAbrirFinanceiro }: { perfilInicial?: string; aoAbrirFinanceiro?: () => void } = {}) {
   const [vista, setVista] = useState<Vista>(perfilInicial ? { tipo: 'perfil', id: perfilInicial } : { tipo: 'lista' });
   const lista = () => setVista({ tipo: 'lista' });
   const perfil = (id: string) => setVista({ tipo: 'perfil', id });
@@ -188,7 +188,7 @@ export function Clientes({ perfilInicial }: { perfilInicial?: string } = {}) {
   if (vista.tipo === 'perfil') {
     return (
       <div className="tela clientes">
-        <PerfilCliente key={vista.id} id={vista.id} aoEditar={(c) => setVista({ tipo: 'editar', cliente: c })} aoVoltar={lista} />
+        <PerfilCliente key={vista.id} id={vista.id} aoEditar={(c) => setVista({ tipo: 'editar', cliente: c })} aoVoltar={lista} aoAbrirFinanceiro={aoAbrirFinanceiro} />
       </div>
     );
   }

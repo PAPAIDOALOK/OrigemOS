@@ -109,8 +109,12 @@ function SubInsumo({ id, voltar }: { id: string | null; voltar: () => void }) {
  * Contagem, cadastros, configurações e compras abrem como subpáginas (as abas somem; o topo mostra "‹" e o título).
  * `exigirOperador`: devolve o pedido de PIN quando falta operador (compras precisam de quem lança), ou nada.
  */
-export function Estoque({ restaurando, exigirOperador = () => null }: { restaurando: boolean; exigirOperador?: () => ReactNode }) {
-  const [aba, setAba] = useState<AbaEstoque>('Produtos');
+export function Estoque({ restaurando, exigirOperador = () => null, abaInicial = 'Produtos' }: {
+  restaurando: boolean; exigirOperador?: () => ReactNode;
+  /** a aba ao abrir (o Custo (CMV) do Financeiro abre Métricas) */
+  abaInicial?: AbaEstoque;
+}) {
+  const [aba, setAba] = useState<AbaEstoque>(abaInicial);
   const [sub, setSub] = useState<SubEstoque | null>(null);
   const [vista, setVista] = useState<Vista>('cartoes');
   const [aviso, setAviso] = useState<string | null>(null);

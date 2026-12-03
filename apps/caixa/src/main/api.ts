@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  daParaMontar, numeroDoCodigo, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  daParaMontar, numeroDoCodigo, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -10,7 +10,8 @@ import {
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, produzir as produzirNoBanco, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
-  removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
+  aPagar, aReceber, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
+  resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -127,6 +128,14 @@ export function criarApi(
   const exigirOperador = (): void => {
     if (!operadorAtivo()) throw new Error(MSG_ENTRE);
   };
+  /** o PIN tem de ser de um gerente (estornos e encerrar recorrente do Financeiro) */
+  const autorGerente = (gerentePin: string): Autor => {
+    const a = autor(gerentePin);
+    if (!a.gerente) throw new Error(MSG_GERENTE);
+    return a;
+  };
+  /** [de, ate) do período do Financeiro, no dia de São Paulo do relógio do main */
+  const periodo = (p: PeriodoPadrao): { de: string; ate: string } => periodoDaLoja(p, hoje());
   // cadastros: só o operador gerente; enquanto a loja não tem gerente ativo, liberado (para criar o primeiro)
   const gerenteNoCaixa = (): void => {
     if (!listarPessoas(db, lojaId).some((p) => p.ativo && p.gerente)) return;
@@ -332,13 +341,14 @@ export function criarApi(
     async exportarCliente(id) { exigirOperador(); return JSON.stringify(exportarCliente(db, lojaId, id), null, 2); },
     async perfilCliente(id) {
       exigirOperador();
-      const { cliente, compras, fiado } = exportarCliente(db, lojaId, id);
+      const { cliente, compras, fiado, aReceber: doFinanceiro } = exportarCliente(db, lojaId, id);
       return {
         cliente, compras, numeros: numerosDoCliente(compras),
         fiado: {
           devidoCentavos: fiado.devidoCentavos, recebidoCentavos: fiado.recebidoCentavos, comprasAPrazo: fiado.comprasAPrazo,
           recebimentos: recebimentosDoCliente(db, lojaId, id),
         },
+        aReceber: doFinanceiro,
       };
     },
     async devedores() { exigirOperador(); return devedores(db, lojaId); },
@@ -461,6 +471,33 @@ export function criarApi(
     async estornarPagamentoConta(pagamentoId, motivo, gerentePin) {
       liberado();
       estornarPagamentoConta(db, pagamentoId, motivo, autor(gerentePin), ctx());
+    },
+
+    async financeiroPeriodo(p) {
+      exigirOperador();
+      const { de, ate } = periodo(p);
+      return { de, ate, resumo: resumoDoPeriodo(db, lojaId, de, ate), movimentos: movimentosFinanceiros(db, lojaId, de, ate) };
+    },
+    async financeiroAReceber() { exigirOperador(); return aReceber(db, lojaId, hoje()); },
+    async financeiroAPagar() { exigirOperador(); return aPagar(db, lojaId, hoje()); },
+    async financeiroPagos(p) {
+      exigirOperador();
+      const { de, ate } = periodo(p);
+      return pagos(db, lojaId, de, ate);
+    },
+    async financeiroRecorrentes() { exigirOperador(); return recorrentes(db, lojaId, hoje()); },
+    async quitarFinanceiro(q) { liberado(); quitarFinanceiro(db, q, autor(), ctx()); },
+    async estornarQuitacaoFinanceiro(quitacaoId, motivo, gerentePin) {
+      liberado();
+      estornarQuitacao(db, quitacaoId, motivo, autorGerente(gerentePin), ctx());
+    },
+    async estornarLancamentoFinanceiro(lancamentoId, motivo, gerentePin) {
+      liberado();
+      estornarLancamento(db, lancamentoId, motivo, autorGerente(gerentePin), ctx());
+    },
+    async encerrarRecorrente(recorrenteId, gerentePin) {
+      liberado();
+      encerrarRecorrente(db, recorrenteId, hoje(), autorGerente(gerentePin), ctx());
     },
   };
 }

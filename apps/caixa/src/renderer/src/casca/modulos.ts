@@ -1,6 +1,6 @@
 /** Dados do menu lateral (igual ao 360giro): a ordem, os ícones e quais telas cada módulo abre. */
 
-export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery'] as const;
+export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro'] as const;
 export type Tela = (typeof TELAS)[number];
 
 export const ICONES = {
@@ -74,7 +74,7 @@ export const MENU: readonly ItemMenu[] = [
   { id: 'clientes', nome: 'Clientes', icone: 'clientes', telas: ['Clientes'] },
   { id: 'fornecedores', nome: 'Fornecedores', icone: 'fornecedor', telas: ['Fornecedores'] },
   { id: 'equipe', nome: 'Equipe', icone: 'equipe', telas: ['Equipe'] },
-  { id: 'financeiro', nome: 'Financeiro', icone: 'financeiro', telas: [] },
+  { id: 'financeiro', nome: 'Financeiro', icone: 'financeiro', telas: ['Financeiro'] },
   { id: 'nota-fiscal', nome: 'Cupom/Nota fiscal', icone: 'nota', telas: [] },
   { id: 'relatorios', nome: 'Relatórios', icone: 'relatorio', telas: [] },
   { id: 'administracao', nome: 'Administração', icone: 'administracao', telas: ['Administração'], fixo: true },

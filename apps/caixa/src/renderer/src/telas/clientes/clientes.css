@@ -144,6 +144,8 @@
 .cli-fiado-valores p { margin: 0; color: var(--apagado); }
 .cli-fiado-valores strong { color: var(--texto); font: 800 20px var(--fonte-titulo); }
 .cli-em-aberto strong { color: var(--perigo); font-size: 26px; }
+.cli-em-aberto-duplo { display: flex; flex-direction: column; gap: 2px; }
+.cli-em-aberto-duplo strong { font-size: 20px; }
 .cli-em-dia strong { color: var(--sucesso); font-size: 22px; }
 .cli-perfil-grade { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .cli-coluna { display: flex; flex-direction: column; gap: 16px; }

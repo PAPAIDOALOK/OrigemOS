@@ -37,7 +37,10 @@ const textoFrequencia = (dias: number): string => (dias <= 1 ? 'Compra todo dia'
 type Confirmar = 'arquivar' | 'anonimizar' | null;
 
 /** Perfil do cliente (rota customers/:id do 360giro): números, fiado, histórico, top produtos, atacado e LGPD. */
-export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar: (c: Cliente) => void; aoVoltar: () => void }) {
+/** `aoAbrirFinanceiro`: abre Financeiro › A receber, onde os A receber do Financeiro são recebidos. */
+export function PerfilCliente({ id, aoEditar, aoVoltar, aoAbrirFinanceiro }: {
+  id: string; aoEditar: (c: Cliente) => void; aoVoltar: () => void; aoAbrirFinanceiro?: () => void;
+}) {
   const [perfil, setPerfil] = useState<DadosPerfil | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -91,6 +94,9 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
   const aniversario = c.aniversarioDia && c.aniversarioMes ? `${doisDigitos(c.aniversarioDia)}/${doisDigitos(c.aniversarioMes)}` : null;
   const porData = [...compras].sort((a, b) => b.em.localeCompare(a.em));
   const recebimentos = [...fiado.recebimentos].reverse();
+  // os A receber do Financeiro não se misturam com o fiado: o Receber daqui é só o do fiado
+  const doFinanceiro = perfil.aReceber ?? [];
+  const saldoFinanceiro = doFinanceiro.reduce((t, l) => t + l.parcelas.reduce((s, p) => s + p.saldoCentavos, 0), 0);
 
   async function arquivar() {
     if (await acao(() => window.api.arquivarCliente(id))) aoVoltar();
@@ -181,10 +187,16 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
         )}
       </div>
 
-      <section className={`cli-cartao cli-fiado${devendo ? ' devendo' : ''}`}>
+      <section className={`cli-cartao cli-fiado${devendo || saldoFinanceiro > 0 ? ' devendo' : ''}`} aria-label="Fiado">
         <h4>Fiado</h4>
         <div className="cli-fiado-valores">
-          {devendo
+          {saldoFinanceiro > 0 ? (
+            <p className="cli-em-aberto cli-em-aberto-duplo">
+              <span>Em aberto</span>
+              <strong>{`Fiado ${reais(fiado.devidoCentavos)}`}</strong>
+              <strong>{`A receber (Financeiro) ${reais(saldoFinanceiro)}`}</strong>
+            </p>
+          ) : devendo
             ? <p className="cli-em-aberto"><span>Em aberto</span> <strong>{reais(fiado.devidoCentavos)}</strong></p>
             : <p className="cli-em-dia"><strong>Em dia</strong></p>}
           <p className="cli-ja-pago"><span>Já pago</span> <strong>{reais(fiado.recebidoCentavos)}</strong></p>
@@ -226,6 +238,31 @@ export function PerfilCliente({ id, aoEditar, aoVoltar }: { id: string; aoEditar
           </>
         )}
       </section>
+
+      {doFinanceiro.length > 0 && (
+        <section className="cli-cartao" aria-label="A receber (Financeiro)">
+          <h4>A receber (Financeiro)</h4>
+          <p className="cli-ajuda">Lançado no Financeiro e recebido lá, em A receber.</p>
+          <ul className="cli-recebimentos">
+            {doFinanceiro.flatMap((l) => l.parcelas.map((p) => (
+              <li key={`${l.lancamentoId}:${p.numero}`}>
+                <div className="cli-recebimento">
+                  <span className="cli-compra-data">{p.vencimento.split('-').reverse().join('/')}</span>
+                  <span>{l.descricao}</span>
+                  {l.parcelas.length > 1 && <span className="cli-apagado">{`${p.numero}/${l.parcelas.length}`}</span>}
+                  <strong>{reais(p.valorCentavos)}</strong>
+                  {p.saldoCentavos > 0
+                    ? <span className="cli-apagado">{`falta ${reais(p.saldoCentavos)}`}</span>
+                    : <span className="cli-selo">Recebida</span>}
+                </div>
+              </li>
+            )))}
+          </ul>
+          {saldoFinanceiro > 0 && aoAbrirFinanceiro && (
+            <div className="cli-botoes"><button type="button" onClick={aoAbrirFinanceiro}>Receber no Financeiro</button></div>
+          )}
+        </section>
+      )}
 
       <div className="cli-perfil-grade">
         <section className="cli-cartao">

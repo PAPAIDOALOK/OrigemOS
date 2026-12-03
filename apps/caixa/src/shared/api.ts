@@ -1,10 +1,10 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Aviso, Balanca, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Aviso, Balanca, Cliente, LancamentoFinanceiro, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado,
 } from '@origem/core';
 import type {
-  Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
+  AReceber, ItemAPagar, ItemPago, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
 } from '@origem/db';
 
@@ -25,7 +25,13 @@ export interface PerfilCliente {
   compras: CompraCliente[];
   /** `recebimentos`: todos, os estornados marcados, do mais antigo para o mais novo */
   fiado: { devidoCentavos: number; recebidoCentavos: number; comprasAPrazo: CompraAPrazo[]; recebimentos: RecebimentoNoHistorico[] };
+  /** os A receber do Financeiro do cliente (quitados inclusive), do mais novo ao mais antigo; recebidos no Financeiro */
+  aReceber: LancamentoFinanceiro[];
 }
+
+/** O período do Financeiro, calculado no main (relógio e dia de America/Sao_Paulo): [de, ate), os cards e a lista. */
+export interface PeriodoFinanceiro { de: string; ate: string; resumo: ResumoPeriodo; movimentos: MovimentoFinanceiro[] }
+export type RecorrenteAtivo = Recorrente & { proxima: OcorrenciaRecorrente | null };
 
 export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
 export interface AparelhoAprovado { id: string; nome: string; criadoEm: string }
@@ -190,6 +196,24 @@ export interface ApiCaixa {
   estornarCompra(compraId: string, motivo: string, gerentePin: string): Promise<{ avisos: Aviso[] }>;
   estornarPagamentoConta(pagamentoId: string, motivo: string, gerentePin: string): Promise<void>;
 
+  // ---- financeiro (a loja, o relógio e o dia vêm do caixa; tudo exige o operador) ----
+  /** o período escolhido (o main calcula as datas), os 5 cards e o que entrou e saiu, do mais novo ao mais antigo */
+  financeiroPeriodo(periodo: PeriodoPadrao): Promise<PeriodoFinanceiro>;
+  /** o fiado por devedor (só leitura) e as parcelas em aberto dos A receber do Financeiro */
+  financeiroAReceber(): Promise<AReceber>;
+  /** contas de fornecedor, A pagar do Financeiro e ocorrências recorrentes em aberto, por vencimento */
+  financeiroAPagar(): Promise<ItemAPagar[]>;
+  financeiroPagos(periodo: PeriodoPadrao): Promise<ItemPago[]>;
+  financeiroRecorrentes(): Promise<RecorrenteAtivo[]>;
+  /** recebe (A receber) ou paga (A pagar e recorrente) no todo ou em parte; `quitacaoId` é a chave de idempotência */
+  quitarFinanceiro(q: Quitacao): Promise<void>;
+  /** só com o PIN de um gerente */
+  estornarQuitacaoFinanceiro(quitacaoId: string, motivo: string, gerentePin: string): Promise<void>;
+  /** só com o PIN de um gerente; recusa enquanto houver recebimentos ou pagamentos que valem */
+  estornarLancamentoFinanceiro(lancamentoId: string, motivo: string, gerentePin: string): Promise<void>;
+  /** encerra hoje (o mês de hoje ainda tem a ocorrência); só com o PIN de um gerente */
+  encerrarRecorrente(recorrenteId: string, gerentePin: string): Promise<void>;
+
   // ---- balanças (a loja vem do caixa) ----
   /** padrão: só as ativas; `arquivadas: true`: só as arquivadas */
   listarBalancas(opcoes?: { arquivadas?: boolean }): Promise<Balanca[]>;
@@ -233,7 +257,8 @@ export const NOMES_API = [
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
-  'leitorCelular', 'recarregarLeitorCelular',
+  'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
+  'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista
