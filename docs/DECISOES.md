@@ -372,3 +372,4 @@ Limites conhecidos:
 - `Aplicar` com o PIN do gerente pendente aceita um segundo toque.
 - `Testar uma etiqueta` calcula o peso da etiqueta de preço pelo preço de balcão (como o servidor), sem a promoção.
 - Cadastrar por peso grava o insumo antes do produto (tentar de novo reaproveita os ids); `Cancelar` depois de o produto ser recusado deixa um insumo `g` sem uso.
+- `*` (Mudar o peso) lança o peso novo antes de cancelar o antigo: se o cancelamento falhar (PIN errado) e a janela for fechada, as duas linhas ficam no carrinho (as duas aparecem; basta cancelar a velha).
