@@ -40,10 +40,11 @@ export function calcularBaixa(
   const componentes = componentesDaUnidade(item);
   const peso = item.pesoGramas;
   if (peso !== undefined && !(Number.isInteger(peso) && peso > 0)) throw new Error(`Peso inválido: ${peso}`);
-  // Soma por insumo, na ordem da primeira aparição. Por quilo: multiplica antes de dividir (1000 × 679 ÷ 1000 = 679 exato).
+  // Soma por insumo, na ordem da primeira aparição. Por quilo: cada componente sai ficha × gramas ÷ 1000 arredondado à
+  // unidade do insumo (gramas, ml ou un inteiros), para o estoque não acumular frações (1000 × 679 ÷ 1000 = 679 exato).
   const totais = new Map<string, number>();
   for (const c of componentes) {
-    const q = peso === undefined ? c.quantidade * item.quantidade : (c.quantidade * item.quantidade * peso) / 1000;
+    const q = peso === undefined ? c.quantidade * item.quantidade : Math.round((c.quantidade * item.quantidade * peso) / 1000);
     totais.set(c.insumoId, (totais.get(c.insumoId) ?? 0) + q);
   }
   return baixarTotais(totais, insumos, saldos, 'venda', referencia, ctx);

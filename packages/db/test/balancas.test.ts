@@ -122,6 +122,16 @@ describe('Review Focus 3: venda por peso no banco', () => {
     exec({ tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item({ id: 'i1', pesoGramas: 679 })] });
     expect(fila()[0].itens).toEqual([{ produto: 'Picanha', quantidade: 1, escolhas: [], observacao: '', peso: '0,679 kg × R$ 59,90/kg' }]);
   });
+  it('I1a: registrarVenda/simularVenda exigem o peso no por quilo e recusam no comum', () => {
+    expect(() => registrarVenda(db, { id: 'v0', produtoId: 'p-picanha', quantidade: 1, escolhas: {} }, ctx())).toThrow('Informe quanto pesou');
+    expect(() => simularVenda(db, { produtoId: 'p-picanha', quantidade: 2, escolhas: {}, pesoGramas: 500 }, ctx())).toThrow('Informe quanto pesou');
+    expect(() => simularVenda(db, { produtoId: 'p-picanha', quantidade: 1, escolhas: {}, pesoGramas: 0 }, ctx())).toThrow('Informe quanto pesou');
+    expect(() => simularVenda(db, { produtoId: 'p-picanha', quantidade: 1, escolhas: {}, pesoGramas: 1.5 }, ctx())).toThrow('Informe quanto pesou');
+    repo.salvarProduto(db, { ...picanha, id: 'p-comum', ficha: { fixos: [{ insumoId: 'g-picanha', quantidade: 100 }], grupos: [] } });
+    expect(() => registrarVenda(db, { id: 'v0', produtoId: 'p-comum', quantidade: 1, escolhas: {}, pesoGramas: 100 }, ctx()))
+      .toThrow('Este produto não é vendido por peso');
+    expect(saldo()).toBe(5000);
+  });
   it('registrarVenda e simularVenda pelo peso', () => {
     registrarVenda(db, { id: 'v1', produtoId: 'p-picanha', quantidade: 1, escolhas: {}, pesoGramas: 250 }, ctx());
     expect(saldo()).toBe(4750);

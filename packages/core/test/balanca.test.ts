@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aplicarTabelaDaBalanca, calcularBaixa, calcularConta, decidir, digitosDoValor, estadoComanda, exigirCodigoBalancaLivre,
-  lerEtiqueta, lerTabelaDaBalanca, montarEtiqueta, MSG_CODIGO_BALANCA, MSG_NAO_E_POR_PESO, MSG_PESO, MSG_VERIFICADOR,
+  lerEtiqueta, lerTabelaDaBalanca, validarCombo, validarProdutoPorQuilo, montarEtiqueta, MSG_CODIGO_BALANCA, MSG_NAO_E_POR_PESO, MSG_PESO, MSG_VERIFICADOR,
   pesoPorValor, precoPorPeso, proximoCodigoLivre, retratoDe, tabelaDaBalanca, textoDoItemPorPeso, textoDoPeso, validarBalanca,
 } from '../src';
 import type {
@@ -121,6 +121,25 @@ describe('código da balança', () => {
   });
 });
 
+describe('I1: produto por quilo não mistura com combo nem combinação', () => {
+  it('combo não pode ter componente por quilo nem ser por quilo', () => {
+    const combo = prod('kit', { combo: { componentes: [{ produtoId: 'picanha', quantidade: 1 }, { produtoId: 'cerveja', quantidade: 1 }], utensilios: [] } });
+    const ps = new Map([picanha, cerveja, combo].map((p) => [p.id, p]));
+    expect(() => validarCombo(combo, ps)).toThrow('Combo não pode conter um produto por quilo');
+    const comboPorQuilo = { ...combo, combo: { componentes: [{ produtoId: 'cerveja', quantidade: 2 }], utensilios: [] },
+      ficha: { ...combo.ficha, porQuilo: { codigoBalanca: 5, balancaId: null } } };
+    expect(() => validarCombo(comboPorQuilo, ps)).toThrow('Um produto por quilo não pode ser combo nem combinação');
+  });
+  it('validarProdutoPorQuilo recusa por quilo com combo ou combinação', () => {
+    expect(() => validarProdutoPorQuilo(picanha)).not.toThrow();
+    expect(() => validarProdutoPorQuilo(cerveja)).not.toThrow();
+    expect(() => validarProdutoPorQuilo({ ...picanha, ficha: { ...picanha.ficha,
+      combinacao: { categorias: ['x'], partes: 2, preco: 'media', utensilios: [] } } })).toThrow('Um produto por quilo não pode ser combo nem combinação');
+    expect(() => validarProdutoPorQuilo({ ...picanha, combo: { componentes: [], utensilios: [] } }))
+      .toThrow('Um produto por quilo não pode ser combo nem combinação');
+  });
+});
+
 describe('validarBalanca', () => {
   it('aceita o cadastro do print e recusa o que não serve', () => {
     expect(() => validarBalanca(balanca())).not.toThrow();
@@ -141,7 +160,7 @@ describe('tabela da balança (CSV)', () => {
   });
   it('ida e volta: subir a tabela baixada não muda nada', () => {
     const csv = tabelaDaBalanca([picanha, alcatra], 5);
-    expect(lerTabelaDaBalanca(csv, [picanha, alcatra])).toEqual({ mudancas: [], naoEncontrados: [] });
+    expect(lerTabelaDaBalanca(csv, [picanha, alcatra])).toEqual({ mudancas: [], naoEncontrados: [], conflitos: [] });
   });
   it('subir: casa pelo código e, se não achar, pelo nome; o resto vai para os não encontrados', () => {
     const csv = 'codigo;descricao;preco_kg\r\n000109;Picanha Maturada;69,90\r\n000042;alcatra;45,00\r\n000500;Fraldinha;39,90\r\n\r\n';
@@ -151,7 +170,31 @@ describe('tabela da balança (CSV)', () => {
         { produtoId: 'alcatra', nome: 'Alcatra', codigoBalanca: { de: 7, para: 42 }, precoKgCentavos: null },
       ],
       naoEncontrados: [{ linha: 4, codigo: '000500', descricao: 'Fraldinha' }],
+      conflitos: [],
     });
+  });
+  it('m1: nunca dois produtos com o mesmo código — a troca que repete vai para os conflitos', () => {
+    const fraldinha = porQuilo('fraldinha', 8, { nome: 'Fraldinha', precoCentavos: 3990 });
+    // duas linhas levam produtos diferentes (pelo nome) para o mesmo código novo 50
+    const dupla = lerTabelaDaBalanca('000050;Alcatra;45,00\n000050;Fraldinha;39,90\n', [picanha, alcatra, fraldinha]);
+    expect(dupla.mudancas).toEqual([]);
+    expect(dupla.conflitos).toEqual([
+      { produtoId: 'alcatra', nome: 'Alcatra', codigo: 50, motivo: MSG_CODIGO_BALANCA },
+      { produtoId: 'fraldinha', nome: 'Fraldinha', codigo: 50, motivo: MSG_CODIGO_BALANCA },
+    ]);
+    // o código de um produto inativo está livre
+    const vaga = lerTabelaDaBalanca('000109;Alcatra;45,00\n', [alcatra, porQuilo('x', 109, { nome: 'Velha', ativo: false })]);
+    expect(vaga).toEqual({ mudancas: [{ produtoId: 'alcatra', nome: 'Alcatra', codigoBalanca: { de: 7, para: 109 }, precoKgCentavos: null }],
+      naoEncontrados: [], conflitos: [] });
+  });
+  it('m1: o código vai para os conflitos e o preço da linha continua', () => {
+    const dupla = lerTabelaDaBalanca('000050;Alcatra;46,00\n000050;Picanha;59,90\n', [picanha, alcatra]);
+    expect(dupla.mudancas).toEqual([{ produtoId: 'alcatra', nome: 'Alcatra', codigoBalanca: null, precoKgCentavos: { de: 4500, para: 4600 } }]);
+    expect(dupla.conflitos.map((c) => c.produtoId)).toEqual(['alcatra', 'picanha']);
+  });
+  it('m1: aplicar recusa mudanças que repetem código', () => {
+    const ruim = [{ produtoId: 'alcatra', nome: 'Alcatra', codigoBalanca: { de: 7, para: 109 }, precoKgCentavos: null }];
+    expect(() => aplicarTabelaDaBalanca([picanha, alcatra], ruim, T)).toThrow(MSG_CODIGO_BALANCA);
   });
   it('aplicar grava o código e o preço nos produtos casados', () => {
     const { mudancas } = lerTabelaDaBalanca('000109;Picanha;69,90\n000042;Alcatra;45,00\n', [picanha, alcatra]);
@@ -288,9 +331,39 @@ describe('Review Focus 3: baixa pelo peso', () => {
     const r = calcularBaixa({ produto: picanha, quantidade: 1, escolhas: {}, pesoGramas: 679 }, insumos, new Map(), 'i1', ctx());
     expect(porInsumo(r.movimentos)).toEqual({ 'g-picanha': -679 });
   });
+  it('m2: a baixa por peso fica em gramas inteiros (cada componente arredondado)', () => {
+    const tempero = { ...picanha, ficha: { ...picanha.ficha, fixos: [{ insumoId: 'g-picanha', quantidade: 1000 }, { insumoId: 'g-alcatra', quantidade: 15 }] } };
+    const r = calcularBaixa({ produto: tempero, quantidade: 1, escolhas: {}, pesoGramas: 679 }, insumos, new Map(), 'i1', ctx());
+    expect(porInsumo(r.movimentos)).toEqual({ 'g-picanha': -679, 'g-alcatra': -10 }); // 15 × 0,679 = 10,185 → 10
+  });
   it('item comum baixa como hoje', () => {
     const r = calcularBaixa({ produto: picanha, quantidade: 2, escolhas: {} }, insumos, new Map(), 'i1', ctx());
     expect(porInsumo(r.movimentos)).toEqual({ 'g-picanha': -2000 });
+  });
+});
+
+describe('m4: pagar em parte e dar desconto num item por quilo', () => {
+  const comEventos = (evs: Evento[]) => estadoComanda([abertura('C1'), ...evs]);
+  it('pagamento parcial em valor e por item, depois desconto no item: a conta fecha certa', () => {
+    const itens = lancados([entrada({ pesoGramas: 679 }), entrada({ id: 'i2', produtoId: 'cerveja' })]);
+    const evs: Evento[] = [evLancados(itens)];
+    const s = (): Situacao => ({ ...situacao([comEventos(evs)]), descontoMaximoPercentual: 100 });
+    // R$ 40,67 + R$ 5,00 (atacado da cerveja a partir de 1)
+    expect(calcularConta(comEventos(evs), produtos, []).totalCentavos).toBe(4567);
+    // paga a cerveja por item, R$ 10,00 por valor, e dá R$ 5,67 de desconto na picanha
+    evs.push(...decidir({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P0', forma: 'pix', valorCentavos: 500, recebidoCentavos: null,
+      itens: [{ itemId: 'i2', quantidade: 1 }] }, s(), caixa, ctx()));
+    evs.push(...decidir({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P1', forma: 'pix', valorCentavos: 1000, recebidoCentavos: null, itens: [] },
+      s(), caixa, ctx()));
+    evs.push(...decidir({ tipo: 'aplicar_desconto', comandaId: 'C1', descontoId: 'D1', alvo: 'item', itemId: 'i1', modo: 'reais', valor: 567, motivo: 'cliente' },
+      s(), caixa, ctx()));
+    let conta = calcularConta(comEventos(evs), produtos, []);
+    expect(conta.linhas[0]!.unidades).toEqual([{ precoCentavos: 4067, reducaoCentavos: 567, regra: 'Normal' }]);
+    expect([conta.totalCentavos, conta.pagoCentavos, conta.restanteCentavos, conta.descontoCentavos]).toEqual([4000, 1500, 2500, 567]);
+    evs.push(...decidir({ tipo: 'pagar', comandaId: 'C1', pagamentoId: 'P2', forma: 'pix', valorCentavos: 2500, recebidoCentavos: null, itens: [] },
+      s(), caixa, ctx()));
+    conta = calcularConta(comEventos(evs), produtos, []);
+    expect(conta.restanteCentavos).toBe(0);
   });
 });
 

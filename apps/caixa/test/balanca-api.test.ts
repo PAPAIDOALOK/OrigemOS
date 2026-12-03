@@ -40,6 +40,28 @@ describe('salvarProduto: código da balança único', () => {
   });
 });
 
+describe('I1: por quilo não entra em combo, combinação nem acompanha', () => {
+  const comum = (id: string): Produto => ({ ...porQuilo(id, 1), ficha: { fixos: [], grupos: [] } });
+  it('combo com componente por quilo é recusado; por quilo que é combo ou combinação também', async () => {
+    await api.salvarProduto(porQuilo('picanha', 109));
+    await api.salvarProduto(comum('cerveja'));
+    await expect(api.salvarProduto({ ...comum('kit'), combo: { componentes: [{ produtoId: 'picanha', quantidade: 1 }, { produtoId: 'cerveja', quantidade: 1 }], utensilios: [] } }))
+      .rejects.toThrow('Combo não pode conter um produto por quilo');
+    await expect(api.salvarProduto({ ...porQuilo('kit2', 5), combo: { componentes: [{ produtoId: 'cerveja', quantidade: 2 }], utensilios: [] } }))
+      .rejects.toThrow('Um produto por quilo não pode ser combo nem combinação');
+    await expect(api.salvarProduto({ ...porQuilo('meia', 6), ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 6, balancaId: null },
+      combinacao: { categorias: ['Açougue'], partes: 2, preco: 'media', utensilios: [] } } }))
+      .rejects.toThrow('Um produto por quilo não pode ser combo nem combinação');
+  });
+  it('acompanha do Leve N não pode ser por quilo', async () => {
+    await api.salvarProduto(porQuilo('picanha', 109));
+    await expect(api.salvarRegraLeveN({
+      id: 'r1', lojaId: 'origem', nome: 'Churrasco', categorias: ['Açougue'], produtos: [], n: 2, precoGrupoCentavos: 5000,
+      acompanha: { produtoId: 'picanha', quantidade: 1 }, inicio: null, fim: null, ativa: true, atualizadoEm: AGORA,
+    })).rejects.toThrow('O que vai junto não pode ser vendido por peso');
+  });
+});
+
 describe('conferência com item por quilo', () => {
   it('leva o texto do peso na linha', () => {
     repo.salvarProduto(db, porQuilo('picanha', 109, { nome: 'Picanha' }));

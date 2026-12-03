@@ -1,4 +1,4 @@
-import { precoPorPeso } from './balanca';
+import { MSG_POR_QUILO_COMBO, precoPorPeso } from './balanca';
 import { precosDasUnidades } from './combinacao';
 import type { EscolhaComponente, RetratoPreco } from './comanda/tipos';
 import type { ConfigAtacado, Produto, PromocaoProduto, RegraLeveN } from './tipos';
@@ -23,6 +23,7 @@ const instante = (iso: string): number => Date.parse(iso);
 export function validarCombo(p: Produto, produtos: Map<string, Produto>): void {
   const combo = p.combo;
   if (!combo) return;
+  if (p.ficha.porQuilo) throw new Error(MSG_POR_QUILO_COMBO);
   for (const c of combo.componentes) if (!inteiroPositivo(c.quantidade)) throw new Error('Quantidade inválida');
   for (const u of combo.utensilios) if (!inteiroPositivo(u.quantidade)) throw new Error('Quantidade inválida');
   for (const c of combo.componentes) {
@@ -32,6 +33,8 @@ export function validarCombo(p: Produto, produtos: Map<string, Produto>): void {
     if (componente.combo) throw new Error('Combo não pode conter outro combo');
     // o componente do combo não leva sabores: a baixa da combinação sairia errada
     if (componente.ficha.combinacao) throw new Error('Combo não pode conter uma combinação');
+    // o componente sairia por unidade (1 kg), sem peso
+    if (componente.ficha.porQuilo) throw new Error('Combo não pode conter um produto por quilo');
   }
   const unidades = combo.componentes.reduce((t, c) => t + c.quantidade, 0);
   if (unidades < 2) throw new Error('Um combo precisa de pelo menos 2 produtos');

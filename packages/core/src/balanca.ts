@@ -23,6 +23,12 @@ export type LeituraEtiqueta =
 export const MSG_VERIFICADOR = 'Etiqueta com dígito verificador errado';
 export const MSG_CODIGO_BALANCA = 'Este código já é de outro produto da balança';
 export const MSG_SEM_CODIGO_BALANCA = 'Informe o código do produto na balança';
+export const MSG_POR_QUILO_COMBO = 'Um produto por quilo não pode ser combo nem combinação';
+
+/** Produto por quilo não é combo nem combinação (a baixa e o preço do peso valem só para a ficha dele). */
+export function validarProdutoPorQuilo(p: Produto): void {
+  if (p.ficha.porQuilo && (p.combo || p.ficha.combinacao)) throw new Error(MSG_POR_QUILO_COMBO);
+}
 
 const PREFIXOS = ['2', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29'];
 
@@ -62,6 +68,9 @@ export function montarEtiqueta(b: Pick<Balanca, 'prefixo' | 'digitos'>, codigo: 
   return `${doze}${verificadorEan13(doze)}`;
 }
 
+/** Só as balanças que imprimem etiqueta (peso ou preço) leem códigos; a de visor nunca casa. */
+const imprimeEtiqueta = (b: Balanca): b is Balanca & { tipo: 'peso' | 'preco' } => b.tipo !== 'visor';
+
 const ehPorQuiloAtivo = (p: Produto): boolean => p.ativo && p.ficha.porQuilo != null;
 
 /**
@@ -73,12 +82,12 @@ const ehPorQuiloAtivo = (p: Produto): boolean => p.ativo && p.ficha.porQuilo != 
 export function lerEtiqueta(codigo: string, balancas: Balanca[], produtos?: Iterable<Produto>): LeituraEtiqueta | null {
   const limpo = codigo.trim();
   if (!/^\d{13}$/.test(limpo)) return null;
-  let balanca: Balanca | null = null;
+  let balanca: (Balanca & { tipo: 'peso' | 'preco' }) | null = null;
   for (const b of balancas) {
-    if (!b.ativo || b.tipo === 'visor' || !limpo.startsWith(b.prefixo)) continue;
+    if (!b.ativo || !imprimeEtiqueta(b) || !limpo.startsWith(b.prefixo)) continue;
     if (!balanca || b.prefixo.length > balanca.prefixo.length) balanca = b;
   }
-  if (!balanca || balanca.tipo === 'visor') return null;
+  if (!balanca) return null;
   if (verificadorEan13(limpo) !== Number(limpo[12])) return { ok: false, motivo: MSG_VERIFICADOR };
   const inicio = balanca.prefixo.length;
   const cod = Number(limpo.slice(inicio, inicio + balanca.digitos));
@@ -166,6 +175,8 @@ export interface MudancaTabela {
 }
 /** Linha da tabela sem produto por quilo (`linha` conta a partir de 1, cabeçalho inclusive). */
 export interface LinhaNaoEncontrada { linha: number; codigo: string; descricao: string }
+/** Troca de código que não entra: deixaria dois produtos por quilo ativos com o mesmo `codigo`. */
+export interface ConflitoTabela { produtoId: string; nome: string; codigo: number; motivo: string }
 
 const chaveNome = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -175,7 +186,9 @@ const chaveNome = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, 
  * Devolve só o que muda ("preço muda de X para Y", "código novo para Z") e os não encontrados. Preço que não dá para
  * ler não muda o preço; produto casado por mais de uma linha fica com a primeira. Não grava nada.
  */
-export function lerTabelaDaBalanca(csv: string, produtos: Iterable<Produto>): { mudancas: MudancaTabela[]; naoEncontrados: LinhaNaoEncontrada[] } {
+export function lerTabelaDaBalanca(
+  csv: string, produtos: Iterable<Produto>,
+): { mudancas: MudancaTabela[]; naoEncontrados: LinhaNaoEncontrada[]; conflitos: ConflitoTabela[] } {
   const porQuilo = [...produtos].filter(ehPorQuiloAtivo);
   const mudancas: MudancaTabela[] = [];
   const naoEncontrados: LinhaNaoEncontrada[] = [];
@@ -202,12 +215,39 @@ export function lerTabelaDaBalanca(csv: string, produtos: Iterable<Produto>): { 
     };
     if (mudanca.codigoBalanca || mudanca.precoKgCentavos) mudancas.push(mudanca);
   });
-  return { mudancas, naoEncontrados };
+  const conflitos = semCodigosRepetidos(mudancas, porQuilo);
+  return { mudancas: mudancas.filter((m) => m.codigoBalanca || m.precoKgCentavos), naoEncontrados, conflitos };
 }
 
-/** Os produtos com as mudanças aplicadas (código na ficha e preço do quilo), com `atualizadoEm = agora`; só os que mudam. */
+/**
+ * Tira as trocas de código que deixariam dois produtos por quilo ativos com o mesmo código (contando os que não
+ * mudam) e devolve-as como conflitos, na ordem das linhas; o preço da mesma linha continua. Repete até não sobrar
+ * repetição: desfazer uma troca devolve o código antigo ao produto, que pode bater com a troca de outro.
+ */
+function semCodigosRepetidos(mudancas: MudancaTabela[], porQuilo: Produto[]): ConflitoTabela[] {
+  const conflitos: ConflitoTabela[] = [];
+  for (;;) {
+    const donos = new Map<number, string[]>();
+    for (const p of porQuilo) {
+      const codigo = mudancas.find((m) => m.produtoId === p.id)?.codigoBalanca?.para ?? p.ficha.porQuilo!.codigoBalanca;
+      donos.set(codigo, [...(donos.get(codigo) ?? []), p.id]);
+    }
+    const ruins = mudancas.filter((m) => m.codigoBalanca && (donos.get(m.codigoBalanca.para)?.length ?? 0) > 1);
+    if (ruins.length === 0) return conflitos;
+    for (const m of ruins) {
+      conflitos.push({ produtoId: m.produtoId, nome: m.nome, codigo: m.codigoBalanca!.para, motivo: MSG_CODIGO_BALANCA });
+      m.codigoBalanca = null;
+    }
+  }
+}
+
+/**
+ * Os produtos com as mudanças aplicadas (código na ficha e preço do quilo), com `atualizadoEm = agora`; só os que mudam.
+ * Lança `MSG_CODIGO_BALANCA` se o resultado deixaria dois produtos por quilo ativos com o mesmo código.
+ */
 export function aplicarTabelaDaBalanca(produtos: Iterable<Produto>, mudancas: MudancaTabela[], agora: string): Produto[] {
-  const porId = new Map([...produtos].map((p) => [p.id, p]));
+  const lista = [...produtos];
+  const porId = new Map(lista.map((p) => [p.id, p]));
   const saida: Produto[] = [];
   for (const m of mudancas) {
     const p = porId.get(m.produtoId);
@@ -217,5 +257,7 @@ export function aplicarTabelaDaBalanca(produtos: Iterable<Produto>, mudancas: Mu
       ficha: { ...p.ficha, porQuilo: { ...p.ficha.porQuilo, codigoBalanca: m.codigoBalanca?.para ?? p.ficha.porQuilo.codigoBalanca } },
     });
   }
+  const depois = lista.map((p) => saida.find((x) => x.id === p.id) ?? p);
+  for (const p of saida) exigirCodigoBalancaLivre(p, depois);
   return saida;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -117,7 +117,11 @@ export function criarApi(
       if (p.combo && !igual(p.combo, antes?.combo)) validarCombo(p, new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])));
       // o preço conta: o motor cobra qualquer promoção dentro da janela, então baixar o preço abaixo dela é recusado
       if (p.promocao && (!igual(p.promocao, antes?.promocao) || p.precoCentavos !== antes?.precoCentavos)) validarPromocao(p);
-      // por quilo: o código da balança é único entre os por quilo ativos (confere quando ele, ou o ativo, muda)
+      // por quilo não é combo nem combinação (confere quando um dos três muda)
+      if (p.ficha.porQuilo && !(igual(p.ficha.porQuilo, antes?.ficha.porQuilo) && igual(p.combo, antes?.combo)
+        && igual(p.ficha.combinacao, antes?.ficha.combinacao))) validarProdutoPorQuilo(p);
+      // por quilo: o código da balança é único entre os por quilo ativos. Confere só quando o código ou o ativo muda,
+      // para um repetido que veio da nuvem não travar salvar outro campo do produto
       if (p.ficha.porQuilo && p.ativo && !(antes?.ativo && igual(p.ficha.porQuilo.codigoBalanca, antes.ficha.porQuilo?.codigoBalanca))) {
         exigirCodigoBalancaLivre({ ...p, lojaId }, repo.listarProdutos(db, lojaId));
       }
@@ -253,6 +257,8 @@ export function criarApi(
         const junto = repo.buscarProduto(db, lojaId, r.acompanha.produtoId);
         if (!junto) throw new Error('Produto não encontrado');
         if (junto.combo || junto.ficha.combinacao || junto.ficha.grupos.length > 0) throw new Error('O que vai junto não pode ter escolhas nem ser combo');
+        // o acompanha baixa os fixos × quantidade (sem peso): por quilo sairia 1 kg por grupo
+        if (junto.ficha.porQuilo) throw new Error('O que vai junto não pode ser vendido por peso');
       }
       repo.salvarRegraLeveN(db, { ...r, lojaId });
     },

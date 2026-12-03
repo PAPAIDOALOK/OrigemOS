@@ -1,5 +1,5 @@
 import {
-  ajusteContagem, calcularBaixa, custoMedio, custoPorUnidadeBase, custoTeorico, MSG_REMOVIDO,
+  ajusteContagem, calcularBaixa, MSG_NAO_E_POR_PESO, MSG_PESO, custoMedio, custoPorUnidadeBase, custoTeorico, MSG_REMOVIDO,
   type Aviso, type Contado, type Contexto, type Insumo, type Movimento, type Produto,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -34,6 +34,13 @@ function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: C
   if (venda.removidos !== undefined
       && (!Array.isArray(venda.removidos) || venda.removidos.some((r) => typeof r !== 'string' || !removiveis.includes(r)))) {
     throw new Error(MSG_REMOVIDO);
+  }
+  // como no lançar: por quilo exige 1 unidade com o peso em gramas inteiros; produto comum não leva peso
+  if (produto.ficha.porQuilo) {
+    const peso = venda.pesoGramas;
+    if (venda.quantidade !== 1 || typeof peso !== 'number' || !Number.isInteger(peso) || peso <= 0) throw new Error(MSG_PESO);
+  } else if (venda.pesoGramas !== undefined) {
+    throw new Error(MSG_NAO_E_POR_PESO);
   }
   const insumos = new Map(repo.listarInsumos(db, ctx.lojaId).map((i) => [i.id, i]));
   const saldos = repo.saldos(db, ctx.lojaId, idsDaFicha(produto));
