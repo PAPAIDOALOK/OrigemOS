@@ -3,11 +3,11 @@ import {
   parseReais, somarDias, totalDosItens, validarLancamento, type FormaPagamentoCompra, type ItemFinanceiro, type NovoLancamento, type Parcela,
 } from '@origem/core';
 import { msgErro, num, reais } from '@origem/ui';
-import { MSG_PAGO_NO_FUTURO } from '../../../../../shared/api';
+import { MSG_CAIXA_SO_HOJE, MSG_PAGO_NO_FUTURO } from '../../../../../shared/api';
 import { semMoeda } from '../../compras/BlocoPagamento';
 import { diaLocal } from '../../formato';
 import {
-  Cabeca, Campo, CampoFornecedor, EscolhaCategoria, PainelTotal, PilulaTipo, SelectForma, Traco, TRACOS_LANCAR, useDadosDoLancar, VoltarLink,
+  Cabeca, Campo, CampoFornecedor, EscolhaCategoria, ligarFornecedor, MSG_VALOR_DO_ITEM, PainelTotal, PilulaTipo, SelectForma, Traco, TRACOS_LANCAR, useDadosDoLancar, VoltarLink,
   type FornecedorEscolhido,
 } from './comum';
 
@@ -30,8 +30,10 @@ export function parcelasIguais(totalCentavos: number, n: number, primeiro: strin
 function lerItem(i: LinhaItem): Omit<ItemFinanceiro, 'descricao' | 'categoria'> | { erro: string } {
   const q = num(i.quantidade);
   if (i.quantidade.trim() === '' || !Number.isFinite(q) || q <= 0) return { erro: 'Quantidade inválida' };
-  const v = i.valor.trim() === '' ? 0 : parseReais(i.valor);
+  if (i.valor.trim() === '') return { erro: MSG_VALOR_DO_ITEM };
+  const v = parseReais(i.valor);
   if (v === null || v < 0) return { erro: 'Valor inválido' };
+  if (v === 0) return { erro: MSG_VALOR_DO_ITEM };
   return { quantidade: q, valorUnitarioCentavos: v };
 }
 
@@ -92,12 +94,13 @@ export function ConfiraAPagar({ natureza, aoTrocar, aoVoltar, aoLancado }: {
     if (total <= 0) return { pendencia: 'O total precisa ser maior que zero.' };
     if (prontos.some((i) => i.categoria.trim() === '')) return { pendencia: 'Escolha a categoria de todos os itens.' };
     const base = {
-      lancamentoId: lancamentoId.current, fornecedorId: fornecedor.id, fornecedorNome: fornecedor.nome.trim() || null, forma, emitidoEm,
+      lancamentoId: lancamentoId.current, ...ligarFornecedor(fornecedor, fornecedores), forma, emitidoEm,
       observacao: observacao.trim(), itens: prontos,
     };
     let l: NovoLancamento;
     if (pago) {
       if (data > diaLocal()) return { pendencia: MSG_PAGO_NO_FUTURO };
+      if (forma === 'dinheiro_caixa' && data !== diaLocal()) return { pendencia: MSG_CAIXA_SO_HOJE };
       l = { ...base, natureza: 'pago', pagoEm: data };
     } else {
       let ps: Parcela[];
@@ -151,14 +154,17 @@ export function ConfiraAPagar({ natureza, aoTrocar, aoVoltar, aoLancado }: {
                 <CampoFornecedor id={ids.fornecedor} valor={fornecedor} fornecedores={fornecedores} aoMudar={setFornecedor} />
               </Campo>
               <Campo rotulo="Forma de pagamento" para={ids.forma}>
-                <SelectForma id={ids.forma} valor={forma} aoMudar={setForma} comCaixa={pago} />
+                <SelectForma id={ids.forma} valor={forma} aoMudar={setForma} comCaixa={pago && data === diaLocal()} />
               </Campo>
               <Campo rotulo="Data de emissão" para={ids.emissao}>
                 <input id={ids.emissao} type="date" value={emitidoEm} onChange={(e) => setEmitidoEm(e.target.value)} />
               </Campo>
               {pago ? (
                 <Campo rotulo="Pago em" para={ids.data}>
-                  <input id={ids.data} type="date" max={diaLocal()} value={data} onChange={(e) => setData(e.target.value)} />
+                  <input id={ids.data} type="date" max={diaLocal()} value={data} onChange={(e) => {
+                    setData(e.target.value);
+                    if (e.target.value !== diaLocal() && forma === 'dinheiro_caixa') setForma('dinheiro');
+                  }} />
                 </Campo>
               ) : (
                 <Campo rotulo="Vence em" para={ids.data} nota="É nesta data que o aviso chega.">

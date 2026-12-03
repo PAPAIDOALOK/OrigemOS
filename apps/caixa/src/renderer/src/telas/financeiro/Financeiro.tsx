@@ -58,9 +58,10 @@ export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbri
   const [periodo, setPeriodo] = useState<PeriodoPadrao>(PERIODO_PADRAO);
   const [sentido, setSentido] = useState<Sentido>('todos');
   const [origem, setOrigem] = useState<FiltroOrigem>(null);
-  const [recado, setRecado] = useState<string | null>(null);
+  /** `fixo`: o recado com erro de impressão fica até o dono fechar */
+  const [recado, setRecado] = useState<{ texto: string; fixo: boolean } | null>(null);
   useEffect(() => {
-    if (!recado) return;
+    if (!recado || recado.fixo) return;
     const t = setTimeout(() => setRecado(null), RECADO_MS);
     return () => clearTimeout(t);
   }, [recado]);
@@ -68,7 +69,7 @@ export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbri
   if (lancar) {
     return (
       <div className="tela financeiro">
-        <Lancar aoSair={() => setLancar(false)} aoLancado={(a, r) => { setLancar(false); setAba(a); setRecado(r); }} />
+        <Lancar aoSair={() => setLancar(false)} aoLancado={(a, r, fixo = false) => { setLancar(false); setAba(a); setRecado({ texto: r, fixo }); }} />
       </div>
     );
   }
@@ -87,7 +88,12 @@ export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbri
           <button type="button" className="primario fin-lancar" onClick={() => setLancar(true)}><Traco d={TRACOS.mais} />Lançar</button>
         </div>
       </div>
-      {recado && <p className="ok fin-recado" role="status">{recado}</p>}
+      {recado && (
+        <p className={`ok fin-recado${recado.fixo ? ' fin-recado-fixo' : ''}`} role="status">
+          <span>{recado.texto}</span>
+          {recado.fixo && <button type="button" className="fin-link" onClick={() => setRecado(null)}>Fechar o aviso</button>}
+        </p>
+      )}
       {aba === 'Lançamentos' ? (
         <AbaLancamentos periodo={periodo} aoPeriodo={setPeriodo} sentido={sentido} aoSentido={setSentido} origem={origem} aoAbrirMetricas={aoAbrirMetricas} />
       ) : aba === 'A receber' ? <AbaAReceber aoAbrirCliente={aoAbrirCliente} />

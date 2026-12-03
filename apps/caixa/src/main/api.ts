@@ -15,7 +15,7 @@ import {
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
-  ESTADO_SYNC_DESLIGADO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
+  ESTADO_SYNC_DESLIGADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
@@ -494,7 +494,12 @@ export function criarApi(
       return pagos(db, lojaId, de, ate);
     },
     async financeiroRecorrentes() { exigirOperador(); return recorrentes(db, lojaId, hoje()); },
-    async quitarFinanceiro(q) { liberado(); quitarFinanceiro(db, q, autor(), ctx()); },
+    async quitarFinanceiro(q) {
+      liberado();
+      const a = autor();
+      if (typeof q.em === 'string' && q.em > hoje()) throw new Error(MSG_DATA_NO_FUTURO);
+      quitarFinanceiro(db, q, a, ctx());
+    },
     async estornarQuitacaoFinanceiro(quitacaoId, motivo, gerentePin) {
       liberado();
       estornarQuitacao(db, quitacaoId, motivo, autorGerente(gerentePin), ctx());
@@ -512,6 +517,7 @@ export function criarApi(
       liberado();
       const a = autor();
       if (l.natureza === 'pago' && typeof l.pagoEm === 'string' && l.pagoEm > hoje()) throw new Error(MSG_PAGO_NO_FUTURO);
+      if (l.natureza === 'pago' && l.forma === 'dinheiro_caixa' && l.pagoEm !== hoje()) throw new Error(MSG_CAIXA_SO_HOJE);
       const { lancamentos, avisos } = lancarFinanceiroPorCategoria(db, l, a, ctx());
       return { lancamentos, avisos };
     },

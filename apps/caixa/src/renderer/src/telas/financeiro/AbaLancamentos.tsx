@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { MovimentoFinanceiro, OrigemMovimento, PeriodoPadrao } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { PeriodoFinanceiro } from '../../../../shared/api';
@@ -48,12 +48,17 @@ export function AbaLancamentos({ periodo, aoPeriodo, sentido, aoSentido, origem,
   const [dados, setDados] = useState<PeriodoFinanceiro | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [estornar, setEstornar] = useState<MovimentoFinanceiro | null>(null);
+  // só a resposta da leitura mais nova vale (trocar o período depressa não deixa a lista de um período velho)
+  const leitura = useRef(0);
   const recarregar = useRecarregar(async () => {
+    const minha = ++leitura.current;
     try {
-      setDados(await window.api.financeiroPeriodo(periodo));
+      const r = await window.api.financeiroPeriodo(periodo);
+      if (minha !== leitura.current) return;
+      setDados(r);
       setErro(null);
     } catch (e) {
-      setErro(msgErro(e));
+      if (minha === leitura.current) setErro(msgErro(e));
     }
   }, periodo);
 

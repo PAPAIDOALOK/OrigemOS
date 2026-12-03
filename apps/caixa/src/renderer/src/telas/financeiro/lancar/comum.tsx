@@ -101,6 +101,9 @@ export function SelectForma({ id, valor, aoMudar, comCaixa = false }: {
   );
 }
 
+/** Item sem valor (ou R$ 0,00) nas telas de Confira: nada some calado do total */
+export const MSG_VALOR_DO_ITEM = 'Informe o valor de cada item';
+
 export const NOVA = '__nova';
 
 /**
@@ -144,6 +147,14 @@ export function EscolhaCategoria({ id, valor, categorias, vazio, aoMudar, aoCria
 
 /** O fornecedor da tela: o cadastrado (id) ou só o nome digitado. */
 export interface FornecedorEscolhido { id: string | null; nome: string }
+
+/** O fornecedor que vai no lançamento: digitado igual (sem maiúsculas e espaços) a um cadastrado vira o cadastrado. */
+export function ligarFornecedor(f: FornecedorEscolhido, fornecedores: readonly Fornecedor[]): { fornecedorId: string | null; fornecedorNome: string | null } {
+  const nome = f.nome.trim();
+  if (f.id !== null) return { fornecedorId: f.id, fornecedorNome: nome || null };
+  const igual = nome === '' ? undefined : fornecedores.find((x) => x.nome.trim().toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR'));
+  return igual ? { fornecedorId: igual.id, fornecedorNome: igual.nome } : { fornecedorId: null, fornecedorNome: nome || null };
+}
 
 /** Fornecedor "Buscar cadastrado ou digitar": as sugestões são os cadastrados ativos; o que for digitado vale como nome. */
 export function CampoFornecedor({ id, valor, fornecedores, aoMudar }: {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { MovimentoFinanceiro, ResumoPeriodo } from '@origem/core';
 import type { AReceber, ItemAPagar, ItemPago } from '@origem/db';
 import type { PeriodoFinanceiro, RecorrenteAtivo } from '../src/shared/api';
@@ -74,6 +74,7 @@ function instalar(over: Record<string, unknown> = {}) {
     pagarConta: vi.fn(async () => {}),
     estornarPagamentoConta: vi.fn(async () => {}),
     sessaoAberta: vi.fn(async () => null),
+    imprimirComprovanteAReceber: vi.fn(async (_id: string, _duas: boolean) => {}),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -116,6 +117,27 @@ describe('Financeiro: Lançamentos', () => {
     await u.click(screen.getByRole('menuitemradio', { name: 'Este mês' }));
     expect(api.financeiroPeriodo).toHaveBeenLastCalledWith('este_mes');
     expect(screen.getByRole('button', { name: 'Este mês' })).toBeTruthy();
+  });
+
+  it('a resposta de um período velho que chega depois não toma o lugar da do período novo (F8)', async () => {
+    const u = userEvent.setup();
+    let soltarVelho: (p: PeriodoFinanceiro) => void = () => {};
+    let primeira = true;
+    const velho = { ...vazio, movimentos: [mov({ descricao: 'Do período velho' })] };
+    const novo = { ...vazio, movimentos: [mov({ descricao: 'Do período novo' })] };
+    instalar({
+      financeiroPeriodo: vi.fn((p: string) => {
+        if (p === 'ultimos_7' && primeira) { primeira = false; return new Promise<PeriodoFinanceiro>((r) => { soltarVelho = r; }); }
+        return Promise.resolve(p === 'este_mes' ? novo : vazio);
+      }),
+    });
+    render(comTopo(<Financeiro />));
+    await u.click(screen.getByRole('button', { name: 'Últimos 7 dias' }));
+    await u.click(screen.getByRole('menuitemradio', { name: 'Este mês' }));
+    expect(await screen.findByText('Do período novo')).toBeTruthy();
+    await act(async () => { soltarVelho(velho); });
+    expect(screen.queryByText('Do período velho')).toBeNull();
+    expect(screen.getByText('Do período novo')).toBeTruthy();
   });
 
   it('a lista: data, descrição, categoria, origem e valor com sinal; Entradas e Saídas filtram; Custo abre Métricas', async () => {
@@ -229,6 +251,35 @@ describe('Financeiro: A receber', () => {
     }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.financeiroAReceber).toHaveBeenCalledTimes(2);
+  });
+
+  it('Comprovante tira de novo o comprovante do A receber, em 2 vias (F4)', async () => {
+    const u = userEvent.setup();
+    const api = instalar();
+    render(comTopo(<Financeiro abaInicial="A receber" />));
+    const fin = await screen.findByRole('list', { name: 'A receber do Financeiro' });
+    await u.click(within(fin).getByRole('button', { name: 'Comprovante' }));
+    expect(api.imprimirComprovanteAReceber).toHaveBeenCalledWith('r1', true);
+    expect((await screen.findByRole('status')).textContent).toBe('Comprovante enviado para a impressora do caixa.');
+  });
+
+  it('a data do recebimento não passa de hoje (F2)', async () => {
+    const u = userEvent.setup();
+    const api = instalar();
+    render(comTopo(<Financeiro abaInicial="A receber" />));
+    const fin = await screen.findByRole('list', { name: 'A receber do Financeiro' });
+    await u.click(within(fin).getByRole('button', { name: 'Receber' }));
+    const d = screen.getByRole('dialog', { name: 'Receber' });
+    const data = within(d).getByLabelText('Recebido em') as HTMLInputElement;
+    expect(data.getAttribute('max')).toBe(data.value);
+    const [a, m, dd] = data.value.split('-').map(Number) as [number, number, number];
+    const amanha = new Date(a, m - 1, dd + 1);
+    const p = (x: number) => String(x).padStart(2, '0');
+    await u.clear(data);
+    await u.type(data, `${amanha.getFullYear()}-${p(amanha.getMonth() + 1)}-${p(amanha.getDate())}`);
+    await u.click(within(d).getByRole('button', { name: 'Receber' }));
+    expect(within(d).getByRole('alert').textContent).toBe('A data não pode ser depois de hoje.');
+    expect(api.quitarFinanceiro).not.toHaveBeenCalled();
   });
 
   it('Estornar pede motivo e PIN do gerente; o erro do main aparece', async () => {
@@ -387,5 +438,18 @@ describe('Financeiro no menu e no perfil do cliente', () => {
     await u.click(within(fin).getByRole('button', { name: 'Receber no Financeiro' }));
     expect(await screen.findByRole('list', { name: 'A receber do Financeiro' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'A receber' }).getAttribute('aria-selected')).toBe('true');
+  });
+  it('fiado zerado com A receber do Financeiro aberto: o cartão Fiado fica Em dia, sem a borda vermelha (F7)', async () => {
+    const u = userEvent.setup();
+    const semFiado = { ...perfil, fiado: { ...perfil.fiado, devidoCentavos: 0 } };
+    instalar({ ...casca, listarClientes: vi.fn(async () => [perfil.cliente]), devedores: vi.fn(async () => [{ clienteId: 'k1', devidoCentavos: 4000 }]),
+      perfilCliente: vi.fn(async () => semFiado), listarRegrasLeveN: vi.fn(async () => []) });
+    render(<App />);
+    await u.click(await screen.findByRole('button', { name: 'Clientes' }));
+    await u.click(await screen.findByText('Rita'));
+    const fiado = await screen.findByRole('region', { name: 'Fiado' });
+    expect(within(fiado).getByText('Em dia')).toBeTruthy();
+    expect(fiado.className).not.toContain('devendo');
+    expect(within(screen.getByRole('region', { name: 'A receber (Financeiro)' })).getByText('Encomenda')).toBeTruthy();
   });
 });

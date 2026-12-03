@@ -4,7 +4,7 @@ import type { NovoRecorrente } from '@origem/db';
 import { msgErro, reais } from '@origem/ui';
 import { diaLocal } from '../../formato';
 import {
-  Cabeca, Campo, CampoFornecedor, EscolhaCategoria, PainelTotal, PilulaTipo, SelectForma, useDadosDoLancar, VoltarLink,
+  Cabeca, Campo, CampoFornecedor, EscolhaCategoria, ligarFornecedor, PainelTotal, PilulaTipo, SelectForma, useDadosDoLancar, VoltarLink,
   type FornecedorEscolhido,
 } from './comum';
 
@@ -37,7 +37,7 @@ export function ConfiraRecorrente({ aoTrocar, aoVoltar, aoLancado }: { aoTrocar:
     if (categoria === '') return { pendencia: 'Escolha a categoria' };
     const r: NovoRecorrente = {
       recorrenteId: recorrenteId.current, descricao: descricao.trim(), valorCentavos: centavos, dia: d, categoria,
-      fornecedorId: fornecedor.id, fornecedorNome: fornecedor.nome.trim() || null, forma, desde,
+      ...ligarFornecedor(fornecedor, fornecedores), forma, desde,
     };
     try {
       validarRecorrente(r);

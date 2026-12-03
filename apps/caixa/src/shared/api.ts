@@ -21,6 +21,10 @@ export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, e
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
 /** Pago com "Pago em" depois de hoje (a tela e o main recusam) */
 export const MSG_PAGO_NO_FUTURO = 'A data do pagamento não pode ser depois de hoje.';
+/** Receber ou pagar uma parcela com data depois de hoje (a tela e o main recusam) */
+export const MSG_DATA_NO_FUTURO = 'A data não pode ser depois de hoje.';
+/** "Dinheiro do caixa" no Pago com "Pago em" que não é hoje (a tela não oferece e o main recusa) */
+export const MSG_CAIXA_SO_HOJE = 'Dinheiro do caixa só para pagamento de hoje.';
 
 export interface PerfilCliente {
   cliente: Cliente;

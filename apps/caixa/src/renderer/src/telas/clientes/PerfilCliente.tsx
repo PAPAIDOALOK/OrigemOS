@@ -187,10 +187,11 @@ export function PerfilCliente({ id, aoEditar, aoVoltar, aoAbrirFinanceiro }: {
         )}
       </div>
 
-      <section className={`cli-cartao cli-fiado${devendo || saldoFinanceiro > 0 ? ' devendo' : ''}`} aria-label="Fiado">
+      <section className={`cli-cartao cli-fiado${devendo ? ' devendo' : ''}`} aria-label="Fiado">
         <h4>Fiado</h4>
         <div className="cli-fiado-valores">
-          {saldoFinanceiro > 0 ? (
+          {/* o fiado zerado fica "Em dia" mesmo com A receber do Financeiro aberto (ele tem o cartão dele) */}
+          {devendo && saldoFinanceiro > 0 ? (
             <p className="cli-em-aberto cli-em-aberto-duplo">
               <span>Em aberto</span>
               <strong>{`Fiado ${reais(fiado.devidoCentavos)}`}</strong>

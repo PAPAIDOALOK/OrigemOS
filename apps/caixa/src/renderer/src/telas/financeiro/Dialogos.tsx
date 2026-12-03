@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { parseReais, type FormaPagamentoCompra } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
+import { MSG_DATA_NO_FUTURO } from '../../../../shared/api';
 import { ErroTela } from '../comum';
 import { diaLocal } from '../formato';
 import { EscolhaForma } from '../fornecedores/PagarConta';
@@ -16,7 +17,7 @@ function Dialogo({ titulo, linha, aoEnviar, children }: { titulo: string; linha?
   const enviar = (e: FormEvent) => { e.preventDefault(); aoEnviar(); };
   return (
     <div className="cli-fundo-dialogo">
-      <form className="cli-dialogo fin-dialogo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onSubmit={enviar}>
+      <form className="cli-dialogo fin-dialogo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onSubmit={enviar} noValidate>
         <h3 id={tituloId}>{titulo}</h3>
         {linha && <p className="cli-apagado">{linha}</p>}
         {children}
@@ -49,6 +50,7 @@ export function Quitar({ modo, lancamentoId, parcela, saldoCentavos, descricao, 
     const v = parseReais(valor);
     if (v === null || v <= 0) { setErro('Informe um valor maior que zero'); return; }
     if (v > saldoCentavos) { setErro('Valor maior que o saldo da parcela'); return; }
+    if (em > diaLocal()) { setErro(MSG_DATA_NO_FUTURO); return; }
     setOcupado(true);
     try {
       await window.api.quitarFinanceiro({ quitacaoId: quitacaoId.current, lancamentoId, parcela, valorCentavos: v, forma, em });
@@ -72,7 +74,7 @@ export function Quitar({ modo, lancamentoId, parcela, saldoCentavos, descricao, 
       </div>
       <label className="cli-campo">
         <span className="cli-rotulo">{modo === 'receber' ? 'Recebido em' : 'Pago em'}</span>
-        <input type="date" className="forn-data" value={em} onChange={(e) => setEm(e.target.value)} />
+        <input type="date" className="forn-data" max={diaLocal()} value={em} onChange={(e) => setEm(e.target.value)} />
       </label>
       <ErroTela erro={erro} />
       <div className="cli-botoes">

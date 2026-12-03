@@ -167,6 +167,10 @@ describe('Lançar A receber (print 1)', () => {
     expect(screen.getByText('Informe o que é cada item.')).toBeTruthy();
     const li = screen.getByRole('listitem', { name: 'Avulso 1' });
     await u.type(within(li).getByLabelText('O que é'), 'Frete');
+    expect(screen.getByText('Informe o valor de cada item')).toBeTruthy();
+    await u.type(within(li).getByLabelText('Valor'), '0');
+    expect(screen.getByText('Informe o valor de cada item')).toBeTruthy();
+    await u.clear(within(li).getByLabelText('Valor'));
     await u.type(within(li).getByLabelText('Valor'), '12,50');
     expect(screen.getByTestId('total').textContent).toBe('R$ 12,50');
     expect(resumo('Itens')).toBe('1 item');
@@ -316,7 +320,10 @@ describe('Lançar A receber (print 1)', () => {
     await u.click(botaoLancar());
     const [a, b] = api.lancarFinanceiro.mock.calls.map((c) => (c[0] as NovoLancamento).lancamentoId);
     expect(a).toBe(b);
-    expect((await screen.findByRole('status')).textContent)
-      .toBe('Lançado em A receber. O comprovante não foi para a impressora: Sem impressora');
+    const recado = await screen.findByRole('status');
+    expect(within(recado).getByText('Lançado em A receber. O comprovante não foi para a impressora: Sem impressora')).toBeTruthy();
+    // com erro de impressão o recado fica até fechar (F5)
+    await u.click(within(recado).getByRole('button', { name: 'Fechar o aviso' }));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

@@ -184,4 +184,15 @@ describe('Financeiro pela ponte', () => {
     await expect(comFila.imprimirComprovanteAReceber('p1', false)).rejects.toThrow('Lançamento não encontrado');
     await expect(comFila.imprimirComprovanteAReceber('nada', false)).rejects.toThrow('Lançamento não encontrado');
   });
+  it('receber ou pagar com data depois de hoje é recusado (F2); dinheiro do caixa no Pago só com Pago em hoje (F3)', async () => {
+    lancarFinanceiro(db, aReceberDe('r1', 5000, '2026-12-10'), autor, ctx());
+    await expect(api.quitarFinanceiro({ quitacaoId: 'q1', lancamentoId: 'r1', parcela: 1, valorCentavos: 1000, forma: 'pix', em: '2026-12-04' }))
+      .rejects.toThrow('A data não pode ser depois de hoje.');
+    await api.quitarFinanceiro({ quitacaoId: 'q1', lancamentoId: 'r1', parcela: 1, valorCentavos: 1000, forma: 'pix', em: '2026-12-03' });
+    const pago: NovoLancamento = {
+      lancamentoId: 'pg', natureza: 'pago', fornecedorNome: null, emitidoEm: '2026-12-02', observacao: '', forma: 'dinheiro_caixa', pagoEm: '2026-12-02',
+      itens: [{ descricao: 'Gelo', quantidade: 1, valorUnitarioCentavos: 1000, categoria: 'Mercadoria' }],
+    };
+    await expect(api.lancarFinanceiro(pago)).rejects.toThrow('Dinheiro do caixa só para pagamento de hoje.');
+  });
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { nomeDaForma, type PeriodoPadrao } from '@origem/core';
 import type { ItemPago } from '@origem/db';
 import { msgErro, reais } from '@origem/ui';
@@ -19,12 +19,17 @@ export function AbaPagos({ periodo, aoPeriodo }: { periodo: PeriodoPadrao; aoPer
   const [itens, setItens] = useState<ItemPago[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [alvo, setAlvo] = useState<ItemPago | null>(null);
+  // só a resposta da leitura mais nova vale (trocar o período depressa não deixa a lista de um período velho)
+  const leitura = useRef(0);
   const recarregar = useRecarregar(async () => {
+    const minha = ++leitura.current;
     try {
-      setItens(await window.api.financeiroPagos(periodo));
+      const r = await window.api.financeiroPagos(periodo);
+      if (minha !== leitura.current) return;
+      setItens(r);
       setErro(null);
     } catch (e) {
-      setErro(msgErro(e));
+      if (minha === leitura.current) setErro(msgErro(e));
     }
   }, periodo);
 

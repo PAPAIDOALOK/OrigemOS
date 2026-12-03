@@ -42,6 +42,14 @@
 .lan-rotulo { font-size: 13px; font-weight: 700; color: var(--texto); }
 .lan-nota { margin: 0; color: var(--apagado); font-size: 12px; }
 .lan input, .lan select, .lan textarea { width: 100%; box-sizing: border-box; }
+/* campos altos, como nos cadastros (Clientes, Cadastrar por peso): ~40 px, com respiro e cantos arredondados */
+.tela.financeiro .lan input, .tela.financeiro .lan select, .tela.financeiro .lan textarea {
+  min-height: 40px; padding: 8px 12px; font-size: 15px; border: 1px solid var(--borda); border-radius: 8px;
+  background: var(--controle); color: var(--texto);
+}
+.tela.financeiro .lan input:focus, .tela.financeiro .lan select:focus, .tela.financeiro .lan textarea:focus {
+  outline: none; border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave);
+}
 .lan textarea { resize: vertical; min-height: 72px; }
 .lan-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -51,16 +59,16 @@
 
 .lan-parcelas { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .lan-numero { display: flex; align-items: center; gap: 10px; }
-.lan-numero input { width: 90px; }
+.lan .lan-numero input { width: 90px; }
 .lan-parcelas ul, .lan-itens ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .lan-parcela { display: grid; grid-template-columns: 40px 180px 180px; align-items: center; gap: 8px; }
 .lan-parcela-numero { color: var(--apagado); font-weight: 700; }
 
 .lan-dinheiro {
   display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; min-height: 40px; box-sizing: border-box;
-  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); color: var(--apagado);
+  border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); color: var(--apagado);
 }
-.lan .lan-dinheiro input { border: 0; background: transparent; padding-left: 0; min-width: 0; }
+.tela.financeiro .lan .lan-dinheiro input { min-height: 38px; border: 0; background: transparent; padding-left: 0; min-width: 0; box-shadow: none; }
 
 .lan-itens { padding: 0; gap: 0; }
 .lan-itens-cabeca { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--borda); }
@@ -90,6 +98,7 @@
 .lan-pendencia { margin: 0; color: var(--apagado); font-size: 12.5px; }
 
 .fin-recado { margin: 0; }
+.fin-recado-fixo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--perigo); }
 
 @media (max-width: 1100px) {
   .lan-confira { grid-template-columns: 1fr; }
@@ -106,9 +115,9 @@
 .lan-busca { position: relative; }
 .lan-busca-campo {
   display: flex; align-items: center; gap: 10px; padding-left: 12px; min-height: 44px; box-sizing: border-box;
-  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); color: var(--apagado);
+  border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); color: var(--apagado);
 }
-.lan .lan-busca-campo input { border: 0; background: transparent; padding-left: 0; min-width: 0; }
+.tela.financeiro .lan .lan-busca-campo input { min-height: 42px; border: 0; background: transparent; padding-left: 0; min-width: 0; box-shadow: none; }
 .lan-produtos { max-height: 320px; overflow: auto; }
 .lan-produtos h3 { margin: 6px 4px 2px; font-size: 11px; text-transform: uppercase; color: var(--apagado); }
 .lan-produtos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }

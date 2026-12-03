@@ -8,7 +8,7 @@ import { ParaQuemFicaAConta } from '../../clientes/ParaQuemFicaAConta';
 import { semMoeda } from '../../compras/BlocoPagamento';
 import { diaLocal } from '../../formato';
 import { produtoDoCodigo } from '../../pdv/AreaVenda';
-import { Cabeca, Campo, EscolhaCategoria, PainelTotal, PilulaTipo, Traco, TRACOS_LANCAR, useDadosDoLancar, VoltarLink } from './comum';
+import { Cabeca, Campo, EscolhaCategoria, MSG_VALOR_DO_ITEM, PainelTotal, PilulaTipo, Traco, TRACOS_LANCAR, useDadosDoLancar, VoltarLink } from './comum';
 
 /** Linha do "O que ela está levando": produto do estoque (preço do balcão) ou valor avulso (o que é e quanto). */
 type Linha =
@@ -52,9 +52,10 @@ function lerLinha(l: Linha, categoria: string): ItemFinanceiro | { erro: string 
     return { descricao: l.produto.nome, quantidade: q, valorUnitarioCentavos: l.produto.precoCentavos, categoria, produtoId: l.produto.id };
   }
   if (l.descricao.trim() === '') return { erro: 'Informe o que é cada item.' };
-  if (l.valor.trim() === '') return { erro: 'Informe o valor de cada avulso.' };
+  if (l.valor.trim() === '') return { erro: MSG_VALOR_DO_ITEM };
   const v = parseReais(l.valor);
-  if (v === null || v <= 0) return { erro: 'Valor inválido' };
+  if (v === null || v < 0) return { erro: 'Valor inválido' };
+  if (v === 0) return { erro: MSG_VALOR_DO_ITEM };
   return { descricao: l.descricao.trim(), quantidade: 1, valorUnitarioCentavos: v, categoria };
 }
 

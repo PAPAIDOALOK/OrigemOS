@@ -13,7 +13,7 @@ export const classeDoVencimento = (p: { vencida: boolean; venceEmBreve: boolean 
 
 /**
  * Aba A receber: o fiado das comandas por devedor (só leitura; recebido em Clientes, com o link para o perfil) e as
- * parcelas em aberto dos A receber do Financeiro, com Receber (parcial pode) e Estornar (gerente).
+ * parcelas em aberto dos A receber do Financeiro, com Receber (parcial pode), Comprovante (de novo, 2 vias) e Estornar (gerente).
  */
 export function AbaAReceber({ aoAbrirCliente }: { aoAbrirCliente?: (clienteId: string) => void }) {
   const [dados, setDados] = useState<AReceber | null>(null);
@@ -28,11 +28,24 @@ export function AbaAReceber({ aoAbrirCliente }: { aoAbrirCliente?: (clienteId: s
     }
   }, null);
   const concluir = async () => { setAcao(null); await recarregar(); };
+  const [impresso, setImpresso] = useState<string | null>(null);
+  /** tirar o comprovante de novo (2 vias), como promete o texto do Lançar */
+  async function comprovante(lancamentoId: string) {
+    setErro(null);
+    setImpresso(null);
+    try {
+      await window.api.imprimirComprovanteAReceber(lancamentoId, true);
+      setImpresso('Comprovante enviado para a impressora do caixa.');
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }
 
   if (!dados) return erro ? <ErroTela erro={erro} /> : <p>Carregando…</p>;
   return (
     <section className="fin-aba">
       <ErroTela erro={erro} />
+      {impresso && <p className="ok fin-recado" role="status">{impresso}</p>}
       <h3 className="fin-titulo">Fiado</h3>
       <p className="fin-texto">O fiado das comandas. É recebido em Clientes, no perfil de cada um.</p>
       {dados.fiado.length === 0 ? <p className="fin-vazio">Ninguém devendo fiado.</p> : (
@@ -68,6 +81,7 @@ export function AbaAReceber({ aoAbrirCliente }: { aoAbrirCliente?: (clienteId: s
               </span>
               <span className="fin-acoes">
                 <button type="button" className="primario" onClick={() => setAcao({ tipo: 'receber', parcela: p })}>Receber</button>
+                <button type="button" onClick={() => void comprovante(p.lancamentoId)}>Comprovante</button>
                 <button type="button" onClick={() => setAcao({ tipo: 'estornar', parcela: p })}>Estornar</button>
               </span>
             </li>

@@ -258,8 +258,40 @@ describe('Confira e lance: A pagar (print 4)', () => {
   });
 });
 
+describe('Confira e lance: fornecedor digitado e valor do item (F1, F6)', () => {
+  it('nome digitado igual a um cadastrado liga o id; item sem valor ou com R$ 0,00 pede o valor', async () => {
+    const u = userEvent.setup();
+    const api = instalar();
+    await irParaConfira(u, 'A pagar');
+    await u.type(screen.getByLabelText('Fornecedor'), '  aMBEV ');
+    await u.type(within(item(1)).getByLabelText('O que é'), 'Cerveja');
+    await u.selectOptions(within(item(1)).getByLabelText('Categoria do item'), 'Mercadoria');
+    const lancar = screen.getByRole('button', { name: 'Lançar em A pagar' }) as HTMLButtonElement;
+    expect(screen.getByText('Informe o valor de cada item')).toBeTruthy();
+    await u.type(within(item(1)).getByLabelText('Valor unitário'), '0');
+    expect(screen.getByText('Informe o valor de cada item')).toBeTruthy();
+    expect(lancar.disabled).toBe(true);
+    await u.clear(within(item(1)).getByLabelText('Valor unitário'));
+    await u.type(within(item(1)).getByLabelText('Valor unitário'), '10');
+    await u.click(lancar);
+    expect(api.lancarFinanceiro.mock.calls[0]![0]).toMatchObject({ fornecedorId: 'f1', fornecedorNome: 'Ambev' });
+  });
+
+  it('no Recorrente também', async () => {
+    const u = userEvent.setup();
+    const api = instalar();
+    await irParaConfira(u, 'Recorrente (pago todo mês)');
+    await u.type(screen.getByLabelText('Descrição'), 'Chopp');
+    await u.type(screen.getByLabelText('Valor'), '50');
+    await u.selectOptions(screen.getByLabelText('Categoria'), 'Mercadoria');
+    await u.type(screen.getByLabelText('Fornecedor (opcional)'), 'ambev');
+    await u.click(screen.getByRole('button', { name: 'Lançar em Recorrentes' }));
+    expect(api.criarRecorrente).toHaveBeenCalledWith(expect.objectContaining({ fornecedorId: 'f1', fornecedorNome: 'Ambev' }));
+  });
+});
+
 describe('Confira e lance: Pago', () => {
-  it('Pago em (até hoje), sem parcelas, Dinheiro do caixa só com o caixa aberto; Lançar em Pagos', async () => {
+  it('Pago em (até hoje), sem parcelas, Dinheiro do caixa só com o caixa aberto e Pago em hoje; Lançar em Pagos', async () => {
     const u = userEvent.setup();
     const api = instalar({ sessaoAberta: vi.fn(async () => ({ id: 's1' })) });
     await irParaConfira(u, 'Pago');
@@ -276,12 +308,17 @@ describe('Confira e lance: Pago', () => {
     const lancar = screen.getByRole('button', { name: 'Lançar em Pagos' }) as HTMLButtonElement;
     expect(screen.getByText('A data do pagamento não pode ser depois de hoje.')).toBeTruthy();
     expect(lancar.disabled).toBe(true);
+    // Dinheiro do caixa só com Pago em hoje (F3): outro dia tira a opção e volta para Dinheiro
     fireEvent.change(pagoEm, { target: { value: '2026-12-02' } });
+    expect(screen.queryByRole('option', { name: 'Dinheiro do caixa' })).toBeNull();
+    expect((screen.getByLabelText('Forma de pagamento') as HTMLSelectElement).value).toBe('dinheiro');
+    fireEvent.change(pagoEm, { target: { value: '2026-12-03' } });
+    await u.selectOptions(screen.getByLabelText('Forma de pagamento'), 'dinheiro_caixa');
 
     await u.click(lancar);
     expect(api.lancarFinanceiro.mock.calls[0]![0]).toEqual({
       lancamentoId: expect.any(String), natureza: 'pago', fornecedorId: null, fornecedorNome: null, forma: 'dinheiro_caixa',
-      emitidoEm: '2026-12-03', pagoEm: '2026-12-02', observacao: '',
+      emitidoEm: '2026-12-03', pagoEm: '2026-12-03', observacao: '',
       itens: [{ descricao: 'Mercadinho', quantidade: 1, valorUnitarioCentavos: 3500, categoria: 'Mercadoria' }],
     });
     expect(await screen.findByRole('status')).toHaveProperty('textContent', 'Lançado em Pagos.');

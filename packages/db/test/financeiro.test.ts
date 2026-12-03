@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  type Autor, type Cliente, type Comando, type Contexto, type Insumo, type ItemFinanceiro, type NovoLancamento, type Pessoa, type Produto,
+  type Autor, type Cliente, type Fornecedor, type Comando, type Contexto, type Insumo, type ItemFinanceiro, type NovoLancamento, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   aPagar, aReceber, aReceberPorCliente, cmvDoPeriodo, criarRecorrente, devedores, driverNodeSqlite, encerrarRecorrente, estornarLancamento,
   estornarQuitacao, eventosFinanceiro, executarComando, executarComandoCaixa, exportarCliente, lancarCompra, lancarFinanceiro,
   lancarFinanceiroPorCategoria, migrar, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes, registrarEntrada, repo,
-  resumoDoPeriodo, saldoFiadoDe, salvarCliente, sessaoAberta, type SqlDriver, arquivarCliente,
+  resumoDoPeriodo, saldoFiadoDe, salvarCliente, salvarFornecedor, sessaoAberta, type SqlDriver, arquivarCliente,
 } from '../src';
 
 const AGORA = '2026-12-02T15:00:00Z';
@@ -280,5 +280,24 @@ describe('dinheiro do caixa', () => {
     expect(() => lancarFinanceiro(db, pagoDe('gas', 3000, { forma: 'dinheiro_caixa' }), caixa, ctx()))
       .toThrow('Abra o caixa para pagar com dinheiro do caixa');
     expect(eventosFinanceiro(db, 'L1')).toEqual([]);
+  });
+});
+
+describe('fornecedor digitado (F1)', () => {
+  it('nome igual ao de um cadastrado (sem maiúsculas e espaços) liga ao cadastro, no lançamento e no recorrente', () => {
+    const f: Fornecedor = {
+      id: 'f1', lojaId: 'L1', nome: 'Ambev', cnpj: null, telefone: '', celular: '', email: null, endereco: null,
+      observacoes: '', arquivado: false, atualizadoEm: AGORA,
+    };
+    salvarFornecedor(db, f);
+    const [l] = lancarFinanceiroPorCategoria(db, {
+      lancamentoId: 'ap', natureza: 'a_pagar', itens: [avulso(1000, 'Mercadoria', 'Cerveja')], fornecedorNome: '  aMBEV ',
+      emitidoEm: '2026-12-02', parcelas: [{ numero: 1, vencimento: '2026-12-09', valorCentavos: 1000 }],
+    }, caixa, ctx()).lancamentos;
+    expect([l!.fornecedorId, l!.fornecedorNome]).toEqual(['f1', 'Ambev']);
+    criarRecorrente(db, { recorrenteId: 'r', descricao: 'Chopp', categoria: 'Mercadoria', valorCentavos: 500, dia: 5, fornecedorNome: 'ambev', desde: '2026-12' }, caixa, ctx());
+    expect(recorrentes(db, 'L1', '2026-12-02')[0]).toMatchObject({ fornecedorId: 'f1', fornecedorNome: 'Ambev' });
+    lancarFinanceiro(db, pagoDe('outro', 100, { fornecedorNome: 'Ambev Sul' }), caixa, ctx());
+    expect(pagos(db, 'L1', DE, ATE).find((p) => p.id === 'outro')?.fornecedorNome).toBe('Ambev Sul');
   });
 });

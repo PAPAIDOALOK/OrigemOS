@@ -10,7 +10,7 @@ import {
 import { eventosCompras } from './compras';
 import { eventosFiado, executarComandoCaixa, gravarEventos, jaExecutado, paraEvento, sessaoAberta } from './comandas';
 import type { SqlDriver } from './driver';
-import { buscarFornecedorPorId } from './fornecedores';
+import { buscarFornecedorPorId, listarFornecedores } from './fornecedores';
 import { listarPessoas } from './pessoas';
 import { repo } from './repo';
 import { cmvDoPeriodo } from './servicos';
@@ -60,7 +60,11 @@ function resolverFornecedor(db: SqlDriver, lojaId: string, id: string | null | u
     if (!f) throw new Error('Fornecedor não encontrado');
     return { fornecedorId: id, fornecedorNome: nome?.trim() || f.nome };
   }
-  return { fornecedorId: null, fornecedorNome: nome?.trim() || null };
+  const digitado = nome?.trim() || null;
+  // nome digitado igual ao de um cadastrado ativo (sem diferença de maiúsculas e espaços): liga ao cadastro
+  const igual = digitado === null ? undefined
+    : listarFornecedores(db, lojaId).find((f) => f.nome.trim().toLocaleLowerCase('pt-BR') === digitado.toLocaleLowerCase('pt-BR'));
+  return igual ? { fornecedorId: igual.id, fornecedorNome: igual.nome } : { fornecedorId: null, fornecedorNome: digitado };
 }
 
 /**

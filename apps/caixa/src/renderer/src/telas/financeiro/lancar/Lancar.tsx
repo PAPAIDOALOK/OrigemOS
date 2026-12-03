@@ -22,7 +22,7 @@ export function recadoDoLancado(tipo: TipoLancar, quantos = 1): string {
  * lance". A receber vai direto para o formulário dele. O "‹" do topo e o "← Voltar" voltam um passo; a pílula
  * "· trocar" volta para os 4 cartões. Depois de lançar, `aoLancado` leva à aba certa com o recado.
  */
-export function Lancar({ aoSair, aoLancado }: { aoSair: () => void; aoLancado: (aba: AbaFinanceiro, recado: string) => void }) {
+export function Lancar({ aoSair, aoLancado }: { aoSair: () => void; aoLancado: (aba: AbaFinanceiro, recado: string, fixo?: boolean) => void }) {
   const [etapa, setEtapa] = useState<Etapa>({ nome: 'tipo' });
   const trocar = () => setEtapa({ nome: 'tipo' });
   const voltar = () => {
@@ -48,6 +48,8 @@ export function Lancar({ aoSair, aoLancado }: { aoSair: () => void; aoLancado: (
   }
   return (
     <ConfiraAReceber aoTrocar={trocar} aoVoltar={voltar}
-      aoLancado={(aviso) => aoLancado(ABA_DO_TIPO.a_receber, aviso ? `${recadoDoLancado('a_receber')} ${aviso}` : recadoDoLancado('a_receber'))} />
+      aoLancado={(aviso) => (aviso
+        ? aoLancado(ABA_DO_TIPO.a_receber, `${recadoDoLancado('a_receber')} ${aviso}`, true)
+        : aoLancado(ABA_DO_TIPO.a_receber, recadoDoLancado('a_receber')))} />
   );
 }
