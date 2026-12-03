@@ -1,6 +1,6 @@
 /** Dados do menu lateral (igual ao 360giro): a ordem, os ícones e quais telas cada módulo abre. */
 
-export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções'] as const;
+export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery'] as const;
 export type Tela = (typeof TELAS)[number];
 
 export const ICONES = {
@@ -44,6 +44,7 @@ export const ICONES = {
   orcamento: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8',
   consignado: 'M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16',
   mesas: 'M3 2v7c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7',
+  colunas: 'M3 4h18v16H3zM9 4v16M15 4v16',
   lixeira: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
 } as const;
 export type NomeIcone = keyof typeof ICONES;
@@ -58,7 +59,7 @@ export const MENU: readonly ItemMenu[] = [
   { id: 'dashboard', nome: 'Dashboard', icone: 'dashboard', telas: [], subtitulo: 'os números de hoje' },
   { id: 'caixa', nome: 'Caixa', icone: 'caixa', telas: ['Caixa'] },
   { id: 'chat', nome: 'Chat', icone: 'chat', telas: [] },
-  { id: 'pedidos', nome: 'Pedidos & Delivery', icone: 'pedidos', telas: [] },
+  { id: 'pedidos', nome: 'Pedidos & Delivery', icone: 'pedidos', telas: ['Pedidos & Delivery'] },
   { id: 'loja', nome: 'Minha loja', icone: 'loja', telas: [] },
   { id: 'estoque', nome: 'Estoque', icone: 'estoque', telas: ['Estoque'] },
   { id: 'promocoes', nome: 'Promoções', icone: 'promocao', telas: ['Promoções'] },

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, daParaMontar, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  custoMedio, custoPorUnidadeBase, daParaMontar, numeroDoCodigo, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -9,6 +9,7 @@ import {
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, produzir as produzirNoBanco, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
+  avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
   removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
@@ -324,6 +325,38 @@ export function criarApi(
 
     async listarBalancas(o) { return listarBalancas(db, lojaId, o); },
     async salvarBalanca(b) { gerenteNoCaixa(); salvarBalanca(db, { ...b, lojaId }); },
+
+    async listarPedidos({ desde }) {
+      const agora = new Date();
+      return pedidosDoQuadro(db, lojaId, { desde: desde ?? new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).toISOString() });
+    },
+    async mudarStatusPedido({ comandaId, loteId, status, comandoId }) {
+      liberado();
+      const r = executarComando(db, { tipo: 'mudar_status_pedido', comandaId, loteId, status }, autor(), ctx(), comandoId);
+      if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
+    },
+    async avancarPedido({ numero, loteId, comandoId }) {
+      liberado();
+      let alvo: number | string;
+      if (loteId !== undefined) alvo = loteId;
+      else {
+        const n = typeof numero === 'string' ? numeroDoCodigo(numero) : numero;
+        if (n === null || n === undefined) throw new Error(`Pedido ${numero ?? ''} não encontrado`);
+        alvo = n;
+      }
+      const a = avancarPedidoNoBanco(db, lojaId, alvo, autor(), ctx(), comandoId);
+      if (!a.jaExecutado) opcoes.aoMudar?.([a.pedido.comandaId]);
+      return a;
+    },
+    async reimprimirPedido(loteId) {
+      // o papel da cozinha do pedido é a linha da fila com o id do lote
+      if (!db.get("SELECT 1 FROM fila_impressao WHERE loja_id = ? AND id = ? AND papel = 'cozinha'", [lojaId, loteId])) {
+        throw new Error('Papel do pedido não encontrado');
+      }
+      reimprimir(db, loteId);
+      opcoes.aoImprimir?.();
+    },
+    async salvarFluxoPedidos(fluxo) { gerenteNoCaixa(); salvarFluxoNoBanco(db, lojaId, fluxo, new Date().toISOString()); },
 
     async listarFornecedores(o) { exigirOperador(); return listarFornecedores(db, lojaId, o); },
     async salvarFornecedor(f) { exigirOperador(); salvarFornecedor(db, { ...f, lojaId }); },

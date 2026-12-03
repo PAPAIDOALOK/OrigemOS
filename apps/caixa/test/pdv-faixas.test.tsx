@@ -46,6 +46,7 @@ function instalar(over: Record<string, unknown> = {}) {
     perfilCliente: vi.fn(() => new Promise(() => {})),
     aparelhosPendentes: vi.fn(async () => []), aparelhosAprovados: vi.fn(async () => []),
     lerConfigLoja: vi.fn(async () => ({ lojaId: 'origem', descontoMaximoPercentual: 0, atacado: null, atacadoParaTodos: false, atualizadoEm: null })),
+    listarPedidos: vi.fn(async () => []),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -82,14 +83,13 @@ describe('faixas Mesas e Pedidos', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Buscar produto ou código de barras');
   });
 
-  it('Pedidos mostra a fila da cozinha; o botão Voltar ao caixa volta', async () => {
+  it('Pedidos sai do PDV e abre o quadro Pedidos & Delivery', async () => {
     const user = await entrarNoPdv();
     await user.click(screen.getByRole('button', { name: 'Pedidos' }));
-    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
-    expect(within(faixa()).getByText('Fila da cozinha · atualiza sozinho')).toBeTruthy();
-    expect(await screen.findByText('Nada na fila.')).toBeTruthy();
-    await user.click(within(faixa()).getByRole('button', { name: /Voltar ao caixa/ }));
-    expect(vendaVisivel()).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Sair do PDV' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Pedidos & Delivery');
+    expect(await screen.findByText('Nada na fila agora: nenhum pedido esperando aceite, preparo ou entregador.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pedidos & Delivery' }).className).toContain('ativo'); // o item do menu
   });
 
   it('Orçamentos, Consignado e Shift+F4 abrem a faixa com Em construção', async () => {
@@ -102,7 +102,7 @@ describe('faixas Mesas e Pedidos', () => {
     expect(within(faixa()).getByRole('heading', { name: 'Orçamentos' })).toBeTruthy();
   });
 
-  it('o aviso de impressão dentro do PDV abre a faixa Pedidos com a fila (Review Focus 5)', async () => {
+  it('o aviso de impressão dentro do PDV abre a faixa com a fila de impressão (Review Focus 5); Voltar ao caixa volta', async () => {
     const haUmMinuto = new Date(Date.now() - 60_000).toISOString();
     instalar({ filaImpressao: vi.fn(async () => [{
       id: 'f1', papel: 'cozinha', estado: 'erro', visto: false, jaImpresso: false, tentativas: 1, erro: 'Sem papel', impressoraId: null,
@@ -111,8 +111,11 @@ describe('faixas Mesas e Pedidos', () => {
     }]) });
     const user = await entrarNoPdv();
     await user.click(await screen.findByRole('button', { name: /Impressora com erro: Sem papel/ }));
-    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
+    expect(within(faixa()).getByRole('heading', { name: 'Fila de impressão' })).toBeTruthy();
+    expect(within(faixa()).getByText('Fila da cozinha · atualiza sozinho')).toBeTruthy();
     expect(await screen.findByText('Pedido: Mesa 3')).toBeTruthy();
+    await user.click(within(faixa()).getByRole('button', { name: /Voltar ao caixa/ }));
+    expect(vendaVisivel()).toBe(true);
   });
 });
 
@@ -363,8 +366,9 @@ describe('PDV com o caixa fechado (só mesas e pedidos)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.executarComando).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Pedidos' }));
-    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Pedidos' }) as HTMLButtonElement).disabled).toBe(false); // o quadro abre com o caixa fechado
+    await user.click(screen.getByRole('button', { name: 'Mesas' }));
+    expect(within(faixa()).getByRole('heading', { name: 'Mesas' })).toBeTruthy();
     await user.keyboard('{F1}');
     expect(screen.getByRole('dialog', { name: 'Atalhos do caixa' })).toBeTruthy();
     await user.keyboard('{Escape}');
@@ -382,7 +386,7 @@ describe('PDV com o caixa fechado (só mesas e pedidos)', () => {
     await screen.findByRole('button', { name: 'Ver mesas e pedidos' });
     await user.click(await screen.findByRole('button', { name: /Impressora com erro: Sem papel/ }));
     expect(await screen.findByRole('button', { name: 'Sair do PDV' })).toBeTruthy();
-    expect(within(faixa()).getByRole('heading', { name: 'Pedidos' })).toBeTruthy();
+    expect(within(faixa()).getByRole('heading', { name: 'Fila de impressão' })).toBeTruthy();
     expect(within(screen.getByRole('complementary', { name: 'Carrinho' })).getByText('Abra o caixa para vender.')).toBeTruthy();
   });
 

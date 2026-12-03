@@ -19,14 +19,17 @@ import { JanelaAjuda, JanelaConsultarPreco, JanelaContasAReceber, JanelaCupom, J
 import { TopoPdv } from './TopoPdv';
 import './pdv.css';
 
-/** O que ocupa a coluna da esquerda: a venda, ou uma faixa (Mesas, Pedidos, e as que ainda vão ser construídas). */
+/**
+ * O que ocupa a coluna da esquerda: a venda, ou uma faixa (Mesas, a fila de impressão e as que ainda vão ser construídas).
+ * `pedidos` é a fila de impressão da cozinha: só o aviso do topo abre (o botão Pedidos abre o quadro Pedidos & Delivery).
+ */
 type Vista = 'venda' | 'pedidos' | 'orcamentos' | 'consignado' | 'mesas';
 type Janela = 'caixa' | 'fechamento' | 'cancelar' | 'quantidade' | 'ajuda' | 'preco' | 'receber' | 'devolucao' | 'cupom' | 'troca';
 
 /** Título, subtítulo e conteúdo de cada faixa. */
 const FAIXAS: Record<Exclude<Vista, 'venda'>, { titulo: string; subtitulo: string }> = {
   mesas: { titulo: 'Mesas', subtitulo: 'Comandas abertas · atualiza sozinho' },
-  pedidos: { titulo: 'Pedidos', subtitulo: 'Fila da cozinha · atualiza sozinho' },
+  pedidos: { titulo: 'Fila de impressão', subtitulo: 'Fila da cozinha · atualiza sozinho' },
   orcamentos: { titulo: 'Orçamentos', subtitulo: 'Em construção' },
   consignado: { titulo: 'Consignado', subtitulo: 'Em construção' },
 };
@@ -62,7 +65,8 @@ function JanelaCancelarVenda({ venda, aoFechar }: { venda: VendaBalcao; aoFechar
 
 /**
  * PDV em tela cheia (prints `painel caixa` e `caixa_vender=1`): topo próprio, venda à esquerda, carrinho à direita e os atalhos no rodapé.
- * `Mesas`/`Pedidos` trocam a barra pela faixa amarela e a área por Comandas/Cozinha; `Orçamentos`/`Consignado` estão em construção.
+ * `Mesas` troca a barra pela faixa amarela e a área por Comandas (o aviso de impressão faz o mesmo com a fila da Cozinha);
+ * `Pedidos` sai do PDV e abre o quadro Pedidos & Delivery; `Orçamentos`/`Consignado` estão em construção.
  * Com uma janela aberta, só o `Esc` vale (fecha a janela); com uma faixa aberta, F4, F7 e `*` não valem (a venda está escondida).
  * Ao fechar uma janela, o foco volta à busca.
  * `caixaFechado`: só Mesas e Pedidos (e F1, F10, F11); o carrinho pede para abrir o caixa e a venda fica desligada.
@@ -133,7 +137,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
   useAtalhos(mapa);
 
   const botaoVista = (v: Exclude<Vista, 'venda'>, nome: string, icone: Parameters<typeof Icone>[0]['nome']) => (
-    <button type="button" className="pdv-barra-botao" disabled={caixaFechado && v !== 'mesas' && v !== 'pedidos'} onClick={() => setVista(v)}>
+    <button type="button" className="pdv-barra-botao" disabled={caixaFechado && v !== 'mesas'} onClick={() => setVista(v)}>
       <Icone nome={icone} />{nome}
     </button>
   );
@@ -157,7 +161,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
             bloqueado={janela !== null} caixaFechado={caixaFechado} nomesInsumos={nomesInsumos}
             botoes={(
               <>
-                {botaoVista('pedidos', 'Pedidos', 'pedidos')}
+                <button type="button" className="pdv-barra-botao" onClick={() => aoAbrirModulo('pedidos')}><Icone nome="pedidos" />Pedidos</button>
                 {botaoVista('orcamentos', 'Orçamentos', 'orcamento')}
                 {botaoVista('consignado', 'Consignado', 'consignado')}
                 {botaoVista('mesas', 'Mesas', 'mesas')}

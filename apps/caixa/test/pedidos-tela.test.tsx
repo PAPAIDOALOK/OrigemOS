@@ -1,0 +1,282 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { FLUXO_PADRAO, type FluxoPedidos } from '@origem/core';
+import type { PedidoDoQuadro } from '@origem/db';
+import { App } from '../src/renderer/src/App';
+import { AO_VIVO_MS, inicioDeHoje, Pedidos } from '../src/renderer/src/telas/pedidos/Pedidos';
+
+const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: '' };
+const bia = { id: 'g2', lojaId: 'origem', nome: 'Bia', gerente: true, ativo: true, atualizadoEm: '' };
+const haMin = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+const pedido = (numero: number, over: Partial<PedidoDoQuadro> = {}): PedidoDoQuadro => ({
+  numero, loteId: `lote${numero}`, comandaId: `c${numero}`, tipo: 'mesa', label: 'Mesa 4', criadoEm: haMin(5),
+  itens: [{ itemId: `i${numero}`, produto: 'Batata frita', quantidade: 1, escolhas: [], observacao: '' }],
+  status: 'novo', statusEm: haMin(5), ...over,
+});
+
+function instalar(pedidos: PedidoDoQuadro[], over: Record<string, unknown> = {}, fluxo: FluxoPedidos = FLUXO_PADRAO) {
+  const api = {
+    listarPedidos: vi.fn(async () => pedidos),
+    lerConfigLoja: vi.fn(async () => ({ lojaId: 'origem', fluxoPedidos: fluxo })),
+    avancarPedido: vi.fn(async () => ({ pedido: pedidos[0], de: 'novo', para: 'em_preparo', jaExecutado: false })),
+    mudarStatusPedido: vi.fn(async () => undefined),
+    reimprimirPedido: vi.fn(async () => undefined),
+    salvarFluxoPedidos: vi.fn(async () => undefined),
+    operadorAtual: vi.fn(async () => ana),
+    listarPessoas: vi.fn(async () => [ana, bia]),
+    entrarOperador: vi.fn(async () => bia),
+    ...over,
+  };
+  (window as unknown as { api: unknown }).api = api;
+  return api;
+}
+
+beforeEach(() => { try { localStorage.clear(); } catch { /* sem Storage */ } });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe('quadro Pedidos & Delivery: textos do print', () => {
+  it('sem pedidos: título, resumo, ao vivo, botões, filtro e a Lista na aba Novos', async () => {
+    instalar([]);
+    render(<Pedidos />);
+    expect(await screen.findByText('Nada na fila agora: nenhum pedido esperando aceite, preparo ou entregador.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Pedidos & Delivery' })).toBeTruthy();
+    expect(screen.getByText('ao vivo · 0 pedidos')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Configurar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Modo leitor status' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Recolher resumo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Lista', pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Colunas', pressed: false })).toBeTruthy();
+    expect(screen.getByText('Mostrando:')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Todas 0', pressed: true })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Loja online 0' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('tab', { name: 'Novos 0', selected: true })).toBeTruthy();
+    for (const aba of ['Todos 0', 'Preparo 0', 'Entrega 0', 'Concluídos 0', 'Cancelados 0']) expect(screen.getByRole('tab', { name: aba })).toBeTruthy();
+    expect(screen.getByText('Nenhum pedido novo agora. Quando chegar, ele entra aqui.')).toBeTruthy();
+    expect(screen.getByText('Escolha um pedido na lista.')).toBeTruthy();
+  });
+
+  it('Colunas: Novos, Em preparo, Em entrega e Finalizados com "Sem pedidos"; a vista fica guardada', async () => {
+    instalar([]);
+    const user = userEvent.setup();
+    const { unmount } = render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Colunas' }));
+    for (const c of ['Novos', 'Em preparo', 'Em entrega', 'Finalizados']) {
+      const col = screen.getByRole('region', { name: c });
+      expect(within(col).getByRole('heading', { name: c })).toBeTruthy();
+      expect(within(col).getByText('Sem pedidos')).toBeTruthy();
+      expect(within(col).getByText('0')).toBeTruthy();
+    }
+    unmount();
+    render(<Pedidos />);
+    expect(await screen.findByRole('region', { name: 'Em preparo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Colunas', pressed: true })).toBeTruthy();
+  });
+
+  it('Recolher resumo esconde o resumo e fica guardado', async () => {
+    instalar([]);
+    const user = userEvent.setup();
+    const { unmount } = render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Recolher resumo' }));
+    expect(screen.queryByText(/Nada na fila agora/)).toBeNull();
+    unmount();
+    render(<Pedidos />);
+    expect(await screen.findByRole('button', { name: 'Mostrar resumo' })).toBeTruthy();
+    expect(screen.queryByText(/Nada na fila agora/)).toBeNull();
+  });
+});
+
+describe('Lista, filtros e detalhe', () => {
+  const PEDIDOS = [
+    pedido(1),
+    pedido(2, { tipo: 'comanda', label: 'C: 24 Walter', status: 'em_preparo' }),
+    pedido(3, { tipo: 'balcao', label: 'Balcão', status: 'em_preparo' }),
+    pedido(4, { status: 'finalizado' }),
+    pedido(5, { tipo: 'comanda', label: 'Cartão 12', status: 'cancelado' }),
+  ];
+
+  it('resumo com a contagem; filtros e abas contam; o filtro restringe as abas', async () => {
+    instalar(PEDIDOS);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    expect(await screen.findByText('Na fila agora: 1 novo e 2 em preparo.')).toBeTruthy();
+    expect(screen.getByText('ao vivo · 5 pedidos')).toBeTruthy();
+    for (const f of ['Todas 5', 'Mesa 2', 'Comanda 2', 'Balcão 1']) expect(screen.getByRole('button', { name: f })).toBeTruthy();
+    for (const a of ['Todos 5', 'Novos 1', 'Preparo 2', 'Entrega 0', 'Concluídos 1', 'Cancelados 1']) expect(screen.getByRole('tab', { name: a })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Comanda 2' }));
+    for (const a of ['Todos 2', 'Novos 0', 'Preparo 1', 'Cancelados 1']) expect(screen.getByRole('tab', { name: a })).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'Preparo 1' }));
+    const lista = screen.getByRole('list', { name: 'Pedidos' });
+    expect(within(lista).getAllByRole('listitem').map((l) => l.getAttribute('aria-label'))).toEqual(['Pedido 2']);
+    expect(within(lista).getByText('C: 24 Walter')).toBeTruthy();
+    expect(within(lista).getByText('há 5 min')).toBeTruthy();
+    expect(within(lista).getByText('1x Batata frita')).toBeTruthy();
+  });
+
+  it('o detalhe mostra itens com escolhas, sabores, peso e "sem X"; Avançar mostra o próximo status e avança', async () => {
+    const p = pedido(7, { itens: [
+      { itemId: 'a', produto: 'Pizza', quantidade: 1, escolhas: ['Borda recheada'], sabores: ['½ Calabresa + ½ Frango'], removidos: ['Cebola'], observacao: 'bem assada' },
+      { itemId: 'b', produto: 'Picanha', quantidade: 1, escolhas: [], peso: '0,350 kg', observacao: '' },
+    ] });
+    const api = instalar([p]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: /Pedido 7/ }));
+    const det = screen.getByRole('region', { name: 'Detalhe do pedido' });
+    expect(within(det).getByRole('heading', { name: 'Pedido 7' })).toBeTruthy();
+    expect(within(det).getByText('Novo')).toBeTruthy();
+    expect(within(det).getByText('Mesa 4')).toBeTruthy();
+    expect(within(det).getByText('Borda recheada · ½ Calabresa + ½ Frango · sem Cebola · Obs: bem assada')).toBeTruthy();
+    expect(within(det).getByText('0,350 kg')).toBeTruthy();
+    await user.click(within(det).getByRole('button', { name: 'Avançar para Em preparo' }));
+    expect(api.avancarPedido).toHaveBeenCalledWith({ loteId: 'lote7', comandoId: expect.any(String) });
+    expect(await screen.findByText('Pedido 7 → Em preparo')).toBeTruthy();
+    await user.click(within(det).getByRole('button', { name: 'Imprimir de novo' }));
+    expect(api.reimprimirPedido).toHaveBeenCalledWith('lote7');
+  });
+
+  it('Avançar respeita o caminho do tipo: Balcão em preparo vai para Finalizado; finalizado e cancelado não avançam', async () => {
+    instalar([pedido(3, { tipo: 'balcao', label: 'Balcão', status: 'em_preparo' }), pedido(4, { status: 'finalizado' }), pedido(5, { status: 'cancelado' })]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('tab', { name: 'Todos 3' }));
+    await user.click(screen.getByRole('button', { name: /Pedido 3/ }));
+    expect(screen.getByRole('button', { name: 'Avançar para Finalizado' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Pedido 4/ }));
+    expect(screen.queryByRole('button', { name: /^Avançar/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Pedido 5/ }));
+    expect(screen.getByText('Cancelado')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Avançar/ })).toBeNull();
+  });
+
+  it('Finalizados só do dia: pede os pedidos desde a meia-noite de hoje', async () => {
+    const api = instalar([]);
+    render(<Pedidos />);
+    await screen.findByText(/Nada na fila agora/);
+    expect(api.listarPedidos).toHaveBeenCalledWith({ desde: inicioDeHoje() });
+    const d = new Date(inicioDeHoje());
+    expect([d.getHours(), d.getMinutes(), d.getDate()]).toEqual([0, 0, new Date().getDate()]);
+  });
+});
+
+describe('Colunas: arrastar', () => {
+  function arrastar(cartao: HTMLElement, coluna: HTMLElement) {
+    fireEvent.dragStart(cartao);
+    fireEvent.dragOver(coluna);
+    const drop = createEvent.drop(coluna);
+    fireEvent(coluna, drop);
+  }
+
+  it('cancelados não aparecem; arrastar para outra coluna muda o status (avança ou volta); Avançar no cartão', async () => {
+    const api = instalar([pedido(1), pedido(2, { status: 'em_entrega' }), pedido(5, { status: 'cancelado' })]);
+    localStorage.setItem('origem.caixa.pedidos.vista', 'colunas');
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    const novos = await screen.findByRole('region', { name: 'Novos' });
+    expect(await within(novos).findByRole('listitem', { name: 'Pedido 1' })).toBeTruthy();
+    expect(screen.queryByRole('listitem', { name: 'Pedido 5' })).toBeNull();
+    arrastar(within(novos).getByRole('listitem', { name: 'Pedido 1' }), screen.getByRole('region', { name: 'Em entrega' }));
+    await vi.waitFor(() => expect(api.mudarStatusPedido).toHaveBeenCalledWith({ comandaId: 'c1', loteId: 'lote1', status: 'em_entrega', comandoId: expect.any(String) }));
+    expect(await screen.findByText('Pedido 1 → Em entrega')).toBeTruthy();
+    arrastar(screen.getByRole('listitem', { name: 'Pedido 2' }), novos);
+    await vi.waitFor(() => expect(api.mudarStatusPedido).toHaveBeenLastCalledWith(expect.objectContaining({ loteId: 'lote2', status: 'novo' })));
+    expect(await screen.findByText('Pedido 2 → Novo')).toBeTruthy();
+    await user.click(within(within(novos).getByRole('listitem', { name: 'Pedido 1' })).getByRole('button', { name: 'Avançar' }));
+    expect(api.avancarPedido).toHaveBeenCalledWith({ loteId: 'lote1', comandoId: expect.any(String) });
+  });
+
+  it('soltar numa coluna fora do caminho do tipo não muda e avisa', async () => {
+    const api = instalar([pedido(3, { tipo: 'balcao', label: 'Balcão' })]);
+    localStorage.setItem('origem.caixa.pedidos.vista', 'colunas');
+    render(<Pedidos />);
+    const cartao = await screen.findByRole('listitem', { name: 'Pedido 3' });
+    arrastar(cartao, screen.getByRole('region', { name: 'Em entrega' }));
+    expect(await screen.findByText('Este pedido não passa por Em entrega')).toBeTruthy();
+    expect(api.mudarStatusPedido).not.toHaveBeenCalled();
+    arrastar(screen.getByRole('listitem', { name: 'Pedido 3' }), screen.getByRole('region', { name: 'Novos' })); // a mesma coluna: nada
+    expect(api.mudarStatusPedido).not.toHaveBeenCalled();
+  });
+});
+
+describe('Configurar', () => {
+  it('mostra Mesa, Comanda e Balcão com Em preparo e Em entrega; salvar pede o PIN do gerente', async () => {
+    const api = instalar([]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Configurar' }));
+    const janela = screen.getByRole('dialog', { name: 'Configurar' });
+    expect((within(janela).getByRole('switch', { name: 'Balcão: Em preparo' }) as HTMLInputElement).checked).toBe(true);
+    expect((within(janela).getByRole('switch', { name: 'Balcão: Em entrega' }) as HTMLInputElement).checked).toBe(false);
+    expect((within(janela).getByRole('switch', { name: 'Mesa: Em entrega' }) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(janela).getByRole('switch', { name: 'Mesa: Em entrega' }));
+    await user.click(within(janela).getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarFluxoPedidos).not.toHaveBeenCalled(); // Ana não é gerente
+    expect(within(janela).getByText('Salvar precisa do PIN de um gerente.')).toBeTruthy();
+    await user.type(within(janela).getByLabelText('PIN do gerente'), '9999');
+    await user.click(within(janela).getByRole('button', { name: 'Confirmar' }));
+    expect(api.entrarOperador).toHaveBeenCalledWith('9999', { exigirGerente: true });
+    expect(api.salvarFluxoPedidos).toHaveBeenCalledWith({ ...FLUXO_PADRAO, mesa: { preparo: true, entrega: false } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('Caminho dos pedidos salvo')).toBeTruthy();
+  });
+
+  it('com o operador gerente, salva direto; PIN errado mostra o erro', async () => {
+    const api = instalar([], { operadorAtual: vi.fn(async () => bia) });
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Configurar' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarFluxoPedidos).toHaveBeenCalledWith(FLUXO_PADRAO);
+
+    const api2 = instalar([], { entrarOperador: vi.fn(async () => { throw new Error('Este PIN não é de gerente'); }) });
+    await user.click(screen.getByRole('button', { name: 'Configurar' }));
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await user.type(screen.getByLabelText('PIN do gerente'), '1234');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByText('Este PIN não é de gerente')).toBeTruthy();
+    expect(api2.salvarFluxoPedidos).not.toHaveBeenCalled();
+  });
+
+  it('o botão do leitor abre o Modo leitor status (em construção)', async () => {
+    instalar([]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Modo leitor status' }));
+    expect(screen.getByRole('dialog', { name: 'Modo leitor status' })).toBeTruthy();
+    await user.click(screen.getAllByRole('button', { name: 'Fechar' })[1]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('ao vivo', () => {
+  it('lê de novo a cada 3 s e mostra o pedido novo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let lista: PedidoDoQuadro[] = [];
+    const api = instalar([], { listarPedidos: vi.fn(async () => lista) });
+    render(<Pedidos />);
+    await screen.findByText('ao vivo · 0 pedidos');
+    lista = [pedido(9)];
+    await act(async () => { await vi.advanceTimersByTimeAsync(AO_VIVO_MS); });
+    expect(await screen.findByText('ao vivo · 1 pedido')).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Pedido 9' })).toBeTruthy();
+    expect(api.listarPedidos.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('no menu', () => {
+  it('Pedidos & Delivery deixa de estar em construção: pede o PIN e depois mostra o quadro', async () => {
+    const api = instalar([], {
+      operadorAtual: vi.fn(async () => null), entrarOperador: vi.fn(async () => ana),
+      estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+      filaImpressao: vi.fn(async () => []), sessaoAberta: vi.fn(async () => null),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Pedidos & Delivery' }));
+    expect(screen.queryByText('Este módulo está sendo construído. Em breve ele aparece aqui.')).toBeNull();
+    await user.type(await screen.findByLabelText('PIN'), '1234{Enter}');
+    expect(await screen.findByText('Nada na fila agora: nenhum pedido esperando aceite, preparo ou entregador.')).toBeTruthy();
+    expect(api.listarPedidos).toHaveBeenCalled();
+  });
+});

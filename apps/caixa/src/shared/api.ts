@@ -1,10 +1,10 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Aviso, Balanca, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
-  Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo,
+  Aviso, Balanca, Cliente, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado,
 } from '@origem/core';
 import type {
-  CodigoInsumo, ConfigLoja, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
+  Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
 } from '@origem/db';
 
@@ -184,6 +184,21 @@ export interface ApiCaixa {
   listarBalancas(opcoes?: { arquivadas?: boolean }): Promise<Balanca[]>;
   /** só o operador gerente (como os cadastros); arquivar é salvar com `ativo: false` */
   salvarBalanca(b: Balanca): Promise<void>;
+
+  // ---- pedidos da cozinha (quadro Pedidos & Delivery; a loja vem do caixa) ----
+  /**
+   * Os pedidos do quadro: os em aberto das últimas 24 h, e os finalizados e cancelados desde `desde` (ISO; padrão: a
+   * meia-noite de hoje no relógio do caixa).
+   */
+  listarPedidos(opcoes: { desde?: string }): Promise<PedidoDoQuadro[]>;
+  /** põe o pedido no status (arrastar no quadro; pode voltar). Exige o operador; `comandoId` é a chave de idempotência */
+  mudarStatusPedido(p: { comandaId: string; loteId: string; status: StatusGravado; comandoId: string }): Promise<void>;
+  /** o próximo status do caminho do tipo; pelo número (ou o texto lido do código) ou pelo loteId. Exige o operador */
+  avancarPedido(p: { numero?: number | string; loteId?: string; comandoId: string }): Promise<Avanco>;
+  /** põe o papel da cozinha do pedido de volta na fila de impressão */
+  reimprimirPedido(loteId: string): Promise<void>;
+  /** o caminho dos pedidos por tipo de venda; só o operador gerente (como os cadastros) */
+  salvarFluxoPedidos(fluxo: FluxoPedidos): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -199,7 +214,7 @@ export const NOMES_API = [
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
-  'listarBalancas', 'salvarBalanca',
+  'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista
