@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montarCancelamento, montarComprovanteFiado, montarConferencia, montarPedidoCozinha } from '../src';
+import { montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha } from '../src';
 
 const latin1 = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 // só o que sai impresso (sem os comandos ESC/POS), uma linha por posição
@@ -154,5 +154,52 @@ describe('montarComprovanteFiado', () => {
     expect(t).not.toContain('Compras a prazo');
     expect(t).not.toContain('Recebimentos');
     expect(t.some((l) => /^Deve\s+R\$ 0,00$/.test(l))).toBe(true);
+  });
+});
+
+describe('montarComprovanteAReceber', () => {
+  const comprovante = {
+    emitidoEm: '02/12/26 15:30', cliente: 'João da Silva',
+    itens: [{ quantidade: 2, descricao: 'Sanduíche', totalCentavos: 2000 }, { quantidade: 1, descricao: 'Taxa de entrega', totalCentavos: 500 }],
+    totalCentavos: 2500,
+    parcelas: [{ numero: 1, vencimento: '09/12/26', valorCentavos: 1250 }, { numero: 2, vencimento: '08/01/27', valorCentavos: 1250 }],
+    observacao: 'Pagar no balcão', duasVias: true,
+  };
+
+  it('2 vias: o layout repetido com "1a via - loja" (assinatura) e "2a via - cliente", cada uma com o seu corte', () => {
+    const b = montarComprovanteAReceber(comprovante, 80);
+    const t = linhas(b);
+    expect(t.filter((l) => l === 'COMPROVANTE A RECEBER')).toHaveLength(2);
+    const loja = t.indexOf('1a via - loja');
+    const cliente = t.indexOf('2a via - cliente');
+    expect(loja).toBeGreaterThan(0);
+    expect(cliente).toBeGreaterThan(loja);
+    // assinatura só na 1ª via
+    expect(t.slice(loja, cliente).filter((l) => l === '-'.repeat(48))).toHaveLength(4);
+    expect(t.slice(cliente).filter((l) => l === '-'.repeat(48))).toHaveLength(3);
+    expect(t.slice(loja, cliente)).toContain('João da Silva'.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const cortes = latin1(b).split('\x1dV\x00').length - 1;
+    expect(cortes).toBe(2);
+    expect(latin1(b)).not.toMatch(/[^\x00-\x7f]/);
+  });
+
+  it('itens, total e o bloco A prazo com as parcelas (vencimento e valor)', () => {
+    const t = linhas(montarComprovanteAReceber({ ...comprovante, duasVias: false }, 58));
+    expect(t).toContain('Cliente: Joao da Silva');
+    expect(t).toContain(`2x Sanduiche${' '.repeat(32 - 12 - 8)}R$ 20,00`);
+    expect(t).toContain(`Total${' '.repeat(32 - 5 - 8)}R$ 25,00`);
+    const k = t.indexOf('A prazo');
+    expect(t.slice(k + 1, k + 3)).toEqual([
+      `1/2  vence 09/12/26${' '.repeat(32 - 19 - 8)}R$ 12,50`, `2/2  vence 08/01/27${' '.repeat(32 - 19 - 8)}R$ 12,50`,
+    ]);
+    expect(t).toContain('Obs: Pagar no balcao');
+    expect(t).not.toContain('1a via - loja');
+    for (const l of t) expect(l.length).toBeLessThanOrEqual(32);
+  });
+
+  it('sem cliente: sem a linha Cliente, a assinatura fica "Assinatura"', () => {
+    const t = linhas(montarComprovanteAReceber({ ...comprovante, cliente: null, duasVias: false }, 80));
+    expect(t.some((l) => l.startsWith('Cliente:'))).toBe(false);
+    expect(t).toContain('Assinatura');
   });
 });

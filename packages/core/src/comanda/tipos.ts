@@ -1,5 +1,6 @@
 import type { Combo, PromocaoProduto } from '../tipos';
 import type { FormaPagamentoCompra, ItemCompra, NotaDaCompra, Parcela } from '../compra';
+import type { ComprovanteLancamento, ItemFinanceiro, NaturezaLancamento } from '../financeiro';
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
 
@@ -117,4 +118,22 @@ export type Evento = {
   | { tipo: 'conta_paga'; pagamentoId: string; compraId: string; parcela: number; valorCentavos: number;
       forma: FormaPagamentoCompra; pagoEm: string }
   | { tipo: 'conta_pagamento_estornado'; pagamentoId: string; motivo: string; gerenteId: string }
+  /**
+   * Financeiro: eventos da loja (comandaId e sessaoId null). `natureza` é o tipo do lançamento (o campo `tipo` é o do
+   * evento). `parcelas`: A receber e A pagar (no Pago, vazio); `forma`/`pagoEm`: só no Pago.
+   */
+  | { tipo: 'financeiro_lancado'; lancamentoId: string; natureza: NaturezaLancamento; itens: ItemFinanceiro[];
+      clienteId: string | null; fornecedorId: string | null; fornecedorNome: string | null; emitidoEm: string;
+      parcelas: Parcela[]; forma: FormaPagamentoCompra | null; pagoEm: string | null; observacao: string;
+      comprovante: ComprovanteLancamento | null; totalCentavos: number }
+  /** receber (A receber) ou pagar (A pagar e ocorrência recorrente, `lancamentoId` = `recorrente:<id>:<AAAA-MM>`); `em` AAAA-MM-DD */
+  | { tipo: 'financeiro_quitado'; quitacaoId: string; lancamentoId: string; parcela: number; valorCentavos: number;
+      forma: FormaPagamentoCompra; em: string }
+  | { tipo: 'financeiro_quitacao_estornada'; quitacaoId: string; motivo: string; gerenteId: string }
+  | { tipo: 'financeiro_estornado'; lancamentoId: string; motivo: string; gerenteId: string }
+  /** `desde`: AAAA-MM, o primeiro mês; `dia`: 1–31 (31 cai no último dia do mês) */
+  | { tipo: 'financeiro_recorrente_criado'; recorrenteId: string; descricao: string; categoria: string; valorCentavos: number;
+      dia: number; fornecedorId: string | null; fornecedorNome: string | null; forma: FormaPagamentoCompra | null; desde: string }
+  /** `em`: AAAA-MM-DD; o mês do encerramento ainda tem ocorrência, os seguintes não */
+  | { tipo: 'financeiro_recorrente_encerrado'; recorrenteId: string; em: string }
 );

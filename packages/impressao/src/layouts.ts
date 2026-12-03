@@ -138,3 +138,54 @@ export function montarComprovanteFiado(p: ComprovanteFiado, largura: Largura): U
   m.comando(NEGRITO_LIGA).linhas([colunaDupla('Deve', reais(p.devidoCentavos), max)]).comando(NEGRITO_DESLIGA);
   return m.finalizar();
 }
+
+export interface ComprovanteAReceber {
+  /** já formatado ("02/12/26 15:30"), no fuso do aparelho */
+  emitidoEm: string;
+  /** null: sem cliente (Outros a receber) */
+  cliente: string | null;
+  itens: { quantidade: number; descricao: string; totalCentavos: number }[];
+  totalCentavos: number;
+  /** `vencimento` já formatado ("09/12/26") */
+  parcelas: { numero: number; vencimento: string; valorCentavos: number }[];
+  /** ausente ou vazia: sem a linha */
+  observacao?: string;
+  /** true: sai duas vezes, "1ª via — loja" (com a assinatura) e "2ª via — cliente", cada uma com o seu corte */
+  duasVias: boolean;
+}
+
+function viaAReceber(p: ComprovanteAReceber, largura: Largura, via: 1 | 2 | null): Uint8Array {
+  const max = colunas(largura);
+  const m = new Montador();
+  m.comando(CENTRO).comando(NEGRITO_LIGA).linhas(['COMPROVANTE A RECEBER']).comando(NEGRITO_DESLIGA);
+  if (via !== null) m.linhas([via === 1 ? '1ª via — loja' : '2ª via — cliente']);
+  m.comando(ESQUERDA).linhas([`Emitido em ${p.emitidoEm}`]);
+  if (p.cliente) m.linhas(quebrar(`Cliente: ${p.cliente}`, max));
+  m.separador(max);
+  for (const i of p.itens) m.linhas([colunaDupla(`${i.quantidade}x ${i.descricao}`, reais(i.totalCentavos), max)]);
+  m.separador(max);
+  m.comando(NEGRITO_LIGA).linhas([colunaDupla('Total', reais(p.totalCentavos), max)]).comando(NEGRITO_DESLIGA);
+  m.separador(max);
+  m.comando(NEGRITO_LIGA).linhas(['A prazo']).comando(NEGRITO_DESLIGA);
+  const n = p.parcelas.length;
+  for (const parcela of p.parcelas) {
+    m.linhas([colunaDupla(`${parcela.numero}/${n}  vence ${parcela.vencimento}`, reais(parcela.valorCentavos), max)]);
+  }
+  if (p.observacao) m.linhas(quebrar(`Obs: ${p.observacao}`, max));
+  // a via da loja leva a assinatura de quem vai pagar
+  if (via !== 2) {
+    m.linhas(['', '', '-'.repeat(max)]).comando(CENTRO).linhas([p.cliente ? p.cliente : 'Assinatura']).comando(ESQUERDA);
+  }
+  return m.finalizar();
+}
+
+/** Comprovante do A receber: itens, total, o bloco "A prazo" com as parcelas e a assinatura na 1ª via. */
+export function montarComprovanteAReceber(p: ComprovanteAReceber, largura: Largura): Uint8Array {
+  if (!p.duasVias) return viaAReceber(p, largura, null);
+  const loja = viaAReceber(p, largura, 1);
+  const cliente = viaAReceber(p, largura, 2);
+  const tudo = new Uint8Array(loja.length + cliente.length);
+  tudo.set(loja);
+  tudo.set(cliente, loja.length);
+  return tudo;
+}

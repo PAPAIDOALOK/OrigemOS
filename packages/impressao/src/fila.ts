@@ -1,6 +1,9 @@
 import type { SqlDriver } from '@origem/db';
 import type { Largura } from './escpos';
-import { montarCancelamento, montarComprovanteFiado, montarConferencia, montarPedidoCozinha, type Conferencia } from './layouts';
+import {
+  montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha,
+  type ComprovanteAReceber, type Conferencia,
+} from './layouts';
 import type { Transporte } from './transporte';
 
 interface LinhaFila {
@@ -39,7 +42,8 @@ type Payload =
       tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
       recebimentos: { em: string; valorCentavos: number; forma: string }[];
-    };
+    }
+  | ({ tipo: 'comprovante_a_receber' } & ComprovanteAReceber);
 
 /** "20:15" a partir do instante ISO guardado na fila, no fuso do aparelho. */
 function horaLocal(iso: string): string {
@@ -82,6 +86,7 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
       recebimentos: p.recebimentos.map((r) => ({ data: dataLocal(r.em), valorCentavos: r.valorCentavos, forma: r.forma })),
     }, largura);
   }
+  if (p.tipo === 'comprovante_a_receber') return montarComprovanteAReceber(p, largura);
   throw new Error('Conteúdo de impressão desconhecido');
 }
 

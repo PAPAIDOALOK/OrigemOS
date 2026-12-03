@@ -1,5 +1,5 @@
 import {
-  ajusteContagem, calcularBaixa, MSG_NAO_E_POR_PESO, MSG_PESO, custoMedio, custoPorUnidadeBase, custoTeorico, MSG_REMOVIDO,
+  ajusteContagem, calcularBaixa, ehVendaDeTeste, MSG_NAO_E_POR_PESO, MSG_PESO, custoMedio, custoPorUnidadeBase, custoTeorico, MSG_REMOVIDO,
   type Aviso, type Contado, type Contexto, type Insumo, type Movimento, type Produto,
 } from '@origem/core';
 import type { SqlDriver } from './driver';
@@ -53,6 +53,27 @@ function calcular(db: SqlDriver, venda: VendaEntrada, referencia: string, ctx: C
 export function custoBaseDe(db: SqlDriver, insumo: Insumo, ctx: Contexto): number {
   const ms = repo.listarMovimentos(db, { lojaId: ctx.lojaId, insumoId: insumo.id, tipo: 'entrada' });
   return custoPorUnidadeBase(insumo, custoMedio(ms, insumo.id));
+}
+
+/** O custo por unidade base (garrafa: por ml) de cada insumo da loja, pelo custo médio das entradas, sem arredondar. */
+export function custosBaseDaLoja(db: SqlDriver, lojaId: string): Map<string, number> {
+  const entradas = repo.listarMovimentos(db, { lojaId, tipo: 'entrada' });
+  return new Map(repo.listarInsumos(db, lojaId).map((i) => [i.id, custoPorUnidadeBase(i, custoMedio(entradas, i.id))]));
+}
+
+/**
+ * Custo das mercadorias vendidas (CMV) no período [de, ate) (instantes ISO): os movimentos `venda` (as devoluções de
+ * cancelamento e estorno, que são `venda` com sinal contrário, descontam) × o custo médio de hoje de cada insumo,
+ * arredondado no fim. Simular venda (`teste:`) não é venda.
+ */
+export function cmvDoPeriodo(db: SqlDriver, lojaId: string, de: string, ate: string): number {
+  const custos = custosBaseDaLoja(db, lojaId);
+  let total = 0;
+  for (const m of repo.listarMovimentos(db, { lojaId, tipo: 'venda', de, ate })) {
+    if (m.criadoEm >= ate || ehVendaDeTeste(m.referencia)) continue;
+    total += -m.quantidade * (custos.get(m.insumoId) ?? 0);
+  }
+  return Math.round(total);
 }
 
 export function registrarVenda(

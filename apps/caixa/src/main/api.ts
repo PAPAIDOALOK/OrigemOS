@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  custoMedio, custoPorUnidadeBase, daParaMontar, numeroDoCodigo, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  daParaMontar, numeroDoCodigo, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  acharCodigo, aPagarPorFornecedor, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
+  acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
@@ -191,14 +191,7 @@ export function criarApi(
     async registrarPerda(p) { liberado(); return registrarPerda(db, p, ctx()); },
     async registrarContagem(itens) { liberado(); return registrarContagem(db, itens, ctx()); },
     async produzir(p) { liberado(); exigirOperador(); return produzirNoBanco(db, p, ctx()); },
-    async custosBase() {
-      const out: Record<string, number> = {};
-      for (const i of repo.listarInsumos(db, lojaId)) {
-        const ms = repo.listarMovimentos(db, { lojaId, insumoId: i.id, tipo: 'entrada' });
-        out[i.id] = custoPorUnidadeBase(i, custoMedio(ms, i.id));
-      }
-      return out;
-    },
+    async custosBase() { return Object.fromEntries(custosBaseDaLoja(db, lojaId)); },
     async estadoSync() { return lerEstadoSync(); },
     async metricasEstoque(de, ate) { exigirOperador(); return metricasEstoque(db, lojaId, de, ate); },
 

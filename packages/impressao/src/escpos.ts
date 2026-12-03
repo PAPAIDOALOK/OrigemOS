@@ -39,6 +39,8 @@ export function semAcentos(texto: string): string {
     .replace(/½/g, '1/2').replace(/⅓/g, '1/3').replace(/¼/g, '1/4')
     // o "×" do peso ("0,679 kg × R$ 59,90/kg")
     .replace(/×/g, 'x')
+    // "1ª via — loja"
+    .replace(/ª/g, 'a').replace(/º/g, 'o').replace(/[—–]/g, '-')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\x20-\x7e]/g, '?');

@@ -1,8 +1,10 @@
 import {
   anonimizar, comprasAPrazo, estadoComanda, formatarReais, nomeComanda, normalizarTelefone, saldoFiado, validarCliente,
-  type Cliente, type CompraAPrazo, type CompraCliente, type Devedor, type Endereco, type Evento, type FormaRecebimento, type SaldoFiado,
+  type Cliente, type CompraAPrazo, type CompraCliente, type Devedor, type Endereco, type Evento, type FormaRecebimento,
+  type LancamentoFinanceiro, type SaldoFiado,
 } from '@origem/core';
 import { eventosDaComanda, eventosFiado } from './comandas';
+import { aReceberDoCliente, aReceberPorCliente } from './financeiro';
 import { listarMesas } from './pessoas';
 import type { SqlDriver } from './driver';
 import { repo } from './repo';
@@ -66,9 +68,9 @@ function exigirCliente(db: SqlDriver, lojaId: string, id: string): Cliente {
   return c;
 }
 
-/** Quem deve não pode ser arquivado nem anonimizado. */
+/** Quem deve (fiado ou A receber do Financeiro) não pode ser arquivado nem anonimizado. */
 function exigirSemDivida(db: SqlDriver, lojaId: string, id: string, acao: 'arquivar' | 'anonimizar'): void {
-  const devido = saldoFiadoDe(db, lojaId, { tipo: 'cliente', id }).devidoCentavos;
+  const devido = saldoFiadoDe(db, lojaId, { tipo: 'cliente', id }).devidoCentavos + (aReceberPorCliente(db, lojaId).get(id) ?? 0);
   if (devido > 0) {
     throw new Error(`Este cliente ainda deve ${formatarReais(devido).replace(/\s/g, ' ')}. Receba antes de ${acao}.`);
   }
@@ -142,15 +144,23 @@ export function saldoFiadoDe(db: SqlDriver, lojaId: string, devedor: Devedor): S
   return saldoFiado(eventosFiado(db, lojaId), devedor);
 }
 
-/** Clientes com fiado em aberto (devido > 0), do que mais deve para o que menos deve. */
+/**
+ * Clientes devendo (devido > 0), do que mais deve para o que menos deve. `devidoCentavos` = o fiado das comandas + o
+ * saldo em aberto dos A receber do Financeiro com o cliente (a parte de cada um: `saldoFiadoDe` e `aReceberPorCliente`).
+ */
 export function devedores(db: SqlDriver, lojaId: string): { clienteId: string; devidoCentavos: number }[] {
   const eventos = eventosFiado(db, lojaId);
+  const financeiro = aReceberPorCliente(db, lojaId);
   const ids = new Set<string>();
   for (const e of eventos) {
     if ((e.tipo === 'pagamento' || e.tipo === 'fiado_recebido') && e.devedor?.tipo === 'cliente') ids.add(e.devedor.id);
   }
+  for (const id of financeiro.keys()) ids.add(id);
   return [...ids]
-    .map((clienteId) => ({ clienteId, devidoCentavos: saldoFiado(eventos, { tipo: 'cliente', id: clienteId }).devidoCentavos }))
+    .map((clienteId) => ({
+      clienteId,
+      devidoCentavos: saldoFiado(eventos, { tipo: 'cliente', id: clienteId }).devidoCentavos + (financeiro.get(clienteId) ?? 0),
+    }))
     .filter((d) => d.devidoCentavos > 0)
     .sort((a, b) => b.devidoCentavos - a.devidoCentavos);
 }
@@ -216,6 +226,8 @@ export interface ExportacaoCliente {
   cliente: Cliente;
   compras: CompraCliente[];
   fiado: SaldoFiado & { comprasAPrazo: CompraAPrazo[]; recebimentos: RecebimentoFiado[] };
+  /** "A receber (Financeiro)": os A receber do cliente que valem, do mais novo ao mais antigo (recebidos no Financeiro) */
+  aReceber: LancamentoFinanceiro[];
 }
 
 export interface RecebimentoNoHistorico extends RecebimentoFiado { estornado: boolean }
@@ -250,6 +262,7 @@ export function exportarCliente(db: SqlDriver, lojaId: string, id: string): Expo
     cliente,
     compras: comprasDoCliente(db, lojaId, id),
     fiado: { ...saldoFiado(eventos, devedor), comprasAPrazo: comprasAPrazo(eventos, devedor), recebimentos: recebimentosDe(eventos, id) },
+    aReceber: aReceberDoCliente(db, lojaId, id),
   };
 }
 
