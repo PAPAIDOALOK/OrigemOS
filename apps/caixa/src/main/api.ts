@@ -14,16 +14,35 @@ import {
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
-  ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoSync, type ItemFila,
+  ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
 import { buscarCep } from './cep';
+import { ErroLeitor, MSG_SEM_OPERADOR_LEITOR, urlDoLeitor, type ChaveLeitor, type LeituraFeita } from './leitorCelular';
 import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
+
+/** A ponte do caixa mais o que só o main usa (fora do IPC). */
+export interface ApiDoCaixa extends ApiCaixa {
+  /**
+   * Leitura do celular (servidor HTTPS do leitor): avança o pedido do código em nome do operador logado no caixa, com
+   * origem 'caixa'. Sem operador, recusa (não inventa uma pessoa).
+   */
+  avancarPeloLeitor(codigo: string, comandoId: string): Promise<LeituraFeita>;
+}
+
+/** O servidor do leitor no celular, como o main o vê agora. */
+export interface SituacaoLeitor {
+  chave: ChaveLeitor;
+  /** `https://<ip>:<porta>` quando o servidor está no ar; null enquanto sobe ou se falhou */
+  base: string | null;
+  /** a mensagem da aba quando o servidor não subiu */
+  erro: string | null;
+}
 
 /** Preço promocional que chega pela ponte: as mesmas regras (e mensagens) das telas. */
 function validarPromocao(p: Produto): void {
@@ -52,6 +71,8 @@ export interface OpcoesApi {
   abrirExterno?: (url: string) => Promise<void>;
   /** `fetch` da consulta de CEP (padrão: o global) */
   fetch?: typeof fetch;
+  /** servidor do leitor no celular (sem ele, a aba diz que o leitor não abriu) */
+  leitor?: () => SituacaoLeitor;
 }
 
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
@@ -77,7 +98,7 @@ export function criarApi(
   ctxBase: { lojaId: string; aparelho: string },
   lerEstadoSync: () => EstadoSync = () => ({ ...ESTADO_SYNC_DESLIGADO }),
   opcoes: OpcoesApi = {},
-): ApiCaixa {
+): ApiDoCaixa {
   // enquanto a reinstalação puxa os dados da nuvem, nada de gravar movimentos (a tela também desabilita)
   const liberado = (): void => {
     if (lerEstadoSync().restaurando) throw new Error(MSG_RESTAURANDO);
@@ -105,6 +126,21 @@ export function criarApi(
   const gerenteNoCaixa = (): void => {
     if (!listarPessoas(db, lojaId).some((p) => p.ativo && p.gerente)) return;
     if (!operadorAtivo()?.gerente) throw new Error(MSG_GERENTE);
+  };
+  /** a aba LEITOR NO CELULAR; `novo` troca o token (os celulares com o anterior recebem 401) */
+  const estadoLeitor = async (novo: boolean): Promise<EstadoLeitorCelular> => {
+    const l = opcoes.leitor?.();
+    if (!l) return { estado: 'fora', erro: 'Não foi possível abrir o leitor no celular' };
+    if (l.erro) return { estado: 'fora', erro: l.erro };
+    if (!l.base) return { estado: 'abrindo' };
+    let token = novo ? null : l.chave.tokenAtual();
+    if (!token) {
+      // caixa reaberto com um QR já em uso: não troca sozinho (desligaria os celulares); a aba oferece recarregar
+      if (!novo && l.chave.temChave()) return { estado: 'sem_qr' };
+      token = l.chave.gerar();
+    }
+    const url = urlDoLeitor(l.base, token);
+    return { estado: 'pronto', url, qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 256 }) };
   };
   return {
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
@@ -357,6 +393,19 @@ export function criarApi(
       opcoes.aoImprimir?.();
     },
     async salvarFluxoPedidos(fluxo) { gerenteNoCaixa(); salvarFluxoNoBanco(db, lojaId, fluxo, new Date().toISOString()); },
+    async avancarPeloLeitor(codigo, comandoId) {
+      if (lerEstadoSync().restaurando) throw new ErroLeitor(MSG_RESTAURANDO);
+      const pessoa = operadorAtivo();
+      if (!pessoa) throw new ErroLeitor(MSG_SEM_OPERADOR_LEITOR);
+      const n = numeroDoCodigo(codigo);
+      if (n === null) throw new ErroLeitor(`Pedido ${codigo} não encontrado`);
+      const quem: Autor = { pessoa, gerente: null, origem: 'caixa', aparelho: ctxBase.aparelho };
+      const a = avancarPedidoNoBanco(db, lojaId, n, quem, ctx(), comandoId);
+      if (!a.jaExecutado) opcoes.aoMudar?.([a.pedido.comandaId]);
+      return { numero: a.pedido.numero, de: a.de, para: a.para };
+    },
+    async leitorCelular() { exigirOperador(); return estadoLeitor(false); },
+    async recarregarLeitorCelular() { exigirOperador(); return estadoLeitor(true); },
 
     async listarFornecedores(o) { exigirOperador(); return listarFornecedores(db, lojaId, o); },
     async salvarFornecedor(f) { exigirOperador(); salvarFornecedor(db, { ...f, lojaId }); },

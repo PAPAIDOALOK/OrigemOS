@@ -1,12 +1,14 @@
 import { useId, useState } from 'react';
 import { Icone } from '../../casca/Menu';
+import { LeitorCelular } from './LeitorCelular';
 import { ativarLeitor, desativarLeitor, useEstadoLeitor } from './leitorKanban';
 
 type Aba = 'kanban' | 'celular';
 
 /**
  * Modo leitor status (prints `Leitor Kanban.PNG` e `Leitor pelo Celular.PNG`): o selo diz se o leitor está ativo neste
- * computador. LEITOR KANBAN ativa ou desativa o leitor deste computador; LEITOR NO CELULAR ainda está em construção.
+ * computador. LEITOR KANBAN ativa ou desativa o leitor deste computador; LEITOR NO CELULAR mostra o QR que liga o celular
+ * à página do leitor (câmera), servida pelo caixa em HTTPS.
  */
 export function ModoLeitor({ aoFechar }: { aoFechar: () => void }) {
   const { ativo } = useEstadoLeitor();
@@ -40,7 +42,7 @@ export function ModoLeitor({ aoFechar }: { aoFechar: () => void }) {
               </ul>
             </>
           ) : (
-            <p className="ped-apagado">Em construção. Em breve o celular lê os pedidos pela câmera.</p>
+            <LeitorCelular />
           )}
         </div>
         <div className="ped-janela-botoes leitor-botoes">

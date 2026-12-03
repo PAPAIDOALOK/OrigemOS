@@ -167,3 +167,26 @@
 .leitor-botoes { padding: 4px 22px 18px; align-items: center; }
 .leitor-texto { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--apagado); font-weight: 700; }
 .leitor-texto:hover { background: var(--superficie-2); color: var(--texto); }
+
+/* aba LEITOR NO CELULAR: quadrado do QR (preto, como no print) à esquerda, Como funciona à direita */
+.leitor-celular { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.leitor-celular-qr { flex: 0 0 188px; display: flex; flex-direction: column; gap: 6px; }
+.leitor-celular-como { flex: 1 1 200px; min-width: 0; }
+.leitor-qr {
+  width: 188px; height: 188px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 16px; border: 0; border-radius: 4px; background: #161616; color: #fff; font-size: 13px; font-weight: 600; text-align: center;
+}
+button.leitor-qr { cursor: pointer; }
+.leitor-qr .icone { width: 28px; height: 28px; }
+.leitor-qr-img { padding: 6px; background: #fff; border: 1px solid var(--borda); }
+.leitor-qr-img img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.leitor-qr-confirmar { gap: 8px; font-weight: 500; }
+.leitor-qr-confirmar p { margin: 0; }
+.leitor-qr-confirmar button { min-height: 32px; width: 100%; font-size: 12px; }
+.leitor-qr-confirmar .leitor-texto { color: #ddd; }
+.leitor-url { margin: 0; font-size: 11px; color: var(--apagado); word-break: break-all; user-select: all; }
+.leitor-aviso {
+  display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 10px 12px; border-radius: 6px;
+  background: var(--aviso-suave); color: var(--texto); font-size: 13px;
+}
+.leitor-aviso .icone { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--aviso); }

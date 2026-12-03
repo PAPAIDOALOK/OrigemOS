@@ -70,18 +70,7 @@ describe('Modo leitor status: textos do print', () => {
     expect(localStorage.getItem(CHAVE_LEITOR)).toBeNull();
   });
 
-  it('LEITOR NO CELULAR: a aba existe (em construção) e tem FECHAR', async () => {
-    instalar();
-    const user = userEvent.setup();
-    render(<Pedidos />);
-    await user.click(await screen.findByRole('button', { name: 'Modo leitor status' }));
-    await user.click(screen.getByRole('tab', { name: 'LEITOR NO CELULAR' }));
-    expect(screen.getByRole('tab', { name: 'LEITOR NO CELULAR', selected: true })).toBeTruthy();
-    expect(screen.getByText('Em construção. Em breve o celular lê os pedidos pela câmera.')).toBeTruthy();
-    expect(screen.queryByText('Como funciona')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'FECHAR' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
+  // a aba LEITOR NO CELULAR tem os testes dela em leitor-celular-tela.test.tsx
 });
 
 describe('ativação por computador', () => {

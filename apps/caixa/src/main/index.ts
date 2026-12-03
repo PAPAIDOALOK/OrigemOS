@@ -10,7 +10,10 @@ import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
 import { prepararJanela } from './janela';
 import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
-import { iniciarServidor, PORTA_PADRAO, type ServidorLoja } from './servidor';
+import {
+  certificadoLeitor, criarChaveLeitor, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor, type ServidorLeitor,
+} from './leitorCelular';
+import { iniciarServidor, ipLocal, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
 
 function aparelhoId(db: ReturnType<typeof driverNodeSqlite>): string {
@@ -49,6 +52,10 @@ void app.whenReady().then(() => {
   const timerImpressao = setInterval(imprimir, INTERVALO_IMPRESSAO_MS);
 
   let servidor: ServidorLoja | null = null;
+  // leitor no celular: servidor HTTPS próprio (a câmera do celular exige HTTPS), na porta do garçom + 1
+  const chaveLeitor = criarChaveLeitor(app.getPath('userData'));
+  let leitor: ServidorLeitor | null = null;
+  let erroLeitor: string | null = null;
   const avisarJanelas = (ids: string[]): void => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_COMANDAS_MUDOU, ids);
   };
@@ -64,11 +71,13 @@ void app.whenReady().then(() => {
     transportes,
     abrirExterno: (url) => shell.openExternal(url),
     fetch: globalThis.fetch,
+    leitor: () => ({ chave: chaveLeitor, base: leitor ? `https://${ipLocal()}:${leitor.porta}` : null, erro: erroLeitor }),
   });
 
-  const porta = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);
+  const portaEnv = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);
+  const porta = Number.isInteger(portaEnv) && portaEnv > 0 && portaEnv < 65535 ? portaEnv : PORTA_PADRAO;
   iniciarServidor({
-    db, lojaId: LOJA_ID, porta: Number.isInteger(porta) && porta > 0 ? porta : PORTA_PADRAO,
+    db, lojaId: LOJA_ID, porta,
     pastaGarcom: join(import.meta.dirname, '../garcom'),
     pastaPainel: join(import.meta.dirname, '../painel'),
     aoMudar: (ids) => {
@@ -81,6 +90,16 @@ void app.whenReady().then(() => {
     // porta ocupada, por exemplo: o caixa segue funcionando, só sem os celulares
     console.error('servidor da loja não subiu:', e instanceof Error ? e.message : e);
   });
+  const portaLeitor = portaDoLeitor(porta);
+  certificadoLeitor(app.getPath('userData'), ipLocal())
+    .then((tls) => iniciarServidorLeitor({
+      porta: portaLeitor, chave: chaveLeitor, tls, avancar: (codigo, comandoId) => api.avancarPeloLeitor(codigo, comandoId),
+    }))
+    .then((s) => { leitor = s; }, (e: unknown) => {
+      // porta ocupada, por exemplo: o caixa segue funcionando; a aba LEITOR NO CELULAR mostra o motivo
+      erroLeitor = msgLeitorFora(e, portaLeitor);
+      console.error('leitor no celular não subiu:', e instanceof Error ? e.message : e);
+    });
 
   // resposta {ok, valor|erro}: o preload relança com a mensagem original em pt-BR
   for (const nome of NOMES_API) {
@@ -103,7 +122,7 @@ void app.whenReady().then(() => {
     e.preventDefault();
     sync.parar();
     clearInterval(timerImpressao);
-    void (servidor?.parar() ?? Promise.resolve())
+    void Promise.all([servidor?.parar(), leitor?.parar()])
       .catch(() => {})
       .finally(() => {
         db.close();

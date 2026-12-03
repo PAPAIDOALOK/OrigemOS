@@ -31,6 +31,17 @@ export interface AparelhoPendente { id: string; nome: string; criadoEm: string }
 export interface AparelhoAprovado { id: string; nome: string; criadoEm: string }
 export interface EnderecoServidor { endereco: string; qrDataUrl: string }
 
+/**
+ * Aba LEITOR NO CELULAR: `pronto` traz o endereço com o token e o QR; `sem_qr` = já existe um QR, mas o texto do token
+ * não está mais na memória (caixa reaberto) e só um QR novo mostra de novo; `abrindo` = o servidor do leitor ainda está
+ * subindo; `fora` = não subiu (porta ocupada, por exemplo).
+ */
+export type EstadoLeitorCelular =
+  | { estado: 'pronto'; url: string; qrDataUrl: string }
+  | { estado: 'sem_qr' }
+  | { estado: 'abrindo' }
+  | { estado: 'fora'; erro: string };
+
 /** `sabores`: só combinação, um texto por unidade ("½ Batata + ½ Calabresa") */
 interface ItemImpresso { produto: string; quantidade: number; escolhas: string[]; removidos?: string[]; sabores?: string[]; peso?: string; observacao: string }
 /** O que a linha da fila imprime (JSON guardado no banco; os bytes ESC/POS são montados na hora de imprimir). */
@@ -199,6 +210,10 @@ export interface ApiCaixa {
   reimprimirPedido(loteId: string): Promise<void>;
   /** o caminho dos pedidos por tipo de venda; só o operador gerente (como os cadastros) */
   salvarFluxoPedidos(fluxo: FluxoPedidos): Promise<void>;
+  /** a aba LEITOR NO CELULAR; na primeira vez gera o QR. Exige o operador */
+  leitorCelular(): Promise<EstadoLeitorCelular>;
+  /** gera um QR novo: o token anterior deixa de valer e os celulares ligados recebem 401. Exige o operador */
+  recarregarLeitorCelular(): Promise<EstadoLeitorCelular>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -215,6 +230,7 @@ export const NOMES_API = [
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
+  'leitorCelular', 'recarregarLeitorCelular',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista
