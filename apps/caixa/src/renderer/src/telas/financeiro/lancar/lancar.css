@@ -1,0 +1,101 @@
+/* Lançar do Financeiro (prints lancar-custo, 3, 4, 5 e 6 do 360giro), com a paleta da Origem. Só variáveis do tema. */
+
+.lan { display: flex; flex-direction: column; gap: 16px; max-width: 1040px; }
+.tela.financeiro button.lan-voltar {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; min-height: 0; padding: 4px 2px;
+  border: 0; background: none; box-shadow: none; color: var(--texto); font-weight: 700;
+}
+.lan-seta { font-size: 18px; line-height: 1; }
+.lan-cabeca h2 { margin: 0; font: 800 24px var(--fonte-titulo); color: var(--texto); }
+.lan-cabeca p { margin: 4px 0 0; color: var(--apagado); }
+
+/* a pílula do tipo com "· trocar" */
+.tela.financeiro button.lan-pilula {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--cor); background: var(--cor-suave); color: var(--tinta); box-shadow: none; font-size: 13px;
+}
+.lan-trocar { color: var(--apagado); font-weight: 400; }
+
+/* cartões grandes */
+.lan-cartoes { display: grid; gap: 12px; }
+.lan-cartoes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lan-cartoes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tela.financeiro button.lan-cartao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 140px; padding: 20px; text-align: left;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; color: var(--texto); box-shadow: none; font-weight: 400;
+}
+.tela.financeiro button.lan-cartao:hover { border-color: var(--cor); box-shadow: var(--sombra); }
+.lan-cartao-icone {
+  display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; margin-bottom: 10px;
+  border-radius: 999px; background: var(--cor-suave); color: var(--tinta);
+}
+.lan-cartao-icone .icone { width: 20px; height: 20px; }
+.lan-cartao-titulo { font: 800 17px var(--fonte-titulo); }
+.lan-cartao-texto { color: var(--apagado); font-size: 13px; }
+
+/* Confira e lance */
+.lan-confira { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.lan-coluna { display: flex; flex-direction: column; gap: 12px; }
+.lan-bloco { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; }
+.lan-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+.lan-campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lan-rotulo { font-size: 13px; font-weight: 700; color: var(--texto); }
+.lan-nota { margin: 0; color: var(--apagado); font-size: 12px; }
+.lan input, .lan select, .lan textarea { width: 100%; box-sizing: border-box; }
+.lan textarea { resize: vertical; min-height: 72px; }
+.lan-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.lan-alternador { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--borda); border-radius: var(--raio); overflow: hidden; }
+.tela.financeiro .lan-alternador > button { min-height: 40px; border: 0; border-radius: 0; background: var(--superficie); color: var(--texto); box-shadow: none; }
+.tela.financeiro .lan-alternador > button.ativa { background: var(--cor); color: var(--cor-texto); }
+
+.lan-parcelas { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.lan-numero { display: flex; align-items: center; gap: 10px; }
+.lan-numero input { width: 90px; }
+.lan-parcelas ul, .lan-itens ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lan-parcela { display: grid; grid-template-columns: 40px 180px 180px; align-items: center; gap: 8px; }
+.lan-parcela-numero { color: var(--apagado); font-weight: 700; }
+
+.lan-dinheiro {
+  display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; min-height: 40px; box-sizing: border-box;
+  border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); color: var(--apagado);
+}
+.lan .lan-dinheiro input { border: 0; background: transparent; padding-left: 0; min-width: 0; }
+
+.lan-itens { padding: 0; gap: 0; }
+.lan-itens-cabeca { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--borda); }
+.lan-itens-cabeca button { display: inline-flex; align-items: center; gap: 8px; }
+.lan-itens ul { padding: 12px; }
+.lan-item { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--borda); }
+.lan-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.lan-item-linha { display: grid; grid-template-columns: minmax(0, 1fr) 90px 120px 120px 36px; gap: 8px; align-items: center; }
+.lan-item-total { padding-right: 10px; color: var(--texto); }
+.tela.financeiro button.lan-lixeira { min-height: 36px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--perigo); }
+.lan-nova-categoria { display: flex; gap: 8px; }
+
+.lan-fornecedor { position: relative; display: flex; align-items: center; gap: 8px; }
+.lan-selo { padding: 2px 8px; border-radius: 999px; background: var(--cor-suave); color: var(--tinta); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.lan-sugestoes {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.tela.financeiro .lan-sugestoes > button { min-height: 34px; border: 0; background: none; box-shadow: none; text-align: left; color: var(--texto); }
+.tela.financeiro .lan-sugestoes > button:hover { background: var(--cor-suave); }
+
+/* o painel TOTAL */
+.lan-total { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; }
+.lan-total-linha { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--apagado); font-size: 13px; }
+.lan-total-linha strong { color: var(--texto); font: 800 18px var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.lan-total button.primario { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; }
+.lan-pendencia { margin: 0; color: var(--apagado); font-size: 12.5px; }
+
+.fin-recado { margin: 0; }
+
+@media (max-width: 1100px) {
+  .lan-confira { grid-template-columns: 1fr; }
+  .lan-cartoes-3 { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .lan-cartoes-2, .lan-grade { grid-template-columns: 1fr; }
+  .lan-item-linha { grid-template-columns: 1fr 1fr; }
+}

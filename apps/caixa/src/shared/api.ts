@@ -1,10 +1,10 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
-  Aviso, Balanca, Cliente, LancamentoFinanceiro, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
+  Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado,
 } from '@origem/core';
 import type {
-  AReceber, ItemAPagar, ItemPago, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
+  AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
 } from '@origem/db';
 
@@ -18,6 +18,8 @@ export interface EstadoSync {
 
 export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, erro: null, restaurando: false };
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
+/** Pago com "Pago em" depois de hoje (a tela e o main recusam) */
+export const MSG_PAGO_NO_FUTURO = 'A data do pagamento não pode ser depois de hoje.';
 
 export interface PerfilCliente {
   cliente: Cliente;
@@ -213,6 +215,15 @@ export interface ApiCaixa {
   estornarLancamentoFinanceiro(lancamentoId: string, motivo: string, gerentePin: string): Promise<void>;
   /** encerra hoje (o mês de hoje ainda tem a ocorrência); só com o PIN de um gerente */
   encerrarRecorrente(recorrenteId: string, gerentePin: string): Promise<void>;
+  /** as categorias: as padrão e as já usadas em lançamentos e recorrentes */
+  categoriasFinanceiro(): Promise<string[]>;
+  /**
+   * Lança A receber, A pagar ou Pago numa transação (A pagar e Pago: um lançamento por categoria). `lancamentoId` é a
+   * chave de idempotência. Pago: `pagoEm` não pode passar de hoje (dia de São Paulo do main).
+   */
+  lancarFinanceiro(l: NovoLancamento): Promise<{ lancamentos: LancamentoFinanceiro[]; avisos: Aviso[] }>;
+  /** cria o recorrente (pago todo mês); `recorrenteId` é a chave de idempotência */
+  criarRecorrente(r: NovoRecorrente): Promise<void>;
 
   // ---- balanças (a loja vem do caixa) ----
   /** padrão: só as ativas; `arquivadas: true`: só as arquivadas */
@@ -259,6 +270,7 @@ export const NOMES_API = [
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
   'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
+  'categoriasFinanceiro', 'lancarFinanceiro', 'criarRecorrente',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

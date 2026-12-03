@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PeriodoPadrao } from '@origem/core';
-import { EmConstrucao } from '../../casca/EmConstrucao';
-import { Pagina } from '../../casca/navegacao';
 import { AbaAPagar } from './AbaAPagar';
 import { AbaAReceber } from './AbaAReceber';
 import { AbaLancamentos, type FiltroOrigem, type Sentido } from './AbaLancamentos';
 import { AbaPagos } from './AbaPagos';
 import { AbaRecorrentes } from './AbaRecorrentes';
+import { Lancar } from './lancar/Lancar';
 import { PERIODO_PADRAO } from './Periodo';
 import { NOME_ORIGEM, Traco, TRACOS } from './pecas';
 import '../telas.css';
@@ -14,6 +13,7 @@ import './financeiro.css';
 
 export type AbaFinanceiro = 'Lançamentos' | 'A receber' | 'A pagar' | 'Pagos' | 'Recorrentes';
 export const ABAS_FINANCEIRO: readonly AbaFinanceiro[] = ['Lançamentos', 'A receber', 'A pagar', 'Pagos', 'Recorrentes'];
+const RECADO_MS = 4000;
 const ORIGENS: readonly Exclude<FiltroOrigem, null>[] = ['caixa', 'fiado', 'fornecedores', 'financeiro'];
 
 /** O filtro (ícone do print): a lista dos Lançamentos por origem. */
@@ -47,8 +47,8 @@ function Filtro({ valor, aoMudar }: { valor: FiltroOrigem; aoMudar: (o: FiltroOr
 
 /**
  * Módulo Financeiro (print `financeiro.PNG` do 360giro, com a paleta do Origem): as abas-pílula, o filtro e `+ Lançar`.
- * `+ Lançar` abre a subpágina Lançar (as abas somem; o topo mostra "Lançar" e o "‹"). O período é o mesmo em
- * Lançamentos e Pagos.
+ * `+ Lançar` abre a subpágina Lançar (as abas somem; o topo mostra "Lançar" e o "‹"); depois de lançar, volta na aba
+ * com o nome da escolha e um recado curto. O período é o mesmo em Lançamentos e Pagos.
  */
 export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbrirMetricas }: {
   abaInicial?: AbaFinanceiro; aoAbrirCliente?: (clienteId: string) => void; aoAbrirMetricas?: () => void;
@@ -58,11 +58,17 @@ export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbri
   const [periodo, setPeriodo] = useState<PeriodoPadrao>(PERIODO_PADRAO);
   const [sentido, setSentido] = useState<Sentido>('todos');
   const [origem, setOrigem] = useState<FiltroOrigem>(null);
+  const [recado, setRecado] = useState<string | null>(null);
+  useEffect(() => {
+    if (!recado) return;
+    const t = setTimeout(() => setRecado(null), RECADO_MS);
+    return () => clearTimeout(t);
+  }, [recado]);
 
   if (lancar) {
     return (
       <div className="tela financeiro">
-        <Pagina titulo="Lançar" voltar={() => setLancar(false)}><EmConstrucao nome="Lançar" icone="financeiro" /></Pagina>
+        <Lancar aoSair={() => setLancar(false)} aoLancado={(a, r) => { setLancar(false); setAba(a); setRecado(r); }} />
       </div>
     );
   }
@@ -81,6 +87,7 @@ export function Financeiro({ abaInicial = 'Lançamentos', aoAbrirCliente, aoAbri
           <button type="button" className="primario fin-lancar" onClick={() => setLancar(true)}><Traco d={TRACOS.mais} />Lançar</button>
         </div>
       </div>
+      {recado && <p className="ok fin-recado" role="status">{recado}</p>}
       {aba === 'Lançamentos' ? (
         <AbaLancamentos periodo={periodo} aoPeriodo={setPeriodo} sentido={sentido} aoSentido={setSentido} origem={origem} aoAbrirMetricas={aoAbrirMetricas} />
       ) : aba === 'A receber' ? <AbaAReceber aoAbrirCliente={aoAbrirCliente} />

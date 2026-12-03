@@ -108,4 +108,43 @@ describe('Financeiro pela ponte', () => {
     await api.encerrarRecorrente('rec', '9999');
     expect(await api.financeiroRecorrentes()).toEqual([]);
   });
+
+  it('Lançar: sem operador pede o PIN', async () => {
+    const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' });
+    await expect(sem.lancarFinanceiro(aPagarDe('p1', 1000, '2026-12-10'))).rejects.toThrow(/PIN/);
+    await expect(sem.criarRecorrente({ recorrenteId: 'r', descricao: 'Aluguel', categoria: 'Aluguel', valorCentavos: 1, dia: 1, desde: '2026-12' }))
+      .rejects.toThrow(/PIN/);
+    await expect(sem.categoriasFinanceiro()).rejects.toThrow(/PIN/);
+  });
+
+  it('Lançar A pagar com duas categorias: um lançamento por categoria, numa chamada; repetir não lança de novo', async () => {
+    const l: NovoLancamento = {
+      lancamentoId: 'lote', natureza: 'a_pagar', fornecedorNome: 'Atacadão', emitidoEm: '2026-12-03', observacao: '', forma: 'boleto',
+      itens: [
+        { descricao: 'Detergente', quantidade: 2, valorUnitarioCentavos: 500, categoria: 'Limpeza' },
+        { descricao: 'Gás', quantidade: 1, valorUnitarioCentavos: 10000, categoria: 'Gás' },
+      ],
+      parcelas: [{ numero: 1, vencimento: '2026-12-10', valorCentavos: 5500 }, { numero: 2, vencimento: '2027-01-09', valorCentavos: 5500 }],
+    };
+    const r = await api.lancarFinanceiro(l);
+    expect(r.lancamentos.map((x) => [x.lancamentoId, x.categoria, x.totalCentavos])).toEqual([['lote:1', 'Limpeza', 1000], ['lote:2', 'Gás', 10000]]);
+    await api.lancarFinanceiro(l);
+    expect((await api.financeiroAPagar()).filter((i) => i.origem === 'financeiro')).toHaveLength(4);
+    expect(await api.categoriasFinanceiro()).toContain('Limpeza');
+  });
+
+  it('Pago não pode ser depois de hoje (dia de São Paulo do main)', async () => {
+    const pago = (pagoEm: string): NovoLancamento => ({
+      lancamentoId: `pg-${pagoEm}`, natureza: 'pago', fornecedorNome: null, emitidoEm: '2026-12-03', observacao: '', forma: 'pix', pagoEm,
+      itens: [{ descricao: 'Mercadinho', quantidade: 1, valorUnitarioCentavos: 3000, categoria: 'Mercadoria' }],
+    });
+    await expect(api.lancarFinanceiro(pago('2026-12-04'))).rejects.toThrow('A data do pagamento não pode ser depois de hoje.');
+    await api.lancarFinanceiro(pago('2026-12-03'));
+    expect(await api.financeiroPagos('hoje')).toMatchObject([{ estorno: 'lancamento', valorCentavos: 3000 }]);
+  });
+
+  it('criarRecorrente pela ponte entra em Recorrentes', async () => {
+    await api.criarRecorrente({ recorrenteId: 'rec', descricao: 'Internet', categoria: 'Internet', valorCentavos: 9990, dia: 15, fornecedorNome: 'Vivo', forma: 'pix', desde: '2026-12' });
+    expect(await api.financeiroRecorrentes()).toMatchObject([{ recorrenteId: 'rec', fornecedorNome: 'Vivo', proxima: { vencimento: '2026-12-15' } }]);
+  });
 });

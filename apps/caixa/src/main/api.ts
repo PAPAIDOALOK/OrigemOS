@@ -10,12 +10,12 @@ import {
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
   lerConfigLoja, metricasEstoque, listarImpressoras, listarMesas, listarPessoas, produzir as produzirNoBanco, salvarConfigLoja, registrarContagem, registrarEntrada, registrarPerda, registrarVenda,
   avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
-  aPagar, aReceber, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
+  aPagar, aReceber, categoriasDoFinanceiro, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
   resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
-  ESTADO_SYNC_DESLIGADO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
+  ESTADO_SYNC_DESLIGADO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
@@ -499,6 +499,15 @@ export function criarApi(
       liberado();
       encerrarRecorrente(db, recorrenteId, hoje(), autorGerente(gerentePin), ctx());
     },
+    async categoriasFinanceiro() { exigirOperador(); return categoriasDoFinanceiro(db, lojaId); },
+    async lancarFinanceiro(l) {
+      liberado();
+      const a = autor();
+      if (l.natureza === 'pago' && typeof l.pagoEm === 'string' && l.pagoEm > hoje()) throw new Error(MSG_PAGO_NO_FUTURO);
+      const { lancamentos, avisos } = lancarFinanceiroPorCategoria(db, l, a, ctx());
+      return { lancamentos, avisos };
+    },
+    async criarRecorrente(r) { liberado(); criarRecorrente(db, r, autor(), ctx()); },
   };
 }
 
