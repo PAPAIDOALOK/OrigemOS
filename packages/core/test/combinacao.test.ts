@@ -219,13 +219,13 @@ describe('Review Focus 4: item comum e evento antigo', () => {
   it('baixa e conta do item comum como hoje', () => {
     const r = calcularBaixa({ produto: batata, quantidade: 2, escolhas: {} }, insumos, new Map(), 'i1', ctx());
     expect(porInsumo(r.movimentos)).toEqual({ batata: -800, oleo: -100 });
-    const evs: Evento[] = [abertura('C1'), { ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens: lancados([entrada({ produtoId: 'batata', quantidade: 2 })]) } as Evento];
+    const evs: Evento[] = [abertura('C1'), { ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens: lancados([entrada({ produtoId: 'batata', quantidade: 2 })]) }];
     expect(calcularConta(estadoComanda(evs), produtos, []).totalCentavos).toBe(6000);
   });
 });
 
 describe('Review Focus 2 + 5: conta, dividir e transferir', () => {
-  const evLancados = (itens: ItemLancado[]): Evento => ({ ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens } as Evento);
+  const evLancados = (itens: ItemLancado[]): Evento => ({ ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens });
 
   it('conta: preço de cada unidade pelos seus sabores + o opcional uma vez por unidade', () => {
     const itens = lancados([entrada({ quantidade: 2, escolhas: { op: ['cheddar'] }, sabores: ['batata', 'calabresa', 'mandioca', 'batata'] })]);

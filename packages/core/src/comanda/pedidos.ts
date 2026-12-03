@@ -3,7 +3,7 @@ import { estadoComanda } from './estado';
 import type { EscolhaComponente, Evento, ItemLancado, Mesa } from './tipos';
 
 /**
- * Pedido da cozinha = um lançamento (`itens_lancados`, pelo `loteId`) que ganhou `numeroPedido` (tinha item da cozinha).
+ * Pedido da cozinha = um lançamento (`itens_lancados`, pelo `loteId`) que ganhou `numeroCozinha` (tinha item da cozinha).
  * O status gravado é o do último `pedido_status` do lote; sem nenhum, `novo`. `cancelado` é derivado (todos os itens da
  * cozinha do lançamento foram cancelados) e nunca é gravado.
  */
@@ -12,6 +12,24 @@ export type StatusPedido = StatusGravado | 'cancelado';
 export type TipoVenda = 'mesa' | 'comanda' | 'balcao';
 
 export const STATUS_GRAVAVEIS: readonly StatusGravado[] = ['novo', 'em_preparo', 'em_entrega', 'finalizado'];
+
+/** Os nomes das telas e dos avisos. */
+export const NOME_STATUS: Record<StatusPedido, string> = {
+  novo: 'Novo', em_preparo: 'Em preparo', em_entrega: 'Em entrega', finalizado: 'Finalizado', cancelado: 'Cancelado',
+};
+
+export const MSG_PEDIDO_CANCELADO = 'Este pedido foi cancelado';
+export const MSG_PEDIDO_FINALIZADO = 'Este pedido já está finalizado';
+
+/**
+ * O número lido de um código (papel da cozinha ou digitado): só dígitos, de qualquer tamanho, zeros à esquerda valem
+ * ("000123" e "1234567"). Outro texto → null.
+ */
+export function numeroDoCodigo(texto: string): number | null {
+  const t = texto.trim();
+  if (!/^[0-9]{1,15}$/.test(t)) return null;
+  return Number(t);
+}
 
 /** Cada tipo de venda diz se usa `Em preparo` e `Em entrega`; `Finalizado` é sempre o último. */
 export interface FluxoTipo { preparo: boolean; entrega: boolean }
@@ -112,11 +130,11 @@ function labelDe(c: { mesaId: string | null; balcao: boolean; cartao: number | n
 
 /**
  * Os pedidos da cozinha das comandas cujos eventos vieram (em ordem de gravação; os de cada comanda, como
- * `eventosDaComanda`). Lançamento sem `numeroPedido` (eventos antigos, ou só bebida) nunca é pedido.
- * `daCozinha` diz se o item é da cozinha (pela configuração de hoje); lote em que nenhum é mais leva todos os itens.
+ * `eventosDaComanda`). Só o lançamento com `numeroCozinha` e `itensPedido` é pedido (eventos antigos nunca), e o pedido
+ * são só os itens de `itensPedido`, gravados na hora do lançamento: mudar as categorias da cozinha depois não muda nada.
  * Itens transferidos continuam no pedido de origem.
  */
-export function derivarPedidos(eventos: Evento[], daCozinha: (i: ItemLancado) => boolean, mesas: Mesa[] = []): PedidoDerivado[] {
+export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDerivado[] {
   const porComanda = new Map<string, Evento[]>();
   for (const e of eventos) {
     if (e.comandaId === null) continue;
@@ -128,7 +146,7 @@ export function derivarPedidos(eventos: Evento[], daCozinha: (i: ItemLancado) =>
   for (const [comandaId, evs] of porComanda) {
     if (!evs.some((e) => e.tipo === 'comanda_aberta')) continue;
     const lotes = evs.filter((e): e is Extract<Evento, { tipo: 'itens_lancados' }> =>
-      e.tipo === 'itens_lancados' && e.comandaId === comandaId && typeof e.numeroPedido === 'number');
+      e.tipo === 'itens_lancados' && e.comandaId === comandaId && typeof e.numeroCozinha === 'number' && Array.isArray(e.itensPedido));
     if (lotes.length === 0) continue;
     const estado = estadoComanda(evs);
     // quando cada item foi cancelado (item_cancelado, ou a comanda inteira)
@@ -143,18 +161,18 @@ export function derivarPedidos(eventos: Evento[], daCozinha: (i: ItemLancado) =>
     const tipo = tipoDe(estado);
     const label = labelDe(estado, mesas);
     for (const l of lotes) {
-      const daCoz = l.itens.filter(daCozinha);
-      const itens = daCoz.length > 0 ? daCoz : l.itens;
+      const ids = new Set(l.itensPedido);
+      const itens = l.itens.filter((i) => ids.has(i.id));
       const ultimo = [...evs].reverse().find((e): e is Extract<Evento, { tipo: 'pedido_status' }> =>
         e.tipo === 'pedido_status' && e.comandaId === comandaId && e.loteId === l.loteId);
-      // cancelado: cada item da cozinha está na comanda e cancelado (o que foi todo transferido continua valendo)
+      // cancelado: cada item do pedido está na comanda e cancelado (o que foi todo transferido continua valendo)
       const cancelados = itens.map((i) => {
         const atual = estado.itens.find((x) => x.id === i.id);
         return atual?.cancelado ? canceladoEm.get(i.id) ?? l.criadoEm : null;
       });
-      const cancelado = cancelados.every((c) => c !== null);
+      const cancelado = itens.length > 0 && cancelados.every((c) => c !== null);
       pedidos.push({
-        numero: l.numeroPedido!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, itens: structuredClone(itens),
+        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, itens: structuredClone(itens),
         status: cancelado ? 'cancelado' : ultimo?.status ?? 'novo',
         statusEm: cancelado ? cancelados.reduce<string>((m, c) => (c! > m ? c! : m), l.criadoEm) : ultimo?.criadoEm ?? l.criadoEm,
       });

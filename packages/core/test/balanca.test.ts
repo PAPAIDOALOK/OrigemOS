@@ -244,7 +244,7 @@ const abertura = (id: string): Evento => ({
   id: `a${id}`, lojaId: 'L1', comandaId: id, sessaoId: 'S1', pessoaId: 'u1', aparelho: 'pc', criadoEm: T,
   tipo: 'comanda_aberta', mesaId: null, cartao: 1,
 });
-const evLancados = (itens: ItemLancado[]): Evento => ({ ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens } as Evento);
+const evLancados = (itens: ItemLancado[]): Evento => ({ ...abertura('C1'), id: 'l', tipo: 'itens_lancados', loteId: 'L', itens });
 const contaDe = (itens: ItemLancado[], ps = produtos, regras: Parameters<typeof calcularConta>[2] = []) =>
   calcularConta(estadoComanda([abertura('C1'), evLancados(itens)]), ps, regras);
 

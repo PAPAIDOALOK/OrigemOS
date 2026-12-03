@@ -6,7 +6,7 @@ import { chaveNomeComanda, fatiaDoItem, type EstadoComanda, type ItemComanda } f
 import { retratoDe } from '../promocao';
 import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
 import { pesoPorValor } from '../balanca';
-import { STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
+import { MSG_PEDIDO_CANCELADO, NOME_STATUS, STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancado, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 export type Origem = 'caixa' | 'celular';
@@ -54,10 +54,10 @@ export interface Situacao {
   atacadoPermitido?: boolean;
   /** categorias de produto da cozinha; ausente = nenhuma (o lançamento não vira pedido). Só precisa no lançar */
   cozinha?: Set<string>;
-  /** maior `numeroPedido` já usado na loja; ausente = 0. Só precisa no lançar */
-  maiorNumeroPedido?: number;
+  /** maior `numeroCozinha` já usado na loja; ausente = 0. Só precisa no lançar */
+  maiorNumeroCozinha?: number;
   /** pedidos da cozinha da comanda do comando, por loteId; ausente = nenhum. Só precisa no mudar_status_pedido */
-  pedidosDaComanda?: Map<string, { numero: number; cancelado: boolean }>;
+  pedidosDaComanda?: Map<string, { numero: number; cancelado: boolean; caminho: StatusGravado[] }>;
 }
 
 export interface Autor { pessoa: Pessoa; gerente: Pessoa | null; origem: Origem; aparelho: string }
@@ -358,9 +358,10 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       });
       // pedido da cozinha: o lançamento com algum item dela ganha o próximo número da loja
       const cozinha = s.cozinha ?? new Set<string>();
-      const temCozinha = itens.some((i) => vaiParaCozinha(i, s.produtos, cozinha));
+      const itensPedido = itens.filter((i) => vaiParaCozinha(i, s.produtos, cozinha)).map((i) => i.id);
       return [evento(cmd.comandaId, {
-        tipo: 'itens_lancados', loteId: cmd.loteId, itens, ...(temCozinha ? { numeroPedido: (s.maiorNumeroPedido ?? 0) + 1 } : {}),
+        tipo: 'itens_lancados', loteId: cmd.loteId, itens,
+        ...(itensPedido.length > 0 ? { numeroCozinha: (s.maiorNumeroCozinha ?? 0) + 1, itensPedido } : {}),
       })];
     }
 
@@ -584,10 +585,11 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       const pedido = s.pedidosDaComanda?.get(cmd.loteId);
       if (!pedido) throw new ErroComando('Pedido não encontrado');
       if (pedido.cancelado) throw new ErroComando(MSG_PEDIDO_CANCELADO);
+      // Novo e Finalizado valem para todo tipo; os do meio, só se o caminho do tipo passa por eles
+      if (cmd.status !== 'novo' && cmd.status !== 'finalizado' && !pedido.caminho.includes(cmd.status)) {
+        throw new ErroComando(`Este pedido não passa por ${NOME_STATUS[cmd.status]}`);
+      }
       return [evento(cmd.comandaId, { tipo: 'pedido_status', loteId: cmd.loteId, status: cmd.status })];
     }
   }
 }
-
-export const MSG_PEDIDO_CANCELADO = 'Este pedido foi cancelado';
-export const MSG_PEDIDO_FINALIZADO = 'Este pedido já está finalizado';

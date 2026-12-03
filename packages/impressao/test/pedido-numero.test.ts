@@ -20,7 +20,7 @@ describe('Review Focus 3: papel da cozinha com o número do pedido', () => {
 
   it('bytes ESC/POS com GS k CODE128 de 000123 e o texto Pedido 123', () => {
     for (const [largura, modulo] of [[58, 2], [80, 3]] as const) {
-      const t = latin1(montarPedidoCozinha({ ...pedido, numeroPedido: 123 }, largura));
+      const t = latin1(montarPedidoCozinha({ ...pedido, numeroCozinha: 123 }, largura));
       expect(t).toContain(code128(modulo));
       expect(t).toContain('Pedido 123\n');
       expect(t.indexOf('Pedido 123')).toBeLessThan(t.indexOf('1x Batata frita'));
@@ -43,7 +43,7 @@ describe('Review Focus 3: papel da cozinha com o número do pedido', () => {
       db.run(`INSERT INTO impressoras (id, loja_id, nome, tipo, endereco, largura, papel) VALUES ('cz', 'L1', 'cz', 'rede', '10.0.0.1', 80, 'cozinha')`);
       db.run(
         `INSERT INTO fila_impressao (id, loja_id, papel, conteudo, itens, criado_em) VALUES ('lote1', 'L1', 'cozinha', ?, '["i1"]', ?)`,
-        [new TextEncoder().encode(JSON.stringify({ tipo: 'pedido', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA, numeroPedido: 123,
+        [new TextEncoder().encode(JSON.stringify({ tipo: 'pedido', comanda: 'Mesa 4', garcom: 'Ana', hora: AGORA, numeroCozinha: 123,
           itens: [{ produto: 'Batata frita', quantidade: 1, escolhas: [], observacao: '' }] })), AGORA],
       );
     });

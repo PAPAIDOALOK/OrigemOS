@@ -8,9 +8,9 @@ function tituloComanda(comanda: string): string {
   return semAcentos(comanda.replace(/\s*·\s*/g, ' / ')).toUpperCase();
 }
 
-function cabecalho(m: Montador, titulo: string, comanda: string, garcom: string, hora: string, max: number, numeroPedido?: number): void {
+function cabecalho(m: Montador, titulo: string, comanda: string, garcom: string, hora: string, max: number, numeroCozinha?: number): void {
   m.comando(CENTRO).linhas([titulo]);
-  if (numeroPedido !== undefined) m.comando(NEGRITO_LIGA).linhas([`Pedido ${numeroPedido}`]).comando(NEGRITO_DESLIGA);
+  if (numeroCozinha !== undefined) m.comando(NEGRITO_LIGA).linhas([`Pedido ${numeroCozinha}`]).comando(NEGRITO_DESLIGA);
   m.comando(DUPLA).linhas(quebrar(tituloComanda(comanda), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
   m.linhas([colunaDupla(`Garcom: ${garcom}`, hora, max)]).separador(max);
 }
@@ -20,7 +20,7 @@ export interface PedidoCozinha {
   garcom: string;
   hora: string;
   /** número do pedido da cozinha: sai `Pedido N` no topo e o código de barras CODE128 (6 dígitos) no fim; ausente nos antigos */
-  numeroPedido?: number;
+  numeroCozinha?: number;
   /**
    * `removidos`: nomes do que o cliente tirou (cada um sai "- sem X" depois das escolhas); ausente = nenhum.
    * `sabores`: só combinação, um texto por unidade ("½ Batata + ½ Calabresa"), antes das escolhas; ausente = nenhum.
@@ -32,7 +32,7 @@ export interface PedidoCozinha {
 export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Array {
   const max = colunas(largura);
   const m = new Montador();
-  cabecalho(m, 'PEDIDO', p.comanda, p.garcom, p.hora, max, p.numeroPedido);
+  cabecalho(m, 'PEDIDO', p.comanda, p.garcom, p.hora, max, p.numeroCozinha);
   for (const i of p.itens) {
     m.comando(NEGRITO_LIGA).linhas(quebrar(`${i.quantidade}x ${i.nome}`, max)).comando(NEGRITO_DESLIGA);
     if (i.peso) m.linhas(quebrar(`- ${i.peso}`, max, '   '));
@@ -43,7 +43,7 @@ export function montarPedidoCozinha(p: PedidoCozinha, largura: Largura): Uint8Ar
     m.linhas(['']);
   }
   // o leitor da cozinha bipa este código para avançar o status (módulo mais largo no papel de 80 mm)
-  if (p.numeroPedido !== undefined) m.comando(CENTRO).codigoBarras(codigoDoPedido(p.numeroPedido), largura === 80 ? 3 : 2).comando(ESQUERDA);
+  if (p.numeroCozinha !== undefined) m.comando(CENTRO).codigoBarras(codigoDoPedido(p.numeroCozinha), largura === 80 ? 3 : 2).comando(ESQUERDA);
   return m.finalizar();
 }
 

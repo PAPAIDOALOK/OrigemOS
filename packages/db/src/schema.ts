@@ -289,7 +289,7 @@ CREATE TABLE balancas (
 CREATE INDEX idx_balancas_loja ON balancas (loja_id);
 CREATE INDEX idx_balancas_atualizado ON balancas (atualizado_em);
 `,
-  // v9: pedidos da cozinha. O número e o status ficam nos eventos (`itens_lancados.numeroPedido`, `pedido_status`); só
+  // v9: pedidos da cozinha. O número e o status ficam nos eventos (`itens_lancados.numeroCozinha`, `pedido_status`); só
   // o caminho por tipo de venda é config da loja (JSON; NULL = o padrão). Só acrescenta.
   `
 ALTER TABLE config_loja ADD COLUMN fluxo_pedidos TEXT;
