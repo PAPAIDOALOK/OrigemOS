@@ -103,3 +103,6 @@
 /* "Sem <ingrediente>" ao lançar: ligado = o cliente pediu para tirar */
 .removiveis { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .removiveis button[aria-pressed='true'] { background: var(--cor); color: var(--cor-texto); border-color: var(--cor); }
+/* "Quanto pesou?": a unidade escolhida (g ou kg) acesa, como os outros botões de alternar */
+.quanto-pesou button { font-weight: 700; }
+.quanto-pesou button[aria-pressed='true'] { background: var(--cor); color: var(--cor-texto); border-color: var(--cor); }

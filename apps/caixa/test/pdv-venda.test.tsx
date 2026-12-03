@@ -1014,4 +1014,96 @@ describe('venda no PDV: por quilo', () => {
     expect(within(janela).getByText('Item de etiqueta de preço não muda o peso')).toBeTruthy();
     expect(within(janela).queryByRole('textbox', { name: 'Peso' })).toBeNull();
   });
+
+  it('revisão: um produto cujo código é exatamente a etiqueta legível ganha dela', async () => {
+    const api = comBalancas();
+    const kit = produto('kit', 'Kit churrasco', 9000, { codigo: '2000109006796' });
+    api.listarProdutos.mockResolvedValue([...PRODUTOS, picanha, kit]);
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Kit churrasco');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'kit', quantidade: 1 }] });
+    expect((lancamentos(api).at(-1)!['itens'] as Record<string, unknown>[])[0]).not.toHaveProperty('pesoGramas');
+  });
+
+  it('revisão: no Catálogo, a etiqueta ilegível também mostra o motivo; a legível lança', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await user.keyboard('{F2}');
+    await bipar(user, '2000109006797');
+    expect((await screen.findByRole('alert')).textContent).toBe('Etiqueta com dígito verificador errado');
+    await user.clear(busca());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ produtoId: 'picanha', pesoGramas: 679 }] });
+  });
+
+  it('revisão: * Mudar o peso lança a nova pesagem antes de cancelar; se o lançamento falha, o erro fica na janela e nada é cancelado', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    const normal = api.executarComando.getMockImplementation()!;
+    api.executarComando.mockImplementation(async (cmd: Record<string, unknown>, pin?: string) => {
+      if (cmd['tipo'] === 'lancar') throw new Error('Sem conexão com o banco');
+      return normal(cmd, pin);
+    });
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar o peso' });
+    const campo = within(janela).getByRole('textbox', { name: 'Peso' });
+    await user.clear(campo);
+    await user.type(campo, '0,7{Enter}');
+    expect(await within(janela).findByText('Sem conexão com o banco')).toBeTruthy();
+    expect(cmds(api).filter((c) => c['tipo'] === 'cancelar_item')).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'Mudar o peso' })).toBe(janela);
+  });
+
+  it('revisão: * Mudar o peso de uma pesagem já impressa: o cancelamento pede o PIN e tentar de novo não lança outra vez', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    const antigo = (lancamentos(api)[0]!['itens'] as { id: string }[])[0]!.id;
+    impressos.add(antigo);
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar o peso' });
+    const campo = within(janela).getByRole('textbox', { name: 'Peso' });
+    await user.clear(campo);
+    await user.type(campo, '0,7{Enter}');
+    expect(await within(janela).findByText('Precisa do PIN de um gerente')).toBeTruthy();
+    expect(lancamentos(api)).toHaveLength(2);
+    await user.type(within(janela).getByLabelText('PIN do gerente (se o item já saiu na cozinha)'), '1234');
+    await user.click(within(janela).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(lancamentos(api)).toHaveLength(2);
+    // a 1ª tentativa sem PIN foi recusada; a 2ª leva o PIN
+    const cancelamentos = api.executarComando.mock.calls.filter((c) => (c[0] as Record<string, unknown>)['tipo'] === 'cancelar_item');
+    expect(cancelamentos.map((c) => [(c[0] as Record<string, unknown>)['itemId'], (c[0] as Record<string, unknown>)['motivo'], c[1]]))
+      .toEqual([[antigo, 'Peso mudou', undefined], [antigo, 'Peso mudou', '1234']]);
+    await waitFor(() => expect(linhas()).toEqual(['1xPicanha0,700 kg × R$ 59,90/kgR$ 41,93']));
+  });
+
+  it('revisão: * Mudar o peso acima de 50 kg pede "Confirmar 60 kg?"', async () => {
+    const api = comBalancas();
+    const user = await abrirPdv();
+    await waitFor(() => expect(api.listarBalancas).toHaveBeenCalled());
+    await bipar(user, '2000109006796');
+    await within(carrinho()).findByText('Picanha');
+    sairDoCampo();
+    await user.keyboard('*');
+    const janela = await screen.findByRole('dialog', { name: 'Mudar o peso' });
+    const campo = within(janela).getByRole('textbox', { name: 'Peso' });
+    await user.clear(campo);
+    await user.type(campo, '60{Enter}');
+    expect(lancamentos(api)).toHaveLength(1);
+    await user.click(within(janela).getByRole('button', { name: 'Confirmar 60 kg?' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ pesoGramas: 60000 }] });
+  });
 });

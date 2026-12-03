@@ -4,7 +4,7 @@ import type { EscolhaComponente, GrupoEscolha, ItemLancadoEntrada, Produto } fro
 import { BuscaProdutos } from './BuscaProdutos';
 import { msgErro, reais } from './formato';
 import { BOTAO, OPCAO, textoEscolhas, textoEscolhasCombo, textoRemovidos, textoSabores } from './estilo';
-import { gramasDigitadas, PESO_VAZIO, precoDoQuilo, QuantoPesou, textoPeso, type PesoDigitado } from './QuantoPesou';
+import { gramasDigitadas, PESO_PEDE_CONFIRMACAO_GRAMAS, PESO_VAZIO, precoDoQuilo, QuantoPesou, textoConfirmarPeso, textoPeso, type PesoDigitado } from './QuantoPesou';
 
 type Escolhas = Record<string, string[]>;
 
@@ -160,6 +160,9 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   const [sabores, setSabores] = useState<(string | null)[]>([]);
   /** por quilo: o peso digitado */
   const [peso, setPeso] = useState<PesoDigitado>(PESO_VAZIO);
+  /** por quilo, acima de 50 kg: Adicionar foi tocado e falta confirmar o peso */
+  const [confirmarPeso, setConfirmarPeso] = useState(false);
+  const mudarPeso = (v: PesoDigitado) => { setPeso(v); setConfirmarPeso(false); };
   const [quantidade, setQuantidade] = useState(1);
   const [observacao, setObservacao] = useState('');
   const [carrinho, setCarrinho] = useState<ItemLancadoEntrada[]>(() => carrinhoInicial ?? []);
@@ -189,7 +192,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
       aoLancar([itemSemEscolhas(p, porId)]).catch((e: unknown) => setErro(msgErro(e)));
       return;
     }
-    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setSabores([]); setPeso(PESO_VAZIO); setQuantidade(1); setObservacao(''); setErro(null);
+    setProd(p); setEscolhas({}); setEscolhasCombo([]); setRemovidos([]); setSabores([]); setPeso(PESO_VAZIO); setConfirmarPeso(false); setQuantidade(1); setObservacao(''); setErro(null);
   }
 
   /** modo imediato: lança agora, sem passar pelo carrinho; volta para a lista se deu certo */
@@ -209,8 +212,10 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
     }
   }
 
-  function adicionar() {
+  function adicionar(pesoConfirmado = false) {
     if (!prod || faltando) return;
+    if (porQuilo && gramas > PESO_PEDE_CONFIRMACAO_GRAMAS && !pesoConfirmado) { setConfirmarPeso(true); return; }
+    setConfirmarPeso(false);
     const item: ItemLancadoEntrada = { id: crypto.randomUUID(), produtoId: prod.id, quantidade: porQuilo ? 1 : quantidade, escolhas, observacao: observacao.trim(),
       escolhasCombo: escolhasDoCombo(prod, porId, escolhasCombo, quantidade),
       // na ordem da ficha; sem nada tirado, o item vai sem o campo (como antes)
@@ -249,7 +254,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
           <h3>{prod.nome}</h3>
           {/* a "linha de explicação" da combinação é a observação do card */}
           {combinacao?.explicacao && <p className="lancar-explicacao" style={{ margin: '0 0 8px', color: 'var(--apagado)' }}>{combinacao.explicacao}</p>}
-          {porQuilo && <QuantoPesou precoKgCentavos={precoDoQuilo(prod)} valor={peso} aoMudar={setPeso} autoFocus />}
+          {porQuilo && <QuantoPesou precoKgCentavos={precoDoQuilo(prod)} valor={peso} aoMudar={mudarPeso} autoFocus />}
           {combinacao && <Partes partes={combinacao.partes} candidatos={candidatos} sabores={partes} aoMudar={setSabores} />}
           <Grupos grupos={prod.ficha.grupos} escolhas={escolhas} nome="" aoMudar={setEscolhas} />
           {combinacao && <PrecoCombinacao produto={prod} candidatos={candidatos} sabores={partes} escolhas={escolhas} />}
@@ -274,7 +279,12 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
             <input type="text" style={BOTAO} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
           </label>
           {faltando && <p className="erro">{faltando}</p>}
-          <button type="button" style={BOTAO} className="primario" disabled={faltando !== null || (imediato && enviando)} onClick={adicionar}>Adicionar</button>
+          <button type="button" style={BOTAO} className="primario" disabled={faltando !== null || (imediato && enviando)} onClick={() => adicionar()}>Adicionar</button>
+          {confirmarPeso && (
+            <button type="button" style={BOTAO} className="primario" disabled={imediato && enviando} onClick={() => adicionar(true)}>
+              {textoConfirmarPeso(gramas)}
+            </button>
+          )}
         </div>
       ) : (
         <BuscaProdutos produtos={produtos} aoEscolher={escolher} consulta={consulta} />

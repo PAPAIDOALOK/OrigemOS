@@ -32,3 +32,5 @@ li { margin: 6px 0; }
 .comanda-nome .tempo, .comanda-nome .total { font-size: 13px; }
 .removiveis { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .removiveis button[aria-pressed='true'] { background: #1f6f3f; color: #fff; border: 0; }
+/* "Quanto pesou?": a unidade escolhida (g ou kg) acesa, como o "Sem" ligado */
+.quanto-pesou button[aria-pressed='true'] { background: #1f6f3f; color: #fff; border: 0; }

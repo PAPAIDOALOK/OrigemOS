@@ -33,7 +33,7 @@ export function itemDaEtiqueta(p: Produto, tipo: 'peso' | 'preco', valor: number
  * montadas e escondidas, para não perder o que estava sendo lançado.
  * `bloqueado`: uma janela está aberta por cima (nada se bipa). `caixaFechado`: a busca, o ↶ e o Bipe/Catálogo ficam desligados.
  * Etiqueta de balança (`balancas`): o bipe lança direto o produto por quilo com o peso (ou o valor); etiqueta que não
- * dá para ler mostra o motivo. Um produto cujo código é exatamente o texto ganha da etiqueta ilegível (como antes).
+ * dá para ler mostra o motivo (no Bipe e no Catálogo). Um produto cujo código é exatamente o texto ganha de qualquer etiqueta.
  * Produto por quilo bipado pelo próprio código, ou tocado no Catálogo, abre "Quanto pesou?".
  */
 export function AreaVenda({ produtos, balancas = [], modo, aoTrocarModo, lancar, buscaRef, botoes, outra, aoDevolucao, bloqueado = false, caixaFechado = false, nomesInsumos }: {
@@ -72,7 +72,9 @@ export function AreaVenda({ produtos, balancas = [], modo, aoTrocarModo, lancar,
     const t = textoAgora.current;
     if (bloqueado || caixaFechado || t.trim() === '') return;
     setErro(null);
-    const etiqueta = lerEtiqueta(t, balancas, ativos);
+    // um produto cujo código é exatamente o texto ganha de qualquer etiqueta (códigos antigos começando com 2 seguem valendo)
+    const exato = produtoDoCodigo(ativos, t);
+    const etiqueta = exato ? null : lerEtiqueta(t, balancas, ativos);
     if (etiqueta?.ok) {
       const p = produtos.get(etiqueta.produtoId!);
       if (p) {
@@ -81,6 +83,8 @@ export function AreaVenda({ produtos, balancas = [], modo, aoTrocarModo, lancar,
         return;
       }
     }
+    // etiqueta de uma balança cadastrada que não dá para ler: o motivo, no Bipe e no Catálogo
+    if (etiqueta && !etiqueta.ok) { setErro(etiqueta.motivo); return; }
     if (modo === 'catalogo') {
       const achados = buscaCatalogo.search(t).categories.flatMap((c) => c.items as Produto[]);
       if (achados.length !== 1) return; // vários ou nenhum: a grade já mostra
@@ -88,8 +92,8 @@ export function AreaVenda({ produtos, balancas = [], modo, aoTrocarModo, lancar,
       lancarUm(achados[0]!, temEscolhas(achados[0]!, produtos)); // como tocar nele
       return;
     }
-    const p = produtoDoCodigo(ativos, t);
-    if (!p) { setErro(etiqueta && !etiqueta.ok ? etiqueta.motivo : 'Produto não encontrado'); return; }
+    const p = exato;
+    if (!p) { setErro('Produto não encontrado'); return; }
     mudarTexto('');
     // combo com escolhas dentro sempre abre a escolha; combinação sempre (os sabores); por quilo sempre (o peso); produto
     // comum, só com escolha obrigatória (o tamanho, inclusive). Só ingredientes que dá para tirar não abrem: o bipe lança direto (o "Sem" fica para o toque no Catálogo)

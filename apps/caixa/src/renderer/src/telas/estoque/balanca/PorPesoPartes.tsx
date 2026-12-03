@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { num, reais } from '../../formato';
+import { pesoDigitadoEmGramas } from '@origem/core';
+import { reais } from '../../formato';
 import { Icone } from '../fabricacao/Receita';
 
 export type UnidadeQtd = 'g' | 'kg';
@@ -8,12 +9,9 @@ export type UnidadeQtd = 'g' | 'kg';
 export const textoKg = (gramas: number): string =>
   (gramas / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3, useGrouping: false });
 
-/** O que foi digitado em "quantos?" em gramas inteiras (NaN se vazio ou inválido). */
+/** O que foi digitado em "quantos?" em gramas inteiras (NaN se vazio ou inválido; "1.500" kg é 1500 g). */
 export function gramasDe(texto: string, unidade: UnidadeQtd): number {
-  if (texto.trim() === '') return NaN;
-  const v = num(texto);
-  if (!Number.isFinite(v)) return NaN;
-  return Math.round(unidade === 'kg' ? v * 1000 : v);
+  return pesoDigitadoEmGramas(texto, unidade);
 }
 
 /** Gramas escritas na unidade da tela ("" para zero). */

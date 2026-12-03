@@ -86,7 +86,7 @@ export function JanelaConsultarPreco({ produtos, aoFechar }: { produtos: Map<str
                     {[...p.faixasPreco].sort((a, b) => a.aPartirDe - b.aPartirDe).map((f) => (
                       <small key={f.aPartirDe} className="pdv-preco-faixa">{`A partir de ${f.aPartirDe}: ${reais(f.precoUnitarioCentavos)} cada`}</small>
                     ))}
-                    {promo && <small className="pdv-preco-promo">{`Promoção: ${reais(promo.precoCentavos)} até ${dataHora(promo.fim)}`}</small>}
+                    {promo && <small className="pdv-preco-promo">{`Promoção: ${reais(promo.precoCentavos)}${p.ficha.porQuilo ? '/kg' : ''} até ${dataHora(promo.fim)}`}</small>}
                   </div>
                   {/* combinação: "a partir de R$ X" pelos sabores mais baratos (ou nada), nunca R$ 0,00 */}
                   <span className={`pdv-preco-valor${promo ? ' riscado' : ''}`}>{textoPreco(p, produtos.values())}</span>

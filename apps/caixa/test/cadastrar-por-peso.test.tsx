@@ -328,3 +328,49 @@ describe('Cadastrar por peso — editar', () => {
     expect(screen.queryByLabelText('Código do produto na balança')).toBeNull();
   });
 });
+
+describe('Cadastrar por peso — revisão final', () => {
+  it('peso com ponto: "1.500" kg em quantos? e "0.500" no mínimo são 1500 g e 500 g (nunca 1000× mais)', async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    await abrirPorPeso(user);
+    await user.type(campo('Nome do produto'), 'Picanha');
+    await user.type(campo('Custo por quilo'), '40,00');
+    await user.type(campo('quantos?'), '1.500');
+    await user.type(campo('Balcão (kg)'), '59,90');
+    await user.type(campo('Estoque mínimo'), '0.500');
+    await user.click(botao('Cadastrar e dar entrada'));
+    await waitFor(() => expect(api.registrarEntrada).toHaveBeenCalledTimes(1));
+    expect(api.registrarEntrada.mock.calls[0]![0]).toMatchObject({ quantidade: 1500, custoTotalCentavos: 6000 });
+    expect(api.salvarInsumo.mock.calls[0]![0].estoqueMinimo).toBe(500);
+  });
+
+  it('com uma balança escolhida, o código tem de caber nos dígitos dela', async () => {
+    fakeApi({ listarBalancas: vi.fn(async () => [{ ...acougue, digitos: 4 }]) });
+    const user = userEvent.setup();
+    await abrirPorPeso(user);
+    await preencher(user);
+    await user.clear(campo('Código do produto na balança'));
+    await user.type(campo('Código do produto na balança'), '12345');
+    expect(dica()).toBe('Falta um código de até 4 dígitos');
+    expect(botao('Cadastrar e dar entrada').disabled).toBe(true);
+    await user.selectOptions(campo('A balança deste item'), '');
+    expect(botao('Cadastrar e dar entrada').disabled).toBe(false);
+  });
+
+  it('editar: Salvar espera os insumos carregarem; sem insumo na ficha, o Estoque mínimo some', async () => {
+    let soltar: (v: Insumo[]) => void = () => {};
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(comTopo(<Estoque restaurando={false} />));
+    const fraldinhaNaLista = await screen.findByRole('button', { name: /Fraldinha/ });
+    // daqui em diante, os insumos demoram (a lista já carregou)
+    api.listarInsumos.mockImplementation(() => new Promise<Insumo[]>((r) => { soltar = r; }));
+    await user.click(fraldinhaNaLista);
+    await waitFor(() => expect(titulo()).toBe('Editar produto por peso'));
+    expect(botao('Salvar').disabled).toBe(true);
+    soltar([alcatraG]);
+    await waitFor(() => expect(botao('Salvar').disabled).toBe(false));
+    expect(screen.queryByLabelText('Estoque mínimo')).toBeNull();
+  });
+});

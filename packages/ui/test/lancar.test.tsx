@@ -532,3 +532,50 @@ describe('LancarItem: por quilo (Quanto pesou?)', () => {
     expect(textoPreco(picanha, [picanha])).toBe('R$ 59,90/kg');
   });
 });
+
+describe('LancarItem: por quilo — revisão final', () => {
+  const picanha: Produto = {
+    ...agua, id: 'picanha', nome: 'Picanha', categoria: 'Açougue', precoCentavos: 5990,
+    ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } },
+  };
+  const peso = () => screen.getByRole('textbox', { name: 'Peso' }) as HTMLInputElement;
+
+  it('kg com ponto: "0.679" e "1.500" são 679 g e 1500 g', async () => {
+    const u = userEvent.setup();
+    render(<LancarItem produtos={[picanha]} aoLancar={async () => {}} />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    await u.type(peso(), '0.679');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 40,67');
+    await u.clear(peso());
+    await u.type(peso(), '1.500');
+    expect(screen.getByLabelText('Preço').textContent).toBe('R$ 89,85');
+  });
+
+  it('acima de 50 kg pede "Confirmar 60 kg?" antes de adicionar', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[picanha]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    await u.type(peso(), '60');
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(aoLancar).not.toHaveBeenCalled();
+    await u.click(screen.getByRole('button', { name: 'Confirmar 60 kg?' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(aoLancar.mock.calls[0]![0]).toEqual([expect.objectContaining({ pesoGramas: 60000 })]);
+  });
+
+  it('50 kg exatos não pedem confirmação; mudar o peso tira o pedido', async () => {
+    const u = userEvent.setup();
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[picanha]} aoLancar={aoLancar} imediato />);
+    await u.click(screen.getByRole('button', { name: 'Picanha' }));
+    await u.type(peso(), '70');
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(screen.getByRole('button', { name: 'Confirmar 70 kg?' })).toBeTruthy();
+    await u.clear(peso());
+    await u.type(peso(), '50');
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+  });
+});

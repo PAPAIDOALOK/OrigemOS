@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  MSG_CODIGO_BALANCA, parseReais, proximoCodigoLivre, type Balanca, type Fornecedor, type Insumo, type Produto,
+  kgDigitadoParaGramas, MSG_CODIGO_BALANCA, parseReais, proximoCodigoLivre, type Balanca, type Fornecedor, type Insumo, type Produto,
 } from '@origem/core';
 import { MSG_RESTAURANDO } from '../../../../../shared/api';
 import { usePagina } from '../../../casca/navegacao';
 import { EVENTO_OPERADOR } from '../../comum';
-import { msgErro, num } from '../../formato';
+import { msgErro } from '../../formato';
 import { RodapeFabricar } from '../fabricacao/Produzir';
 import { Icone } from '../fabricacao/Receita';
 import {
@@ -44,6 +44,8 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
   const [balancas, setBalancas] = useState<Balanca[]>([]);
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
   const [categorias, setCategorias] = useState<string[]>([]);
+  /** produtos, balanças e insumos chegaram: antes disso não se grava (editar sem o insumo zeraria o mínimo) */
+  const [carregado, setCarregado] = useState(false);
 
   const [nome, setNome] = useState(produto?.nome ?? '');
   const [marca, setMarca] = useState('');
@@ -82,6 +84,7 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
           setCodigo(String(proximoCodigoLivre(ps)));
           setBalancaId(bs[0]?.id ?? '');
         }
+        setCarregado(true);
       },
       (e: unknown) => { if (vivo) setErro(msgErro(e)); },
     );
@@ -97,7 +100,10 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
   const custoKg = parseReais(custo);
   const gramas = gramasDe(qtd, unidade);
   const precoKg = parseReais(balcao);
-  const minimoKg = minimo.trim() === '' ? 0 : num(minimo);
+  const minimoG = minimo.trim() === '' ? 0 : kgDigitadoParaGramas(minimo);
+  const balanca = balancas.find((b) => b.id === balancaId);
+  /** a balança que imprime etiqueta só cabe códigos de até `digitos` dígitos */
+  const codigoGrande = codigoValido && balanca !== undefined && balanca.tipo !== 'visor' && codigoNum >= 10 ** balanca.digitos;
   const daEntrada = !editando && !semEstoque;
 
   const faltas: string[] = [];
@@ -107,7 +113,8 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
   if (balcao.trim() === '' || precoKg === null || precoKg <= 0) faltas.push('o preço do quilo');
   if (!codigoValido) faltas.push('o código na balança');
   else if (codigoUsado) faltas.push('um código livre na balança');
-  if (!Number.isFinite(minimoKg) || minimoKg < 0) faltas.push('um estoque mínimo válido');
+  else if (codigoGrande) faltas.push(`um código de até ${balanca!.digitos} dígitos`);
+  if (!Number.isFinite(minimoG) || minimoG < 0) faltas.push('um estoque mínimo válido');
   const falta = textoFalta(faltas);
   const custoTotal = daEntrada && custoKg !== null && gramas > 0 ? Math.round((gramas * custoKg) / 1000) : 0;
 
@@ -135,7 +142,7 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
 
   /** Cadastro pede o gerente: com o operador gerente, ou sem gerente ativo na loja, grava direto; senão pede o PIN antes de gravar. */
   async function salvar() {
-    if (restaurando || falta) return;
+    if (restaurando || falta || !carregado) return;
     await executar(async () => {
       const [operador, pessoas] = await Promise.all([window.api.operadorAtual(), window.api.listarPessoas()]);
       const gerenteAtivo = !!operador && pessoas.some((p) => p.id === operador.id && p.ativo && p.gerente);
@@ -161,7 +168,6 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
   async function gravar() {
     if (precoKg === null) return;
     const agora = new Date().toISOString();
-    const minimoG = Math.round(minimoKg * 1000);
     const porQuilo = { codigoBalanca: codigoNum, balancaId: balancaId || null };
     if (produto) {
       if (insumo) await window.api.salvarInsumo({ ...insumo, nome: nome.trim(), estoqueMinimo: minimoG, atualizadoEm: agora });
@@ -293,12 +299,17 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
             </select>
           </div>
         </div>
-        <label className="fab-rotulo" htmlFor={`${id}-min`}>Estoque mínimo</label>
-        <span className="fab-com-unidade pp-minimo">
-          <input id={`${id}-min`} inputMode="decimal" placeholder="Opcional" value={minimo} onChange={(e) => setMinimo(e.target.value)} />
-          <span className="fab-sino">kg ou menos, me avise<Icone nome="sino" /></span>
-        </span>
-        <p className="fab-ajuda">Deixe em branco para não ser avisado deste produto.</p>
+        {/* editar um produto sem insumo na ficha: não há onde guardar o mínimo */}
+        {(!editando || insumo !== null) && (
+          <>
+            <label className="fab-rotulo" htmlFor={`${id}-min`}>Estoque mínimo</label>
+            <span className="fab-com-unidade pp-minimo">
+              <input id={`${id}-min`} inputMode="decimal" placeholder="Opcional" value={minimo} onChange={(e) => setMinimo(e.target.value)} />
+              <span className="fab-sino">kg ou menos, me avise<Icone nome="sino" /></span>
+            </span>
+            <p className="fab-ajuda">Deixe em branco para não ser avisado deste produto.</p>
+          </>
+        )}
       </section>
 
       <CabecaSecao id={`${id}-bal`} titulo="A balança" sub="onde este item está programado" />
@@ -351,7 +362,7 @@ export function CadastrarPorPeso({ produto = null, restaurando, aoVoltar, aoConc
       <div className="pp-rodape">
         <RodapeFabricar dica={dica}>
           <button type="button" className="fab-secundario" onClick={aoVoltar}>Cancelar</button>
-          <button type="button" className="primario" disabled={restaurando || salvando || falta !== null} onClick={() => void salvar()}>
+          <button type="button" className="primario" disabled={restaurando || salvando || falta !== null || !carregado} onClick={() => void salvar()}>
             {restaurando ? MSG_RESTAURANDO : botaoSalvar}
           </button>
         </RodapeFabricar>

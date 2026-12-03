@@ -6,5 +6,5 @@ export type { AcoesComanda } from './ComandaView';
 export { MapaMesas, statusComanda, tempoAberta } from './MapaMesas';
 export type { StatusMapa } from './MapaMesas';
 export { textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from './estilo';
-export { QuantoPesou, PESO_VAZIO, gramasDigitadas, precoDoQuilo, textoDasGramas, textoPeso } from './QuantoPesou';
+export { QuantoPesou, PESO_PEDE_CONFIRMACAO_GRAMAS, PESO_VAZIO, gramasDigitadas, precoDoQuilo, textoConfirmarPeso, textoDasGramas, textoPeso } from './QuantoPesou';
 export type { PesoDigitado, UnidadePeso } from './QuantoPesou';

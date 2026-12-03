@@ -1,5 +1,5 @@
-import { precoPorPeso, promocaoVigente, textoDoItemPorPeso, textoDoPeso, type Produto } from '@origem/core';
-import { num, reais } from './formato';
+import { pesoDigitadoEmGramas, precoPorPeso, promocaoVigente, textoDoItemPorPeso, textoDoPeso, type Produto } from '@origem/core';
+import { reais } from './formato';
 import { BOTAO } from './estilo';
 
 export type UnidadePeso = 'g' | 'kg';
@@ -8,13 +8,16 @@ export interface PesoDigitado { texto: string; unidade: UnidadePeso }
 
 export const PESO_VAZIO: PesoDigitado = { texto: '', unidade: 'kg' };
 
-/** O que foi digitado, em gramas inteiras ("0,679" kg → 679; "679" g → 679). NaN se vazio ou inválido. */
+/** O que foi digitado, em gramas inteiras ("0,679" ou "0.679" kg → 679; "679" g → 679). NaN se vazio ou inválido. */
 export function gramasDigitadas(p: PesoDigitado): number {
-  if (p.texto.trim() === '') return NaN;
-  const v = num(p.texto);
-  if (!Number.isFinite(v)) return NaN;
-  return Math.round(p.unidade === 'kg' ? v * 1000 : v);
+  return pesoDigitadoEmGramas(p.texto, p.unidade);
 }
+
+/** Acima disto (50 kg), o peso pede confirmação antes de lançar: um erro de digitação não vira uma venda enorme. */
+export const PESO_PEDE_CONFIRMACAO_GRAMAS = 50_000;
+
+/** "Confirmar 60 kg?" */
+export const textoConfirmarPeso = (gramas: number): string => `Confirmar ${textoDasGramas(gramas, 'kg')} kg?`;
 
 /** Gramas escritas na unidade: 679 → "0,679" (kg) ou "679" (g). */
 export function textoDasGramas(gramas: number, unidade: UnidadePeso): string {

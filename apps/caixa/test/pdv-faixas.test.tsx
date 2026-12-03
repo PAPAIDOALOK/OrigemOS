@@ -248,6 +248,16 @@ describe('F6 Consultar preço: por quilo', () => {
     await user.type(within(janela).getByRole('searchbox', { name: 'Produto ou código' }), 'picanha');
     expect(within(janela).getByRole('listitem').textContent).toContain('R$ 59,90/kg');
   });
+  it('a promoção do produto por quilo também diz "/kg"', async () => {
+    instalar({ listarProdutos: vi.fn(async () => [...PRODUTOS, produto('picanha', 'Picanha', 5990, { categoria: 'Açougue',
+      promocao: { precoCentavos: 4990, inicio: new Date(Date.now() - umDia).toISOString(), fim: new Date(Date.now() + umDia).toISOString() },
+      ficha: { fixos: [], grupos: [], porQuilo: { codigoBalanca: 109, balancaId: null } } })]) });
+    const user = await entrarNoPdv();
+    await user.keyboard('{F6}');
+    const janela = screen.getByRole('dialog', { name: 'Consultar preço' });
+    await user.type(within(janela).getByRole('searchbox', { name: 'Produto ou código' }), 'picanha');
+    expect(within(janela).getByRole('listitem').textContent).toContain('Promoção: R$ 49,90/kg até');
+  });
 });
 
 describe('F8 Contas a receber', () => {

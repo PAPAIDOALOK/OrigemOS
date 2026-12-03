@@ -92,6 +92,8 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
   const { estado, conta } = venda;
   const carrinho = estado && conta ? linhasDoCarrinho(estado, conta, produtos, regras, nomesInsumos) : null;
   const ultimaLinha = carrinho?.linhas.find((l) => l.chave === carrinho.ultima) ?? null;
+  /** a linha do `*`, guardada ao abrir: lançar ou cancelar com a janela aberta não troca a linha (nem some com o erro) */
+  const [linhaQtd, setLinhaQtd] = useState<typeof ultimaLinha>(null);
 
   // a venda acabou (ou sumiu): as janelas dela fecham
   const temVenda = estado !== null;
@@ -121,7 +123,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
     ...(vender ? {
       F4: () => { if (temVenda) setJanela('fechamento'); },
       F7: () => { if (temVenda) setJanela('cancelar'); },
-      '*': () => { if (ultimaLinha) setJanela('quantidade'); },
+      '*': () => { if (ultimaLinha) { setLinhaQtd(ultimaLinha); setJanela('quantidade'); } },
     } : {}),
     F10: () => setJanela('caixa'),
     F11: trocarTelaCheia,
@@ -168,7 +170,7 @@ export function Pdv({ restaurando, aoSair, aoAbrirModulo, aoCaixaFechado, caixaF
       {janela === 'caixa' && <JanelaCaixa aoFechar={fechar} aoCaixaFechado={aoCaixaFechado ?? aoSair} />}
       {janela === 'fechamento' && <JanelaFechamento venda={venda} produtos={produtos} aoFechar={fechar} />}
       {janela === 'cancelar' && temVenda && <JanelaCancelarVenda venda={venda} aoFechar={fechar} />}
-      {janela === 'quantidade' && ultimaLinha && <MudarQuantidade venda={venda} linha={ultimaLinha} produtos={produtos} aoFechar={fechar} />}
+      {janela === 'quantidade' && linhaQtd && <MudarQuantidade venda={venda} linha={linhaQtd} produtos={produtos} aoFechar={fechar} />}
       {janela === 'ajuda' && <JanelaAjuda aoFechar={fechar} />}
       {janela === 'preco' && <JanelaConsultarPreco produtos={produtos} aoFechar={fechar} />}
       {janela === 'receber' && <JanelaContasAReceber aoFechar={fechar} aoAbrirCliente={(id) => aoAbrirModulo('clientes', { clienteId: id })} />}

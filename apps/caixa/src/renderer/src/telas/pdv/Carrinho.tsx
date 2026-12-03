@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ATACADO_PADRAO, atacadoValeEm, brutoDaLinha, descontosDaComanda, saboresPorUnidade, type ConfigAtacado, type EscolhaComponente, type EstadoComanda, type Conta, type Produto, type RegraLeveN, type UnidadeAberta } from '@origem/core';
-import { gramasDigitadas, msgErro, precoDoQuilo, QuantoPesou, reais, textoDasGramas, textoEscolhasCombo, textoPeso, textoRegras, textoRemovidos, textoSabores, type PesoDigitado } from '@origem/ui';
+import { gramasDigitadas, msgErro, PESO_PEDE_CONFIRMACAO_GRAMAS, precoDoQuilo, QuantoPesou, reais, textoConfirmarPeso, textoDasGramas, textoEscolhasCombo, textoPeso, textoRegras, textoRemovidos, textoSabores, type PesoDigitado } from '@origem/ui';
 import { Icone } from '../../casca/Menu';
 import type { FimDaVenda, VendaBalcao } from '../Balcao';
 import { ClienteDaComanda } from '../clientes/ParaQuemFicaAConta';
@@ -306,9 +306,10 @@ export function MudarQuantidade({ venda, linha, produtos, aoFechar }: {
 export const MSG_ETIQUETA_DE_PRECO = 'Item de etiqueta de preço não muda o peso';
 
 /**
- * `*` numa pesagem: "Quanto pesou?" com o peso de agora; confirmar cancela a pesagem (motivo `Peso mudou`; o PIN do
- * gerente só se ela já saiu na cozinha) e lança a nova, com o mesmo produto, escolhas e observação. A etiqueta de preço
- * não muda o peso (o valor dela é o que se cobra).
+ * `*` numa pesagem: "Quanto pesou?" com o peso de agora; confirmar lança a nova pesagem (mesmo produto, escolhas e
+ * observação) e depois cancela a antiga (motivo `Peso mudou`; o PIN do gerente só se ela já saiu na cozinha). Lançar
+ * primeiro nunca perde a venda: se o cancelamento falha, o erro fica na janela e tentar de novo só cancela. Acima de
+ * 50 kg pede "Confirmar N kg?". A etiqueta de preço não muda o peso (o valor dela é o que se cobra).
  */
 function MudarPeso({ venda, linha, item, produtos, aoFechar }: {
   venda: VendaBalcao; linha: LinhaCarrinho; item: ItemDaComanda; produtos: Map<string, Produto>; aoFechar: () => void;
@@ -318,23 +319,32 @@ function MudarPeso({ venda, linha, item, produtos, aoFechar }: {
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [confirmarPeso, setConfirmarPeso] = useState(false);
+  /** o peso já relançado (a nova pesagem entrou): tentar de novo só cancela a antiga */
+  const relancado = useRef<number | null>(null);
   const p = produtos.get(item.produtoId);
   const etiqueta = item.valorEtiquetaCentavos !== undefined;
 
-  async function confirmar(e: FormEvent) {
-    e.preventDefault();
+  async function confirmar(e: FormEvent | null, pesoConfirmado = false) {
+    e?.preventDefault();
     if (ocupado) return;
     setErro(null);
-    const gramas = gramasDigitadas(peso);
+    ex.limparErro();
+    const gramas = relancado.current ?? gramasDigitadas(peso);
     if (!(gramas > 0)) { setErro('Informe quanto pesou'); return; }
     if (gramas === item.pesoGramas) { aoFechar(); return; }
+    if (relancado.current === null && gramas > PESO_PEDE_CONFIRMACAO_GRAMAS && !pesoConfirmado) { setConfirmarPeso(true); return; }
+    setConfirmarPeso(false);
     setOcupado(true);
     try {
+      if (relancado.current === null) {
+        await venda.lancar([{
+          id: crypto.randomUUID(), produtoId: item.produtoId, quantidade: 1, escolhas: structuredClone(item.escolhas),
+          observacao: item.observacao, escolhasCombo: null, ...(item.removidos ? { removidos: [...item.removidos] } : {}), pesoGramas: gramas,
+        }]);
+        relancado.current = gramas;
+      }
       if (!(await cancelarTodos([item], { motivo: 'Peso mudou', pin: pin.trim() === '' ? undefined : pin.trim() }))) return;
-      await venda.lancar([{
-        id: crypto.randomUUID(), produtoId: item.produtoId, quantidade: 1, escolhas: structuredClone(item.escolhas),
-        observacao: item.observacao, escolhasCombo: null, ...(item.removidos ? { removidos: [...item.removidos] } : {}), pesoGramas: gramas,
-      }]);
       aoFechar();
     } catch (err) {
       setErro(msgErro(err));
@@ -356,12 +366,18 @@ function MudarPeso({ venda, linha, item, produtos, aoFechar }: {
           </>
         ) : (
           <form className="form" onSubmit={(e) => void confirmar(e)}>
-            <QuantoPesou precoKgCentavos={p ? precoDoQuilo(p) : 0} valor={peso} aoMudar={setPeso} autoFocus />
+            <QuantoPesou precoKgCentavos={p ? precoDoQuilo(p) : 0} valor={peso} autoFocus
+              aoMudar={(v) => { if (relancado.current === null) { setPeso(v); setConfirmarPeso(false); } }} />
             <label>PIN do gerente (se o item já saiu na cozinha)
               <input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} />
             </label>
             <div className="acoes">
               <button type="submit" className="primario" disabled={ocupado}>Confirmar</button>
+              {confirmarPeso && (
+                <button type="button" className="primario" disabled={ocupado} onClick={() => void confirmar(null, true)}>
+                  {textoConfirmarPeso(gramasDigitadas(peso))}
+                </button>
+              )}
               <button type="button" onClick={aoFechar}>Voltar</button>
             </div>
           </form>
