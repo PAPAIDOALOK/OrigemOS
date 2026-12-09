@@ -8,6 +8,7 @@ import {
   cardapioPublico, listarMesas, mesaDoToken, minhaLojaDaLoja, MSG_BALCAO_FECHADO, MSG_CAIXA_FECHADO, receberPedidoCliente,
   sessaoAberta, statusPedidoCliente, type AlvoPedidoCliente, type ItemPedidoCliente, type PedidoCliente, type SqlDriver,
 } from '@origem/db';
+import { MSG_RESTAURANDO } from '../shared/api';
 import { ErroAcesso } from './acesso';
 
 export const LIMITE_CORPO_CLIENTE = 32 * 1024;
@@ -38,6 +39,8 @@ export interface OpcoesCliente {
   db: SqlDriver;
   lojaId: string;
   agora: () => number;
+  /** reinstalação puxando dados da nuvem: nenhuma rota do cliente responde (503), nada é gravado */
+  restaurando?: () => boolean;
   lerCorpo: (req: IncomingMessage, limite: number) => Promise<unknown>;
   /** pedido gravado: o caixa avisa os celulares, a janela e a impressão da cozinha */
   aoPedido: (comandaId: string, mesa: number | null) => void;
@@ -101,6 +104,8 @@ export function criarRotasCliente(o: OpcoesCliente): (req: IncomingMessage, meto
   }
 
   return async (req, metodo, caminho) => {
+    // antes de tudo: nem pedido, nem leitura com `?m=` (que pode gravar o token de uma mesa nova)
+    if (o.restaurando?.()) throw new ErroAcesso(503, MSG_RESTAURANDO);
     const ip = req.socket.remoteAddress ?? '?';
     const status = /^\/api\/cliente\/pedido\/([^/]+)$/.exec(caminho);
 

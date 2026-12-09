@@ -184,7 +184,7 @@ const PAGINA_SEM_PAINEL = `<!doctype html><html lang="pt-BR"><head><meta charset
 
 const PAGINA_SEM_CARDAPIO = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
-<body style="font-family:sans-serif;padding:24px"><p>Cardápio ainda não instalado.</p></body></html>`;
+<body><p>Cardápio ainda não instalado.</p></body></html>`;
 
 /** Só o próprio servidor: scripts, estilos e imagens (as fotos vêm daqui, e `data:` para ícones embutidos). */
 const CSP_CARDAPIO = "default-src 'self'; img-src 'self' data:";
@@ -403,7 +403,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
 
   // ---- rotas do cliente (separadas da API da equipe: nunca usam sessão nem aparelho) ----
   const rotasCliente = criarRotasCliente({
-    db, lojaId, agora, lerCorpo,
+    db, lojaId, agora, lerCorpo, ...(o.restaurando ? { restaurando: o.restaurando } : {}),
     aoPedido: (comandaId, mesa) => {
       avisar([comandaId]);
       if (mesa !== null) avisar({ tipo: 'pedido_qr', mesa });
@@ -523,7 +523,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' }, csp);
     res.writeHead(200, {
       'content-type': TIPOS[extname(arquivo).toLowerCase()] ?? 'application/octet-stream',
-      'cache-control': extname(arquivo) === '.html' ? 'no-cache' : 'public, max-age=3600', ...csp,
+      'cache-control': extname(arquivo) === '.html' ? 'no-cache' : 'public, max-age=3600',
+      'x-content-type-options': 'nosniff', ...csp,
     });
     res.end(metodo === 'HEAD' ? undefined : readFileSync(arquivo));
   }

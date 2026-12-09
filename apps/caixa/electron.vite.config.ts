@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 
 /**
  * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom) , `out/painel` (em /painel/) e `out/cardapio` (em /cardapio/), em dev e no
- * app empacotado. A cada build do main copia `apps/garcom/dist` e `apps/painel/dist`; sem o build, a pasta some e o
+ * app empacotado. A cada build do main copia `apps/garcom/dist`, `apps/painel/dist` e `apps/cardapio/dist`; sem o build, a pasta some e o
  * servidor mostra a página provisória.
  */
 function copiarApps() {

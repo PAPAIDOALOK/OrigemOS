@@ -9,6 +9,7 @@ import {
   type SqlDriver,
 } from '@origem/db';
 import { aprovarAparelho } from '../src/main/acesso';
+import { MSG_RESTAURANDO } from '../src/shared/api';
 import { removerFoto, salvarFoto, temFoto } from '../src/main/fotos';
 import { iniciarServidor, type ServidorLoja } from '../src/main/servidor';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
@@ -30,11 +31,12 @@ let base: string;
 let agora: number;
 let pasta: string;
 let avisos: string[][];
+let restaurando = false;
 
 async function subir(extra: { pastaCardapio?: string } = {}): Promise<void> {
   srv = await iniciarServidor({
     db, lojaId: 'origem', porta: 0, pastaGarcom: join(tmpdir(), 'origem-garcom-inexistente'), host: '127.0.0.1', agora: () => agora,
-    pastaFotos: join(pasta, 'fotos'), ...extra, aoMudar: (ids) => avisos.push(ids),
+    pastaFotos: join(pasta, 'fotos'), restaurando: () => restaurando, ...extra, aoMudar: (ids) => avisos.push(ids),
   });
   base = `http://127.0.0.1:${new URL(srv.endereco).port}`;
 }
@@ -60,11 +62,17 @@ const pedido = (extra: Record<string, unknown> = {}) => ({
 beforeEach(async () => {
   db = driverNodeSqlite(':memory:');
   migrar(db);
+  repo.salvarInsumo(db, {
+    id: 'cerveja', lojaId: 'origem', nome: 'Cerveja', unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [],
+    estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z', custoCentavos: 777,
+  } as never);
   repo.salvarProduto(db, produto());
+  repo.salvarProduto(db, produto({ id: 'cerva', nome: 'Cerva', ficha: { fixos: [{ insumoId: 'cerveja', quantidade: 1 }], grupos: [] } }));
   salvarMesa(db, { id: 'm1', lojaId: 'origem', numero: 7, nome: null, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' });
   semearPessoas(db);
   agora = T0;
   avisos = [];
+  restaurando = false;
   pasta = mkdtempSync(join(tmpdir(), 'origem-cliente-'));
   await subir();
 });
@@ -83,6 +91,7 @@ describe('cardápio do cliente', () => {
     expect(aberto.json.cardapio.departamentos.length).toBeGreaterThan(0);
     const texto = JSON.stringify(aberto.json);
     expect(texto).not.toMatch(/custo/i);
+    expect(texto).not.toContain('777'); // o custo do insumo do fixture
     expect(texto).not.toContain('ana');
     expect(texto).not.toContain('pin');
   });
@@ -122,6 +131,7 @@ describe('pedido do cliente', () => {
     const s = await chamar('GET', `/api/cliente/pedido/${p.pedidoId}`);
     expect(s.status).toBe(200);
     expect(s.json).toMatchObject({ status: 'recebido', itens: [{ nome: 'Lata', quantidade: 1 }] });
+    expect(JSON.stringify(s.json)).not.toMatch(/custo|777/i);
     // repetir o mesmo pedido não duplica nem avisa de novo
     const outra = await chamar('POST', '/api/cliente/pedido', p);
     expect(outra.status).toBe(200);
@@ -205,9 +215,37 @@ describe('pedido do cliente', () => {
   });
 });
 
+describe('reinstalação em andamento (restaurando)', () => {
+  it('o POST é 503 e não grava nenhum evento', async () => {
+    abrirCaixa();
+    const antes = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos')!.n;
+    restaurando = true;
+    const r = await chamar('POST', '/api/cliente/pedido', pedido());
+    expect(r).toMatchObject({ status: 503, json: { erro: MSG_RESTAURANDO } });
+    expect(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM eventos')!.n).toBe(antes);
+    expect(avisos).toHaveLength(0);
+  });
+
+  it('o GET com ?m= é 503 e não cria token de mesa; o cardápio e o status também', async () => {
+    restaurando = true;
+    const r = await chamar('GET', '/api/cliente/cardapio?m=qualquer');
+    expect(r).toMatchObject({ status: 503, json: { erro: MSG_RESTAURANDO } });
+    expect((await chamar('GET', '/api/cliente/cardapio')).status).toBe(503);
+    expect((await chamar('GET', '/api/cliente/pedido/abcdefgh12')).status).toBe(503);
+    expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'tokens_mesas_definidos'")!.n).toBe(0);
+    restaurando = false;
+    expect((await chamar('GET', '/api/cliente/cardapio')).status).toBe(200);
+  });
+});
+
 describe('isolamento do cliente', () => {
   it('as rotas da equipe seguem exigindo o garçom (401/403) e o cliente não entra por elas', async () => {
-    for (const rota of ['/api/comandas', '/api/dados', '/api/painel']) {
+    const ap = await (await fetch(`${base}/api/aparelho`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"nome":"Cel"}' })).json() as { aparelhoId: string; token: string };
+    aprovarAparelho(db, 'origem', ap.aparelhoId, 'Cel');
+    const semLogin = await fetch(`${base}/api/comandas`, { headers: { 'x-aparelho': `${ap.aparelhoId}:${ap.token}` } });
+    expect(semLogin.status).toBe(401);
+    expect((await chamar('GET', '/api/comandas')).status).toBe(403);
+    for (const rota of ['/api/dados', '/api/painel']) {
       const r = await chamar('GET', rota);
       expect([401, 403]).toContain(r.status);
     }
