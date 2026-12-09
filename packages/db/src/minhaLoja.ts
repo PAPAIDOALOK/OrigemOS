@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   desempenhoDoBalcao, ErroComando, exigirCaixa, exigirGerente, listarCategorias, montarCardapio, montarEvento, nomeDaCategoria, pedeGerente,
   produtoCardapio, renomearNaOrganizacao, SEM_CATEGORIA, tirarDaOrganizacao, validarOrganizacao, validarParcial, vendasDoPeriodo,
@@ -50,14 +50,17 @@ function tokensGravados(db: SqlDriver, lojaId: string): Map<string, string> {
   return mapa;
 }
 
-/** "Trocar os QRs" (gerente): um token novo de 16 bytes para cada mesa ativa; os impressos deixam de valer. */
+/**
+ * "Trocar os QRs" (gerente): um token novo de 16 bytes para TODA mesa, ativa ou não (uma mesa desativada e reativada depois
+ * não pode voltar com o QR impresso antigo); os impressos deixam de valer.
+ */
 export function trocarTokensMesas(db: SqlDriver, t: { trocaId: string }, autor: Autor, ctx: Contexto): { jaExecutado: boolean } {
   exigirCaixa(autor);
   const gerente = exigirGerente(autor);
   return db.transaction(() => {
     const ja = jaExecutado(db, ctx, `tokens_mesas:${t.trocaId}`);
     if (!ja) {
-      const tokens = listarMesas(db, ctx.lojaId).filter((m) => m.ativo).map((m) => ({ mesaId: m.id, token: novoToken() }));
+      const tokens = listarMesas(db, ctx.lojaId).map((m) => ({ mesaId: m.id, token: novoToken() }));
       gravarEventos(db, [montarEvento(ctx, autor, null, null, { tipo: 'tokens_mesas_definidos', trocaId: t.trocaId, gerenteId: gerente.id, tokens })]);
     }
     return { jaExecutado: ja };
@@ -65,18 +68,18 @@ export function trocarTokensMesas(db: SqlDriver, t: { trocaId: string }, autor: 
 }
 
 /**
- * O token de cada mesa ativa (mesaId → token). Mesa nova, sem token, ganha um aqui na leitura (um evento gravado pelo
- * sistema), para o QR dela já valer.
+ * O token de cada mesa ativa (mesaId → token). Mesa nova, sem token, ganha um aqui na leitura (um evento do sistema, com o
+ * relógio e o aparelho de `ctx`), para o QR dela já valer. Quem lê pela rota do cliente é o servidor do caixa.
  */
-export function tokensDasMesas(db: SqlDriver, lojaId: string): Map<string, string> {
+export function tokensDasMesas(db: SqlDriver, lojaId: string, ctx: Contexto): Map<string, string> {
   return db.transaction(() => {
     const gravados = tokensGravados(db, lojaId);
     const ativas = listarMesas(db, lojaId).filter((m) => m.ativo);
     const faltam = ativas.filter((m) => !gravados.has(m.id)).map((m) => ({ mesaId: m.id, token: novoToken() }));
     if (faltam.length > 0) {
       const evento: Evento = {
-        id: randomUUID(), lojaId, comandaId: null, sessaoId: null, pessoaId: 'sistema', aparelho: 'caixa', criadoEm: new Date().toISOString(),
-        tipo: 'tokens_mesas_definidos', trocaId: `auto:${randomUUID()}`, gerenteId: null, tokens: faltam,
+        id: ctx.novoId(), lojaId, comandaId: null, sessaoId: null, pessoaId: 'sistema', aparelho: ctx.aparelho, criadoEm: ctx.agora,
+        tipo: 'tokens_mesas_definidos', trocaId: `auto:${ctx.novoId()}`, gerenteId: null, tokens: faltam,
       };
       gravarEventos(db, [evento]);
       for (const t of faltam) gravados.set(t.mesaId, t.token);
@@ -86,11 +89,11 @@ export function tokensDasMesas(db: SqlDriver, lojaId: string): Map<string, strin
 }
 
 /** A mesa de um token (comparado com `timingSafeEqual`, sem parar no primeiro acerto), ou null se não vale. */
-export function mesaDoToken(db: SqlDriver, lojaId: string, token: string): string | null {
+export function mesaDoToken(db: SqlDriver, lojaId: string, token: string, ctx: Contexto): string | null {
   if (typeof token !== 'string' || token.length === 0 || token.length > 64) return null;
   const visto = Buffer.from(token);
   let achada: string | null = null;
-  for (const [mesaId, t] of tokensDasMesas(db, lojaId)) {
+  for (const [mesaId, t] of tokensDasMesas(db, lojaId, ctx)) {
     const esperado = Buffer.from(t);
     if (esperado.length === visto.length && timingSafeEqual(esperado, visto)) achada = mesaId;
   }
@@ -248,26 +251,36 @@ export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao', 
   const visibilidade = visibilidadeDaLoja(db, lojaId);
   const visivel = (p: Produto) => noCardapioDoBalcao(db, lojaId, p, visibilidade);
 
+  // 1) o que cada produto do cardápio tem em estoque (pela regra do PDV, com o estoque lido uma vez)
+  const visiveis = todos.filter(visivel);
+  const esgotados = new Map(visiveis.map((p) => [p.id, esgotadoNoCardapio(db, lojaId, p, 1, saldos, {}, base)]));
+  // 2) combinação: precisa de `partes` sabores que o cliente possa escolher (ativos, ligados no balcão e com estoque);
+  //    sem eles o produto todo está esgotado
+  for (const p of visiveis) {
+    const c = p.ficha.combinacao;
+    if (!c) continue;
+    const escolhiveis = visiveis.filter((s) => !s.combo && !s.ficha.combinacao && c.categorias.includes(s.categoria) && !esgotados.get(s.id)).length;
+    if (escolhiveis < c.partes) esgotados.set(p.id, true);
+  }
   const listados: ProdutoCardapio[] = [];
-  for (const p of todos) {
-    if (!visivel(p)) continue;
-    const esgotado = esgotadoNoCardapio(db, lojaId, p, 1, saldos, {}, base);
+  for (const p of visiveis) {
+    const esgotado = esgotados.get(p.id)!;
     if (esgotado && !mostrarEsgotados) continue;
     listados.push(produtoCardapio(p, nomes, regras, agora, { esgotado, temFoto: comFoto.has(p.id) }));
   }
 
-  // o que a sequência de escolhas precisa e o cardápio não lista (os de dentro dos combos e os sabores das combinações)
+  // As partes FIXAS de um combo vêm sempre junto, mesmo desligadas no balcão ou inativas (o combo é que está no cardápio):
+  // entram em `componentes` só para a sequência de escolhas ler as opções delas, nunca como produto à venda; sem estoque
+  // de uma parte, o combo todo fica esgotado (`daParaMontar`). Os sabores de uma combinação são ESCOLHAS: só os que o
+  // cliente pode pedir (já estão em `listados`, com `esgotado` marcado quando "Mostrar esgotados" está ligado).
   const noCardapio = new Set(listados.map((p) => p.id));
   const porId = new Map(todos.map((p) => [p.id, p]));
-  const precisa = new Set<string>();
-  for (const l of listados) {
-    for (const c of l.escolhas?.combo?.componentes ?? []) precisa.add(c.produtoId);
-    const comb = l.escolhas?.combinacao;
-    if (comb) for (const s of todos) if (s.ativo && !s.ficha.porQuilo && !s.combo && !s.ficha.combinacao && comb.categorias.includes(s.categoria)) precisa.add(s.id);
-  }
-  const componentes = [...precisa].filter((id) => !noCardapio.has(id)).flatMap((id) => {
+  const fixas = new Set<string>();
+  for (const l of listados) for (const c of l.escolhas?.combo?.componentes ?? []) fixas.add(c.produtoId);
+  const componentes = [...fixas].filter((id) => !noCardapio.has(id)).flatMap((id) => {
     const p = porId.get(id);
-    return p && !p.ficha.porQuilo ? [produtoCardapio(p, nomes, regras, agora, { esgotado: false, temFoto: false })] : [];
+    return p && !p.ficha.porQuilo
+      ? [produtoCardapio(p, nomes, regras, agora, { esgotado: esgotadoNoCardapio(db, lojaId, p, 1, saldos, {}, base), temFoto: false })] : [];
   });
   return { departamentos: montarCardapio(listados, organizacaoDaLoja(db, lojaId)), componentes };
 }

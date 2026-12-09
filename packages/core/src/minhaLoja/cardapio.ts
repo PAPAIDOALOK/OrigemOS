@@ -37,8 +37,8 @@ export type DepartamentoCardapio = { nome: string; categorias: { nome: string; p
 export interface CardapioPublico {
   departamentos: DepartamentoCardapio[];
   /**
-   * Os produtos que o cardápio não lista mas a sequência de escolhas precisa (os de dentro de um combo e os sabores de
-   * uma combinação que estão fora do cardápio), pelo id. Só o necessário, sem esgotado nem foto.
+   * As partes fixas de um combo que o cardápio não lista (inativas ou desligadas no balcão), pelo id: só para a sequência
+   * de escolhas ler as opções delas, nunca à venda. Os sabores de uma combinação são escolhas e só vêm em `departamentos`.
    */
   componentes: ProdutoCardapio[];
 }

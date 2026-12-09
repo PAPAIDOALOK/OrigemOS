@@ -126,39 +126,56 @@ describe('horário do balcão no pedido do cliente', () => {
 
 describe('QRs das mesas', () => {
   it('trocar pede o gerente, dá 16 bytes base64url a cada mesa ativa e o token antigo deixa de valer', () => {
-    const antes = tokensDasMesas(db, 'L1');
+    const antes = tokensDasMesas(db, 'L1', ctx());
     expect([...antes.keys()]).toEqual(['m4', 'm5']);
     const velho = antes.get('m4')!;
-    expect(mesaDoToken(db, 'L1', velho)).toBe('m4');
+    expect(mesaDoToken(db, 'L1', velho, ctx())).toBe('m4');
 
     expect(erro(() => trocarTokensMesas(db, { trocaId: 't1' }, caixa, ctx()))).toBe('Precisa do PIN de um gerente');
-    expect(tokensDasMesas(db, 'L1').get('m4')).toBe(velho);
+    expect(tokensDasMesas(db, 'L1', ctx()).get('m4')).toBe(velho);
 
     trocarTokensMesas(db, { trocaId: 't1' }, caixaGerente, ctx());
-    const depois = tokensDasMesas(db, 'L1');
+    const depois = tokensDasMesas(db, 'L1', ctx());
     for (const t of depois.values()) {
       expect(t).toMatch(/^[A-Za-z0-9_-]{22}$/);
       expect(Buffer.from(t, 'base64url')).toHaveLength(16);
     }
     expect(depois.get('m4')).not.toBe(velho);
-    expect(mesaDoToken(db, 'L1', velho)).toBeNull();
-    expect(mesaDoToken(db, 'L1', depois.get('m5')!)).toBe('m5');
+    expect(mesaDoToken(db, 'L1', velho, ctx())).toBeNull();
+    expect(mesaDoToken(db, 'L1', depois.get('m5')!, ctx())).toBe('m5');
 
     // repetir a troca não gira de novo
     expect(trocarTokensMesas(db, { trocaId: 't1' }, caixaGerente, ctx()).jaExecutado).toBe(true);
-    expect(tokensDasMesas(db, 'L1').get('m4')).toBe(depois.get('m4'));
+    expect(tokensDasMesas(db, 'L1', ctx()).get('m4')).toBe(depois.get('m4'));
+  });
+
+  it('trocar gira também as mesas desativadas: reativada depois, o QR impresso antigo não volta a valer', () => {
+    const antigo = tokensDasMesas(db, 'L1', ctx()).get('m5')!;
+    salvarMesa(db, { id: 'm5', lojaId: 'L1', numero: 5, nome: null, ativo: false, atualizadoEm: AGORA });
+    trocarTokensMesas(db, { trocaId: 't2' }, caixaGerente, ctx());
+    salvarMesa(db, { id: 'm5', lojaId: 'L1', numero: 5, nome: null, ativo: true, atualizadoEm: AGORA });
+    const novo = tokensDasMesas(db, 'L1', ctx()).get('m5')!;
+    expect(novo).not.toBe(antigo);
+    expect(mesaDoToken(db, 'L1', antigo, ctx())).toBeNull();
+    expect(mesaDoToken(db, 'L1', novo, ctx())).toBe('m5');
+  });
+
+  it('o evento de mesa nova usa o relógio e o aparelho do contexto', () => {
+    tokensDasMesas(db, 'L1', ctx('2026-12-09T22:00:00Z'));
+    const e = db.get<{ criado_em: string; aparelho: string }>("SELECT criado_em, aparelho FROM eventos WHERE tipo = 'tokens_mesas_definidos'")!;
+    expect(e).toEqual({ criado_em: '2026-12-09T22:00:00Z', aparelho: 'caixa-1' });
   });
 
   it('mesa nova ganha um token na leitura (sem trocar os outros); mesa desativada sai; lixo não vale', () => {
-    const antes = tokensDasMesas(db, 'L1');
+    const antes = tokensDasMesas(db, 'L1', ctx());
     salvarMesa(db, { id: 'm6', lojaId: 'L1', numero: 6, nome: null, ativo: true, atualizadoEm: AGORA });
-    const depois = tokensDasMesas(db, 'L1');
+    const depois = tokensDasMesas(db, 'L1', ctx());
     expect(depois.get('m4')).toBe(antes.get('m4'));
     expect(depois.get('m6')).toMatch(/^[A-Za-z0-9_-]{22}$/);
-    expect(tokensDasMesas(db, 'L1').get('m6')).toBe(depois.get('m6'));
+    expect(tokensDasMesas(db, 'L1', ctx()).get('m6')).toBe(depois.get('m6'));
     salvarMesa(db, { id: 'm5', lojaId: 'L1', numero: 5, nome: null, ativo: false, atualizadoEm: AGORA });
-    expect(mesaDoToken(db, 'L1', antes.get('m5')!)).toBeNull();
-    for (const ruim of ['', 'x', 'a'.repeat(200), undefined as unknown as string]) expect(mesaDoToken(db, 'L1', ruim)).toBeNull();
+    expect(mesaDoToken(db, 'L1', antes.get('m5')!, ctx())).toBeNull();
+    for (const ruim of ['', 'x', 'a'.repeat(200), undefined as unknown as string]) expect(mesaDoToken(db, 'L1', ruim, ctx())).toBeNull();
   });
 });
 
@@ -253,6 +270,84 @@ describe('cardapioPublico', () => {
     const c = todos();
     expect(c.componentes.map((x) => x.id)).toEqual(['p-cerveja']);
     expect(lista().find((p) => p.id === 'p-combo')?.escolhas?.combo?.componentes).toEqual([{ produtoId: 'p-batata', quantidade: 1 }, { produtoId: 'p-cerveja', quantidade: 2 }]);
+  });
+});
+
+describe('combinação e combo no cardápio', () => {
+  const lista = () => cardapioPublico(db, 'L1', 'balcao', AGORA);
+  const ids = () => lista().departamentos.flatMap((d) => d.categorias.flatMap((c) => c.produtos.map((p) => p.id)));
+  const sabor = (id: string, preco: number, over: Partial<Produto> = {}) => {
+    repo.salvarInsumo(db, insumo({ id: `i-${id}`, nome: id }));
+    repo.inserirMovimentos(db, [{ id: `e-${id}`, lojaId: 'L1', insumoId: `i-${id}`, parte: 'principal', quantidade: 5, tipo: 'entrada', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 't', aparelho: 'c', criadoEm: AGORA }]);
+    repo.salvarProduto(db, produto({ id, nome: id, categoria: 'Sabores', precoCentavos: preco, codigo: null, ficha: { fixos: [{ insumoId: `i-${id}`, quantidade: 1 }], grupos: [] }, ...over }));
+  };
+  const zerar = (id: string) => repo.inserirMovimentos(db, [{ id: `z-${id}`, lojaId: 'L1', insumoId: `i-${id}`, parte: 'principal', quantidade: -5, tipo: 'perda', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 't', aparelho: 'c', criadoEm: AGORA }]);
+  const meio = (partes: 2 | 3 = 2) => repo.salvarProduto(db, produto({
+    id: 'p-meio', nome: 'Meio a meio', categoria: 'Pizzas', precoCentavos: 0, codigo: null,
+    ficha: { fixos: [], grupos: [], combinacao: { categorias: ['Sabores'], partes, preco: 'mais_cara', utensilios: [] } },
+  }));
+  const meioNoCardapio = () => lista().departamentos.flatMap((d) => d.categorias.flatMap((c) => c.produtos)).find((p) => p.id === 'p-meio')!;
+  const pedirMeio = (sabores: string[]) => receber(pedido({ itens: [{ produtoId: 'p-meio', quantidade: 1, sabores }], totalVistoCentavos: 9000 }));
+
+  beforeEach(() => { sabor('s1', 2000); sabor('s2', 2500); sabor('s3', 3000); meio(); });
+
+  it('o sabor desligado no balcão ou inativo sai do cardápio e dos componentes', () => {
+    expect(ids()).toEqual(expect.arrayContaining(['s1', 's2', 's3']));
+    definirVisibilidade(db, { visId: 'v', produtoId: 's3', balcao: false }, caixa, ctx());
+    repo.salvarProduto(db, produto({ id: 's2', nome: 's2', categoria: 'Sabores', ativo: false, ficha: { fixos: [], grupos: [] } }));
+    const c = lista();
+    expect(ids()).not.toContain('s3');
+    expect(ids()).not.toContain('s2');
+    expect(c.componentes.map((x) => x.id)).not.toContain('s3');
+    expect(c.componentes.map((x) => x.id)).not.toContain('s2');
+    // sobrou um só sabor para duas partes: o meio a meio esgota
+    expect(meioNoCardapio().esgotado).toBe(true);
+  });
+
+  it('sabor esgotado: marcado quando "Mostrar esgotados" está ligado, fora quando desligado; faltando sabores o produto esgota', () => {
+    zerar('s3');
+    expect(lista().departamentos.flatMap((d) => d.categorias.flatMap((c) => c.produtos)).find((p) => p.id === 's3')?.esgotado).toBe(true);
+    expect(meioNoCardapio().esgotado).toBe(false); // s1 e s2 bastam para duas partes
+    zerar('s2');
+    expect(meioNoCardapio().esgotado).toBe(true); // só o s1 sobrou
+    configurarMinhaLoja(db, { configId: 'e', parcial: { online: { mostrarEsgotados: false } } }, caixa, ctx());
+    expect(ids()).toContain('s1');
+    expect(ids()).not.toContain('s2');
+    expect(ids()).not.toContain('s3');
+    expect(ids()).not.toContain('p-meio');
+  });
+
+  it('o combo leva as partes fixas mesmo desligadas ou inativas, sem listá-las à venda; sem estoque de uma parte o combo esgota', () => {
+    definirVisibilidade(db, { visId: 'v', produtoId: 's1', balcao: false }, caixa, ctx());
+    repo.salvarProduto(db, produto({ id: 's2', nome: 's2', categoria: 'Sabores', ativo: false, ficha: { fixos: [{ insumoId: 'i-s2', quantidade: 1 }], grupos: [] } }));
+    repo.salvarProduto(db, produto({
+      id: 'p-combo', nome: 'Combo', categoria: 'Combos', precoCentavos: 4000, codigo: null, ficha: { fixos: [], grupos: [] },
+      combo: { componentes: [{ produtoId: 's1', quantidade: 1 }, { produtoId: 's2', quantidade: 1 }], utensilios: [] },
+    }));
+    const c = lista();
+    expect(ids()).toContain('p-combo');
+    expect(ids()).not.toContain('s1');
+    expect(c.componentes.map((x) => x.id).sort()).toEqual(['s1', 's2']);
+    expect(c.departamentos.flatMap((d) => d.categorias.flatMap((x) => x.produtos)).find((p) => p.id === 'p-combo')?.esgotado).toBe(false);
+    zerar('s1');
+    expect(lista().departamentos.flatMap((d) => d.categorias.flatMap((x) => x.produtos)).find((p) => p.id === 'p-combo')?.esgotado).toBe(true);
+  });
+
+  it('pedir meio a meio com sabor desligado ou inativo é recusado, e nada é gravado', () => {
+    definirVisibilidade(db, { visId: 'v', produtoId: 's3', balcao: false }, caixa, ctx());
+    expect(erro(() => pedirMeio(['s1', 's3']))).toBe('s3 não está no cardápio');
+    repo.salvarProduto(db, produto({ id: 's2', nome: 's2', categoria: 'Sabores', ativo: false, ficha: { fixos: [], grupos: [] } }));
+    expect(erro(() => pedirMeio(['s1', 's2']))).toBe('s2 não está no cardápio');
+    expect(erro(() => pedirMeio(['s1', 'nao-existe']))).toBe('Este produto não está no cardápio');
+    expect(contar('eventos', "tipo IN ('comanda_aberta', 'itens_lancados')")).toBe(0);
+  });
+
+  it('pedir meio a meio com sabor esgotado é recusado ("X acabou"), e o mesmo vale para a mesa', () => {
+    zerar('s3');
+    expect(erro(() => pedirMeio(['s1', 's3']))).toBe('s3 acabou: tire da sacola');
+    expect(erro(() => receber(pedido({ nome: undefined, itens: [{ produtoId: 'p-meio', quantidade: 1, sabores: ['s3', 's1'] }], totalVistoCentavos: 9000 }), { tipo: 'mesa', mesaId: 'm4' }))).toBe('s3 acabou: tire da sacola');
+    expect(contar('eventos', "tipo IN ('comanda_aberta', 'itens_lancados')")).toBe(0);
+    expect(pedirMeio(['s1', 's2']).jaExecutado).toBe(false);
   });
 });
 

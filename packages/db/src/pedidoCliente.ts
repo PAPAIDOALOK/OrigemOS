@@ -6,7 +6,7 @@ import {
   comandasAbertas, contaComanda, eventosDaComanda, executarComando, jaExecutado, lerComanda, sessaoAberta,
 } from './comandas';
 import type { SqlDriver } from './driver';
-import { minhaLojaDaLoja, visibilidadeDoProduto, type Visibilidade } from './minhaLojaLeitura';
+import { minhaLojaDaLoja, visibilidadeDaLoja, visibilidadeDoProduto, type Visibilidade } from './minhaLojaLeitura';
 import { listarMesas } from './pessoas';
 import { repo } from './repo';
 
@@ -175,10 +175,21 @@ export function receberPedidoCliente(
     const noCardapio = alvo.tipo === 'balcao' ? noCardapioDoBalcao : noCardapioDaMesa;
     const porProduto = new Map<string, number>();
     for (const i of p.itens) porProduto.set(i.produtoId, (porProduto.get(i.produtoId) ?? 0) + i.quantidade);
+    // o produto e os sabores que o cliente escolheu (as partes de um combo são fixas: o `lancar` confere que são as do combo)
+    const visibilidades = visibilidadeDaLoja(db, lojaId);
+    const foraDoCardapio = (id: string): Produto | undefined => {
+      const x = produtos.get(id);
+      if (!x || !noCardapio(db, lojaId, x, visibilidades)) throw new ErroComando(`${x?.nome ?? 'Este produto'} não está no cardápio`);
+      return x;
+    };
     for (const i of p.itens) {
-      const produto = produtos.get(i.produtoId);
-      if (!produto || !noCardapio(db, lojaId, produto)) {
-        throw new ErroComando(`${produto?.nome ?? 'Este produto'} não está no cardápio`);
+      foraDoCardapio(i.produtoId);
+      for (const s of new Set(i.sabores ?? [])) foraDoCardapio(s);
+    }
+    for (const i of p.itens) {
+      for (const s of new Set(i.sabores ?? [])) {
+        const sabor = produtos.get(s)!;
+        if (esgotadoNoCardapio(db, lojaId, sabor, 1, saldos, {}, base)) throw new ErroComando(`${sabor.nome} acabou: tire da sacola`);
       }
     }
     for (const i of p.itens) {
