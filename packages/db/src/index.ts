@@ -13,3 +13,4 @@ export * from './codigos';
 export * from './balancas';
 export * from './financeiro';
 export * from './relatorios';
+export * from './pedidoCliente';

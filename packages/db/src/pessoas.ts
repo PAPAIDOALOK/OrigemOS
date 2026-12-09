@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { ATACADO_PADRAO, FLUXO_PADRAO, fluxoValido, normalizarFluxo, type ConfigAtacado, type FluxoPedidos, type Mesa, type Pessoa } from '@origem/core';
+import { ATACADO_PADRAO, FLUXO_PADRAO, ID_CLIENTE_QR, fluxoValido, normalizarFluxo, type ConfigAtacado, type FluxoPedidos, type Mesa, type Pessoa } from '@origem/core';
 import type { SqlDriver } from './driver';
 
 export interface Impressora {
@@ -49,6 +49,8 @@ function donosDoPin(db: SqlDriver, lojaId: string, pin: string): LinhaPessoa[] {
 
 /** `pin`: 4 a 6 dígitos; `null` mantém o PIN atual. O PIN só é guardado como hash scrypt com sal aleatório. */
 export function salvarPessoa(db: SqlDriver, p: Pessoa, pin: string | null): void {
+  // o Cliente (QR) é uma pessoa fixa do código: nunca vira linha em pessoas (nem entra no caixa)
+  if (p.id === ID_CLIENTE_QR) throw new Error('Esse cadastro é reservado');
   if (pin !== null && !PIN_VALIDO.test(pin)) throw new Error('PIN deve ter de 4 a 6 números');
   db.transaction(() => {
     // o último gerente ativo não pode ser rebaixado nem desativado: ninguém mais conseguiria alterar cadastros

@@ -9,11 +9,15 @@ import { pesoPorValor } from '../balanca';
 import { MSG_PEDIDO_CANCELADO, NOME_STATUS, STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancado, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
-export type Origem = 'caixa' | 'celular';
+/** `cliente`: o celular do cliente pelo QR (só `abrir` e `lancar`; o resto é do caixa) */
+export type Origem = 'caixa' | 'celular' | 'cliente';
 
 export type Comando =
-  /** `nome`: comanda por nome (1 a 40 letras, aparado); dá para abrir só com ele, sem mesa nem cartão */
-  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string | null }
+  /**
+   * `nome`: comanda por nome (1 a 40 letras, aparado); dá para abrir só com ele, sem mesa nem cartão.
+   * `telefone`: só do cliente pelo QR (o `qr` do evento sai da origem, nunca do comando)
+   */
+  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string | null; telefone?: string | null }
   | { tipo: 'renomear'; comandaId: string; nome: string }
   | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancadoEntrada[] }
   | { tipo: 'cancelar_item'; comandaId: string; itemId: string; motivo: string }
@@ -73,7 +77,10 @@ type CampoBase = 'id' | 'lojaId' | 'comandaId' | 'sessaoId' | 'pessoaId' | 'apar
 export type Corpo = Evento extends infer E ? (E extends Evento ? Omit<E, CampoBase> : never) : never;
 type ItemTransferido = Extract<Evento, { tipo: 'itens_transferidos' }>['itens'][number];
 
-const SO_CAIXA = 'Só o caixa pode fazer isso';
+export const SO_CAIXA = 'Só o caixa pode fazer isso';
+export const MSG_TELEFONE = 'Confira o número do celular';
+/** O que o cliente pelo QR pode fazer; todo outro comando é do caixa (ou do garçom, onde já era). */
+const COMANDOS_DO_CLIENTE: readonly Comando['tipo'][] = ['abrir', 'lancar'];
 const PRECISA_GERENTE = 'Precisa do PIN de um gerente';
 
 export function exigirCaixa(autor: Autor): void {
@@ -135,11 +142,20 @@ export function exigirDevedor(d: Devedor | undefined | null): Devedor {
 export const MSG_NOME_COMANDA = 'O nome deve ter de 1 a 40 letras';
 
 /** Nome de comanda vindo do aparelho: aparado, de 1 a 40 letras e diferente do de outra comanda aberta. */
-function nomeValido(s: Situacao, nome: unknown, comandaId: string): string {
+function nomeValido(s: Situacao, nome: unknown, comandaId: string, repetidoVale = false): string {
   const limpo = typeof nome === 'string' ? nome.trim().replace(/\s+/g, ' ') : '';
   if (limpo.length < 1 || [...limpo].length > 40) throw new ErroComando(MSG_NOME_COMANDA);
   const dono = s.nomesAbertos?.get(chaveNomeComanda(limpo));
-  if (dono !== undefined && dono !== comandaId) throw new ErroComando('Já existe uma comanda aberta com esse nome');
+  if (!repetidoVale && dono !== undefined && dono !== comandaId) throw new ErroComando('Já existe uma comanda aberta com esse nome');
+  return limpo;
+}
+
+/** Celular do cliente: ausente ou vazio vira null; senão 8 a 20 caracteres de telefone (dígitos, + ( ) - e espaço). */
+function telefoneValido(t: unknown): string | null {
+  if (t === undefined || t === null) return null;
+  const limpo = typeof t === 'string' ? t.trim().replace(/\s+/g, ' ') : '';
+  if (limpo === '') return null;
+  if (!/^[0-9+()\- ]{8,20}$/.test(limpo)) throw new ErroComando(MSG_TELEFONE);
   return limpo;
 }
 
@@ -314,19 +330,30 @@ export function montarEvento(ctx: Contexto, autor: Autor, sessaoId: string | nul
 export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto): Evento[] {
   const evento = (comandaId: string | null, corpo: Corpo): Evento => montarEvento(ctx, autor, s.sessaoAberta, comandaId, corpo);
 
+  if (autor.origem === 'cliente' && !COMANDOS_DO_CLIENTE.includes(cmd.tipo)) throw new ErroComando(SO_CAIXA);
+
   switch (cmd.tipo) {
     case 'abrir': {
       const temNome = typeof cmd.nome === 'string' && cmd.nome.trim() !== '';
-      if (cmd.balcao) exigirCaixa(autor);
+      const doCliente = autor.origem === 'cliente';
+      if (doCliente) {
+        // balcão (com o nome) ou mesa, nunca os dois nem cartão; o nome repetido vale (o número da comanda separa)
+        if (cmd.cartao != null || Boolean(cmd.balcao) === (cmd.mesaId != null)) throw new ErroComando(SO_CAIXA);
+      } else if (cmd.balcao) exigirCaixa(autor);
       else if (cmd.mesaId == null && cmd.cartao == null && !temNome) throw new ErroComando('Informe a mesa, o cartão ou o nome');
       if (cmd.mesaId != null && !s.mesas.get(cmd.mesaId)) throw new ErroComando('Mesa não encontrada');
       if (cmd.cartao != null && s.abertasPorCartao.has(cmd.cartao)) {
         throw new ErroComando(`Cartão ${cmd.cartao} já está aberto`);
       }
-      const nome = temNome ? nomeValido(s, cmd.nome, cmd.comandaId) : null;
+      // a mesa do cliente não leva nome: quem pede é a mesa
+      const nome = doCliente && cmd.mesaId != null ? null
+        : temNome || (doCliente && cmd.balcao) ? nomeValido(s, cmd.nome, cmd.comandaId, doCliente) : null;
+      const telefone = doCliente ? telefoneValido(cmd.telefone) : null;
       return [evento(cmd.comandaId, {
         tipo: 'comanda_aberta', mesaId: cmd.mesaId, cartao: cmd.cartao, ...(cmd.balcao ? { balcao: true } : {}),
         ...(nome !== null ? { nome, numero: (s.maiorNumeroComanda ?? 0) + 1 } : {}),
+        ...(doCliente ? { qr: cmd.mesaId != null ? 'mesa' as const : 'balcao' as const } : {}),
+        ...(telefone !== null ? { telefone } : {}),
       })];
     }
 

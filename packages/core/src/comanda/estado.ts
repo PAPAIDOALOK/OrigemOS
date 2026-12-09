@@ -22,6 +22,10 @@ export interface EstadoComanda {
   nome: string | null;
   /** número sequencial da comanda aberta por nome (o "C: 24"); null nas outras */
   numeroNome: number | null;
+  /** aberta pelo cliente no celular (QR): do balcão ou da mesa; ausente nas outras */
+  qr?: 'balcao' | 'mesa';
+  /** o celular que o cliente deixou no pedido do QR; ausente se não deixou */
+  telefone?: string;
   /** instante do último pedido de conferência (o cliente pediu a conta); null se não pediu */
   contaPedidaEm: string | null;
   /** cliente vinculado à comanda; null sem cliente (e em comandas antigas) */
@@ -88,6 +92,7 @@ export function estadoComanda(eventos: Evento[]): EstadoComanda {
     situacao: 'aberta', abertaEm: abertura.criadoEm, abertaPor: abertura.pessoaId,
     nome: abertura.nome ?? null, numeroNome: abertura.numero ?? null, contaPedidaEm: null,
     fechadaNaSessao: null, clienteId: null, itens: [], pagamentos: [], final: null, descontos: [],
+    ...(abertura.qr ? { qr: abertura.qr } : {}), ...(abertura.telefone ? { telefone: abertura.telefone } : {}),
   };
   for (const e of eventos) {
     // destino: cada cópia do evento é autossuficiente (snapshot do item de origem)

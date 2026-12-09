@@ -76,7 +76,8 @@ export type Evento = {
   pessoaId: string; aparelho: string; criadoEm: string;
 } & (
   /** `nome`/`numero`: só na comanda aberta por nome (número sequencial da loja, o "C: 24"); ausentes em eventos antigos */
-  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string; numero?: number }
+  /** `qr`: aberta pelo cliente no celular (balcão ou mesa); `telefone`: o celular que ele deixou (só com `qr`) */
+  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string; numero?: number; qr?: 'balcao' | 'mesa'; telefone?: string }
   | { tipo: 'comanda_renomeada'; nome: string }
   /** a conferência da comanda foi pedida (o cliente pediu a conta) */
   | { tipo: 'conta_pedida' }
