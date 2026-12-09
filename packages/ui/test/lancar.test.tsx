@@ -578,4 +578,13 @@ describe('LancarItem: por quilo — revisão final', () => {
     await u.click(screen.getByRole('button', { name: 'Adicionar' }));
     await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
   });
+
+  it('permitirTrocar=false esconde o "Trocar produto"; por padrão ele aparece', async () => {
+    const aoLancar = vi.fn(async (_: ItemLancadoEntrada[]) => {});
+    render(<LancarItem produtos={[agua]} produtoInicial={agua} permitirTrocar={false} aoLancar={aoLancar} />);
+    expect(screen.queryByRole('button', { name: 'Trocar produto' })).toBeNull();
+    cleanup();
+    render(<LancarItem produtos={[agua]} produtoInicial={agua} aoLancar={aoLancar} />);
+    expect(screen.getByRole('button', { name: 'Trocar produto' })).toBeTruthy();
+  });
 });

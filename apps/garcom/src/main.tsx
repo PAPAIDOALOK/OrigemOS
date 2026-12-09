@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { criarCliente } from './cliente';
 import { criarFila } from './fila';
-import { instalarRandomUUID } from './uuid';
+import { instalarRandomUUID } from '@origem/ui';
 import './estilo.css';
 
 instalarRandomUUID();

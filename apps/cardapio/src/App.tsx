@@ -1,20 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { produtoDoCardapio, retratoDe, type ProdutoCardapio, type Produto } from '@origem/core';
 import type { ItemLancadoEntrada } from '@origem/core';
-import { itemSemEscolhas, LancarItem, reais, temEscolhas, textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from '@origem/ui';
+import { itemSemEscolhas, LancarItem, Logo, reais, temEscolhas, textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from '@origem/ui';
 import { Acompanhar, esquecerPedido, lembrarPedido, pedidoLembrado, type PedidoLembrado } from './Acompanhar';
 import { criarApi, ErroApi, type Buscar, type RespostaCardapio } from './api';
 import { Sacola, totalDaSacola, unidadesDaSacola, MAX_UNIDADES, type LinhaSacola } from './Sacola';
-
-function Logo({ className }: { className?: string }) {
-  return (
-    <svg className={`logo ${className ?? ''}`} viewBox="0 0 220 64" role="img" aria-label="Origem">
-      <circle cx="32" cy="32" r="27" className="logo-marca" />
-      <circle cx="32" cy="32" r="12" fill="none" stroke="#0a0a0a" strokeWidth="6" />
-      <text x="68" y="44"><tspan className="logo-escuro">orig</tspan><tspan className="logo-cor">em</tspan></text>
-    </svg>
-  );
-}
 
 const semAcento = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -214,9 +204,12 @@ export function App({ buscar, token }: { buscar?: Buscar; token?: string | null 
         {cabeca}
         <section className="folha">
           <button type="button" className="voltar" onClick={() => setAberto(null)}>Voltar ao cardápio</button>
-          <LancarItem key={aberto.id} imediato produtoInicial={porId.get(aberto.id)!} produtos={disponiveis} componentes={porId}
+          <LancarItem key={aberto.id} imediato permitirTrocar={false} produtoInicial={porId.get(aberto.id)!} produtos={disponiveis} componentes={porId}
             nomesInsumos={nomesInsumos}
-            aoLancar={async (itens) => { for (const i of itens) pôrNaSacola(aberto, i); setAberto(null); }} />
+            aoLancar={async (itens) => {
+              for (const i of itens) pôrNaSacola(todosCardapio.find((x) => x.id === i.produtoId) ?? aberto, i);
+              setAberto(null);
+            }} />
         </section>
       </main>
     );

@@ -57,6 +57,7 @@ h1, h2 { font-family: var(--fonte-titulo); }
 /* marca */
 .logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
 .logo-marca { fill: var(--cor); }
+.logo-furo { stroke: var(--cor-texto); }
 .logo-escuro { fill: var(--logo-escuro); }
 .logo-cor { fill: var(--vermelho); }
 

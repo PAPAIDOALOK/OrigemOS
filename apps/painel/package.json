@@ -12,6 +12,7 @@
     "@fontsource/inter": "^5.1.0",
     "@fontsource/montserrat": "^5.1.0",
     "@origem/core": "workspace:*",
+    "@origem/ui": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -106,6 +106,7 @@ describe('cardápio no celular', () => {
     const { user } = await abrir();
     await user.click(screen.getByRole('button', { name: 'Adicionar Caldo' }));
     expect(screen.getByText(/Tamanho \(escolha 1\)/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Trocar produto' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Voltar ao cardápio' }));
     await user.click(screen.getByRole('button', { name: 'Adicionar Pizza meio a meio' }));
     expect(screen.getAllByLabelText('Calabresa').length).toBeGreaterThan(0);

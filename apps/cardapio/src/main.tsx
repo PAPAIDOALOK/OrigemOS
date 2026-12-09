@@ -6,7 +6,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/montserrat/700.css';
 import '@fontsource/montserrat/800.css';
 import { App } from './App';
-import { instalarRandomUUID } from './uuid';
+import { instalarRandomUUID } from '@origem/ui';
 import './estilo.css';
 
 instalarRandomUUID();

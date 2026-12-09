@@ -51,6 +51,10 @@ body {
   font: 400 16px/1.5 var(--fonte);
   -webkit-font-smoothing: antialiased;
 }
+.logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
+.logo-marca { fill: var(--cor); }
+.logo-furo { stroke: var(--cor-texto); }
+.logo-escuro { fill: var(--logo-escuro); }
 .logo-cor { fill: var(--vermelho); }
 
 .app { max-width: 640px; margin: 0 auto; padding: 0 16px 120px; }
@@ -118,7 +122,6 @@ button.link, button.voltar { background: none; border: 0; color: var(--tinta); f
 
 /* sequência de escolhas (LancarItem, compartilhada com o garçom) */
 .folha { padding-top: 6px; }
-.folha .lancar-item > div > button:first-child { display: none; }
 .folha .lancar-item { display: grid; gap: 10px; }
 .folha fieldset { border: 1px solid var(--borda); border-radius: var(--raio-m); padding: 10px 12px; }
 .folha label { display: block; padding: 6px 0; }

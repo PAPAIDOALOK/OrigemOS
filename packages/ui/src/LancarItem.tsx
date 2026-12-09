@@ -132,7 +132,7 @@ const falta = (grupos: GrupoEscolha[], escolhas: Escolhas | undefined): GrupoEsc
  * repete os mesmos sabores em cada unidade.
  * Por quilo: "Quanto pesou?" (g ou kg, com o preço na hora), sem quantidade (sempre 1); não adiciona sem peso.
  */
-export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta, nomesInsumos }: {
+export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, imediato = false, produtoInicial = null, consulta, nomesInsumos, permitirTrocar = true }: {
   produtos: Produto[];
   /**
    * todos os produtos (inativos inclusive) para achar os de dentro do combo: um produto vendido só no combo pode estar
@@ -149,6 +149,8 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
   consulta?: string;
   /** nome de cada insumo (id → nome), para os botões "Sem Cebola" e o "sem Cebola" do carrinho; sem ele, o id */
   nomesInsumos?: Map<string, string>;
+  /** false: sem o botão "Trocar produto" (quem abre já num produto e não quer a lista de volta, como o cardápio do celular) */
+  permitirTrocar?: boolean;
 }) {
   const [prod, setProd] = useState<Produto | null>(produtoInicial);
   const [escolhas, setEscolhas] = useState<Escolhas>({});
@@ -250,7 +252,7 @@ export function LancarItem({ produtos, componentes, aoLancar, carrinhoInicial, i
     <div className="lancar-item">
       {prod ? (
         <div>
-          <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>
+          {permitirTrocar && <button type="button" style={BOTAO} onClick={() => setProd(null)}>Trocar produto</button>}
           <h3>{prod.nome}</h3>
           {/* a "linha de explicação" da combinação é a observação do card */}
           {combinacao?.explicacao && <p className="lancar-explicacao" style={{ margin: '0 0 8px', color: 'var(--apagado)' }}>{combinacao.explicacao}</p>}

@@ -8,3 +8,5 @@ export type { StatusMapa } from './MapaMesas';
 export { textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from './estilo';
 export { QuantoPesou, PESO_PEDE_CONFIRMACAO_GRAMAS, PESO_VAZIO, gramasDigitadas, precoDoQuilo, textoConfirmarPeso, textoDasGramas, textoPeso } from './QuantoPesou';
 export type { PesoDigitado, UnidadePeso } from './QuantoPesou';
+export { Logo } from './Logo';
+export { instalarRandomUUID } from './uuid';

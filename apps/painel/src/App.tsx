@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { formatarReais, type Pessoa } from '@origem/core';
+import { Logo } from '@origem/ui';
 import { ErroHttp, type Acesso, type Cliente, type FormaPagamento, type FormaRecebimento, type ResumoPainel } from './cliente';
 
 export const INTERVALO_MS = 10_000;
@@ -12,16 +13,6 @@ const FORMAS: [FormaPagamento, string][] = [
 ];
 
 // ---------- marca e tema ----------
-
-function Logo({ className }: { className?: string }) {
-  return (
-    <svg className={`logo ${className ?? ''}`} viewBox="0 0 220 64" role="img" aria-label="Origem">
-      <circle cx="32" cy="32" r="27" className="logo-marca" />
-      <circle cx="32" cy="32" r="12" fill="none" stroke="#0a0a0a" strokeWidth="6" />
-      <text x="68" y="44"><tspan className="logo-escuro">orig</tspan><tspan className="logo-cor">em</tspan></text>
-    </svg>
-  );
-}
 
 function BotaoTema() {
   const [escuro, setEscuro] = useState(() => document.documentElement.dataset['theme'] === 'dark');
