@@ -125,6 +125,7 @@ void app.whenReady().then(() => {
     },
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
+    pastaFotos: join(app.getPath('userData'), 'fotos'),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
     abrirExterno: (url) => shell.openExternal(url),

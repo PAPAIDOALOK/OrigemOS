@@ -1,6 +1,6 @@
 // Fotos dos produtos do cardápio: só o caixa tem os arquivos (`<pasta>/<produtoId>.jpg`), servidos em /cardapio/fotos/.
 // O renderer já entrega o JPG reduzido (até 800 px); aqui só se confere o tamanho e a assinatura antes de gravar.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const LIMITE_FOTO = 5 * 1024 * 1024;
@@ -35,4 +35,10 @@ export function temFoto(pasta: string, produtoId: string): boolean {
 /** O arquivo da foto, ou null (id fora do padrão ou sem foto). */
 export function arquivoDaFoto(pasta: string, produtoId: string): string | null {
   return temFoto(pasta, produtoId) ? join(pasta, `${produtoId}.jpg`) : null;
+}
+
+/** A foto como `data:image/jpeg;base64,...` para o renderer (a tela não lê arquivos), ou null se não tem. */
+export function fotoComoDataUrl(pasta: string, produtoId: string): string | null {
+  const arquivo = arquivoDaFoto(pasta, produtoId);
+  return arquivo === null ? null : `data:image/jpeg;base64,${readFileSync(arquivo).toString('base64')}`;
 }

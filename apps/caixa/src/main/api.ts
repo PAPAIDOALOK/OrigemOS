@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  balcaoAberto, FUSO_DA_LOJA, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -16,7 +16,8 @@ import {
   relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos, relatorioTaxas, definirTaxasMaquininha,
   relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, relatorioDre,
   catalogoDoDono, configDaMinhaLoja, configurarMinhaLoja as configurarNoBanco, definirVisibilidade as definirVisibilidadeNoBanco,
-  desempenhoBalcao as desempenhoBalcaoNoBanco, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
+  desempenhoBalcao as desempenhoBalcaoNoBanco, categoriasDaLoja as categoriasNoBanco, organizarCategorias as organizarNoBanco,
+  renomearCategoria as renomearNoBanco, apagarCategoria as apagarNoBanco, registrarFotoTrocada, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -32,6 +33,7 @@ import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
   type LeituraFeita,
 } from './leitorCelular';
+import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
 
@@ -90,6 +92,8 @@ export interface OpcoesApi {
   salvarPdf?: (html: string, nomeSugerido: string) => Promise<string | null>;
   /** fotografa o HTML (A4) em PNG e salva onde o dono escolher (o main injeta); o caminho ou null */
   salvarPng?: (html: string, nomeSugerido: string) => Promise<string | null>;
+  /** a pasta das fotos dos produtos (`userData/fotos`); sem ela, a Galeria diz que não dá para guardar */
+  pastaFotos?: string;
   /** o QR de um texto, como data URL (padrão: o pacote `qrcode`); os testes injetam um falso */
   qr?: (texto: string) => Promise<string>;
 }
@@ -701,6 +705,54 @@ export function criarApi(
       exigirOperador();
       const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
       return desempenhoBalcaoNoBanco(db, lojaId, de, ate);
+    },
+    async categoriasDaLoja() {
+      exigirOperador();
+      const { departamentos, vazias } = categoriasNoBanco(db, lojaId);
+      const produtos = repo.listarProdutos(db, lojaId).map((p) => ({ nome: p.nome, categoria: nomeDaCategoria(p.categoria) }));
+      return { departamentos, vazias, produtos };
+    },
+    async organizarCategorias(o) {
+      liberado();
+      organizarNoBanco(db, o, autor(), ctx());
+    },
+    async renomearCategoria(r) {
+      liberado();
+      return renomearNoBanco(db, r, autor(), ctx()).produtos;
+    },
+    async apagarCategorias(a, gerentePin) {
+      liberado();
+      const quem = autorGerente(gerentePin);
+      db.transaction(() => {
+        a.categorias.forEach((categoria, k) => apagarNoBanco(db, { categoria, comandoId: `${a.comandoId}:${k}` }, quem, ctx()));
+      });
+    },
+    async galeria() {
+      exigirOperador();
+      const pasta = opcoes.pastaFotos;
+      return repo.listarProdutos(db, lojaId).filter((p) => p.ativo)
+        .map((p) => ({ produtoId: p.id, nome: p.nome, categoria: nomeDaCategoria(p.categoria), temFoto: pasta !== undefined && temFoto(pasta, p.id) }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    },
+    async fotoDoProduto(produtoId) {
+      exigirOperador();
+      return opcoes.pastaFotos === undefined ? null : fotoComoDataUrl(opcoes.pastaFotos, produtoId);
+    },
+    async enviarFoto(f) {
+      liberado();
+      const quem = autor();
+      if (opcoes.pastaFotos === undefined) throw new Error('Não foi possível guardar a foto');
+      if (!repo.buscarProduto(db, lojaId, f.produtoId)) throw new Error('Produto não encontrado');
+      salvarFoto(opcoes.pastaFotos, f.produtoId, Buffer.from(f.bytes));
+      registrarFotoTrocada(db, { fotoId: f.fotoId, produtoId: f.produtoId, removida: false }, quem, ctx());
+    },
+    async removerFoto(f) {
+      liberado();
+      const quem = autor();
+      if (opcoes.pastaFotos === undefined) throw new Error('Não foi possível guardar a foto');
+      if (!repo.buscarProduto(db, lojaId, f.produtoId)) throw new Error('Produto não encontrado');
+      removerArquivoFoto(opcoes.pastaFotos, f.produtoId);
+      registrarFotoTrocada(db, { fotoId: f.fotoId, produtoId: f.produtoId, removida: true }, quem, ctx());
     },
     async pedidosBalcaoAbertos() { exigirOperador(); return pedidosBalcaoAbertosNoBanco(db, lojaId); },
     async abrirCardapioBalcao() {

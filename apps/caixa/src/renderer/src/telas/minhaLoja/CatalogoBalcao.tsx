@@ -4,6 +4,7 @@ import type { ItemCatalogoBalcao } from '../../../../shared/api';
 import { ErroTela } from '../comum';
 import { Traco, TRACOS, useRecarregar } from '../financeiro/pecas';
 import { Interruptor } from './pecas';
+import { QuadroFoto } from './useFoto';
 
 export const MSG_POR_PESO = 'Vendido por peso: só no caixa';
 const TODAS = '';
@@ -12,7 +13,7 @@ const norm = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').t
 /**
  * Catálogo do balcão: os produtos ativos, com a busca (nome ou código de barras), o filtro de categoria, `Ativos (N)` e
  * `Mostrar esgotados`. O interruptor "no cardápio" grava a visibilidade do balcão (padrão ligado); o produto por peso
- * nunca vai ao cardápio. A foto aparece com a Galeria (por ora, a inicial).
+ * nunca vai ao cardápio. A foto vem da Galeria de imagens (sem foto, a inicial).
  */
 export function CatalogoBalcao() {
   const [itens, setItens] = useState<ItemCatalogoBalcao[] | null>(null);
@@ -79,7 +80,7 @@ export function CatalogoBalcao() {
         <ul className="mloja-produtos">
           {visiveis.map((i) => (
             <li key={i.produtoId} className="mloja-produto">
-              <span className="mloja-foto" aria-hidden="true">{i.nome.trim().charAt(0).toUpperCase()}</span>
+              <QuadroFoto produtoId={i.produtoId} nome={i.nome} />
               <div className="mloja-produto-nome">
                 <strong>{i.nome}</strong>
                 <span className="mloja-apagado">{i.categoria}{i.esgotado ? ' · esgotado' : ''}</span>

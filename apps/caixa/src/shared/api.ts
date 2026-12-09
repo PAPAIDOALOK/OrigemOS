@@ -2,7 +2,7 @@
 import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
-  DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja,
+  DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja, DepartamentoListado,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
@@ -130,6 +130,14 @@ export interface MinhaLojaDados {
 }
 export interface QrMesa { mesaId: string; nome: string; url: string; qrDataUrl: string }
 export type ItemCatalogoBalcao = LinhaCatalogo;
+/** Minha loja › Categorias: os departamentos, quantas categorias estão vazias e os produtos (nome e categoria, ativos ou não). */
+export interface CategoriasDaLoja {
+  departamentos: DepartamentoListado[];
+  vazias: number;
+  produtos: { nome: string; categoria: string }[];
+}
+/** Minha loja › Galeria: um produto ativo e se ele tem foto no caixa. */
+export interface ItemGaleria { produtoId: string; nome: string; categoria: string; temFoto: boolean }
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
@@ -374,6 +382,22 @@ export interface ApiCaixa {
   desempenhoBalcao(p: PeriodoEscolhido): Promise<DesempenhoBalcao>;
   /** quantos pedidos do QR do balcão estão abertos agora (o "N no balcão" do menu) */
   pedidosBalcaoAbertos(): Promise<number>;
+  /** as categorias da loja em departamentos, com os produtos (para a busca e para a lista aberta) */
+  categoriasDaLoja(): Promise<CategoriasDaLoja>;
+  /** grava a ordem dos departamentos e das categorias e as categorias criadas vazias (operador); `orgId` é a chave de idempotência */
+  organizarCategorias(o: { orgId: string; departamentos: { nome: string; categorias: string[] }[]; vazias: string[] }): Promise<void>;
+  /** muda a categoria de todos os produtos dela (operador); devolve quantos produtos mudaram */
+  renomearCategoria(r: { de: string; para: string; comandoId: string }): Promise<number>;
+  /** apaga categorias vazias, só com o PIN de um gerente */
+  apagarCategorias(a: { categorias: string[]; comandoId: string }, gerentePin: string): Promise<void>;
+  /** os produtos ativos da Galeria de imagens, com `temFoto` */
+  galeria(): Promise<ItemGaleria[]>;
+  /** a foto do produto como data URL, ou null se não tem */
+  fotoDoProduto(produtoId: string): Promise<string | null>;
+  /** salva a foto (JPG já reduzido, até 5 MB) e registra a troca; `fotoId` é a chave de idempotência */
+  enviarFoto(f: { fotoId: string; produtoId: string; bytes: Uint8Array }): Promise<void>;
+  /** apaga a foto do produto e registra a remoção */
+  removerFoto(f: { fotoId: string; produtoId: string }): Promise<void>;
   /** abre o cardápio do balcão no navegador padrão */
   abrirCardapioBalcao(): Promise<void>;
   /** o cartaz A4 em PDF (salvo onde o dono escolher) e grava o endereço impresso; o caminho ou null */
@@ -405,6 +429,7 @@ export const NOMES_API = [
   'exportarPdfRelatorio', 'relatorioCentralDeCustos', 'relatorioDescontos', 'relatorioTaxas', 'definirTaxasMaquininha',
   'relatorioEstoqueParado', 'relatorioAjustes', 'relatorioConsumoInterno', 'relatorioDre',
   'minhaLoja', 'configurarMinhaLoja', 'qrsDasMesas', 'trocarQrsDasMesas', 'catalogoBalcao', 'definirVisibilidade', 'desempenhoBalcao',
+  'categoriasDaLoja', 'organizarCategorias', 'renomearCategoria', 'apagarCategorias', 'galeria', 'fotoDoProduto', 'enviarFoto', 'removerFoto',
   'pedidosBalcaoAbertos', 'abrirCardapioBalcao', 'imprimirCartaz', 'imprimirQrsDasMesas', 'baixarCartaz',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 

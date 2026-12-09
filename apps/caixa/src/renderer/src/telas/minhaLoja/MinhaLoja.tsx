@@ -4,6 +4,8 @@ import type { MinhaLojaDados } from '../../../../shared/api';
 import { ErroTela } from '../comum';
 import { Traco, useRecarregar } from '../financeiro/pecas';
 import { AbaBalcao } from './AbaBalcao';
+import { AbaCategorias } from './AbaCategorias';
+import { AbaGaleria } from './AbaGaleria';
 import { Aviso, Interruptor } from './pecas';
 import '../telas.css';
 import '../relatorios/relatorios.css';
@@ -24,7 +26,7 @@ const ICONE_ABA: Record<Aba, string> = {
 /**
  * Minha loja (print `Minha Loja.PNG`, na paleta do Origem): as pílulas Balcão · Loja online · Categorias · Galeria de
  * imagens e o interruptor `Ativar loja online` no canto. O interruptor abre o aviso e a escolha fica gravada; a aba Loja
- * online só aparece ligado. Esta tarefa traz a aba Balcão; as outras abas entram nas tarefas seguintes.
+ * online só aparece ligado. Abas prontas: Balcão, Categorias e Galeria de imagens; a Loja online entra na próxima etapa.
  */
 export function MinhaLoja() {
   const [aba, setAba] = useState<Aba>('Balcão');
@@ -76,6 +78,8 @@ export function MinhaLoja() {
       <ErroTela erro={erro} />
       {dados === null ? (!erro && <p className="rel-apagado">Carregando…</p>)
         : aba === 'Balcão' ? <AbaBalcao dados={dados} recarregar={recarregar} />
+        : aba === 'Categorias' ? <AbaCategorias />
+        : aba === 'Galeria de imagens' ? <AbaGaleria />
         : (
           <section className="em-construcao" aria-label={aba}>
             <h2>{aba}</h2>

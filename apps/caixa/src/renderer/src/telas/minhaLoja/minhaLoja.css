@@ -128,3 +128,52 @@
   .mloja-produto-no-cardapio, .mloja-por-peso { grid-column: 2 / -1; justify-content: flex-start; text-align: left; }
 }
 .tela.relatorios.minha-loja .mloja-filtros .rel-busca { width: min(380px, 100%); }
+
+/* fotos: a imagem no lugar da inicial */
+img.mloja-foto { object-fit: cover; background: var(--superficie-2); }
+
+/* categorias (print do 360giro) */
+.mloja-categorias { padding: 0; gap: 0; overflow: hidden; }
+.mloja-cat-topo { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--borda); }
+.mloja-cat-titulo { flex: 1 1 170px; min-width: 150px; }
+.mloja-cat-busca { flex: 2 1 260px; min-width: 0; max-width: 420px; }
+.tela.minha-loja .mloja-cat-botao { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; font-weight: 700; flex-shrink: 0; white-space: nowrap; }
+.mloja-cat-conta { color: var(--apagado); font-weight: 600; }
+.mloja-categorias > p, .mloja-categorias > .erro { margin: 12px 20px; }
+.mloja-cat-lista { display: flex; flex-direction: column; }
+.mloja-depto-titulo {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; cursor: grab;
+  background: var(--superficie-2); border-bottom: 1px solid var(--borda); font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.mloja-cat { border-bottom: 1px solid var(--borda); }
+.mloja-cat:last-child { border-bottom: 0; }
+.mloja-cat-linha { cursor: grab; }
+.tela.minha-loja button.mloja-cat-abrir {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 20px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  text-align: left; font-weight: 700;
+}
+.mloja-cat-abrir:hover { background: var(--superficie-2); }
+.mloja-cat-seta { display: inline-flex; color: var(--apagado); transition: transform 0.12s ease; }
+.mloja-cat-seta.aberta { transform: rotate(90deg); }
+.mloja-cat-seta .icone { width: 14px; height: 14px; }
+.mloja-cat-nome { flex: 1; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.mloja-cat-qtd { color: var(--apagado); font: 700 12px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.mloja-cat-aberta { display: flex; flex-direction: column; gap: 10px; padding: 4px 20px 14px 46px; }
+.mloja-cat-produtos { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.mloja-cat-produtos li.achado { color: var(--tinta); font-weight: 700; }
+.mloja-cat-acoes { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.mloja-cat-mover { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--apagado); }
+.mloja-cat-mover select { min-height: 34px; padding: 0 8px; border: 1px solid var(--borda-forte); border-radius: 6px; }
+
+/* galeria */
+.mloja-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.mloja-galeria-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); min-width: 0; }
+.mloja-galeria-foto {
+  display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover;
+  background: var(--superficie); color: var(--apagado); font: 800 40px var(--fonte-titulo);
+}
+.mloja-galeria-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; }
+.mloja-galeria-acoes { display: flex; gap: 8px; margin-top: 6px; }
+.mloja-galeria-acoes button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 8px; font-size: 13px; font-weight: 700; }
+.tela.minha-loja .mloja-cat-acoes button { min-height: 32px; padding: 0 14px; font-size: 13px; font-weight: 700; }
+.mloja-cat-busca input { text-overflow: ellipsis; }
