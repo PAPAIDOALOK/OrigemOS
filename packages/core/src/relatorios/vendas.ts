@@ -106,6 +106,8 @@ export interface VendaRelatorio {
   sessaoId: string | null;
   tipo: 'mesa' | 'comanda' | 'balcao';
   mesaId: string | null; cartao: number | null; nome: string | null; numeroNome: number | null; clienteId: string | null;
+  /** aberta pelo cliente no celular (QR do balcão ou da mesa); ausente nas outras */
+  qr?: 'balcao' | 'mesa';
   itens: ItemDaVenda[];
   unidades: number;
   totalCentavos: number; brutoCentavos: number; descontoCentavos: number; vendidoCentavos: number;
@@ -169,7 +171,7 @@ function vendaDe(eventos: readonly Evento[]): Omit<VendaRelatorio, 'numero'> | n
   return {
     comandaId: c.id, abertaEm: c.abertaEm, fechadaEm: fechamento.criadoEm, fechadaPor: fechamento.pessoaId,
     sessaoId: fechamento.sessaoId, tipo: tipoDa(c), mesaId: c.mesaId, cartao: c.cartao, nome: c.nome,
-    numeroNome: c.numeroNome, clienteId: c.clienteId, itens: lista, unidades: soma((i) => i.unidades),
+    numeroNome: c.numeroNome, clienteId: c.clienteId, ...(c.qr ? { qr: c.qr } : {}), itens: lista, unidades: soma((i) => i.unidades),
     totalCentavos: partilha.totalCentavos, brutoCentavos: soma((i) => i.brutoCentavos),
     descontoCentavos: soma((i) => i.descontoCentavos), vendidoCentavos: soma((i) => i.vendidoCentavos),
     consumoInternoCentavos: partilha.consumoCentavos,

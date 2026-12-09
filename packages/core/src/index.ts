@@ -23,3 +23,8 @@ export * from './financeiro';
 export * from './fabricoNaHora';
 export * from './balanca';
 export * from './relatorios';
+export * from './minhaLoja/horario';
+export * from './minhaLoja/config';
+export * from './minhaLoja/categorias';
+export * from './minhaLoja/cardapio';
+export * from './minhaLoja/desempenho';

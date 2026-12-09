@@ -14,3 +14,5 @@ export * from './balancas';
 export * from './financeiro';
 export * from './relatorios';
 export * from './pedidoCliente';
+export * from './minhaLojaLeitura';
+export * from './minhaLoja';

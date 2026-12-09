@@ -1,15 +1,17 @@
 import {
-  calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, daParaMontar, derivarPedidos, ErroComando, estadoComanda, ID_CLIENTE_QR, MSG_NOME_COMANDA,
+  balcaoAberto, calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, FUSO_DA_LOJA, MSG_BALCAO_FECHADO, daParaMontar, derivarPedidos, ErroComando, estadoComanda, ID_CLIENTE_QR, MSG_NOME_COMANDA,
   type Autor, type Comando, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo,
 } from '@origem/core';
 import {
   comandasAbertas, contaComanda, eventosDaComanda, executarComando, jaExecutado, lerComanda, sessaoAberta,
 } from './comandas';
 import type { SqlDriver } from './driver';
+import { minhaLojaDaLoja, visibilidadeDoProduto, type Visibilidade } from './minhaLojaLeitura';
 import { listarMesas } from './pessoas';
 import { repo } from './repo';
 
 export const MSG_CAIXA_FECHADO = 'O caixa está fechado agora';
+export { MSG_BALCAO_FECHADO };
 const MSG_PEDIDO_INVALIDO = 'Confira o pedido e tente de novo';
 
 /** O que o celular do cliente manda: nunca o preço (só o total que ele viu, para o caixa conferir). */
@@ -39,16 +41,17 @@ function vendavelPeloQr(p: Produto): boolean {
 }
 
 /**
- * Gancho do cardápio do balcão: o produto aparece e pode ser pedido no QR do balcão. Hoje só ativo e não por peso; a
- * visibilidade por produto (evento `cardapio_visibilidade`) entra aqui.
+ * Gancho do cardápio do balcão: o produto aparece e pode ser pedido no QR do balcão. Ativo, vendido por unidade e ligado
+ * no balcão (`cardapio_visibilidade`; o padrão é ligado). `visibilidades`: o mapa já lido, para quem confere vários produtos.
  */
-export function noCardapioDoBalcao(_db: SqlDriver, _lojaId: string, produto: Produto): boolean {
-  return vendavelPeloQr(produto);
+export function noCardapioDoBalcao(db: SqlDriver, lojaId: string, produto: Produto, visibilidades?: ReadonlyMap<string, Visibilidade>): boolean {
+  if (!vendavelPeloQr(produto)) return false;
+  return (visibilidades ? visibilidades.get(produto.id)?.balcao ?? true : visibilidadeDoProduto(db, lojaId, produto.id).balcao);
 }
 
-/** O mesmo para a mesa: o QR da mesa mostra o que está ativo e é vendido por unidade. */
-export function noCardapioDaMesa(_db: SqlDriver, _lojaId: string, produto: Produto): boolean {
-  return vendavelPeloQr(produto);
+/** O mesmo para a mesa: o QR da mesa usa o catálogo do balcão (a mesma visibilidade), ativo e vendido por unidade. */
+export function noCardapioDaMesa(db: SqlDriver, lojaId: string, produto: Produto, visibilidades?: ReadonlyMap<string, Visibilidade>): boolean {
+  return noCardapioDoBalcao(db, lojaId, produto, visibilidades);
 }
 
 export interface BaseDeEstoque { produtos: Map<string, Produto>; insumos: Map<string, Insumo>; controlados: Set<string> }
@@ -155,6 +158,10 @@ export function receberPedidoCliente(
       const l = loteGravado(db, lojaId, p.pedidoId);
       if (!l) throw new ErroComando(MSG_PEDIDO_INVALIDO);
       return { comandaId: l.comandaId, loteId: p.pedidoId, numeroCozinha: l.numeroCozinha, jaExecutado: true };
+    }
+    // o horário vale só para o QR do balcão; o da mesa segue o caixa aberto (o `aceitarPedidos` é do servidor)
+    if (alvo.tipo === 'balcao' && !balcaoAberto(minhaLojaDaLoja(db, lojaId).balcao.horario, ctx.agora, FUSO_DA_LOJA).aberto) {
+      throw new ErroComando(MSG_BALCAO_FECHADO);
     }
     if (!sessaoAberta(db, lojaId)) throw new ErroComando(MSG_CAIXA_FECHADO);
 

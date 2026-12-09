@@ -1,5 +1,6 @@
 import type { Combo, PromocaoProduto } from '../tipos';
 import type { FormaPagamentoCompra, ItemCompra, NotaDaCompra, Parcela } from '../compra';
+import type { ParcialMinhaLoja } from '../minhaLoja/config';
 import type { ComprovanteLancamento, ItemFinanceiro, NaturezaLancamento } from '../financeiro';
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
@@ -143,6 +144,19 @@ export type Evento = {
    * `gerenteId`: o gerente que liberou (editar as taxas exige PIN de gerente).
    */
   | { tipo: 'taxas_maquininha_definidas'; definicaoId: string; gerenteId: string; percentuais: PercentuaisMaquininha; desde: string }
+  /**
+   * Minha loja (eventos da loja, comandaId e sessaoId null; vale a última definição). `parcial`: só os campos que mudaram,
+   * juntados com os anteriores na leitura (`configMinhaLoja`). `gerenteId`: o gerente que liberou, quando o campo pede.
+   */
+  | { tipo: 'minha_loja_configurada'; configId: string; gerenteId: string | null; parcial: ParcialMinhaLoja }
+  /** os QRs das mesas: um token (16 bytes, base64url) por mesa; o último evento que cita a mesa vale; `trocar` = foi "Trocar os QRs" */
+  | { tipo: 'tokens_mesas_definidos'; trocaId: string; gerenteId: string | null; tokens: { mesaId: string; token: string }[] }
+  /** o produto no cardápio do balcão e/ou da loja online (ausente = não mudou; o padrão é ligado) */
+  | { tipo: 'cardapio_visibilidade'; visId: string; produtoId: string; balcao?: boolean; online?: boolean }
+  /** a lista de Categorias: a ordem dos departamentos e das categorias e as criadas vazias */
+  | { tipo: 'categorias_organizadas'; orgId: string; departamentos: { nome: string; categorias: string[] }[]; vazias: string[] }
+  /** a foto do produto (o arquivo fica só no caixa) foi trocada ou removida */
+  | { tipo: 'foto_produto_trocada'; fotoId: string; produtoId: string; removida: boolean }
 );
 
 /** Taxas da maquininha em centésimos de ponto percentual (1,99% = 199). */
