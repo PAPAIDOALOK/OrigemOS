@@ -1,0 +1,131 @@
+/* Paleta Origem (a mesma do painel), pensada para o celular: uma coluna, toques grandes, tudo por variáveis. */
+:root {
+  --fundo: #f5f5f5;
+  --superficie: #ffffff;
+  --cor: #ffc400;
+  --cor-60: #f2a900;
+  --cor-suave: #ffc40033;
+  --cor-texto: #0a0a0a;
+  --tinta: #c8102e;
+  --vermelho: #d81f2a;
+  --vermelho-suave: #d81f2a14;
+  --texto: #0a0a0a;
+  --apagado: #555555;
+  --borda: #e2e2e2;
+  --controle: #ffffff;
+  --botao-tema: #f0f0f0;
+  --logo-escuro: #0a0a0a;
+  --raio-g: 11.2px;
+  --raio-m: 9.2px;
+  --sombra-botao: rgba(0, 0, 0, 0.16) 0 1px 2px -1px, rgba(0, 0, 0, 0.14) 0 4px 12px -5px;
+  --sombra-cor: rgba(242, 169, 0, 0.5) 0 10px 30px -12px;
+  --sombra-cartao: rgba(0, 0, 0, 0.06) 0 1px 2px 0, rgba(0, 0, 0, 0.08) 0 4px 16px -6px;
+  --fonte: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --fonte-titulo: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --fundo: #0a0a0a;
+  --superficie: #151515;
+  --cor-suave: #ffc40022;
+  --tinta: #ffc400;
+  --vermelho: #e3262f;
+  --vermelho-suave: #e3262f26;
+  --texto: #ffffff;
+  --apagado: #a3a3a3;
+  --borda: #2a2a2a;
+  --controle: #111111;
+  --botao-tema: #1e1e1e;
+  --logo-escuro: #ffffff;
+  --sombra-cartao: rgba(0, 0, 0, 0.5) 0 4px 16px -6px;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 400 16px/1.5 var(--fonte);
+  -webkit-font-smoothing: antialiased;
+}
+.logo-cor { fill: var(--vermelho); }
+
+.app { max-width: 640px; margin: 0 auto; padding: 0 16px 120px; }
+h1, h2, h3 { margin: 0; }
+h2 { font-size: 1.15rem; margin: 20px 0 10px; }
+h3 { font-size: 1rem; font-weight: 600; font-family: var(--fonte); }
+
+.topo { display: flex; align-items: center; gap: 14px; padding: 14px 0; }
+.logo-topo { width: 112px; height: auto; flex: none; }
+.topo-info h1 { font-size: 1.1rem; }
+.situacao { margin: 2px 0 0; font-size: 0.85rem; color: var(--apagado); }
+.situacao.fechado { color: var(--vermelho); font-weight: 600; }
+
+.filtros { position: sticky; top: 0; z-index: 2; background: var(--fundo); padding: 6px 0 8px; }
+.campo {
+  width: 100%; padding: 11px 12px; border: 1px solid var(--borda); border-radius: var(--raio-m);
+  background: var(--controle); color: var(--texto);
+}
+.pilulas { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.pilulas::-webkit-scrollbar { display: none; }
+.pilula {
+  flex: none; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--borda);
+  background: var(--superficie); color: var(--texto); cursor: pointer; white-space: nowrap;
+}
+.pilula[aria-pressed='true'] { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); font-weight: 600; }
+
+.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cartao {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px;
+  background: var(--superficie); border-radius: var(--raio-g); box-shadow: var(--sombra-cartao);
+}
+.cartao.esgotado { opacity: 0.6; }
+.foto { width: 72px; height: 72px; object-fit: cover; border-radius: var(--raio-m); }
+.cartao:not(:has(.foto)) { grid-template-columns: 1fr auto; }
+.preco { margin: 2px 0 0; }
+.preco-antigo { color: var(--apagado); }
+.preco-promo { color: var(--vermelho); }
+.leven { margin: 2px 0 0; font-size: 0.8rem; color: var(--tinta); font-weight: 600; }
+.selo-esgotado { font-size: 0.8rem; font-weight: 600; color: var(--vermelho); background: var(--vermelho-suave); padding: 5px 10px; border-radius: 999px; }
+.vazio, .carregando { color: var(--apagado); text-align: center; padding: 24px 0; }
+.recusa { margin: 24px 0; padding: 16px; border-radius: var(--raio-g); background: var(--vermelho-suave); color: var(--vermelho); font-weight: 600; }
+
+button.adicionar, button.primario {
+  border: 0; border-radius: var(--raio-m); background: var(--cor); color: var(--cor-texto); font-weight: 600;
+  padding: 10px 16px; cursor: pointer; box-shadow: var(--sombra-botao);
+}
+button.primario.grande { width: 100%; padding: 14px; font-size: 1.05rem; box-shadow: var(--sombra-cor); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.link, button.voltar { background: none; border: 0; color: var(--tinta); font-weight: 600; cursor: pointer; padding: 8px 0; }
+
+.sacola { margin-top: 24px; padding: 14px; background: var(--superficie); border-radius: var(--raio-g); box-shadow: var(--sombra-cartao); }
+.sacola h2 { margin-top: 0; }
+.sacola-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sacola-topo { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+.sacola-detalhe { margin: 2px 0 6px; font-size: 0.85rem; color: var(--apagado); }
+.sacola-acoes { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.sacola-total { display: flex; justify-content: space-between; font-size: 1.1rem; margin: 16px 0 10px; }
+.contato { display: grid; gap: 10px; margin-bottom: 12px; }
+.contato label { display: grid; gap: 4px; font-size: 0.9rem; }
+.quantidade { display: inline-flex; align-items: center; gap: 12px; }
+.quantidade button {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--borda); background: var(--controle); color: var(--texto); cursor: pointer;
+}
+.erro { color: var(--vermelho); font-weight: 600; margin: 8px 0; }
+
+/* sequência de escolhas (LancarItem, compartilhada com o garçom) */
+.folha { padding-top: 6px; }
+.folha .lancar-item > div > button:first-child { display: none; }
+.folha .lancar-item { display: grid; gap: 10px; }
+.folha fieldset { border: 1px solid var(--borda); border-radius: var(--raio-m); padding: 10px 12px; }
+.folha label { display: block; padding: 6px 0; }
+.folha input[type='text'] { width: 100%; padding: 10px; border: 1px solid var(--borda); border-radius: var(--raio-m); background: var(--controle); color: var(--texto); }
+.folha button.primario { width: 100%; padding: 14px; border: 0; border-radius: var(--raio-m); background: var(--cor); color: var(--cor-texto); font-weight: 600; }
+
+.acompanhar { text-align: center; padding: 28px 0; }
+.status-pedido { font-size: 1.3rem; font-weight: 700; color: var(--tinta); }
+.status-cancelado { color: var(--vermelho); }
+.aviso { color: var(--apagado); font-size: 0.85rem; }
