@@ -13,7 +13,8 @@ import {
   aPagar, aReceber, buscarClientePorId, categoriasDoFinanceiro, listarLancamentosFinanceiros, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
   resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
   nomesDoRelatorio, periodoDoRelatorio, relatorioFormas, relatorioPorProduto, relatorioVendas, relatorioFluxoDeCaixa,
-  relatorioOperadores, relatorioMesas,
+  relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos, relatorioTaxas, definirTaxasMaquininha,
+  relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, relatorioDre,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -577,6 +578,52 @@ export function criarApi(
       exigirOperador();
       const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
       return relatorioMesas(db, lojaId, de, ate);
+    },
+    async relatorioCentralDeCustos(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioCentralDeCustos(db, lojaId, de, ate);
+    },
+    async relatorioDescontos(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      const { vendas, resumo, nomes } = relatorioVendas(db, lojaId, de, ate);
+      return {
+        ...relatorioDescontos(db, lojaId, de, ate), vendidoCentavos: resumo.vendidoCentavos,
+        numeros: Object.fromEntries(vendas.map((v) => [v.comandaId, v.numero])), nomes,
+      };
+    },
+    async relatorioTaxas(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioTaxas(db, lojaId, de, ate);
+    },
+    async definirTaxasMaquininha(t, gerentePin) {
+      liberado();
+      // a definição vale de hoje (dia da loja) em diante
+      return definirTaxasMaquininha(db, { definicaoId: t.definicaoId, percentuais: t.percentuais, desde: hoje() }, autorGerente(gerentePin), ctx())
+        .definicao;
+    },
+    async relatorioEstoqueParado(p) {
+      exigirOperador();
+      const agora = ctx().agora;
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, agora);
+      return relatorioEstoqueParado(db, lojaId, de, ate, agora);
+    },
+    async relatorioAjustes(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioAjustes(db, lojaId, de, ate);
+    },
+    async relatorioConsumoInterno(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return { ...relatorioConsumoInterno(db, lojaId, de, ate), nomes: nomesDoRelatorio(db, lojaId) };
+    },
+    async relatorioDre(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioDre(db, lojaId, de, ate);
     },
     async exportarPdfRelatorio(r) {
       exigirOperador();

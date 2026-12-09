@@ -1,25 +1,39 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import type { PeriodoEscolhido, PeriodoRelatorio } from '@origem/core';
-import { Abas, EmConstrucaoAba, type AbaRelatorio, type PropsAba } from './Abas';
+import { Abas, type AbaRelatorio, type PropsAba } from './Abas';
+import { AbaAjustes } from './AbaAjustes';
+import { AbaConsumo } from './AbaConsumo';
+import { AbaCustos } from './AbaCustos';
+import { AbaDescontos } from './AbaDescontos';
+import { AbaDre } from './AbaDre';
+import { AbaEstoqueParado } from './AbaEstoqueParado';
 import { AbaFluxo } from './AbaFluxo';
 import { AbaMesas } from './AbaMesas';
 import { AbaOperador } from './AbaOperador';
 import { AbaPorForma } from './AbaPorForma';
 import { AbaPorProduto } from './AbaPorProduto';
+import { AbaTaxas } from './AbaTaxas';
 import { AbaVendasDetalhadas } from './AbaVendasDetalhadas';
 import { textoDoPeriodo } from './exportar';
 import { nomeDoPeriodo, SeletorPeriodo } from './SeletorPeriodo';
 import '../telas.css';
 import './relatorios.css';
 
-/** A tela de cada aba; as que faltam mostram Em construção (as próximas etapas entram aqui). */
-const TELAS_DAS_ABAS: Partial<Record<AbaRelatorio, ComponentType<PropsAba>>> = {
+/** A tela de cada aba. */
+const TELAS_DAS_ABAS: Record<AbaRelatorio, ComponentType<PropsAba>> = {
   'Vendas detalhadas': AbaVendasDetalhadas,
   'Vendas por produto': AbaPorProduto,
   'Por forma de pagamento': AbaPorForma,
   'Fluxo de caixa': AbaFluxo,
   'Operador de caixa': AbaOperador,
   'Mesas': AbaMesas,
+  'Central de custos': AbaCustos,
+  'Descontos': AbaDescontos,
+  'Taxas': AbaTaxas,
+  'Estoque parado': AbaEstoqueParado,
+  'Ajustes de estoque': AbaAjustes,
+  'Consumo interno': AbaConsumo,
+  'DRE': AbaDre,
 };
 
 /** O período padrão ao abrir a tela. */
@@ -54,9 +68,7 @@ export function Relatorios() {
         <SeletorPeriodo escolhido={escolhido} periodo={periodo} aoAplicar={setEscolhido} />
       </div>
       <Abas ativa={aba} aoMudar={setAba} />
-      {Tela
-        ? <Tela key={aba} aba={aba} escolhido={escolhido} periodo={periodo} textoPeriodo={textoDoPeriodo(nomeDoPeriodo(escolhido), periodo)} />
-        : <EmConstrucaoAba aba={aba} />}
+      <Tela key={aba} aba={aba} escolhido={escolhido} periodo={periodo} textoPeriodo={textoDoPeriodo(nomeDoPeriodo(escolhido), periodo)} />
     </div>
   );
 }

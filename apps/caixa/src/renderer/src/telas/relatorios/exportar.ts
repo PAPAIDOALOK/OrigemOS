@@ -23,6 +23,8 @@ export interface CardRelatorio {
   rotulo: string; valor: string; nota?: string; aviso?: string;
   /** o valor em vermelho (faltou, saldo negativo) */
   negativo?: boolean;
+  /** o valor em verde (Resultado positivo do DRE) */
+  positivo?: boolean;
 }
 
 /** Dinheiro na tela e no PDF: negativo com o menos tipográfico ("− R$ 5,00"), como no resto do Origem. */

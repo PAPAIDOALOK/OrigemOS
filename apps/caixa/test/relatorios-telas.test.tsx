@@ -226,16 +226,6 @@ describe('Relatórios: cabeçalho, abas e Vendas detalhadas', () => {
     }));
     expect(await screen.findByText('PDF salvo.')).toBeTruthy();
   });
-
-  it('as abas ainda não construídas mostram Em construção', async () => {
-    const u = userEvent.setup();
-    instalar();
-    render(comTopo(<Relatorios />));
-    await screen.findByText('Sem registros no período.');
-    await u.click(screen.getByRole('tab', { name: 'DRE' }));
-    expect(screen.getByRole('tab', { name: 'DRE' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText('Esta aba está sendo construída. Em breve ela aparece aqui.')).toBeTruthy();
-  });
 });
 
 describe('Relatórios: período', () => {

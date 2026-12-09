@@ -26,26 +26,33 @@ export const tempo = (minutos: number | null): string => {
   return `${Math.floor(minutos / 60)}h ${String(minutos % 60).padStart(2, '0')}min`;
 };
 
+/** Valor ÷ total em centésimos de ponto percentual (12,5% = 1250); null sem total. */
+export const centesimosDe = (valor: number, total: number): number | null => (total === 0 ? null : Math.round((valor * 10000) / total));
+
 /** "N registro(s)", como no print. */
 export const registros = (n: number): string => `${n} registro(s)`;
 
 /**
  * Os dados de uma aba para o período escolhido: lê ao montar e quando o período muda. A resposta de um período velho
  * que chega depois não toma o lugar da do novo, e os dados do período anterior somem assim que o período muda (até o
- * novo chegar, `dados` é null): nada de mostrar ou exportar números velhos com o nome do período novo.
+ * novo chegar, `dados` é null): nada de mostrar ou exportar números velhos com o nome do período novo. `versao`: mudar
+ * lê de novo (ex.: depois de salvar as taxas), com a mesma regra.
  */
-export function useRelatorio<T>(ler: (p: PeriodoEscolhido) => Promise<T>, escolhido: PeriodoEscolhido): { dados: T | null; erro: string | null } {
+export function useRelatorio<T>(
+  ler: (p: PeriodoEscolhido) => Promise<T>, escolhido: PeriodoEscolhido, versao = 0,
+): { dados: T | null; erro: string | null } {
   const [lido, setLido] = useState<{ chave: string; dados: T } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const lerRef = useRef(ler);
   lerRef.current = ler;
-  const chave = JSON.stringify(escolhido);
+  const periodo = JSON.stringify(escolhido);
+  const chave = `${periodo}#${versao}`;
   useEffect(() => {
     let vivo = true;
     setErro(null);
-    Promise.resolve().then(() => lerRef.current(JSON.parse(chave) as PeriodoEscolhido))
+    Promise.resolve().then(() => lerRef.current(JSON.parse(periodo) as PeriodoEscolhido))
       .then((d) => { if (vivo) setLido({ chave, dados: d }); }, (e: unknown) => { if (vivo) setErro(msgErro(e)); });
     return () => { vivo = false; };
-  }, [chave]);
+  }, [chave, periodo]);
   return { dados: lido !== null && lido.chave === chave ? lido.dados : null, erro };
 }

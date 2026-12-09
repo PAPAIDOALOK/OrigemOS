@@ -44,13 +44,3 @@ export function Abas({ ativa, aoMudar }: { ativa: AbaRelatorio; aoMudar: (a: Aba
     </div>
   );
 }
-
-/** As abas que ainda vão ser construídas. */
-export function EmConstrucaoAba({ aba }: { aba: AbaRelatorio }) {
-  return (
-    <section className="rel-em-construcao" aria-label={aba}>
-      <h3>{aba}</h3>
-      <p>Esta aba está sendo construída. Em breve ela aparece aqui.</p>
-    </section>
-  );
-}

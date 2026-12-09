@@ -2,11 +2,13 @@
 import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
+  DefinicaoTaxas, Dre, PercentuaisMaquininha,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir, NomesRelatorio,
-  relatorioFormas, relatorioPorProduto, relatorioOperadores, relatorioMesas,
+  relatorioFormas, relatorioPorProduto, relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos,
+  relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno,
 } from '@origem/db';
 import type { ComprovanteAReceber } from '@origem/impressao';
 
@@ -98,6 +100,15 @@ export type RelatorioVendasComNomes = RelatorioVendas & { nomes: NomesRelatorio 
 export type RelatorioFormasComNomes = ReturnType<typeof relatorioFormas> & { nomes: NomesRelatorio };
 export type RelatorioOperadoresComNomes = ReturnType<typeof relatorioOperadores> & { nomes: NomesRelatorio };
 export type RelatorioMesas = ReturnType<typeof relatorioMesas>;
+export type RelatorioCentralDeCustos = ReturnType<typeof relatorioCentralDeCustos>;
+/** Descontos com o vendido do período (para "% do vendido"), o Nº de cada venda (por comanda) e os nomes. */
+export type RelatorioDescontosComNomes = ReturnType<typeof relatorioDescontos> & {
+  vendidoCentavos: number; numeros: Record<string, number>; nomes: NomesRelatorio;
+};
+export type RelatorioTaxas = ReturnType<typeof relatorioTaxas>;
+export type RelatorioEstoqueParado = ReturnType<typeof relatorioEstoqueParado>;
+export type RelatorioAjustes = ReturnType<typeof relatorioAjustes>;
+export type RelatorioConsumoComNomes = ReturnType<typeof relatorioConsumoInterno> & { nomes: NomesRelatorio };
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
@@ -301,6 +312,25 @@ export interface ApiCaixa {
   relatorioOperadores(p: PeriodoEscolhido): Promise<RelatorioOperadoresComNomes>;
   /** Mesas: Salão (tempos, movimento, pico, ritmo, prato esperando, cancelado depois de pronto) e Garçons, com os nomes */
   relatorioMesas(p: PeriodoEscolhido): Promise<RelatorioMesas>;
+  /** Central de custos: as saídas do Financeiro por categoria, com a % e os lançamentos de cada uma */
+  relatorioCentralDeCustos(p: PeriodoEscolhido): Promise<RelatorioCentralDeCustos>;
+  /** Descontos dados nas vendas do período, agrupados por motivo e por gerente, com o vendido, os Nº e os nomes */
+  relatorioDescontos(p: PeriodoEscolhido): Promise<RelatorioDescontosComNomes>;
+  /** Taxas estimadas da maquininha no período e a definição atual */
+  relatorioTaxas(p: PeriodoEscolhido): Promise<RelatorioTaxas>;
+  /**
+   * Define as taxas da maquininha (centésimos de ponto percentual), valendo de hoje (dia da loja) em diante. Exige o
+   * PIN de um gerente; repetir o mesmo `definicaoId` não grava de novo.
+   */
+  definirTaxasMaquininha(t: { definicaoId: string; percentuais: PercentuaisMaquininha }, gerentePin: string): Promise<DefinicaoTaxas>;
+  /** Estoque parado: o que tem saldo e não saiu por venda no período, com o valor parado */
+  relatorioEstoqueParado(p: PeriodoEscolhido): Promise<RelatorioEstoqueParado>;
+  /** Ajustes de estoque: perdas, ajustes de contagem e aberturas de garrafa do período */
+  relatorioAjustes(p: PeriodoEscolhido): Promise<RelatorioAjustes>;
+  /** Consumo interno (casa e equipe) ao preço e ao custo, com os nomes */
+  relatorioConsumoInterno(p: PeriodoEscolhido): Promise<RelatorioConsumoComNomes>;
+  /** DRE do período sobre o vendido */
+  relatorioDre(p: PeriodoEscolhido): Promise<Dre>;
   /** gera o PDF A4 da aba e salva onde o dono escolher; o caminho, ou null se ele cancelou */
   exportarPdfRelatorio(r: RelatorioPdf): Promise<string | null>;
 }
@@ -323,7 +353,8 @@ export const NOMES_API = [
   'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
   'categoriasFinanceiro', 'lancarFinanceiro', 'imprimirComprovanteAReceber', 'criarRecorrente',
   'relatorioPeriodo', 'relatorioVendas', 'relatorioPorProduto', 'relatorioFormas', 'relatorioFluxoDeCaixa', 'relatorioOperadores', 'relatorioMesas',
-  'exportarPdfRelatorio',
+  'exportarPdfRelatorio', 'relatorioCentralDeCustos', 'relatorioDescontos', 'relatorioTaxas', 'definirTaxasMaquininha',
+  'relatorioEstoqueParado', 'relatorioAjustes', 'relatorioConsumoInterno', 'relatorioDre',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

@@ -88,11 +88,6 @@
 .rel-itens li > span { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rel-detalhe-total { margin: 0; text-align: right; font-size: 16px; }
 
-/* abas que ainda vão ser construídas */
-.rel-em-construcao { padding: 28px 24px; background: var(--superficie); border: 1px dashed var(--borda-forte); border-radius: 8px; }
-.rel-em-construcao h3 { margin: 0 0 6px; font-size: 17px; }
-.rel-em-construcao p { margin: 0; color: var(--apagado); }
-
 /* o seletor de período: o botão no canto e o painel (lista + calendário de dois meses) */
 .rel-periodo { position: relative; flex-shrink: 0; }
 .tela.relatorios button.rel-periodo-botao {
@@ -169,3 +164,37 @@
   display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px;
 }
 .rel-ritmo p { margin: 0; color: var(--apagado); font-size: 13px; }
+
+/* valores em verde: Resultado positivo do DRE */
+.tela.relatorios .rel-positivo { color: var(--sucesso); }
+
+/* Central de custos: uma barra por categoria (largura = % das saídas); clicar filtra a tabela */
+.rel-barras ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 12px; list-style: none; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; }
+.tela.relatorios button.rel-barra {
+  display: grid; grid-template-columns: minmax(120px, 200px) 1fr 64px 110px; align-items: center; gap: 12px; width: 100%;
+  min-height: 36px; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; background: none; box-shadow: none;
+  color: var(--texto); font-size: 14px; font-weight: 600; text-align: left;
+}
+.tela.relatorios button.rel-barra:hover { background: var(--superficie-2); }
+.tela.relatorios button.rel-barra.ativa { background: var(--cor-suave); border-color: var(--cor); }
+.rel-barra-trilho { display: block; height: 10px; background: var(--superficie-2); border-radius: 5px; overflow: hidden; }
+.rel-barra-valor { display: block; height: 100%; background: var(--cor); border-radius: 5px; }
+.rel-barra-pct { color: var(--apagado); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.rel-barra-reais { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Taxas: os três percentuais e Salvar; as taxas ainda não cobradas */
+.rel-taxas { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; }
+.rel-taxas .rel-bloco-titulo { margin: 0; }
+.rel-taxas p { margin: 0; }
+.rel-taxas-campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.rel-taxa-campo { display: flex; flex-direction: column; gap: 4px; color: var(--apagado); font-size: 13px; font-weight: 600; }
+.tela.relatorios .rel-taxa-campo input { width: 110px; min-height: 36px; padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.tela.relatorios .rel-taxas-campos button.primario { min-height: 36px; padding: 0 18px; }
+.rel-nao-cobradas { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rel-nao-cobradas li {
+  display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--superficie); border: 1px dashed var(--borda-forte); border-radius: 8px;
+}
+
+/* DRE: subtotais em negrito; o consumo interno a custo abaixo, só informação */
+.rel-dre tr.rel-dre-subtotal td { font-weight: 800; border-top: 1px solid var(--borda-forte); }
+.rel-dre-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 16px; border-top: 1px dashed var(--borda); font-size: 14px; }

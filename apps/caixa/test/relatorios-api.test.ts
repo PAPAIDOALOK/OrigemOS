@@ -107,8 +107,39 @@ describe('Relatórios pela ponte', () => {
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { salvarPdf });
     for (const c of [sem.relatorioPeriodo('este_mes'), sem.relatorioVendas('este_mes'), sem.relatorioPorProduto('este_mes'),
       sem.relatorioFormas('este_mes'), sem.relatorioFluxoDeCaixa('este_mes'), sem.relatorioOperadores('este_mes'),
-      sem.relatorioMesas('este_mes'), sem.exportarPdfRelatorio(PDF)]) await expect(c).rejects.toThrow(/PIN/);
+      sem.relatorioMesas('este_mes'), sem.exportarPdfRelatorio(PDF), sem.relatorioCentralDeCustos('este_mes'),
+      sem.relatorioDescontos('este_mes'), sem.relatorioTaxas('este_mes'), sem.relatorioEstoqueParado('este_mes'),
+      sem.relatorioAjustes('este_mes'), sem.relatorioConsumoInterno('este_mes'), sem.relatorioDre('este_mes'),
+      sem.definirTaxasMaquininha({ definicaoId: 'd0', percentuais: { debito: 199, credito: 349, pix: 99 } }, '9999'),
+    ]) await expect(c).rejects.toThrow(/PIN/);
     expect(salvarPdf).not.toHaveBeenCalled();
+  });
+
+  it('taxas da maquininha: só com o PIN de gerente, valem desde hoje (dia da loja) e repetir não duplica', async () => {
+    const t = { definicaoId: 'd1', percentuais: { debito: 199, credito: 349, pix: 99 } };
+    await expect(api.definirTaxasMaquininha(t, '1234')).rejects.toThrow(/gerente/);
+    expect((await api.relatorioTaxas('este_mes')).atual).toBeNull();
+    const d = await api.definirTaxasMaquininha(t, '9999');
+    expect(d).toMatchObject({ definicaoId: 'd1', percentuais: { debito: 199, credito: 349, pix: 99 }, desde: '2026-12-09', gerenteId: 'bia', pessoaId: 'ana' });
+    await api.definirTaxasMaquininha(t, '9999');
+    const n = db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'taxas_maquininha_definidas'`)!.n;
+    expect(n).toBe(1);
+    const r = await api.relatorioTaxas('este_mes');
+    expect(r.atual).toMatchObject({ definicaoId: 'd1', desde: '2026-12-09' });
+    expect(r.totalCentavos).toBe(0);
+  });
+
+  it('central de custos, descontos, estoque parado, ajustes, consumo interno e DRE do período escolhido', async () => {
+    expect(await api.relatorioCentralDeCustos('este_mes')).toEqual({ categorias: [], totalCentavos: 0 });
+    const d = await api.relatorioDescontos('este_mes');
+    expect(d).toMatchObject({ linhas: [], totalCentavos: 0, vendasComDesconto: 0, vendidoCentavos: 0, numeros: {} });
+    expect(d.nomes.pessoas).toMatchObject({ bia: 'bia' });
+    expect(await api.relatorioEstoqueParado('ultimos_30')).toEqual({ linhas: [], paradoCentavos: 0 });
+    expect(await api.relatorioAjustes('este_mes')).toEqual({ linhas: [], perdasCentavos: 0, ajustesContagemCentavos: 0 });
+    const c = await api.relatorioConsumoInterno('este_mes');
+    expect(c).toMatchObject({ linhas: [], casaCentavos: 0, equipeCentavos: 0 });
+    expect(c.nomes.pessoas).toMatchObject({ ana: 'ana' });
+    expect(await api.relatorioDre('este_mes')).toMatchObject({ receitaBrutaCentavos: 0, resultadoCentavos: 0, resultadoCentesimos: null });
   });
 
   it('o período vem do relógio do main, no dia da loja; Personalizado com o fim inclusivo', async () => {
