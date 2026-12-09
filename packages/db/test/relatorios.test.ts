@@ -167,7 +167,7 @@ describe('taxas da maquininha', () => {
     const r = relatorioTaxas(db, 'L1', DE, ATE);
     expect(r.porForma.debito).toEqual({ recebidoCentavos: 10000, taxaCentavos: 199 });
     expect(r.totalCentavos).toBe(199);
-    expect(r.atual).toMatchObject({ definicaoId: 't1', percentuais: { debito: 199, credito: 300, pix: 0 }, desde: '2026-12-01' });
+    expect(r.atual).toMatchObject({ definicaoId: 't1', gerenteId: 'gil', pessoaId: 'ana', percentuais: { debito: 199, credito: 300, pix: 0 }, desde: '2026-12-01' });
   });
 
   it('a definição nova vale a partir do desde; repetir o comando não duplica', () => {

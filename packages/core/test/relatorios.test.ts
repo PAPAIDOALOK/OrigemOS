@@ -277,7 +277,7 @@ describe('operadoresDeCaixa', () => {
 
 describe('taxas da maquininha', () => {
   const definida = (id: string, debito: number, desde: string, criadoEm = T): Evento =>
-    ({ ...base(null, criadoEm, 'gil', null), tipo: 'taxas_maquininha_definidas', definicaoId: id,
+    ({ ...base(null, criadoEm, 'gil', null), tipo: 'taxas_maquininha_definidas', definicaoId: id, gerenteId: 'gil',
       percentuais: { debito, credito: 300, pix: 0 }, desde }) as Evento;
 
   it('Review Focus 6: débito 1,99% sobre R$ 100 é R$ 1,99', () => {
@@ -288,6 +288,7 @@ describe('taxas da maquininha', () => {
 
   it('a definição nova vale a partir do desde', () => {
     const defs = definicoesDeTaxas([definida('t1', 199, '2026-12-01'), definida('t2', 250, '2026-12-10')]);
+    expect(defs[0]).toMatchObject({ definicaoId: 't1', gerenteId: 'gil', desde: '2026-12-01' });
     expect(taxasVigentes(defs, '2026-11-30')).toEqual({ debito: 0, credito: 0, pix: 0 });
     expect(taxasVigentes(defs, '2026-12-09').debito).toBe(199);
     expect(taxasVigentes(defs, '2026-12-10').debito).toBe(250);

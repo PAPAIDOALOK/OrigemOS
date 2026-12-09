@@ -32,18 +32,28 @@ function classesAbc(produtos: readonly VendaProduto[]): MetricasEstoque['classes
 }
 
 /**
- * As comandas cuja última situação é um fechamento feito no período [de, ate) (pela hora do fechamento): cancelada
- * não entra; a reaberta e fechada de novo entra uma vez, pelo último fechamento.
+ * As comandas cuja última situação é um fechamento que passa no `filtro` (SQL sobre o evento de fechamento `e`, com os
+ * seus `parametros`): cancelada não entra; a reaberta e fechada de novo entra uma vez, pelo último fechamento. É a
+ * seleção da regra de venda (Métricas, Relatórios).
  */
-export function comandasFechadasNoPeriodo(db: SqlDriver, lojaId: string, de: string, ate: string): string[] {
+export function comandasFechadasOnde(db: SqlDriver, lojaId: string, filtro: string, parametros: readonly unknown[]): string[] {
   return db.all<{ comanda_id: string }>(
     `SELECT e.comanda_id FROM eventos e
-     WHERE e.loja_id = ? AND e.tipo = 'comanda_fechada' AND e.criado_em >= ? AND e.criado_em < ?
+     WHERE e.loja_id = ? AND e.tipo = 'comanda_fechada' AND (${filtro})
        AND e.seq = (SELECT MAX(u.seq) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
-                      AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))`,
-    [lojaId, de, ate],
+                      AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))
+     ORDER BY e.seq`,
+    [lojaId, ...parametros],
   ).map((r) => r.comanda_id);
 }
+
+/** As comandas cujo último fechamento foi no período [de, ate) (pela hora do fechamento). */
+export const comandasFechadasNoPeriodo = (db: SqlDriver, lojaId: string, de: string, ate: string): string[] =>
+  comandasFechadasOnde(db, lojaId, 'e.criado_em >= ? AND e.criado_em < ?', [de, ate]);
+
+/** As comandas cujo último fechamento foi na sessão de caixa. */
+export const comandasFechadasNaSessao = (db: SqlDriver, lojaId: string, sessaoId: string): string[] =>
+  comandasFechadasOnde(db, lojaId, 'e.sessao_id = ?', [sessaoId]);
 
 /**
  * Vendas por produto das comandas fechadas no período [de, ate) (pela hora do fechamento), lidas das linhas finais

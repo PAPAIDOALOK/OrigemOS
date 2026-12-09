@@ -46,7 +46,11 @@ export function operadoresDeCaixa(sessoes: readonly SessaoDoRelatorio[]): {
 export type FormaMaquininha = keyof PercentuaisMaquininha;
 export const FORMAS_MAQUININHA: readonly FormaMaquininha[] = ['debito', 'credito', 'pix'];
 
-export interface DefinicaoTaxas { definicaoId: string; percentuais: PercentuaisMaquininha; desde: string; criadoEm: string; pessoaId: string }
+export interface DefinicaoTaxas {
+  definicaoId: string; percentuais: PercentuaisMaquininha; desde: string; criadoEm: string; pessoaId: string;
+  /** o gerente que liberou */
+  gerenteId: string;
+}
 
 /** Taxa de um valor: valor × percentual (centésimos de ponto percentual), arredondada ao centavo. */
 export const taxaDe = (valorCentavos: number, centesimos: number): number => Math.round((valorCentavos * centesimos) / 10000);
@@ -54,7 +58,8 @@ export const taxaDe = (valorCentavos: number, centesimos: number): number => Mat
 /** As definições de taxas, em ordem de gravação. */
 export function definicoesDeTaxas(eventos: readonly Evento[]): DefinicaoTaxas[] {
   return eventos.flatMap((e) => (e.tipo === 'taxas_maquininha_definidas'
-    ? [{ definicaoId: e.definicaoId, percentuais: { ...e.percentuais }, desde: e.desde, criadoEm: e.criadoEm, pessoaId: e.pessoaId }]
+    ? [{ definicaoId: e.definicaoId, percentuais: { ...e.percentuais }, desde: e.desde, criadoEm: e.criadoEm, pessoaId: e.pessoaId,
+        gerenteId: e.gerenteId }]
     : []));
 }
 

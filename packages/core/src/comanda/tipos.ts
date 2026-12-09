@@ -139,8 +139,9 @@ export type Evento = {
   /**
    * Relatórios: as taxas da maquininha (evento da loja, comandaId e sessaoId null). `percentuais` em centésimos de ponto
    * percentual, inteiros (1,99% = 199); `desde` AAAA-MM-DD, o primeiro dia (da loja) em que valem. Vale a última gravada.
+   * `gerenteId`: o gerente que liberou (editar as taxas exige PIN de gerente).
    */
-  | { tipo: 'taxas_maquininha_definidas'; definicaoId: string; percentuais: PercentuaisMaquininha; desde: string }
+  | { tipo: 'taxas_maquininha_definidas'; definicaoId: string; gerenteId: string; percentuais: PercentuaisMaquininha; desde: string }
 );
 
 /** Taxas da maquininha em centésimos de ponto percentual (1,99% = 199). */

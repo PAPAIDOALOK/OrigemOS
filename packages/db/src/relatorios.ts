@@ -6,7 +6,7 @@ import {
 import { eventosDaComanda, gravarEventos, jaExecutado, paraEvento, resumoDaSessao } from './comandas';
 import { listarClientes } from './clientes';
 import type { SqlDriver } from './driver';
-import { comandasFechadasNoPeriodo } from './metricas';
+import { comandasFechadasNaSessao, comandasFechadasNoPeriodo } from './metricas';
 import { listarMesas, listarPessoas } from './pessoas';
 import { repo } from './repo';
 import { custosBaseDaLoja } from './servicos';
@@ -22,7 +22,7 @@ export function primeiroEventoDaLoja(db: SqlDriver, lojaId: string): string | nu
 
 /** O período escolhido em instantes, pelos dias da loja (Máximo desde o primeiro evento). */
 export function periodoDoRelatorio(db: SqlDriver, lojaId: string, p: PeriodoEscolhido, agora: string): PeriodoRelatorio {
-  return periodoRelatorio(p, agora, typeof p === 'string' && p === 'maximo' ? primeiroEventoDaLoja(db, lojaId) : null);
+  return periodoRelatorio(p, agora, p === 'maximo' ? primeiroEventoDaLoja(db, lojaId) : null);
 }
 
 // ---------------------------------------------------------------- leitura
@@ -34,13 +34,7 @@ function comandasDoPeriodo(db: SqlDriver, lojaId: string, de: string, ate: strin
 
 /** Os eventos de cada comanda cujo último fechamento foi na sessão de caixa. */
 function comandasDaSessao(db: SqlDriver, lojaId: string, sessaoId: string): Evento[][] {
-  return db.all<{ comanda_id: string }>(
-    `SELECT e.comanda_id FROM eventos e
-     WHERE e.loja_id = ? AND e.tipo = 'comanda_fechada' AND e.sessao_id = ?
-       AND e.seq = (SELECT MAX(u.seq) FROM eventos u WHERE u.loja_id = e.loja_id AND u.comanda_id = e.comanda_id
-                      AND u.tipo IN ('comanda_aberta', 'comanda_reaberta', 'comanda_fechada', 'comanda_cancelada'))`,
-    [lojaId, sessaoId],
-  ).map((r) => eventosDaComanda(db, lojaId, r.comanda_id));
+  return comandasFechadasNaSessao(db, lojaId, sessaoId).map((id) => eventosDaComanda(db, lojaId, id));
 }
 
 /** Os nomes para mostrar: pessoas, número das mesas, clientes e produtos, por id. */
@@ -172,13 +166,13 @@ export function taxasMaquininha(db: SqlDriver, lojaId: string): { atual: Definic
 export function definirTaxasMaquininha(
   db: SqlDriver, t: { definicaoId: string; percentuais: PercentuaisMaquininha; desde: string }, autor: Autor, ctx: Contexto,
 ): { definicao: DefinicaoTaxas; jaExecutado: boolean } {
-  exigirGerente(autor);
+  const gerente = exigirGerente(autor);
   validarTaxas(t);
   return db.transaction(() => {
     const ja = jaExecutado(db, ctx, `taxas:${t.definicaoId}`);
     if (!ja) {
       gravarEventos(db, [montarEvento(ctx, autor, null, null, {
-        tipo: 'taxas_maquininha_definidas', definicaoId: t.definicaoId,
+        tipo: 'taxas_maquininha_definidas', definicaoId: t.definicaoId, gerenteId: gerente.id,
         percentuais: { debito: t.percentuais.debito, credito: t.percentuais.credito, pix: t.percentuais.pix }, desde: t.desde,
       })]);
     }
