@@ -2,13 +2,13 @@
 import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
-  DefinicaoTaxas, Dre, PercentuaisMaquininha,
+  DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir, NomesRelatorio,
   relatorioFormas, relatorioPorProduto, relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos,
-  relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno,
+  relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, LinhaCatalogo,
 } from '@origem/db';
 import type { ComprovanteAReceber } from '@origem/impressao';
 
@@ -109,6 +109,27 @@ export type RelatorioTaxas = ReturnType<typeof relatorioTaxas>;
 export type RelatorioEstoqueParado = ReturnType<typeof relatorioEstoqueParado>;
 export type RelatorioAjustes = ReturnType<typeof relatorioAjustes>;
 export type RelatorioConsumoComNomes = ReturnType<typeof relatorioConsumoInterno> & { nomes: NomesRelatorio };
+
+/**
+ * A tela Minha loja › Balcão: a configuração, o status do horário e os QRs do balcão (o main gera, com o endereço do
+ * servidor da loja). `endereco`, `urlBalcao` e `qrBalcao` ficam null se o servidor não subiu (porta ocupada).
+ */
+export interface MinhaLojaDados {
+  config: ConfigMinhaLoja;
+  /** "Balcão aberto · hoje 24 horas" / "Balcão fechado agora" */
+  status: { aberto: boolean; texto: string };
+  /** o endereço do servidor da loja (`http://<ip>:<porta>`) */
+  endereco: string | null;
+  /** o que o QR do balcão abre (`<endereco>/cardapio/`) */
+  urlBalcao: string | null;
+  qrBalcao: string | null;
+  /** o QR do Wi-Fi (só com rede e senha em Personalizar) */
+  qrWifi: string | null;
+  /** o último endereço impresso difere do atual: os QRs impressos deixaram de abrir */
+  enderecoMudou: boolean;
+}
+export interface QrMesa { mesaId: string; nome: string; url: string; qrDataUrl: string }
+export type ItemCatalogoBalcao = LinhaCatalogo;
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
@@ -333,6 +354,34 @@ export interface ApiCaixa {
   relatorioDre(p: PeriodoEscolhido): Promise<Dre>;
   /** gera o PDF A4 da aba e salva onde o dono escolher; o caminho, ou null se ele cancelou */
   exportarPdfRelatorio(r: RelatorioPdf): Promise<string | null>;
+
+  // ---- minha loja › balcão (a loja, o relógio e o endereço do servidor vêm do main; tudo exige o operador) ----
+  minhaLoja(): Promise<MinhaLojaDados>;
+  /**
+   * Grava só os campos de `parcial`. Wi-Fi, horário e aceitar pedidos pedem o PIN de um gerente (`gerentePin`); o resto,
+   * o operador. `configId` é a chave de idempotência. Devolve a configuração nova.
+   */
+  configurarMinhaLoja(c: { configId: string; parcial: ParcialMinhaLoja }, gerentePin?: string): Promise<ConfigMinhaLoja>;
+  /** os QRs das mesas ativas, com o token de cada uma */
+  qrsDasMesas(): Promise<QrMesa[]>;
+  /** só com o PIN de um gerente: tokens novos para todas as mesas; os QRs impressos deixam de valer */
+  trocarQrsDasMesas(trocaId: string, gerentePin: string): Promise<void>;
+  /** os produtos ativos, com o que está ligado no balcão e na loja online */
+  catalogoBalcao(): Promise<ItemCatalogoBalcao[]>;
+  /** liga ou desliga o produto no cardápio do balcão e/ou da loja online; `visId` é a chave de idempotência */
+  definirVisibilidade(v: { visId: string; produtoId: string; balcao?: boolean; online?: boolean }): Promise<void>;
+  /** o desempenho do QR do balcão no período (resolvido no dia da loja) */
+  desempenhoBalcao(p: PeriodoEscolhido): Promise<DesempenhoBalcao>;
+  /** quantos pedidos do QR do balcão estão abertos agora (o "N no balcão" do menu) */
+  pedidosBalcaoAbertos(): Promise<number>;
+  /** abre o cardápio do balcão no navegador padrão */
+  abrirCardapioBalcao(): Promise<void>;
+  /** o cartaz A4 em PDF (salvo onde o dono escolher) e grava o endereço impresso; o caminho ou null */
+  imprimirCartaz(): Promise<string | null>;
+  /** os QRs das mesas em A4, 6 por folha, e grava o endereço impresso; o caminho ou null */
+  imprimirQrsDasMesas(): Promise<string | null>;
+  /** o cartaz em PNG, salvo onde o dono escolher; o caminho ou null */
+  baixarCartaz(): Promise<string | null>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -355,6 +404,8 @@ export const NOMES_API = [
   'relatorioPeriodo', 'relatorioVendas', 'relatorioPorProduto', 'relatorioFormas', 'relatorioFluxoDeCaixa', 'relatorioOperadores', 'relatorioMesas',
   'exportarPdfRelatorio', 'relatorioCentralDeCustos', 'relatorioDescontos', 'relatorioTaxas', 'definirTaxasMaquininha',
   'relatorioEstoqueParado', 'relatorioAjustes', 'relatorioConsumoInterno', 'relatorioDre',
+  'minhaLoja', 'configurarMinhaLoja', 'qrsDasMesas', 'trocarQrsDasMesas', 'catalogoBalcao', 'definirVisibilidade', 'desempenhoBalcao',
+  'pedidosBalcaoAbertos', 'abrirCardapioBalcao', 'imprimirCartaz', 'imprimirQrsDasMesas', 'baixarCartaz',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

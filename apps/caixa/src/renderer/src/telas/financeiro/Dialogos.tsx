@@ -12,7 +12,7 @@ import '../fornecedores/fornecedores.css';
 const semMoeda = (centavos: number): string => reais(centavos).replace(/^R\$\s*/, '');
 
 /** A moldura dos diálogos do Financeiro (a mesma de Clientes e Fornecedores). */
-function Dialogo({ titulo, linha, aoEnviar, children }: { titulo: string; linha?: string; aoEnviar: () => void; children: ReactNode }) {
+export function Dialogo({ titulo, linha, aoEnviar, children }: { titulo: string; linha?: string; aoEnviar: () => void; children: ReactNode }) {
   const tituloId = useId();
   const enviar = (e: FormEvent) => { e.preventDefault(); aoEnviar(); };
   return (

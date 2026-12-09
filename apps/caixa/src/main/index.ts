@@ -56,6 +56,34 @@ function janelaPdf(): JanelaPdf {
   };
 }
 
+/**
+ * O cartaz em PNG: o mesmo HTML do PDF numa janela escondida (A4 a 96 dpi, 794 x 1123), fotografado com o dobro de
+ * resolução pelo depurador do Chromium. A página não roda scripts; o diálogo "Salvar como" é do dono.
+ */
+async function fotografarHtml(html: string): Promise<Buffer> {
+  const win = new BrowserWindow({
+    show: false, width: 794, height: 1123, useContentSize: true,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+  });
+  protegerNavegacao(win.webContents);
+  const arquivo = join(app.getPath('temp'), `origem-cartaz-${randomUUID()}.html`);
+  try {
+    await writeFile(arquivo, html, 'utf8');
+    await win.loadFile(arquivo);
+    win.webContents.debugger.attach('1.3');
+    const r = (await win.webContents.debugger.sendCommand('Page.captureScreenshot', {
+      format: 'png', clip: { x: 0, y: 0, width: 794, height: 1123, scale: 2 },
+    })) as { data: string };
+    return Buffer.from(r.data, 'base64');
+  } finally {
+    if (!win.isDestroyed()) {
+      try { win.webContents.debugger.detach(); } catch { /* já solto */ }
+      win.destroy();
+    }
+    void rm(arquivo, { force: true });
+  }
+}
+
 void app.whenReady().then(() => {
   // sem o menu padrão (e os atalhos dele, como o F11 de tela cheia): o PDV cuida das teclas
   Menu.setApplicationMenu(null);
@@ -111,6 +139,15 @@ void app.whenReady().then(() => {
       },
       gravar: (caminho, dados) => writeFile(caminho, dados),
     }),
+    salvarPng: async (html, nome) => {
+      const png = await fotografarHtml(html);
+      const pai = BrowserWindow.getFocusedWindow();
+      const opcoesDialogo = { defaultPath: join(app.getPath('pictures'), nome), filters: [{ name: 'Imagem PNG', extensions: ['png'] }] };
+      const r = pai ? await dialog.showSaveDialog(pai, opcoesDialogo) : await dialog.showSaveDialog(opcoesDialogo);
+      if (r.canceled || !r.filePath) return null;
+      await writeFile(r.filePath, png);
+      return r.filePath;
+    },
     leitor: () => {
       const ip = ipLocal();
       if (leitor) trocarCertificadoSePreciso(leitor, ip);

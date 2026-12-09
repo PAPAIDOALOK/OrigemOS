@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  balcaoAberto, FUSO_DA_LOJA, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -15,6 +15,8 @@ import {
   nomesDoRelatorio, periodoDoRelatorio, relatorioFormas, relatorioPorProduto, relatorioVendas, relatorioFluxoDeCaixa,
   relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos, relatorioTaxas, definirTaxasMaquininha,
   relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, relatorioDre,
+  catalogoDoDono, configDaMinhaLoja, configurarMinhaLoja as configurarNoBanco, definirVisibilidade as definirVisibilidadeNoBanco,
+  desempenhoBalcao as desempenhoBalcaoNoBanco, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -25,6 +27,7 @@ import {
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
 import { buscarCep } from './cep';
+import { htmlCartaz, htmlQrsMesas, nomeDoPdfCartaz, nomeDoPdfQrsMesas, nomeDoPngCartaz, textoWifi } from './cartaz';
 import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
   type LeituraFeita,
@@ -85,6 +88,10 @@ export interface OpcoesApi {
   leitor?: () => SituacaoLeitor;
   /** imprime o HTML em PDF A4 e salva onde o dono escolher (o main injeta `salvarRelatorioPdf`); o caminho ou null */
   salvarPdf?: (html: string, nomeSugerido: string) => Promise<string | null>;
+  /** fotografa o HTML (A4) em PNG e salva onde o dono escolher (o main injeta); o caminho ou null */
+  salvarPng?: (html: string, nomeSugerido: string) => Promise<string | null>;
+  /** o QR de um texto, como data URL (padrão: o pacote `qrcode`); os testes injetam um falso */
+  qr?: (texto: string) => Promise<string>;
 }
 
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
@@ -182,6 +189,37 @@ export function criarApi(
     }
     const url = urlDoLeitor(base, token);
     return { estado: 'pronto', url, qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 256 }) };
+  };
+  const gerarQr = opcoes.qr ?? ((texto: string) => QRCode.toDataURL(texto, { margin: 1, width: 512 }));
+  /** o endereço do servidor da loja, ou recusa (sem ele os QRs não levam a lugar nenhum) */
+  const enderecoNoAr = (): string => {
+    const e = opcoes.endereco?.() ?? null;
+    if (!e) throw new Error('Servidor da loja não está no ar');
+    return e;
+  };
+  /** grava o último endereço impresso (a aba Balcão avisa quando o do caixa muda) */
+  const gravarEnderecoImpresso = (endereco: string): void => {
+    configurarNoBanco(db, { configId: randomUUID(), parcial: { enderecoImpresso: endereco } }, autor(), ctx());
+  };
+  const cartazDaLoja = async (): Promise<{ html: string; endereco: string }> => {
+    const endereco = enderecoNoAr();
+    const { balcao } = configDaMinhaLoja(db, lojaId);
+    return {
+      endereco,
+      html: htmlCartaz({
+        titulo: balcao.cartaz.titulo, subtitulo: balcao.cartaz.subtitulo, qrBalcao: await gerarQr(`${endereco}/cardapio/`),
+        qrWifi: balcao.wifi ? await gerarQr(textoWifi(balcao.wifi.rede, balcao.wifi.senha)) : null, rede: balcao.wifi?.rede ?? null,
+      }),
+    };
+  };
+  /** as mesas ativas, por número, com o QR do cardápio de cada uma (`?m=<token>`) */
+  const qrsDeMesas = async (endereco: string): Promise<{ mesaId: string; nome: string; url: string; qrDataUrl: string }[]> => {
+    const tokens = tokensDasMesas(db, lojaId, ctx());
+    const mesas = listarMesas(db, lojaId).filter((m) => m.ativo && tokens.has(m.id)).sort((a, b) => a.numero - b.numero);
+    return Promise.all(mesas.map(async (m) => {
+      const url = `${endereco}/cardapio/?m=${encodeURIComponent(tokens.get(m.id)!)}`;
+      return { mesaId: m.id, nome: `Mesa ${m.numero}`, url, qrDataUrl: await gerarQr(url) };
+    }));
   };
   return {
     async listarInsumos() { return repo.listarInsumos(db, lojaId); },
@@ -629,6 +667,75 @@ export function criarApi(
       exigirOperador();
       if (!opcoes.salvarPdf) throw new Error('Não foi possível gerar o PDF');
       return opcoes.salvarPdf(htmlRelatorio(r), nomeDoPdf(r));
+    },
+
+    // minha loja › balcão: o operador vê e muda o que não é Wi-Fi, horário nem aceitar pedidos (esses pedem o gerente)
+    async minhaLoja() {
+      exigirOperador();
+      const config = configDaMinhaLoja(db, lojaId);
+      const endereco = opcoes.endereco?.() ?? null;
+      const urlBalcao = endereco ? `${endereco}/cardapio/` : null;
+      const wifi = config.balcao.wifi;
+      return {
+        config, status: balcaoAberto(config.balcao.horario, ctx().agora, FUSO_DA_LOJA), endereco, urlBalcao,
+        qrBalcao: urlBalcao ? await gerarQr(urlBalcao) : null,
+        qrWifi: wifi ? await gerarQr(textoWifi(wifi.rede, wifi.senha)) : null,
+        enderecoMudou: endereco !== null && config.enderecoImpresso !== '' && config.enderecoImpresso !== endereco,
+      };
+    },
+    async configurarMinhaLoja(c, gerentePin) {
+      liberado();
+      return configurarNoBanco(db, c, autor(gerentePin), ctx()).config;
+    },
+    async qrsDasMesas() { exigirOperador(); return qrsDeMesas(enderecoNoAr()); },
+    async trocarQrsDasMesas(trocaId, gerentePin) {
+      liberado();
+      trocarTokensMesas(db, { trocaId }, autorGerente(gerentePin), ctx());
+    },
+    async catalogoBalcao() { exigirOperador(); return catalogoDoDono(db, lojaId); },
+    async definirVisibilidade(v) {
+      liberado();
+      definirVisibilidadeNoBanco(db, v, autor(), ctx());
+    },
+    async desempenhoBalcao(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return desempenhoBalcaoNoBanco(db, lojaId, de, ate);
+    },
+    async pedidosBalcaoAbertos() { exigirOperador(); return pedidosBalcaoAbertosNoBanco(db, lojaId); },
+    async abrirCardapioBalcao() {
+      exigirOperador();
+      if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir o cardápio');
+      await opcoes.abrirExterno(`${enderecoNoAr()}/cardapio/`);
+    },
+    async imprimirCartaz() {
+      liberado();
+      exigirOperador();
+      if (!opcoes.salvarPdf) throw new Error('Não foi possível gerar o PDF');
+      const { html, endereco } = await cartazDaLoja();
+      const caminho = await opcoes.salvarPdf(html, nomeDoPdfCartaz);
+      if (caminho !== null) gravarEnderecoImpresso(endereco);
+      return caminho;
+    },
+    async imprimirQrsDasMesas() {
+      liberado();
+      exigirOperador();
+      if (!opcoes.salvarPdf) throw new Error('Não foi possível gerar o PDF');
+      const endereco = enderecoNoAr();
+      const mesas = await qrsDeMesas(endereco);
+      if (mesas.length === 0) throw new Error('Nenhuma mesa ativa para imprimir');
+      const caminho = await opcoes.salvarPdf(htmlQrsMesas(mesas), nomeDoPdfQrsMesas);
+      if (caminho !== null) gravarEnderecoImpresso(endereco);
+      return caminho;
+    },
+    async baixarCartaz() {
+      liberado();
+      exigirOperador();
+      if (!opcoes.salvarPng) throw new Error('Não foi possível gerar a imagem');
+      const { html, endereco } = await cartazDaLoja();
+      const caminho = await opcoes.salvarPng(html, nomeDoPngCartaz);
+      if (caminho !== null) gravarEnderecoImpresso(endereco);
+      return caminho;
     },
   };
 }

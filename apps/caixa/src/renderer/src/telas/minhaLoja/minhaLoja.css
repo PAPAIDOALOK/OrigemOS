@@ -1,0 +1,130 @@
+/* Minha loja (print `Minha Loja.PNG` do 360giro), na paleta do Origem: amarelo (--cor) no lugar do rosa. Só variáveis do tema.
+   Reusa as pílulas e o seletor de período dos Relatórios (`.tela.relatorios`). */
+
+.tela.minha-loja { display: flex; flex-direction: column; gap: 18px; max-width: 1600px; }
+.mloja-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
+.mloja-topo .rel-abas { flex: 1; min-width: 0; }
+.mloja-aba { display: flex; flex-direction: column; gap: 18px; }
+
+/* Ativar loja online */
+.mloja-ativar {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px 0 18px; border-radius: 999px; cursor: pointer;
+  background: var(--superficie); border: 1px solid var(--borda); color: var(--texto); font-weight: 700;
+}
+.mloja-ativar.ligada { background: var(--cor-suave); border-color: var(--cor); }
+.tela.minha-loja button.mloja-interruptor {
+  position: relative; flex-shrink: 0; width: 40px; min-width: 40px; min-height: 22px; height: 22px; padding: 0; border: 1px solid var(--borda-forte); border-radius: 999px;
+  background: var(--superficie-2); box-shadow: none; cursor: pointer;
+}
+.tela.minha-loja button.mloja-interruptor.ligado { background: var(--cor); border-color: var(--cor); }
+.tela.minha-loja button.mloja-interruptor:disabled { opacity: 0.5; cursor: default; }
+.mloja-interruptor-bola { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--apagado); transition: transform 0.12s ease; }
+.mloja-interruptor.ligado .mloja-interruptor-bola { transform: translateX(18px); background: var(--cor-texto); }
+
+/* blocos */
+.mloja-bloco { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; }
+.mloja-destaque-bloco { flex-direction: row; justify-content: space-between; align-items: center; gap: 28px; padding: 26px 28px; background: var(--superficie); border-color: var(--borda-forte); }
+.mloja-bloco-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.mloja-bloco-titulo { margin: 0; font-size: 18px; font-weight: 800; }
+.mloja-bloco-sub { margin: 2px 0 0; color: var(--apagado); font-size: 13.5px; }
+.mloja-titulo-com-icone { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mloja-titulo-com-icone .mloja-bloco-sub { margin: 0; }
+.mloja-bloco-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.mloja-apagado { margin: 0; color: var(--apagado); font-size: 13.5px; }
+
+/* SEU QR DO BALCÃO */
+.mloja-qr-texto { display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1; }
+.mloja-eyebrow { color: var(--apagado); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; }
+.mloja-qr-titulo { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 800; }
+.mloja-qr-paragrafo { margin: 0; max-width: 560px; color: var(--apagado); font-size: 15.5px; }
+.mloja-endereco { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mloja-endereco code { font: 13.5px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.tela.minha-loja button.mloja-mini {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; font-weight: 700;
+  background: var(--superficie-2); border: 1px solid var(--borda); box-shadow: none;
+}
+.mloja-mini .icone { width: 13px; height: 13px; }
+.mloja-status { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--borda); font-size: 13.5px; }
+.mloja-ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--perigo); }
+.mloja-ponto.aberto { background: var(--sucesso); }
+.tela.minha-loja button.mloja-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--tinta); font-weight: 600; }
+.mloja-botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.mloja-botoes button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; font-weight: 700; }
+
+/* o aviso do endereço que mudou */
+.mloja-aviso {
+  display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border-radius: 10px; font-weight: 600;
+  background: var(--aviso-suave); border: 1px solid var(--aviso); color: var(--texto);
+}
+
+/* a prévia do cartaz: papel branco em qualquer tema */
+.mloja-folha {
+  flex-shrink: 0; width: 214px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 12px; border-radius: 10px;
+  background: var(--papel); color: var(--papel-texto); text-align: center;
+}
+.mloja-folha .logo { width: 110px; height: 32px; }
+.mloja-folha .logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
+.mloja-folha .logo-escuro { fill: var(--papel-texto); }
+.mloja-folha-titulo { font-size: 13px; }
+.mloja-folha-qrs { display: flex; gap: 8px; justify-content: center; }
+.mloja-folha-qrs figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9.5px; font-weight: 700; }
+.mloja-folha-qrs img { width: 120px; height: 120px; display: block; }
+.mloja-folha-qrs figure:not(:only-child) img { width: 90px; height: 90px; }
+.mloja-folha-sub { margin: 0; font-size: 11.5px; font-weight: 600; }
+.mloja-folha-vazio { margin: 0; font-size: 11px; }
+
+/* QR das mesas */
+.mloja-mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.mloja-mesas li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); }
+.mloja-mesas img { border-radius: 6px; background: var(--papel); }
+.mloja-linha-interruptor { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; }
+.mloja-bloco > .mloja-linha-interruptor { justify-content: flex-start; }
+
+/* desempenho */
+.mloja-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.mloja-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-right: 1px solid var(--borda); }
+.mloja-card:last-child { border-right: 0; }
+.mloja-card-rotulo { color: var(--apagado); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; }
+.mloja-card-valor { font: 800 24px var(--fonte-titulo); font-variant-numeric: tabular-nums; }
+.mloja-destaque { color: var(--tinta); }
+.mloja-card-nota { min-height: 18px; color: var(--apagado); font-size: 12.5px; }
+.mloja-grafico { display: flex; align-items: flex-end; gap: 6px; height: 170px; padding: 8px 12px 0; border-bottom: 1px solid var(--borda-forte); border-left: 1px solid var(--borda-forte); }
+.mloja-coluna { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.mloja-barra-trilho { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; }
+.mloja-barra { display: block; width: 100%; background: var(--cor); border-radius: 4px 4px 0 0; }
+.mloja-dia { height: 18px; color: var(--apagado); font-size: 12px; transform: translateY(20px); margin-top: -18px; }
+.mloja-rodape { margin: 8px 0 0; color: var(--apagado); font-size: 13px; }
+
+/* catálogo */
+.mloja-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mloja-filtros select { min-height: 36px; padding: 0 10px; border: 1px solid var(--borda-forte); border-radius: 8px; }
+.tela.minha-loja .mloja-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 999px;
+  background: var(--superficie); color: var(--texto); font-size: 13px; font-weight: 700; box-shadow: none;
+}
+.tela.minha-loja .mloja-chip.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+.mloja-produtos { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.mloja-produto { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px 240px; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--borda); }
+.mloja-produto:last-child { border-bottom: 0; }
+.mloja-foto { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 8px; background: var(--superficie-2); color: var(--apagado); font: 800 18px var(--fonte-titulo); }
+.mloja-produto-nome { display: flex; flex-direction: column; min-width: 0; }
+.mloja-produto-nome strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mloja-produto-preco { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mloja-produto-no-cardapio { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.mloja-por-peso { text-align: right; }
+
+/* horário do balcão */
+.mloja-horarios { display: flex; flex-direction: column; gap: 8px; }
+.mloja-horario-dia { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 8px; }
+.mloja-horario-nome { font-weight: 700; font-size: 14px; }
+.mloja-horario-horas { grid-column: 2; display: flex; align-items: center; gap: 8px; }
+.mloja-horario-dia select, .mloja-horario-horas input { min-height: 34px; padding: 0 8px; border: 1px solid var(--borda-forte); border-radius: 6px; }
+
+@media (max-width: 1100px) {
+  .mloja-destaque-bloco { flex-direction: column; align-items: stretch; }
+  .mloja-folha { align-self: center; }
+  .mloja-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mloja-produto { grid-template-columns: 44px minmax(0, 1fr) 90px; }
+  .mloja-produto-no-cardapio, .mloja-por-peso { grid-column: 2 / -1; justify-content: flex-start; text-align: left; }
+}
+.tela.relatorios.minha-loja .mloja-filtros .rel-busca { width: min(380px, 100%); }

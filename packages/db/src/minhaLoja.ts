@@ -285,6 +285,35 @@ export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao', 
   return { departamentos: montarCardapio(listados, organizacaoDaLoja(db, lojaId)), componentes };
 }
 
+// ---------------------------------------------------------------- catálogo do dono
+
+/** Uma linha do "Catálogo do balcão" (a tela do dono): produto ativo com o que está ligado em cada canal. */
+export interface LinhaCatalogo {
+  produtoId: string; nome: string; categoria: string; precoCentavos: number; codigo: string | null;
+  /** vendido por peso: nunca vai ao cardápio (só no caixa) */
+  porPeso: boolean; esgotado: boolean; noBalcao: boolean; noOnline: boolean;
+}
+
+/**
+ * Todos os produtos ativos para a tela do dono (o cardápio do cliente, `cardapioPublico`, só traz o que está ligado), com a
+ * visibilidade de cada canal (padrão: ligado) e o esgotado pela regra do PDV. Por categoria e nome. Nunca é servido ao cliente.
+ */
+export function catalogoDoDono(db: SqlDriver, lojaId: string): LinhaCatalogo[] {
+  const base = baseDeEstoque(db, lojaId);
+  const saldos = repo.saldos(db, lojaId);
+  const visibilidade = visibilidadeDaLoja(db, lojaId);
+  return repo.listarProdutos(db, lojaId).filter((p) => p.ativo)
+    .map((p): LinhaCatalogo => {
+      const porPeso = Boolean(p.ficha.porQuilo);
+      return {
+        produtoId: p.id, nome: p.nome, categoria: p.categoria, precoCentavos: p.precoCentavos, codigo: p.codigo, porPeso,
+        esgotado: !porPeso && esgotadoNoCardapio(db, lojaId, p, 1, saldos, {}, base),
+        noBalcao: visibilidade.get(p.id)?.balcao ?? true, noOnline: visibilidade.get(p.id)?.online ?? true,
+      };
+    })
+    .sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
 // ---------------------------------------------------------------- desempenho
 
 /**
