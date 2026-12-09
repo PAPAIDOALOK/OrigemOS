@@ -42,10 +42,16 @@ export function textoCelula(c: Celula, tipo: TipoColuna = 'texto'): string {
   return fmtNum(c);
 }
 
-/** O valor no CSV: dinheiro "12,50", percentual "55,56", número com vírgula decimal; sem valor, vazio. */
+/** Texto que a planilha leria como fórmula (= + - @, tab ou CR no começo) ganha um apóstrofo na frente. */
+const semFormula = (t: string): string => (/^[=+\-@\t\r]/.test(t) ? `'${t}` : t);
+
+/**
+ * O valor no CSV: dinheiro "12,50", percentual "55,56", número com vírgula decimal; sem valor, vazio. O texto vem do
+ * dono e dos clientes (nomes, motivos): não pode virar fórmula na planilha.
+ */
 function csvCelula(c: Celula, tipo: TipoColuna = 'texto'): string {
   if (c === null) return '';
-  if (typeof c === 'string') return c;
+  if (typeof c === 'string') return semFormula(c);
   if (tipo === 'dinheiro') return valorCsv(c);
   if (tipo === 'percentual') return valorCsv(c);
   return String(c).replace('.', ',');

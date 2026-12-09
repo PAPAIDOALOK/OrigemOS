@@ -8,6 +8,7 @@ import type {
   RelatorioAjustes, RelatorioCentralDeCustos, RelatorioConsumoComNomes, RelatorioDescontosComNomes, RelatorioEstoqueParado, RelatorioTaxas,
 } from '../src/shared/api';
 import { Relatorios } from '../src/renderer/src/telas/relatorios/Relatorios';
+import { csvDaTabela } from '../src/renderer/src/telas/relatorios/exportar';
 import { comTopo } from './topo-de-teste';
 
 afterEach(() => cleanup());
@@ -94,7 +95,7 @@ const CONSUMO: RelatorioConsumoComNomes = {
 const DRE: Dre = {
   receitaBrutaCentavos: 10000, descontosCentavos: 1000, receitaLiquidaCentavos: 9000, cmvCentavos: 3000, lucroBrutoCentavos: 6000,
   margemBrutaCentesimos: 6667, taxasCentavos: 200, despesas: [{ categoria: 'Energia', valorCentavos: 2000 }], despesasCentavos: 2000,
-  resultadoCentavos: 3800, resultadoCentesimos: 4222, consumoInternoCustoCentavos: 400,
+  resultadoCentavos: 3800, resultadoCentesimos: 4222, consumoInternoCustoCentavos: 0,
 };
 
 function instalar(over: Record<string, unknown> = {}) {
@@ -330,7 +331,7 @@ describe('Relatórios › Consumo interno', () => {
 });
 
 describe('Relatórios › DRE', () => {
-  it('as linhas com a % da receita líquida, subtotais em negrito, Resultado verde, consumo interno e o texto', async () => {
+  it('as linhas com a % da receita líquida, subtotais em negrito, Resultado verde e o texto', async () => {
     instalar();
     await abrir('DRE');
     const s = await screen.findByRole('region', { name: 'DRE' });
@@ -343,16 +344,39 @@ describe('Relatórios › DRE', () => {
       ['(−) CMV', '− R$ 30,00', '33,33%'],
       ['= Lucro bruto', 'R$ 60,00', '66,67%'],
       ['(−) Taxas da maquininha (estimadas)', '− R$ 2,00', '2,22%'],
+      ['(−) Consumo interno (a custo)', 'R$ 0,00', '0,00%'],
       ['(−) Energia', '− R$ 20,00', '22,22%'],
       ['= Resultado', 'R$ 38,00', '42,22%'],
     ]);
     const linhas = within(t).getAllByRole('row').slice(1);
-    expect(linhas.map((l) => l.classList.contains('rel-dre-subtotal'))).toEqual([false, false, true, false, true, false, false, true]);
-    expect(linhas[7]!.querySelector('td:nth-child(2)')!.classList.contains('rel-positivo')).toBe(true);
-    expect(within(s).getByText('Consumo interno (a custo)')).toBeTruthy();
-    expect(within(s).getByText('R$ 4,00')).toBeTruthy();
-    expect(screen.getByText('Despesas pelo que foi pago no período. Compras de mercadoria entram pelo CMV.')).toBeTruthy();
+    expect(linhas.map((l) => l.classList.contains('rel-dre-subtotal'))).toEqual([false, false, true, false, true, false, false, false, true]);
+    expect(linhas[8]!.querySelector('td:nth-child(2)')!.classList.contains('rel-positivo')).toBe(true);
+    expect(screen.getByText('Despesas pelo que foi pago no período. Compras de mercadoria entram pelo CMV. CMV: o custo do que foi vendido no período.'))
+      .toBeTruthy();
+    expect(within(s).queryByText(/não entra no resultado/)).toBeNull();
     expect(within(cartao('Resultado')).getByText('R$ 38,00').classList.contains('rel-positivo')).toBe(true);
+  });
+
+  it('o consumo interno a custo é uma linha que entra no resultado, logo depois das taxas', async () => {
+    instalar({ relatorioDre: vi.fn(async (): Promise<Dre> => ({ ...DRE, consumoInternoCustoCentavos: 400, resultadoCentavos: 3400, resultadoCentesimos: 3778 })) });
+    await abrir('DRE');
+    const t = within(await screen.findByRole('region', { name: 'DRE' })).getByRole('table');
+    expect(linhasDe(t).slice(5)).toEqual([
+      ['(−) Taxas da maquininha (estimadas)', '− R$ 2,00', '2,22%'],
+      ['(−) Consumo interno (a custo)', '− R$ 4,00', '4,44%'],
+      ['(−) Energia', '− R$ 20,00', '22,22%'],
+      ['= Resultado', 'R$ 34,00', '37,78%'],
+    ]);
+  });
+
+  it('uma categoria com o nome de uma linha fixa não some (chave única por linha)', async () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    instalar({ relatorioDre: vi.fn(async (): Promise<Dre> => ({ ...DRE, despesas: [{ categoria: 'Energia', valorCentavos: 1000 }, { categoria: 'Energia', valorCentavos: 1000 }] })) });
+    await abrir('DRE');
+    const t = within(await screen.findByRole('region', { name: 'DRE' })).getByRole('table');
+    expect(linhasDe(t).filter((l) => l[0] === '(−) Energia')).toHaveLength(2);
+    expect(erro.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+    erro.mockRestore();
   });
 
   it('Resultado negativo em vermelho; sem receita a % fica em —', async () => {
@@ -379,8 +403,9 @@ describe('Relatórios › DRE', () => {
       expect(csv.nome).toBe('relatorio-dre-2026-12-01-a-2026-12-31.csv');
       const linhas = (await csv.blobs[0]!.text()).replace(/^\uFEFF/, '').split('\r\n');
       expect(linhas[0]).toBe('Linha;Valor;% da receita líquida');
-      expect(linhas).toContain('= Resultado;38,00;42,22');
-      expect(linhas).toContain('Consumo interno (a custo);4,00;');
+      // o rótulo que começa com "=" vai com apóstrofo (o Excel não lê como fórmula)
+      expect(linhas).toContain("'= Resultado;38,00;42,22");
+      expect(linhas).toContain('(−) Consumo interno (a custo);0,00;0,00');
     } finally { csv.restaurar(); }
     await u.click(screen.getByRole('button', { name: 'Exportar PDF' }));
     await waitFor(() => expect(api.exportarPdfRelatorio).toHaveBeenCalledTimes(1));
@@ -403,5 +428,23 @@ describe('Relatórios: todas as abas', () => {
       await u.click(aba);
       expect(screen.queryByText('Esta aba está sendo construída. Em breve ela aparece aqui.')).toBeNull();
     }
+  });
+});
+
+describe('CSV dos relatórios: injeção de fórmula', () => {
+  it('texto que começa com = + - @, tab ou CR ganha apóstrofo; dinheiro, número e texto comum ficam iguais', () => {
+    const csv = csvDaTabela({
+      titulo: 'X', subtitulo: '', totalCentavos: null,
+      colunas: [{ rotulo: 'Texto' }, { rotulo: 'Valor', tipo: 'dinheiro' }, { rotulo: 'Qtd', tipo: 'numero' }],
+      linhas: [
+        ['=HYPERLINK("http://x")', -1250, -2], ['+1', 0, 1.5], ['-2', 100, 0], ['@SUM(A1)', 1, 1], ['\tTab', 1, 1], ['\rCR', 1, 1],
+        ['Picanha', 1, 1], ['(−) Energia', -2000, 3],
+      ],
+    });
+    expect(csv.split('\r\n')).toEqual([
+      'Texto;Valor;Qtd',
+      `"'=HYPERLINK(""http://x"")";-12,50;-2`, "'+1;0,00;1,5", "'-2;1,00;0", "'@SUM(A1);0,01;1", "'\tTab;0,01;1", `"'\rCR";0,01;1`,
+      'Picanha;0,01;1', '(−) Energia;-20,00;3',
+    ]);
   });
 });

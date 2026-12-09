@@ -7,8 +7,7 @@ import { dinheiro, textoCelula, type CardRelatorio, type Coluna, type DadosTabel
 import { BarraExportar } from './TabelaRelatorio';
 
 const COLUNAS: readonly Coluna[] = [{ rotulo: 'Linha' }, { rotulo: 'Valor', tipo: 'dinheiro' }, { rotulo: '% da receita líquida', tipo: 'percentual' }];
-const NOTA = 'Despesas pelo que foi pago no período. Compras de mercadoria entram pelo CMV.';
-const CONSUMO = 'Consumo interno (a custo)';
+const NOTA = 'Despesas pelo que foi pago no período. Compras de mercadoria entram pelo CMV. CMV: o custo do que foi vendido no período.';
 
 /** Uma linha do DRE: as deduções vêm negativas; `tipo` diz se é subtotal (negrito) ou o Resultado (verde ou vermelho). */
 interface LinhaDre { rotulo: string; valorCentavos: number; centesimos: number | null; tipo: 'linha' | 'subtotal' | 'resultado' }
@@ -16,7 +15,8 @@ interface LinhaDre { rotulo: string; valorCentavos: number; centesimos: number |
 /** As linhas na ordem do DRE, com a % sobre a receita líquida (as deduções em módulo). */
 export function linhasDoDre(d: Dre): LinhaDre[] {
   const liq = d.receitaLiquidaCentavos;
-  const linha = (rotulo: string, valor: number): LinhaDre => ({ rotulo, valorCentavos: valor, centesimos: centesimosDe(Math.abs(valor), liq), tipo: 'linha' });
+  // `|| 0`: a dedução zerada (−0) aparece como R$ 0,00
+  const linha = (rotulo: string, valor: number): LinhaDre => ({ rotulo, valorCentavos: valor || 0, centesimos: centesimosDe(Math.abs(valor), liq), tipo: 'linha' });
   const subtotal = (rotulo: string, valor: number, tipo: LinhaDre['tipo'] = 'subtotal'): LinhaDre =>
     ({ rotulo, valorCentavos: valor, centesimos: centesimosDe(valor, liq), tipo });
   return [
@@ -26,6 +26,7 @@ export function linhasDoDre(d: Dre): LinhaDre[] {
     linha('(−) CMV', -d.cmvCentavos),
     { ...subtotal('= Lucro bruto', d.lucroBrutoCentavos), centesimos: d.margemBrutaCentesimos },
     linha('(−) Taxas da maquininha (estimadas)', -d.taxasCentavos),
+    linha('(−) Consumo interno (a custo)', -d.consumoInternoCustoCentavos),
     ...d.despesas.map((x) => linha(`(−) ${x.categoria}`, -x.valorCentavos)),
     { ...subtotal('= Resultado', d.resultadoCentavos, 'resultado'), centesimos: d.resultadoCentesimos },
   ];
@@ -34,9 +35,9 @@ export function linhasDoDre(d: Dre): LinhaDre[] {
 const corDoResultado = (c: number): string => (c < 0 ? 'rel-negativo' : c > 0 ? 'rel-positivo' : '');
 
 /**
- * DRE sobre o vendido (regime de competência das vendas): Receita bruta − Descontos = Receita líquida − CMV = Lucro
- * bruto − Taxas − Despesas por categoria = Resultado (verde ou vermelho), cada linha com a % da receita líquida. O
- * consumo interno a custo aparece abaixo, só como informação.
+ * DRE sobre o vendido (regime de competência das vendas): Receita bruta − Descontos = Receita líquida − CMV (o custo
+ * do que foi vendido) = Lucro bruto − Taxas − Consumo interno (a custo) − Despesas por categoria = Resultado (verde ou
+ * vermelho), cada linha com a % da receita líquida.
  */
 export function AbaDre({ aba, escolhido, periodo, textoPeriodo }: PropsAba) {
   const { dados, erro } = useRelatorio((p) => window.api.relatorioDre(p), escolhido);
@@ -52,7 +53,7 @@ export function AbaDre({ aba, escolhido, periodo, textoPeriodo }: PropsAba) {
   ];
   const tabela: DadosTabela = {
     titulo: 'DRE', subtitulo: 'Sobre o vendido, pelas vendas fechadas no período.', colunas: COLUNAS, totalCentavos: dados.resultadoCentavos,
-    linhas: [...linhas.map((l) => [l.rotulo, l.valorCentavos, l.centesimos]), [CONSUMO, dados.consumoInternoCustoCentavos, null]],
+    linhas: linhas.map((l) => [l.rotulo, l.valorCentavos, l.centesimos]),
   };
   return (
     <div className="rel-aba-conteudo">
@@ -71,8 +72,9 @@ export function AbaDre({ aba, escolhido, periodo, textoPeriodo }: PropsAba) {
               <tr>{COLUNAS.map((c) => <th key={c.rotulo} className={c.tipo ? 'rel-num' : undefined}>{c.rotulo}</th>)}</tr>
             </thead>
             <tbody>
-              {linhas.map((l) => (
-                <tr key={l.rotulo} className={l.tipo === 'linha' ? undefined : 'rel-dre-subtotal'}>
+              {linhas.map((l, k) => (
+                // a categoria do Financeiro pode ter o nome de uma linha fixa: a chave é a posição
+                <tr key={k} className={l.tipo === 'linha' ? undefined : 'rel-dre-subtotal'}>
                   <td>{l.rotulo}</td>
                   <td className={['rel-num', l.tipo === 'resultado' ? corDoResultado(l.valorCentavos) : ''].filter(Boolean).join(' ')}>
                     {textoCelula(l.valorCentavos, 'dinheiro')}
@@ -82,11 +84,6 @@ export function AbaDre({ aba, escolhido, periodo, textoPeriodo }: PropsAba) {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="rel-dre-info">
-          <span>{CONSUMO}</span>
-          <strong>{dinheiro(dados.consumoInternoCustoCentavos)}</strong>
-          <span className="rel-apagado">Só informação: não entra no resultado.</span>
         </div>
       </section>
       <p className="rel-apagado">{NOTA}</p>

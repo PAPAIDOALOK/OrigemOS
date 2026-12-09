@@ -51,6 +51,10 @@ describe('periodoRelatorio', () => {
   it('data inválida no personalizado é erro', () => {
     expect(() => periodoRelatorio({ de: '2026-02-30', ate: '2026-03-01' }, AGORA, null)).toThrow();
   });
+
+  it('chave de período desconhecida é erro (não vira Mês passado)', () => {
+    expect(() => periodoRelatorio('semana_que_vem' as never, AGORA, null)).toThrow('Período inválido');
+  });
 });
 
 // ---------------------------------------------------------------- eventos de teste
@@ -245,6 +249,15 @@ describe('descontosDoPeriodo', () => {
     expect(r.vendasComDesconto).toBe(2);
     expect(r.porMotivo).toEqual([{ motivo: 'Aniversário', valorCentavos: 1000, quantidade: 1 }, { motivo: 'Cliente fiel', valorCentavos: 500, quantidade: 1 }]);
     expect(r.porGerente).toEqual([{ gerenteId: 'gil', valorCentavos: 1500, quantidade: 2 }]);
+  });
+
+  it('comanda paga toda como consumo interno não é venda: o desconto dela não aparece', () => {
+    const c = [aberta('c7'), lancados('c7', [item('i7', 'picanha', 1)]),
+      desconto('c7', 'd7', 'i7', [500], { motivo: 'Casa' }),
+      pago('c7', 'p7', 'fiado', 4500, { devedor: { tipo: 'loja', id: null }, gerenteId: 'gil' }),
+      fechada('c7', [{ itemId: 'i7', unidades: [{ precoCentavos: 5000, reducaoCentavos: 500 }] }])];
+    const r = descontosDoPeriodo([c]);
+    expect(r).toMatchObject({ linhas: [], totalCentavos: 0, vendasComDesconto: 0, porMotivo: [], porGerente: [] });
   });
 });
 

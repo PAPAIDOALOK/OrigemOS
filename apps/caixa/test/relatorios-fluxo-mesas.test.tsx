@@ -189,6 +189,7 @@ describe('Relatórios › Operador de caixa', () => {
     const vermelhas = within(t).getAllByRole('cell').filter((c) => c.classList.contains('rel-negativo')).map((c) => c.textContent);
     expect(vermelhas).toEqual(['− R$ 5,00']);
     expect(secao('Caixas').querySelector('.rel-tabela-total strong')?.textContent).toBe('R$ 115,00');
+    expect(within(secao('Caixas')).getByText(/Fiado inclui consumo da casa e da equipe\./)).toBeTruthy();
   });
 });
 

@@ -12,7 +12,7 @@ import type { SqlDriver } from './driver';
 import { comandasFechadasNaSessao, comandasFechadasNoPeriodo, comandasFechadasOnde } from './metricas';
 import { listarMesas, listarPessoas } from './pessoas';
 import { repo } from './repo';
-import { cmvDoPeriodo, custosBaseDaLoja } from './servicos';
+import { custosBaseDaLoja } from './servicos';
 
 type LinhaDeEvento = Parameters<typeof paraEvento>[0];
 
@@ -241,13 +241,16 @@ export function relatorioFluxoDeCaixa(db: SqlDriver, lojaId: string, de: string,
 }
 
 /**
- * DRE do período: Receita bruta e Descontos das vendas (`vendasDoPeriodo`), CMV (`cmvDoPeriodo`), Taxas
- * (`relatorioTaxas`), Despesas pagas no período (sem compras de mercadoria) e o consumo interno a custo.
+ * DRE do período: Receita bruta e Descontos das vendas (`vendasDoPeriodo`), CMV = o custo do que foi vendido (o custo
+ * casado de `relatorioPorProduto`: o Lucro bruto é a margem do Por produto; baixa de comanda ainda aberta não entra),
+ * Taxas (`relatorioTaxas`), o consumo interno a custo (`relatorioConsumoInterno`, entra no resultado) e as Despesas
+ * pagas no período (sem compras de mercadoria).
  */
 export function relatorioDre(db: SqlDriver, lojaId: string, de: string, ate: string): Dre {
   const { resumo } = vendasDoPeriodo(comandasDoPeriodo(db, lojaId, de, ate));
   return dre({
-    brutoCentavos: resumo.brutoCentavos, descontosCentavos: resumo.descontosCentavos, cmvCentavos: cmvDoPeriodo(db, lojaId, de, ate),
+    brutoCentavos: resumo.brutoCentavos, descontosCentavos: resumo.descontosCentavos,
+    cmvCentavos: relatorioPorProduto(db, lojaId, de, ate).resumo.custoCentavos,
     taxasCentavos: relatorioTaxas(db, lojaId, de, ate).totalCentavos, despesas: despesasDoDre(movimentosFinanceiros(db, lojaId, de, ate)),
     consumoInternoCustoCentavos: relatorioConsumoInterno(db, lojaId, de, ate).linhas.reduce((t, l) => t + l.custoCentavos, 0),
   });

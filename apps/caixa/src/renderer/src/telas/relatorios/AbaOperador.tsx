@@ -32,7 +32,8 @@ export function AbaOperador({ aba, escolhido, periodo, textoPeriodo }: PropsAba)
     { rotulo: 'Diferença total', valor: dinheiro(dados.diferencaTotalCentavos), negativo: dados.diferencaTotalCentavos < 0 },
   ];
   const tabela: DadosTabela = {
-    titulo: 'Caixas', subtitulo: 'Uma linha por abertura de caixa no período. Diferença em vermelho quando faltou dinheiro.',
+    titulo: 'Caixas', subtitulo: 'Uma linha por abertura de caixa no período. Diferença em vermelho quando faltou dinheiro.'
+      + ' Fiado inclui consumo da casa e da equipe.',
     colunas: COLUNAS, totalCentavos: dados.vendidoCentavos,
     linhas: linhas.map((l) => [
       nomes.pessoas[l.operadorId] ?? l.operadorId, dataHora(l.abertaEm), l.fechadaEm === null ? ABERTO : dataHora(l.fechadaEm), l.vendas,

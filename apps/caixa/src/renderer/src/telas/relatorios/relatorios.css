@@ -197,4 +197,3 @@
 
 /* DRE: subtotais em negrito; o consumo interno a custo abaixo, só informação */
 .rel-dre tr.rel-dre-subtotal td { font-weight: 800; border-top: 1px solid var(--borda-forte); }
-.rel-dre-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 16px; border-top: 1px dashed var(--borda); font-size: 14px; }

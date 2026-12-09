@@ -338,8 +338,9 @@ export interface LinhaDesconto {
 }
 
 /**
- * Os descontos das comandas fechadas do período (a mesma seleção das vendas), na ordem em que foram dados, agrupados
- * por motivo e por gerente (do maior valor para o menor). Desconto removido não conta.
+ * Os descontos das vendas do período (a mesma aceitação de `vendasDoPeriodo`: comanda paga toda como consumo interno
+ * não é venda e fica fora), na ordem em que foram dados, agrupados por motivo e por gerente (do maior valor para o
+ * menor). Desconto removido não conta.
  */
 export function descontosDoPeriodo(comandas: readonly (readonly Evento[])[]): {
   linhas: LinhaDesconto[]; totalCentavos: number; vendasComDesconto: number;
@@ -350,7 +351,8 @@ export function descontosDoPeriodo(comandas: readonly (readonly Evento[])[]): {
   for (const eventos of comandas) {
     if (!eventos.some((e) => e.tipo === 'comanda_aberta')) continue;
     const c = estadoComanda([...eventos]);
-    if (c.situacao !== 'fechada' || !c.final) continue;
+    const partilha = partilharVenda(eventos, c, CONSUMO_INTERNO);
+    if (!partilha || partilha.unidades.length === 0) continue;
     const valores = new Map(descontosDaComanda(c).map((d) => [d.descontoId, d.centavos]));
     for (const e of eventos) {
       if (e.tipo !== 'desconto_aplicado' || e.comandaId !== c.id) continue;

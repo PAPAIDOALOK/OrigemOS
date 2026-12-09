@@ -123,12 +123,12 @@ export function despesasDoDre(movimentos: readonly MovimentoFinanceiro[]): { cat
 export interface EntradaDre {
   /** o vendido antes dos descontos (`vendasDoPeriodo`: `brutoCentavos`) e os descontos */
   brutoCentavos: number; descontosCentavos: number;
-  /** `cmvDoPeriodo` */
+  /** o custo do que foi vendido no período (o custo casado das vendas, o mesmo do Por produto) */
   cmvCentavos: number;
   /** taxas da maquininha estimadas (`relatorioTaxas`) */
   taxasCentavos: number;
   despesas: readonly { categoria: string; valorCentavos: number }[];
-  /** consumo interno a custo: só informação, abaixo do resultado */
+  /** consumo interno (casa e equipe) a custo: entra no resultado, logo depois das taxas */
   consumoInternoCustoCentavos: number;
 }
 
@@ -146,13 +146,14 @@ export interface Dre {
 }
 
 /**
- * DRE sobre o vendido: Receita bruta − Descontos = Receita líquida − CMV = Lucro bruto − Taxas − Despesas = Resultado.
+ * DRE sobre o vendido: Receita bruta − Descontos = Receita líquida − CMV = Lucro bruto − Taxas − Consumo interno (a
+ * custo) − Despesas = Resultado.
  */
 export function dre(e: EntradaDre): Dre {
   const receitaLiquida = e.brutoCentavos - e.descontosCentavos;
   const lucroBruto = receitaLiquida - e.cmvCentavos;
   const despesas = e.despesas.reduce((t, d) => t + d.valorCentavos, 0);
-  const resultado = lucroBruto - e.taxasCentavos - despesas;
+  const resultado = lucroBruto - e.taxasCentavos - e.consumoInternoCustoCentavos - despesas;
   return {
     receitaBrutaCentavos: e.brutoCentavos, descontosCentavos: e.descontosCentavos, receitaLiquidaCentavos: receitaLiquida,
     cmvCentavos: e.cmvCentavos, lucroBrutoCentavos: lucroBruto, margemBrutaCentesimos: centesimos(lucroBruto, receitaLiquida),

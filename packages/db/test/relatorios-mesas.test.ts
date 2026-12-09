@@ -3,7 +3,7 @@ import type { Autor, Contexto, Evento, Insumo, ItemLancado, Movimento, Pessoa, P
 import {
   criarRecorrente, definirTaxasMaquininha, driverNodeSqlite, gravarEventos, lancarCompra, lancarFinanceiro, migrar, registrarEntrada,
   registrarPerda, relatorioAjustes, relatorioCentralDeCustos, relatorioDre, relatorioEstoqueParado, relatorioFluxoDeCaixa, relatorioMesas,
-  repo, salvarMesa, salvarPessoa, type SqlDriver,
+  relatorioPorProduto, repo, salvarMesa, salvarPessoa, type SqlDriver,
 } from '../src';
 
 const AGORA = '2026-12-09T15:00:00.000Z';
@@ -113,6 +113,38 @@ describe('relatorioDre (Review Focus 5)', () => {
       receitaBrutaCentavos: 10000, descontosCentavos: 1000, receitaLiquidaCentavos: 9000, cmvCentavos: 3000, lucroBrutoCentavos: 6000,
       taxasCentavos: 200, despesas: [{ categoria: 'Energia', valorCentavos: 2000 }], despesasCentavos: 2000, resultadoCentavos: 3800,
       consumoInternoCustoCentavos: 0,
+    });
+  });
+
+  it('o CMV é o custo do que foi vendido: a baixa de uma comanda ainda aberta não entra (Lucro bruto = margem do Por produto)', () => {
+    gravarFoco5();
+    // mesa aberta no meio do serviço: a cozinha já baixou o estoque, mas nada foi vendido ainda
+    repo.inserirMovimentos(db, [venda('carne', -2, 'i9')]);
+    gravarEventos(db, [
+      { ...base('c9'), tipo: 'comanda_aberta', mesaId: 'm1', cartao: null } as Evento,
+      { ...base('c9'), tipo: 'itens_lancados', loteId: 'l9', itens: [item('i9', 'picanha', 2, 10000)] } as Evento,
+    ]);
+    const r = relatorioDre(db, 'L1', DE, ATE);
+    expect(r).toMatchObject({ cmvCentavos: 3000, lucroBrutoCentavos: 6000, resultadoCentavos: 3800 });
+    expect(r.lucroBrutoCentavos).toBe(relatorioPorProduto(db, 'L1', DE, ATE).resumo.margemCentavos);
+  });
+
+  it('o consumo interno (casa e equipe) a custo sai do resultado', () => {
+    gravarFoco5();
+    // a casa consumiu uma picanha: 1 kg de carne a R$ 30
+    repo.inserirMovimentos(db, [venda('carne', -1, 'i8')]);
+    gravarEventos(db, [
+      { ...base('c8'), tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true } as Evento,
+      { ...base('c8'), tipo: 'itens_lancados', loteId: 'l8', itens: [item('i8', 'picanha', 1, 10000)] } as Evento,
+      { ...base('c8'), tipo: 'pagamento', pagamentoId: 'p8', forma: 'fiado', valorCentavos: 10000, recebidoCentavos: null, itens: [],
+        devedor: { tipo: 'loja', id: null }, gerenteId: 'gil' } as Evento,
+      { ...base('c8'), tipo: 'comanda_fechada', totalCentavos: 10000,
+        linhasFinais: [{ itemId: 'i8', unidades: [{ precoCentavos: 10000, reducaoCentavos: 0, regra: 'Normal' }] }] } as Evento,
+    ]);
+    const r = relatorioDre(db, 'L1', DE, ATE);
+    expect(r).toMatchObject({
+      receitaLiquidaCentavos: 9000, cmvCentavos: 3000, lucroBrutoCentavos: 6000, taxasCentavos: 200, consumoInternoCustoCentavos: 3000,
+      despesasCentavos: 2000, resultadoCentavos: 800,
     });
   });
 });

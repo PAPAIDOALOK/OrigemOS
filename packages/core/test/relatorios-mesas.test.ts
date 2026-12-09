@@ -271,13 +271,19 @@ describe('dre (Review Focus 5)', () => {
     ];
     const despesas = despesasDoDre(movimentos);
     expect(despesas).toEqual([{ categoria: 'Energia', valorCentavos: 2000 }]);
-    const r = dre({ brutoCentavos: 10000, descontosCentavos: 1000, cmvCentavos: 3000, taxasCentavos: 200, despesas, consumoInternoCustoCentavos: 400 });
+    const r = dre({ brutoCentavos: 10000, descontosCentavos: 1000, cmvCentavos: 3000, taxasCentavos: 200, despesas, consumoInternoCustoCentavos: 0 });
     expect(r).toEqual({
       receitaBrutaCentavos: 10000, descontosCentavos: 1000, receitaLiquidaCentavos: 9000, cmvCentavos: 3000,
       lucroBrutoCentavos: 6000, margemBrutaCentesimos: 6667, taxasCentavos: 200,
       despesas: [{ categoria: 'Energia', valorCentavos: 2000 }], despesasCentavos: 2000,
-      resultadoCentavos: 3800, resultadoCentesimos: 4222, consumoInternoCustoCentavos: 400,
+      resultadoCentavos: 3800, resultadoCentesimos: 4222, consumoInternoCustoCentavos: 0,
     });
+  });
+
+  it('o consumo interno a custo entra no resultado, depois das taxas', () => {
+    const r = dre({ brutoCentavos: 10000, descontosCentavos: 1000, cmvCentavos: 3000, taxasCentavos: 200,
+      despesas: [{ categoria: 'Energia', valorCentavos: 2000 }], consumoInternoCustoCentavos: 400 });
+    expect(r).toMatchObject({ lucroBrutoCentavos: 6000, consumoInternoCustoCentavos: 400, resultadoCentavos: 3400, resultadoCentesimos: 3778 });
   });
 
   it('a categoria Mercadoria do Financeiro também fica fora das despesas; sem receita, % null', () => {

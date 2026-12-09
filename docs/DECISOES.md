@@ -523,9 +523,11 @@ Treze abas (Vendas detalhadas, Vendas por produto, Por forma de pagamento, Fluxo
   - Comandas fechadas e valor fechado = as vendas que ela fechou.
 - **Central de custos:** as saídas do período por categoria, com a % de cada uma e a lista dos lançamentos ao clicar.
   - Usa as mesmas regras do Financeiro; só as compras pagas a fornecedor aparecem como "Mercadoria (compras)". Um Pago no Financeiro com categoria "Mercadoria" continua como "Mercadoria".
-- **DRE:** Receita bruta − Descontos = Receita líquida − CMV = Lucro bruto − Taxas − Despesas = Resultado.
-  - As compras entram só pelo CMV (custo médio das saídas por venda, o mesmo de Métricas); por isso as compras de fornecedor e a categoria "Mercadoria" ficam fora das despesas.
-  - O consumo interno aparece a custo, abaixo do Resultado, só como informação.
+- **DRE:** Receita bruta − Descontos = Receita líquida − CMV = Lucro bruto − Taxas − Consumo interno (a custo) − Despesas = Resultado.
+  - O CMV é o custo do que foi vendido no período: o custo casado das vendas (a baixa de cada item vendido × o custo médio, o mesmo do Vendas por produto), então o Lucro bruto é a margem do Vendas por produto. A baixa de uma comanda ainda aberta não entra.
+  - As compras entram só pelo CMV; por isso as compras de fornecedor e a categoria "Mercadoria" ficam fora das despesas.
+  - O consumo interno (casa e equipe) do período entra a custo, numa linha logo depois das taxas, e sai do Resultado.
+  - O DRE não bate com o "Lucro recebido" do Financeiro: lá o CMV é por data do movimento de estoque, sobre o que foi recebido.
   - O CMV usa o custo médio de hoje, então o lucro de um período antigo pode mudar com uma compra nova.
 - **Taxas da maquininha:** o débito, o crédito e o Pix têm uma taxa em % cada.
   - Salvar grava o evento `taxas_maquininha_definidas` (com um `definicaoId` para não duplicar) e exige o PIN de um gerente; vale de hoje em diante e as anteriores ficam no histórico.
@@ -537,10 +539,11 @@ Treze abas (Vendas detalhadas, Vendas por produto, Por forma de pagamento, Fluxo
   - "Quem fez" mostra o aparelho, porque o movimento de estoque não guarda a pessoa.
 - **Consumo interno:** Casa (precisa de gerente) e Equipe, ao preço e ao custo.
   - Em Equipe, "quem liberou" é quem registrou o pagamento (a equipe não tem gerente).
-- **Descontos:** a % é sobre o vendido (depois dos descontos); o desconto removido não conta. A tela mostra o valor cheio do desconto, mesmo quando parte da venda foi consumo interno.
-- **Operador de caixa:** uma linha por abertura de caixa; o total é o Vendido e a diferença total vai nos cards (contado − esperado; negativo é falta; vazio com o caixa aberto). O Fluxo de caixa mostra só os dias com movimento e o Previsto (A receber e A pagar do período).
+- **Descontos:** só das vendas do período (comanda paga toda como consumo interno não é venda e fica fora); a % é sobre o vendido (depois dos descontos); o desconto removido não conta. A tela mostra o valor cheio do desconto, mesmo quando parte da venda foi consumo interno.
+- **Operador de caixa:** uma linha por abertura de caixa; o total é o Vendido e a diferença total vai nos cards (contado − esperado; negativo é falta). Com o caixa aberto, Fechou, Contado e Diferença mostram "aberto". A coluna Fiado inclui o consumo da casa e da equipe (o subtítulo avisa). O Fluxo de caixa mostra só os dias com movimento e o Previsto (A receber e A pagar do período).
 - **Exportar:** CSV e PDF saem do que está na tela (cards e a tabela visível, já formatados), com o período por extenso.
-  - Mesas e Central de custos dizem a vista no nome do arquivo; o PDF do Fluxo leva o Previsto numa 2ª tabela.
+  - Mesas diz a vista (Salão ou Garçons) no nome do arquivo; o PDF do Fluxo leva o Previsto numa 2ª tabela.
+  - No CSV, o texto que começa com = + - @, tab ou CR ganha um apóstrofo na frente (a planilha não lê como fórmula); valores e números não mudam.
 - Ruling: o Vendido tira o consumo de casa e de equipe (spec), então Métricas e Relatórios podem mostrar números diferentes para consumo de equipe — custo: duas telas, dois números.
 - Ruling: comanda de R$ 50 com desconto de R$ 5 fecha em R$ 45; o bruto é R$ 50 — custo: nenhum.
 - Ruling: a venda com consumo interno parcial reparte bruto e desconto pela proporção, então pode errar 1 centavo — custo: nenhum que se veja.
