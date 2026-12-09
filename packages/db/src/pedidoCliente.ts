@@ -1,5 +1,5 @@
 import {
-  calcularBaixa, CLIENTE_QR, daParaMontar, derivarPedidos, ErroComando, ErroEscolha, estadoComanda, ID_CLIENTE_QR,
+  calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, daParaMontar, derivarPedidos, ErroComando, ErroEscolha, estadoComanda, ID_CLIENTE_QR,
   type Autor, type Comando, type Contexto, type EstadoComanda, type Insumo, type ItemLancadoEntrada, type Produto, type Saldo,
 } from '@origem/core';
 import {
@@ -13,9 +13,17 @@ export const MSG_CAIXA_FECHADO = 'O caixa está fechado agora';
 const MSG_PEDIDO_INVALIDO = 'Confira o pedido e tente de novo';
 
 /** O que o celular do cliente manda: nunca o preço (só o total que ele viu, para o caixa conferir). */
+export type ItemPedidoCliente = {
+  produtoId: string; quantidade: number; observacao?: string;
+  /** as escolhas que o `LancarItem` produz, passadas sem mexer ao `lancar` (o core confere cada uma) */
+  escolhas?: ItemLancadoEntrada['escolhas']; escolhasCombo?: ItemLancadoEntrada['escolhasCombo'];
+  sabores?: ItemLancadoEntrada['sabores']; removidos?: ItemLancadoEntrada['removidos'];
+  /** o preço de uma unidade que o celular mostrou (só para dizer qual item mudou de preço) */
+  precoVistoCentavos?: number;
+};
 export type PedidoCliente = {
   pedidoId: string;
-  itens: { produtoId: string; quantidade: number; escolhas?: ItemLancadoEntrada['escolhas']; observacao?: string }[];
+  itens: ItemPedidoCliente[];
   totalVistoCentavos: number;
   nome?: string;
   telefone?: string;
@@ -43,22 +51,41 @@ export function noCardapioDaMesa(_db: SqlDriver, _lojaId: string, produto: Produ
   return vendavelPeloQr(produto);
 }
 
+/** Insumos com algum movimento (de qualquer tipo): só esses têm estoque controlado. */
+function insumosControlados(db: SqlDriver, lojaId: string): Set<string> {
+  return new Set(db.all<{ insumo_id: string }>('SELECT DISTINCT insumo_id FROM movimentos WHERE loja_id = ?', [lojaId]).map((r) => r.insumo_id));
+}
+
 /**
- * Esgotado como o caixa sabe: combo = `daParaMontar` menor que o pedido (a regra do "Esgotado" das Promoções); os outros =
- * a baixa de estoque da ficha daria aviso de falta (estoque negativo ou garrafa sem saldo). Escolha inválida não conta
- * aqui: o comando recusa na hora de lançar.
+ * Esgotado no cardápio (a regra do QR e do cardápio do celular). Combo: `daParaMontar` menor que a quantidade. Os outros:
+ * a baixa da ficha deixaria um insumo CONTROLADO negativo (ou a garrafa sem saldo). Insumo nunca controlado (sem nenhum
+ * movimento) não esgota nada. Escolha inválida não conta aqui: o comando recusa na hora de lançar.
  */
-function esgotado(
-  produto: Produto, quantidade: number, escolhas: ItemLancadoEntrada['escolhas'],
-  produtos: Map<string, Produto>, insumos: Map<string, Insumo>, saldos: Map<string, Saldo>, ctx: Contexto,
+export function esgotadoNoCardapio(
+  db: SqlDriver, lojaId: string, produto: Produto, quantidade: number,
+  saldos: Map<string, Saldo> = repo.saldos(db, lojaId),
+  extra: { escolhas?: ItemLancadoEntrada['escolhas']; sabores?: string[]; removidos?: string[] } = {},
 ): boolean {
-  if (produto.combo) return daParaMontar(produto.combo, produtos, insumos, saldos) < quantidade;
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
+  const insumos = new Map(repo.listarInsumos(db, lojaId).map((x) => [x.id, x]));
+  const controlados = insumosControlados(db, lojaId);
+  if (produto.combo) {
+    // o que nunca foi controlado não limita: conta como saldo sem fim
+    const livres = new Map(saldos);
+    for (const i of insumos.keys()) if (!controlados.has(i)) livres.set(i, { insumoId: i, principal: Infinity, abertaMl: Infinity });
+    return daParaMontar(produto.combo, produtos, insumos, livres) < quantidade;
+  }
+  const ctx: Contexto = { lojaId, aparelho: 'verificacao', agora: '', novoId: () => 'verificacao' };
   try {
-    const { avisos } = calcularBaixa({ produto, quantidade, escolhas }, insumos, saldos, 'verificacao', ctx);
-    return avisos.some((a) => a.tipo === 'estoque_negativo' || a.tipo === 'garrafa_sem_estoque');
+    const item = { produto, quantidade, escolhas: extra.escolhas ?? {}, ...(extra.removidos ? { removidos: extra.removidos } : {}) };
+    const { avisos } = extra.sabores
+      ? calcularBaixaCombinacao({ ...item, sabores: extra.sabores }, produtos, insumos, saldos, 'verificacao', ctx)
+      : calcularBaixa(item, insumos, saldos, 'verificacao', ctx);
+    return avisos.some((a) => (a.tipo === 'estoque_negativo' || a.tipo === 'garrafa_sem_estoque') && controlados.has(a.insumoId));
   } catch (e) {
-    if (e instanceof ErroEscolha) return false;
-    throw e;
+    if (e instanceof ErroEscolha || e instanceof ErroComando) return false;
+    // sabores ou escolhas que não conferem: o comando recusa na hora de lançar
+    return false;
   }
 }
 
@@ -68,7 +95,8 @@ const texto = (v: unknown): string => (typeof v === 'string' ? v.trim().replace(
 function conferirPedido(p: PedidoCliente): void {
   const idOk = typeof p.pedidoId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(p.pedidoId);
   const itensOk = Array.isArray(p.itens) && p.itens.length > 0 && p.itens.every((i) =>
-    typeof i.produtoId === 'string' && Number.isInteger(i.quantidade) && i.quantidade > 0);
+    typeof i.produtoId === 'string' && Number.isInteger(i.quantidade) && i.quantidade > 0
+    && (i.precoVistoCentavos === undefined || Number.isInteger(i.precoVistoCentavos)));
   if (!idOk || !itensOk || !Number.isInteger(p.totalVistoCentavos) || p.totalVistoCentavos < 0) throw new ErroComando(MSG_PEDIDO_INVALIDO);
 }
 
@@ -106,7 +134,6 @@ export function receberPedidoCliente(
 
     // o que está no cardápio e o que ainda tem
     const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
-    const insumos = new Map(repo.listarInsumos(db, lojaId).map((x) => [x.id, x]));
     const saldos = repo.saldos(db, lojaId);
     const noCardapio = alvo.tipo === 'balcao' ? noCardapioDoBalcao : noCardapioDaMesa;
     const porProduto = new Map<string, number>();
@@ -119,7 +146,9 @@ export function receberPedidoCliente(
     }
     for (const i of p.itens) {
       const produto = produtos.get(i.produtoId)!;
-      if (esgotado(produto, porProduto.get(i.produtoId)!, i.escolhas ?? {}, produtos, insumos, saldos, c)) {
+      if (esgotadoNoCardapio(db, lojaId, produto, porProduto.get(i.produtoId)!, saldos, {
+        ...(i.escolhas ? { escolhas: i.escolhas } : {}), ...(i.sabores ? { sabores: i.sabores } : {}), ...(i.removidos ? { removidos: i.removidos } : {}),
+      })) {
         throw new ErroComando(`${produto.nome} acabou: tire da sacola`);
       }
     }
@@ -140,20 +169,26 @@ export function receberPedidoCliente(
       executarComando(db, abrir, autor, c);
     }
 
+    const ids = p.itens.map(() => c.novoId());
     const r = executarComando(db, {
       tipo: 'lancar', comandaId, loteId: p.pedidoId,
-      itens: p.itens.map((i) => ({
-        id: c.novoId(), produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas ?? {},
-        observacao: texto(i.observacao), escolhasCombo: null,
+      itens: p.itens.map((i, k) => ({
+        id: ids[k]!, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas ?? {},
+        observacao: texto(i.observacao), escolhasCombo: i.escolhasCombo ?? null,
+        ...(i.sabores !== undefined ? { sabores: i.sabores } : {}), ...(i.removidos !== undefined ? { removidos: i.removidos } : {}),
       })),
     }, autor, c);
     const lote = r.eventos.find((e) => e.tipo === 'itens_lancados');
     if (!lote || lote.tipo !== 'itens_lancados') throw new ErroComando(MSG_PEDIDO_INVALIDO);
 
     // o preço do celular nunca vale: o que o caixa cobra agora tem de ser o que o cliente viu (senão desfaz tudo)
-    const depois = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos).totalCentavos;
-    if (depois - antes !== p.totalVistoCentavos) {
-      throw new ErroComando(`O preço de ${produtos.get(p.itens[0]!.produtoId)!.nome} mudou: confira a sacola`);
+    const conta = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos);
+    // com o preço de cada unidade que o celular viu, cita o primeiro item que mudou; sem ele (ou sem diferença por item),
+    // vale o total e cita o primeiro
+    const mudou = p.itens.findIndex((i, k) => i.precoVistoCentavos !== undefined
+      && conta.linhas.find((l) => l.itemId === ids[k])?.totalAbertoCentavos !== i.precoVistoCentavos * i.quantidade);
+    if (mudou >= 0 || conta.totalCentavos - antes !== p.totalVistoCentavos) {
+      throw new ErroComando(`O preço de ${produtos.get(p.itens[Math.max(mudou, 0)]!.produtoId)!.nome} mudou: confira a sacola`);
     }
     return { comandaId, loteId: p.pedidoId, numeroCozinha: lote.numeroCozinha ?? null, jaExecutado: false };
   });

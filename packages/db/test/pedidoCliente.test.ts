@@ -4,7 +4,7 @@ import { driverNodeSqlite, migrar, repo, type SqlDriver } from '../src';
 import {
   avancarPedido, comandasAbertas, eventosDaComanda, executarComando, executarComandoCaixa, lerComanda,
 } from '../src/comandas';
-import { MSG_CAIXA_FECHADO, receberPedidoCliente, statusPedidoCliente, type PedidoCliente } from '../src/pedidoCliente';
+import { esgotadoNoCardapio, MSG_CAIXA_FECHADO, receberPedidoCliente, statusPedidoCliente, type PedidoCliente } from '../src/pedidoCliente';
 import { conferirPin, definirCategoriasCozinha, listarPessoas, salvarMesa, salvarPessoa } from '../src/pessoas';
 
 const AGORA = '2026-12-09T20:00:00Z';
@@ -325,5 +325,67 @@ describe('Cliente (QR) nunca entra como pessoa', () => {
     expect(() => salvarPessoa(db, pessoa({ id: 'cliente-qr', nome: 'Cliente (QR)' }), '1234')).toThrow('Esse cadastro é reservado');
     expect(conferirPin(db, 'L1', '1234')).toBeNull();
     expect(contar('pessoas', "id = 'cliente-qr'")).toBe(0);
+  });
+});
+
+describe('ajustes: esgotado só com insumo controlado, preço por item e combos pelo QR', () => {
+  it('insumo nunca controlado não esgota o produto; controlado com saldo 0 esgota', () => {
+    repo.salvarInsumo(db, insumo({ id: 'novo', nome: 'Novo' }));
+    repo.salvarProduto(db, produto({ id: 'p-novo', nome: 'Novo', ficha: { fixos: [{ insumoId: 'novo', quantidade: 1 }], grupos: [] } }));
+    const p = repo.buscarProduto(db, 'L1', 'p-novo')!;
+    expect(esgotadoNoCardapio(db, 'L1', p, 1)).toBe(false);
+    expect(receber(pedido({ itens: [{ produtoId: 'p-novo', quantidade: 1 }], totalVistoCentavos: 800 })).jaExecutado).toBe(false);
+    entrada('novo', 5);
+    entrada('novo', -5); // controlado, saldo 0
+    expect(esgotadoNoCardapio(db, 'L1', p, 1)).toBe(true);
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-novo', quantidade: 1 }], totalVistoCentavos: 800 })))).toBe('Novo acabou: tire da sacola');
+  });
+
+  it('combo com insumo nunca controlado não esgota', () => {
+    repo.salvarInsumo(db, insumo({ id: 'novo', nome: 'Novo' }));
+    repo.salvarProduto(db, produto({ id: 'p-novo', nome: 'Novo', ficha: { fixos: [{ insumoId: 'novo', quantidade: 1 }], grupos: [] } }));
+    repo.salvarProduto(db, produto({ id: 'p-c', nome: 'Combo novo', ficha: { fixos: [], grupos: [] }, combo: { componentes: [{ produtoId: 'p-novo', quantidade: 1 }], utensilios: [] } }));
+    expect(esgotadoNoCardapio(db, 'L1', repo.buscarProduto(db, 'L1', 'p-c')!, 3)).toBe(false);
+  });
+
+  it('dois itens em que só o 2º mudou de preço: cita o 2º e nada é gravado', () => {
+    repo.salvarProduto(db, produto({ precoCentavos: 900 })); // a cerveja subiu depois de o celular ver R$ 8,00
+    const msg = erro(() => receber(pedido({
+      itens: [{ produtoId: 'p-batata', quantidade: 1, precoVistoCentavos: 3000 }, { produtoId: 'p-cerveja', quantidade: 1, precoVistoCentavos: 800 }],
+      totalVistoCentavos: 3800,
+    })));
+    expect(msg).toBe('O preço de Cerveja mudou: confira a sacola');
+    nadaGravado();
+  });
+
+  it('com o preço de cada unidade certo, o pedido entra', () => {
+    const r = receber(pedido({
+      itens: [{ produtoId: 'p-batata', quantidade: 2, precoVistoCentavos: 3000 }], totalVistoCentavos: 6000,
+    }));
+    expect(r.jaExecutado).toBe(false);
+  });
+
+  it('combo com escolhasCombo válidas entra; escolhas que não conferem são recusadas', () => {
+    repo.salvarProduto(db, produto({
+      id: 'p-combo', nome: 'Combo cerveja', precoCentavos: 1400, ficha: { fixos: [], grupos: [] },
+      combo: { componentes: [{ produtoId: 'p-cerveja', quantidade: 2 }], utensilios: [] },
+    }));
+    const escolhasCombo = [{ produtoId: 'p-cerveja', escolhas: {} }, { produtoId: 'p-cerveja', escolhas: {} }];
+    const r = receber(pedido({ itens: [{ produtoId: 'p-combo', quantidade: 1, escolhasCombo }], totalVistoCentavos: 1400 }));
+    const lote = eventosDaComanda(db, 'L1', r.comandaId)[1] as { itens: { escolhasCombo: unknown }[] };
+    expect(lote.itens[0]!.escolhasCombo).toEqual(escolhasCombo);
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-combo', quantidade: 1, escolhasCombo: escolhasCombo.slice(1) }], totalVistoCentavos: 1400 }))))
+      .toBe('Escolhas do combo não conferem');
+  });
+
+  it('meio a meio com sabores entra, com o preço pelos sabores', () => {
+    repo.salvarProduto(db, produto({ id: 'p-vinho', nome: 'Vinho', precoCentavos: 1200 }));
+    repo.salvarProduto(db, produto({
+      id: 'p-meio', nome: 'Meio a meio', categoria: 'Meio', precoCentavos: 0, ficha: { fixos: [], grupos: [],
+        combinacao: { categorias: ['Bar'], partes: 2, preco: 'mais_cara', utensilios: [] } },
+    }));
+    const r = receber(pedido({ itens: [{ produtoId: 'p-meio', quantidade: 1, sabores: ['p-cerveja', 'p-vinho'] }], totalVistoCentavos: 1200 }));
+    const lote = eventosDaComanda(db, 'L1', r.comandaId)[1] as { itens: { sabores: string[] }[] };
+    expect(lote.itens[0]!.sabores).toEqual(['p-cerveja', 'p-vinho']);
   });
 });
