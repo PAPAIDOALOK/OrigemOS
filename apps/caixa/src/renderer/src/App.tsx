@@ -13,6 +13,7 @@ import { Fornecedores } from './telas/fornecedores/ListaFornecedores';
 import { Promocoes } from './telas/promocoes/Promocoes';
 import { Pedidos } from './telas/pedidos/Pedidos';
 import { Financeiro, type AbaFinanceiro } from './telas/financeiro/Financeiro';
+import { Relatorios } from './telas/relatorios/Relatorios';
 import type { AbaEstoque } from './telas/estoque/Estoque';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
@@ -25,7 +26,7 @@ import { FaixaLeitor } from './casca/FaixaLeitor';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe; nos Pedidos, quem muda o status); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
-const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro'];
+const COM_OPERADOR: readonly Tela[] = ['Caixa', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios'];
 
 const horaCurta = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 /**
@@ -245,7 +246,7 @@ function Casca() {
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
             {/* Estoque, Clientes, Fornecedores e Promoções: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
               || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
                 aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
@@ -257,6 +258,7 @@ function Casca() {
                 <Financeiro abaInicial={aberto.aba as AbaFinanceiro | undefined} aoAbrirCliente={(clienteId) => abrir('clientes', undefined, clienteId)}
                   aoAbrirMetricas={() => abrir('estoque', undefined, undefined, 'Métricas')} />
               )
+              : tela === 'Relatórios' ? <Relatorios />
               : tela === 'Promoções' ? <Promocoes />
               : tela === 'Pedidos & Delivery' ? <Pedidos />
               : <Fornecedores />)}

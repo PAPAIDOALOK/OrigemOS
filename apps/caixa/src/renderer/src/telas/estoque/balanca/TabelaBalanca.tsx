@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { aplicarTabelaDaBalanca, lerTabelaDaBalanca, tabelaDaBalanca, type Produto } from '@origem/core';
 import { MSG_RESTAURANDO } from '../../../../../shared/api';
 import { msgErro, reais } from '../../formato';
-import { baixarArquivo } from '../AbaProdutos';
+import { baixarArquivo } from '../../csv';
 import { IconeBal } from './Etiqueta';
 
 /** Lê o arquivo como texto (FileReader: funciona no Electron e nos testes). */

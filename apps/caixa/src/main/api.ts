@@ -12,6 +12,7 @@ import {
   avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
   aPagar, aReceber, buscarClientePorId, categoriasDoFinanceiro, listarLancamentosFinanceiros, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
   resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
+  nomesDoRelatorio, periodoDoRelatorio, relatorioFormas, relatorioPorProduto, relatorioVendas,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -26,6 +27,7 @@ import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
   type LeituraFeita,
 } from './leitorCelular';
+import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
@@ -79,6 +81,8 @@ export interface OpcoesApi {
   fetch?: typeof fetch;
   /** servidor do leitor no celular (sem ele, a aba diz que o leitor não abriu) */
   leitor?: () => SituacaoLeitor;
+  /** imprime o HTML em PDF A4 e salva onde o dono escolher (o main injeta `salvarRelatorioPdf`); o caminho ou null */
+  salvarPdf?: (html: string, nomeSugerido: string) => Promise<string | null>;
 }
 
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
@@ -540,6 +544,29 @@ export function criarApi(
       opcoes.aoImprimir?.();
     },
     async criarRecorrente(r) { liberado(); criarRecorrente(db, r, autor(), ctx()); },
+
+    // relatórios: o período no relógio do main e no dia da loja (como o Financeiro)
+    async relatorioPeriodo(p) { exigirOperador(); return periodoDoRelatorio(db, lojaId, p, ctx().agora); },
+    async relatorioVendas(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioVendas(db, lojaId, de, ate);
+    },
+    async relatorioPorProduto(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioPorProduto(db, lojaId, de, ate);
+    },
+    async relatorioFormas(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return { ...relatorioFormas(db, lojaId, de, ate), nomes: nomesDoRelatorio(db, lojaId) };
+    },
+    async exportarPdfRelatorio(r) {
+      exigirOperador();
+      if (!opcoes.salvarPdf) throw new Error('Não foi possível gerar o PDF');
+      return opcoes.salvarPdf(htmlRelatorio(r), nomeDoPdf(r));
+    },
   };
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { custoTeorico, normalize, type Insumo, type Produto, type Saldo } from '@origem/core';
 import { textoPreco } from '@origem/ui';
+import { baixarArquivo, montarCsv, valorCsv } from '../csv';
 import { msgErro, reais } from '../formato';
 import { BarraEstoque, type FiltroCusto, type Vista } from './BarraEstoque';
 
@@ -24,31 +25,13 @@ export function daParaFazer(p: Produto, insumos: Map<string, Insumo>, saldos: Ma
 }
 
 interface LinhaCsv { nome: string; categoria: string; precoCentavos: number; custoCentavos: number }
-const valor = (c: number): string => (c / 100).toFixed(2).replace('.', ',');
-const campo = (t: string): string => (/[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
 
 /** CSV do Exportar (separado por ";" e com vírgula decimal, como o Excel em português abre). */
 export function csvProdutos(itens: readonly LinhaCsv[]): string {
-  return [
-    'Nome;Categoria;Preço;Custo',
-    ...itens.map((p) => [campo(p.nome), campo(p.categoria), valor(p.precoCentavos), valor(p.custoCentavos)].join(';')),
-  ].join('\r\n');
-}
-
-function baixarCsv(nome: string, texto: string): void {
-  baixarArquivo(nome, texto);
-}
-
-/** Baixa um texto como CSV por um link no documento. `bom: false` tira a marca do UTF-8 (para programas que não a leem). */
-export function baixarArquivo(nome: string, texto: string, { bom = true }: { bom?: boolean } = {}): void {
-  const url = URL.createObjectURL(new Blob(bom ? ['﻿', texto] : [texto], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nome;
-  document.body.appendChild(a); // fora do documento, alguns navegadores ignoram o clique
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000); // revogar na hora pode cortar o download
+  return montarCsv([
+    ['Nome', 'Categoria', 'Preço', 'Custo'],
+    ...itens.map((p) => [p.nome, p.categoria, valorCsv(p.precoCentavos), valorCsv(p.custoCentavos)]),
+  ]);
 }
 
 export interface ItemProduto { produto: Produto; custo: number; fazer: number | null }
@@ -145,7 +128,7 @@ export function AbaProdutos({ vista, aoVista, aoAbrir, aoContagem, aoEtiquetas, 
     && (categoria === '' || p.categoria === categoria)
     && (custo === 'todos' || (custo === 'com' ? c > 0 : c <= 0)));
 
-  const exportar = () => baixarCsv('estoque-produtos.csv', csvProdutos(visiveis.map((i) => ({
+  const exportar = () => baixarArquivo('estoque-produtos.csv', csvProdutos(visiveis.map((i) => ({
     nome: i.produto.nome, categoria: i.produto.categoria, precoCentavos: i.produto.precoCentavos, custoCentavos: i.custo,
   }))));
 

@@ -99,7 +99,7 @@ export interface PagamentoDaVenda {
 }
 
 export interface VendaRelatorio {
-  /** 1, 2, 3… na ordem do fechamento dentro do período */
+  /** 1, 2, 3… na ordem do fechamento dentro do período (o banco troca pelo Nº na história da loja) */
   numero: number;
   comandaId: string; abertaEm: string; fechadaEm: string; fechadaPor: string;
   /** a sessão de caixa em que fechou */

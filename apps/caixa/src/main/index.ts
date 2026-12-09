@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
 import { processarFila } from '@origem/impressao';
@@ -8,7 +9,8 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
-import { prepararJanela } from './janela';
+import { prepararJanela, protegerNavegacao } from './janela';
+import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
 import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
 import {
   certificadoCobre, certificadoLeitor, criarChaveLeitor, ehLoopback, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor,
@@ -34,6 +36,24 @@ function criarJanela(): void {
   prepararJanela(win);
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+}
+
+/** A janela escondida do PDF dos Relatórios: sem preload, sem scripts; o HTML vai por um arquivo temporário. */
+function janelaPdf(): JanelaPdf {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+  protegerNavegacao(win.webContents);
+  const arquivo = join(app.getPath('temp'), `origem-relatorio-${randomUUID()}.html`);
+  return {
+    async carregarHtml(html) {
+      await writeFile(arquivo, html, 'utf8');
+      await win.loadFile(arquivo);
+    },
+    printToPDF: async (opcoes) => new Uint8Array(await win.webContents.printToPDF(opcoes)),
+    destroy() {
+      win.destroy();
+      void rm(arquivo, { force: true });
+    },
+  };
 }
 
 void app.whenReady().then(() => {
@@ -81,6 +101,16 @@ void app.whenReady().then(() => {
     transportes,
     abrirExterno: (url) => shell.openExternal(url),
     fetch: globalThis.fetch,
+    salvarPdf: (html, nome) => salvarRelatorioPdf(html, nome, {
+      criarJanela: janelaPdf,
+      escolherCaminho: async (sugerido) => {
+        const pai = BrowserWindow.getFocusedWindow();
+        const opcoesDialogo = { defaultPath: join(app.getPath('documents'), sugerido), filters: [{ name: 'PDF', extensions: ['pdf'] }] };
+        const r = pai ? await dialog.showSaveDialog(pai, opcoesDialogo) : await dialog.showSaveDialog(opcoesDialogo);
+        return r.canceled || !r.filePath ? null : r.filePath;
+      },
+      gravar: (caminho, dados) => writeFile(caminho, dados),
+    }),
     leitor: () => {
       const ip = ipLocal();
       if (leitor) trocarCertificadoSePreciso(leitor, ip);

@@ -102,6 +102,20 @@ describe('relatorioVendas', () => {
     expect(relatorioVendas(db, 'L1', '2026-11-01T03:00:00.000Z', DE).resumo.vendas).toBe(0);
   });
 
+  it('o Nº da venda é a ordem dela na história da loja (não a posição no período); as formas usam o mesmo número', () => {
+    // uma venda em novembro, antes de tudo: é a 1ª da loja
+    gravarEventos(db, [
+      { ...base('c0', '2026-11-20T20:00:00.000Z'), tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true } as Evento,
+      { ...base('c0', '2026-11-20T20:00:00.000Z'), tipo: 'itens_lancados', loteId: 'l0', itens: [item('i0', 'cerveja', 1)] } as Evento,
+      fechada('c0', 'i0', [1000], [], '2026-11-20T21:00:00.000Z'),
+    ]);
+    gravarCenario();
+    expect(relatorioVendas(db, 'L1', '2026-11-01T03:00:00.000Z', DE).vendas.map((v) => [v.comandaId, v.numero])).toEqual([['c0', 1]]);
+    // a cancelada (c2) não conta; a reaberta (c3) conta pelo último fechamento
+    expect(relatorioVendas(db, 'L1', DE, ATE).vendas.map((v) => [v.comandaId, v.numero])).toEqual([['c1', 2], ['c3', 3], ['c4', 4]]);
+    expect(relatorioFormas(db, 'L1', DE, ATE).pagamentos.map((p) => [p.pagamentoId, p.numero])).toEqual([['p1', 2], ['p3', 3], ['p4b', 4]]);
+  });
+
   it('metricasEstoque continua igual (só a casa sai do faturamento)', () => {
     gravarCenario();
     expect(metricasEstoque(db, 'L1', DE, ATE).produtos).toMatchObject([

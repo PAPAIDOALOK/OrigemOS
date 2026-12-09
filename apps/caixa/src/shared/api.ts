@@ -1,11 +1,12 @@
 // Contrato da ponte main <-> preload <-> renderer. Só tipos e constantes: nada de Node aqui.
 import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
-  Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado,
+  Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
-  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir,
+  registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir, NomesRelatorio,
+  relatorioFormas, relatorioPorProduto,
 } from '@origem/db';
 import type { ComprovanteAReceber } from '@origem/impressao';
 
@@ -73,6 +74,26 @@ export interface ItemFila {
 }
 
 /** Evento que o main manda para a janela quando comandas mudam (do celular ou do próprio caixa). */
+/**
+ * O que vai para o PDF de uma aba dos Relatórios (tudo já formatado na tela): o nome da aba, o período por extenso, os
+ * cards e a tabela visível. O main monta o HTML (`htmlRelatorio`) e imprime.
+ */
+export interface RelatorioPdf {
+  aba: string;
+  /** "Este mês · 01/12/2026 – 31/12/2026" */
+  periodo: string;
+  cards: { rotulo: string; valor: string; nota?: string }[];
+  tabela: {
+    titulo: string; subtitulo: string; colunas: string[]; linhas: string[][];
+    /** as linhas riscadas (estornadas), na mesma ordem */
+    riscadas?: boolean[];
+    /** "N registro(s)" e o total já formatado */
+    registros: string; total: string;
+  };
+}
+export type RelatorioVendasComNomes = RelatorioVendas & { nomes: NomesRelatorio };
+export type RelatorioFormasComNomes = ReturnType<typeof relatorioFormas> & { nomes: NomesRelatorio };
+
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 
 type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] };
@@ -260,6 +281,17 @@ export interface ApiCaixa {
   leitorCelular(): Promise<EstadoLeitorCelular>;
   /** gera um QR novo: o token anterior deixa de valer e os celulares ligados recebem 401. Exige o operador */
   recarregarLeitorCelular(): Promise<EstadoLeitorCelular>;
+
+  // ---- relatórios (o main resolve o período no relógio e no dia da loja; tudo exige o operador) ----
+  /** o período escolhido em instantes e dias (para o seletor mostrar o intervalo) */
+  relatorioPeriodo(p: PeriodoEscolhido): Promise<PeriodoRelatorio>;
+  /** Vendas detalhadas: cards, porta e as vendas (Nº na história da loja), com os nomes */
+  relatorioVendas(p: PeriodoEscolhido): Promise<RelatorioVendasComNomes>;
+  relatorioPorProduto(p: PeriodoEscolhido): Promise<ReturnType<typeof relatorioPorProduto>>;
+  /** um total por forma e os pagamentos das vendas (estornados marcados), com os nomes */
+  relatorioFormas(p: PeriodoEscolhido): Promise<RelatorioFormasComNomes>;
+  /** gera o PDF A4 da aba e salva onde o dono escolher; o caminho, ou null se ele cancelou */
+  exportarPdfRelatorio(r: RelatorioPdf): Promise<string | null>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -279,6 +311,7 @@ export const NOMES_API = [
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
   'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
   'categoriasFinanceiro', 'lancarFinanceiro', 'imprimirComprovanteAReceber', 'criarRecorrente',
+  'relatorioPeriodo', 'relatorioVendas', 'relatorioPorProduto', 'relatorioFormas', 'exportarPdfRelatorio',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

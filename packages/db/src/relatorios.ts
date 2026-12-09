@@ -9,7 +9,7 @@ import { eventosDaComanda, gravarEventos, jaExecutado, paraEvento, resumoDaSessa
 import { listarClientes } from './clientes';
 import { aPagar, aReceber, movimentosFinanceiros } from './financeiro';
 import type { SqlDriver } from './driver';
-import { comandasFechadasNaSessao, comandasFechadasNoPeriodo } from './metricas';
+import { comandasFechadasNaSessao, comandasFechadasNoPeriodo, comandasFechadasOnde } from './metricas';
 import { listarMesas, listarPessoas } from './pessoas';
 import { repo } from './repo';
 import { cmvDoPeriodo, custosBaseDaLoja } from './servicos';
@@ -45,7 +45,8 @@ export interface NomesRelatorio {
   pessoas: Record<string, string>; mesas: Record<string, number>; clientes: Record<string, string>; produtos: Record<string, string>;
 }
 
-function nomesDaLoja(db: SqlDriver, lojaId: string): NomesRelatorio {
+/** Os nomes da loja para os relatórios (pessoas, mesas, clientes e produtos). */
+export function nomesDoRelatorio(db: SqlDriver, lojaId: string): NomesRelatorio {
   return {
     pessoas: Object.fromEntries(listarPessoas(db, lojaId).map((p) => [p.id, p.nome])),
     mesas: Object.fromEntries(listarMesas(db, lojaId).map((m) => [m.id, m.numero])),
@@ -91,11 +92,26 @@ function custoDasUnidades(db: SqlDriver, lojaId: string): (item: Pick<ItemComand
   };
 }
 
+/**
+ * O Nº da venda na história da loja (a 1ª comanda fechada de todas é 1), pela seleção da regra de venda
+ * (`comandasFechadasOnde`, na ordem de gravação do último fechamento): estável, não depende do período.
+ */
+function numerosDasVendas(db: SqlDriver, lojaId: string): Map<string, number> {
+  return new Map(comandasFechadasOnde(db, lojaId, '1 = 1', []).map((id, k) => [id, k + 1]));
+}
+
+/** As vendas do período com o Nº da história da loja no lugar da posição no período. */
+function vendasNumeradas(db: SqlDriver, lojaId: string, de: string, ate: string): RelatorioVendas {
+  const r = vendasDoPeriodo(comandasDoPeriodo(db, lojaId, de, ate));
+  const numeros = numerosDasVendas(db, lojaId);
+  return { ...r, vendas: r.vendas.map((v) => ({ ...v, numero: numeros.get(v.comandaId) ?? v.numero })) };
+}
+
 // ---------------------------------------------------------------- abas
 
-/** Vendas detalhadas (cards, porta e a tabela "Todas as vendas"), com os nomes. */
+/** Vendas detalhadas (cards, porta e a tabela "Todas as vendas"), com os nomes; `numero` é o Nº na história da loja. */
 export function relatorioVendas(db: SqlDriver, lojaId: string, de: string, ate: string): RelatorioVendas & { nomes: NomesRelatorio } {
-  return { ...vendasDoPeriodo(comandasDoPeriodo(db, lojaId, de, ate)), nomes: nomesDaLoja(db, lojaId) };
+  return { ...vendasNumeradas(db, lojaId, de, ate), nomes: nomesDoRelatorio(db, lojaId) };
 }
 
 /** Vendas por produto: unidades, vendido, custo (custo médio da baixa) e margem. */
@@ -115,9 +131,9 @@ export function relatorioPorProduto(db: SqlDriver, lojaId: string, de: string, a
   }, cadastro);
 }
 
-/** Por forma de pagamento: um total por forma e os pagamentos das vendas (estornados marcados). */
+/** Por forma de pagamento: um total por forma e os pagamentos das vendas (estornados marcados), com o Nº da venda. */
 export function relatorioFormas(db: SqlDriver, lojaId: string, de: string, ate: string): ReturnType<typeof porFormaDePagamento> {
-  return porFormaDePagamento(vendasDoPeriodo(comandasDoPeriodo(db, lojaId, de, ate)).vendas);
+  return porFormaDePagamento(vendasNumeradas(db, lojaId, de, ate).vendas);
 }
 
 /** Descontos dados nas vendas do período (os removidos não contam). */
@@ -198,7 +214,7 @@ export function relatorioTaxas(db: SqlDriver, lojaId: string, de: string, ate: s
 export function relatorioMesas(db: SqlDriver, lojaId: string, de: string, ate: string): { salao: Salao; garcons: LinhaGarcom[]; nomes: NomesRelatorio } {
   const comandas = comandasDoPeriodo(db, lojaId, de, ate);
   const { vendas } = vendasDoPeriodo(comandas);
-  return { salao: salao(comandas, vendas), garcons: garcons(comandas, vendas), nomes: nomesDaLoja(db, lojaId) };
+  return { salao: salao(comandas, vendas), garcons: garcons(comandas, vendas), nomes: nomesDoRelatorio(db, lojaId) };
 }
 
 // ---------------------------------------------------------------- dinheiro
