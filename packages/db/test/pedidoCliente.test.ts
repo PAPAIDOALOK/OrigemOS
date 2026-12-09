@@ -389,3 +389,54 @@ describe('ajustes: esgotado só com insumo controlado, preço por item e combos 
     expect(lote.itens[0]!.sabores).toEqual(['p-cerveja', 'p-vinho']);
   });
 });
+
+describe('correções: preço visto sem regras de quantidade e limites', () => {
+  const lata = () => repo.salvarProduto(db, produto({ id: 'p-lata', nome: 'Lata', precoCentavos: 1000, ficha: { fixos: [], grupos: [] } }));
+  const leveN = () => repo.salvarRegraLeveN(db, {
+    id: 'r3', lojaId: 'L1', nome: 'Lata 3 por R$ 25', categorias: [], produtos: ['p-lata'], n: 3, precoGrupoCentavos: 2500,
+    acompanha: null, inicio: null, fim: null, ativa: true, atualizadoEm: AGORA,
+  });
+  const tresLatas = () => pedido({ itens: [{ produtoId: 'p-lata', quantidade: 3, precoVistoCentavos: 1000 }], totalVistoCentavos: 3000 });
+
+  it('Leve N: 3 por R$ 25 com preço visto R$ 10 e total R$ 30 entra (o cliente paga menos)', () => {
+    lata(); leveN();
+    const r = receber(tresLatas());
+    expect(r.jaExecutado).toBe(false);
+    expect(contar('eventos', "tipo = 'itens_lancados'")).toBe(1);
+  });
+
+  it('Leve N na mesa que já tem 2 unidades: o mesmo pedido entra', () => {
+    lata(); leveN();
+    exec({ tipo: 'abrir', comandaId: 'ca', mesaId: 'm4', cartao: null });
+    exec({ tipo: 'lancar', comandaId: 'ca', loteId: 'lote-ca', itens: [{ id: 'ia', produtoId: 'p-lata', quantidade: 2, escolhas: {}, observacao: '', escolhasCombo: null }] });
+    expect(receber(tresLatas(), { tipo: 'mesa', mesaId: 'm4' }).comandaId).toBe('ca');
+  });
+
+  it('o total maior que o visto ainda recusa', () => {
+    lata();
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 3 }], totalVistoCentavos: 2900 })))).toBe('O preço de Lata mudou: confira a sacola');
+    nadaGravado();
+  });
+
+  it('promoção que mudou: recusa e cita o item', () => {
+    repo.salvarProduto(db, produto({ id: 'p-lata', nome: 'Lata', precoCentavos: 1000, ficha: { fixos: [], grupos: [] },
+      promocao: { precoCentavos: 600, inicio: '2026-12-01T00:00:00Z', fim: '2026-12-31T00:00:00Z' } }));
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 700 }], totalVistoCentavos: 700 }))))
+      .toBe('O preço de Lata mudou: confira a sacola');
+    nadaGravado();
+    expect(receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 600 }], totalVistoCentavos: 600 })).jaExecutado).toBe(false);
+  });
+
+  it('limites: 30 unidades, 40 linhas, observação de 140 letras, nome de 1 a 40; nada é gravado', () => {
+    lata();
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 31 }], totalVistoCentavos: 31000 })))).toBe('No máximo 30 unidades por pedido');
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 20 }, { produtoId: 'p-lata', quantidade: 11 }], totalVistoCentavos: 31000 })))).toBe('No máximo 30 unidades por pedido');
+    expect(erro(() => receber(pedido({ itens: Array.from({ length: 41 }, () => ({ produtoId: 'p-lata', quantidade: 1 })), totalVistoCentavos: 41000 })))).toBe('No máximo 40 itens por pedido');
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, observacao: 'x'.repeat(141) }], totalVistoCentavos: 1000 })))).toBe('Observação com no máximo 140 letras');
+    expect(erro(() => receber(pedido({ nome: '   ' })))).toBe('O nome deve ter de 1 a 40 letras');
+    expect(erro(() => receber(pedido({ nome: 'y'.repeat(41) })))).toBe('O nome deve ter de 1 a 40 letras');
+    expect(erro(() => receber(pedido({ itens: [null as never] })))).toBe('Confira o pedido e tente de novo');
+    nadaGravado();
+    expect(receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 30, observacao: 'x'.repeat(140) }], totalVistoCentavos: 30000 })).jaExecutado).toBe(false);
+  });
+});

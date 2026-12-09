@@ -1,6 +1,6 @@
 import {
-  calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, daParaMontar, derivarPedidos, ErroComando, ErroEscolha, estadoComanda, ID_CLIENTE_QR,
-  type Autor, type Comando, type Contexto, type EstadoComanda, type Insumo, type ItemLancadoEntrada, type Produto, type Saldo,
+  calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, daParaMontar, derivarPedidos, ErroComando, estadoComanda, ID_CLIENTE_QR, MSG_NOME_COMANDA,
+  type Autor, type Comando, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo,
 } from '@origem/core';
 import {
   comandasAbertas, contaComanda, eventosDaComanda, executarComando, jaExecutado, lerComanda, sessaoAberta,
@@ -51,6 +51,24 @@ export function noCardapioDaMesa(_db: SqlDriver, _lojaId: string, produto: Produ
   return vendavelPeloQr(produto);
 }
 
+export interface BaseDeEstoque { produtos: Map<string, Produto>; insumos: Map<string, Insumo>; controlados: Set<string> }
+
+export function baseDeEstoque(db: SqlDriver, lojaId: string): BaseDeEstoque {
+  return {
+    produtos: new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x])),
+    insumos: new Map(repo.listarInsumos(db, lojaId).map((x) => [x.id, x])),
+    controlados: insumosControlados(db, lojaId),
+  };
+}
+
+/** O preço do item como o cardápio mostra: promoção valendo e acréscimos de cada unidade, sem Leve N, atacado nem desconto. */
+function precoSemRegras(i: ItemLancado): number {
+  const r = i.retrato;
+  return Array.from({ length: i.quantidade }, (_, k) =>
+    (r.precosBasePorUnidadeCentavos?.[k] ?? r.promocao?.precoCentavos ?? r.precoBaseCentavos)
+    + r.acrescimoCentavos + (r.acrescimosPorUnidadeCentavos?.[k] ?? 0)).reduce((t, v) => t + v, 0);
+}
+
 /** Insumos com algum movimento (de qualquer tipo): só esses têm estoque controlado. */
 function insumosControlados(db: SqlDriver, lojaId: string): Set<string> {
   return new Set(db.all<{ insumo_id: string }>('SELECT DISTINCT insumo_id FROM movimentos WHERE loja_id = ?', [lojaId]).map((r) => r.insumo_id));
@@ -65,10 +83,10 @@ export function esgotadoNoCardapio(
   db: SqlDriver, lojaId: string, produto: Produto, quantidade: number,
   saldos: Map<string, Saldo> = repo.saldos(db, lojaId),
   extra: { escolhas?: ItemLancadoEntrada['escolhas']; sabores?: string[]; removidos?: string[] } = {},
+  /** o que a loja tem, lido uma vez só por quem confere várias linhas; ausente = lê aqui */
+  base: BaseDeEstoque = baseDeEstoque(db, lojaId),
 ): boolean {
-  const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
-  const insumos = new Map(repo.listarInsumos(db, lojaId).map((x) => [x.id, x]));
-  const controlados = insumosControlados(db, lojaId);
+  const { produtos, insumos, controlados } = base;
   if (produto.combo) {
     // o que nunca foi controlado não limita: conta como saldo sem fim
     const livres = new Map(saldos);
@@ -82,8 +100,7 @@ export function esgotadoNoCardapio(
       ? calcularBaixaCombinacao({ ...item, sabores: extra.sabores }, produtos, insumos, saldos, 'verificacao', ctx)
       : calcularBaixa(item, insumos, saldos, 'verificacao', ctx);
     return avisos.some((a) => (a.tipo === 'estoque_negativo' || a.tipo === 'garrafa_sem_estoque') && controlados.has(a.insumoId));
-  } catch (e) {
-    if (e instanceof ErroEscolha || e instanceof ErroComando) return false;
+  } catch {
     // sabores ou escolhas que não conferem: o comando recusa na hora de lançar
     return false;
   }
@@ -92,12 +109,24 @@ export function esgotadoNoCardapio(
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
 
 /** O corpo do pedido já chegou aparado pelo servidor; aqui só o que o comando não confere. */
-function conferirPedido(p: PedidoCliente): void {
+export const MSG_LIMITE_UNIDADES = 'No máximo 30 unidades por pedido';
+export const MSG_LIMITE_LINHAS = 'No máximo 40 itens por pedido';
+export const MSG_OBSERVACAO = 'Observação com no máximo 140 letras';
+
+function conferirPedido(p: PedidoCliente, alvo: AlvoPedidoCliente): void {
   const idOk = typeof p.pedidoId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(p.pedidoId);
   const itensOk = Array.isArray(p.itens) && p.itens.length > 0 && p.itens.every((i) =>
-    typeof i.produtoId === 'string' && Number.isInteger(i.quantidade) && i.quantidade > 0
+    i !== null && typeof i === 'object' && typeof i.produtoId === 'string' && Number.isInteger(i.quantidade) && i.quantidade > 0
     && (i.precoVistoCentavos === undefined || Number.isInteger(i.precoVistoCentavos)));
   if (!idOk || !itensOk || !Number.isInteger(p.totalVistoCentavos) || p.totalVistoCentavos < 0) throw new ErroComando(MSG_PEDIDO_INVALIDO);
+  // limites (o servidor também confere; aqui nada é escrito se passar)
+  if (p.itens.length > 40) throw new ErroComando(MSG_LIMITE_LINHAS);
+  if (p.itens.reduce((t, i) => t + i.quantidade, 0) > 30) throw new ErroComando(MSG_LIMITE_UNIDADES);
+  if (p.itens.some((i) => [...texto(i.observacao)].length > 140)) throw new ErroComando(MSG_OBSERVACAO);
+  if (alvo.tipo === 'balcao') {
+    const n = [...texto(p.nome)].length;
+    if (n < 1 || n > 40) throw new ErroComando(MSG_NOME_COMANDA);
+  }
 }
 
 /** O lote já gravado desse pedido (repetição do mesmo `pedidoId`). */
@@ -119,7 +148,7 @@ function loteGravado(db: SqlDriver, lojaId: string, pedidoId: string): { comanda
 export function receberPedidoCliente(
   db: SqlDriver, alvo: AlvoPedidoCliente, p: PedidoCliente, aparelho: string, ctx: Contexto,
 ): { comandaId: string; loteId: string; numeroCozinha: number | null; jaExecutado: boolean } {
-  conferirPedido(p);
+  conferirPedido(p, alvo);
   const lojaId = ctx.lojaId;
   return db.transaction(() => {
     if (jaExecutado(db, ctx, `cliente:${p.pedidoId}`)) {
@@ -135,6 +164,7 @@ export function receberPedidoCliente(
     // o que está no cardápio e o que ainda tem
     const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
     const saldos = repo.saldos(db, lojaId);
+    const base = baseDeEstoque(db, lojaId);
     const noCardapio = alvo.tipo === 'balcao' ? noCardapioDoBalcao : noCardapioDaMesa;
     const porProduto = new Map<string, number>();
     for (const i of p.itens) porProduto.set(i.produtoId, (porProduto.get(i.produtoId) ?? 0) + i.quantidade);
@@ -148,7 +178,7 @@ export function receberPedidoCliente(
       const produto = produtos.get(i.produtoId)!;
       if (esgotadoNoCardapio(db, lojaId, produto, porProduto.get(i.produtoId)!, saldos, {
         ...(i.escolhas ? { escolhas: i.escolhas } : {}), ...(i.sabores ? { sabores: i.sabores } : {}), ...(i.removidos ? { removidos: i.removidos } : {}),
-      })) {
+      }, base)) {
         throw new ErroComando(`${produto.nome} acabou: tire da sacola`);
       }
     }
@@ -182,12 +212,12 @@ export function receberPedidoCliente(
     if (!lote || lote.tipo !== 'itens_lancados') throw new ErroComando(MSG_PEDIDO_INVALIDO);
 
     // o preço do celular nunca vale: o que o caixa cobra agora tem de ser o que o cliente viu (senão desfaz tudo)
-    const conta = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos);
-    // com o preço de cada unidade que o celular viu, cita o primeiro item que mudou; sem ele (ou sem diferença por item),
-    // vale o total e cita o primeiro
+    // `precoVisto` é o preço de uma unidade como o cardápio mostra (promoção valendo e acréscimos, sem Leve N, atacado nem
+    // desconto): só difere se o preço mudou. O total só recusa se ficou MAIOR que o visto (mais barato, o cliente aceita).
     const mudou = p.itens.findIndex((i, k) => i.precoVistoCentavos !== undefined
-      && conta.linhas.find((l) => l.itemId === ids[k])?.totalAbertoCentavos !== i.precoVistoCentavos * i.quantidade);
-    if (mudou >= 0 || conta.totalCentavos - antes !== p.totalVistoCentavos) {
+      && precoSemRegras(lote.itens[k]!) !== i.precoVistoCentavos * i.quantidade);
+    const total = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos).totalCentavos - antes;
+    if (mudou >= 0 || total > p.totalVistoCentavos) {
       throw new ErroComando(`O preço de ${produtos.get(p.itens[Math.max(mudou, 0)]!.produtoId)!.nome} mudou: confira a sacola`);
     }
     return { comandaId, loteId: p.pedidoId, numeroCozinha: lote.numeroCozinha ?? null, jaExecutado: false };
