@@ -493,3 +493,62 @@ Aceito como está (sem código):
 - "Itens" no TOTAL do A receber conta linhas, não unidades.
 - Recorrente encerrado ainda tem a ocorrência do mês do encerramento.
 - Sem verificação visual no Electron rodando, além dos prints acima.
+
+## Relatórios
+
+Treze abas (Vendas detalhadas, Vendas por produto, Por forma de pagamento, Fluxo de caixa, Operador de caixa, Mesas, Central de custos, Descontos, Taxas, Estoque parado, Ajustes de estoque, Consumo interno e DRE), todas sobre o mesmo período. Tudo só lê os eventos e os movimentos já gravados; a única coisa que se grava é a taxa da maquininha.
+
+- **O que é uma venda:** uma comanda fechada com itens. Entra no período em que fechou (o último fechamento, se foi reaberta).
+  - O vendido é o total menos o consumo interno (casa e equipe); o bruto é antes dos descontos.
+  - Comanda paga toda como consumo interno não é venda: aparece só em Consumo interno.
+  - O fiado de cliente é venda (fica na forma Fiado); o recebimento do fiado depois não é venda e não entra nas vendas, nas formas nem nas taxas.
+  - Os cards do topo são sempre do período inteiro; o filtro PORTA e a busca mexem só na tabela e no total dela.
+- **Nº da venda:** o número sequencial da venda na história da loja (a 1ª venda é a 1), calculado no banco, para não mudar quando o período muda.
+  - Conta comandas fechadas, inclusive as de consumo total; se uma comanda é reaberta e fecha de novo, ela vai para o fim e os números entre uma e outra deslocam 1.
+  - Pode haver buracos na numeração. Não é o mesmo número do 360giro.
+- **Período:** Hoje, Ontem, Últimos 7/14/30 dias, Este mês, Mês passado, Máximo e Personalizado (fim inclusivo; datas na ordem trocada são invertidas).
+  - Os dias são os da loja (America/Sao_Paulo) e são resolvidos no main; a tela manda só a chave.
+  - O período fica guardado enquanto a tela está aberta; a abertura padrão é Este mês.
+- **Porta / Loja online:** Balcão soma todas as vendas (mesa, comanda e balcão); Loja online fica em R$ 0,00 e 0 pedidos até a Minha loja existir.
+- **Tempos, pico e ritmo (Mesas › Salão):**
+  - Cozinha = do lançamento até o pronto; Balcão = do pronto até o finalizado; Mesa = da abertura até o fechamento. São médias em minutos inteiros (os segundos se perdem). Sem `em_preparo`, o primeiro `em_entrega` ou `finalizado` vale como pronto.
+  - MESAS = mesas diferentes; CLIENTES = comandas de mesa; GIRO = comandas ÷ mesas, com uma casa decimal.
+  - O pico é a hora cheia em que mais comandas de mesa foram abertas (empate: a mais cedo) e só aparece com pelo menos 20 comandas de mesa no período; antes disso diz que ainda não dá para ver o horário.
+  - Prato esperando = mais de 10 minutos estrito entre pronto e finalizado. Cancelado depois de pronto mostra o motivo, o gerente e o preço de tabela do item.
+  - Ritmo da mesa = tempo médio entre um lançamento e o seguinte da mesma comanda.
+  - Cozinha, Balcão, Prato esperando e Cancelado depois de pronto olham todas as comandas fechadas com lote; Movimento, Pico, Mesa e Ritmo olham só as de mesa.
+- **Garçons:** uma linha por pessoa, de quem lançou mais para quem lançou menos.
+  - Itens lançados = unidades vendidas (não canceladas) ao preço antes do desconto, inclusive a parte paga como consumo interno; o combo conta 1.
+  - Pedidos levados = lotes em que a pessoa marcou `em_entrega` ou `finalizado`; cada lote conta 1 por pessoa.
+  - Comandas fechadas e valor fechado = as vendas que ela fechou.
+- **Central de custos:** as saídas do período por categoria, com a % de cada uma e a lista dos lançamentos ao clicar.
+  - Usa as mesmas regras do Financeiro; só as compras pagas a fornecedor aparecem como "Mercadoria (compras)". Um Pago no Financeiro com categoria "Mercadoria" continua como "Mercadoria".
+- **DRE:** Receita bruta − Descontos = Receita líquida − CMV = Lucro bruto − Taxas − Despesas = Resultado.
+  - As compras entram só pelo CMV (custo médio das saídas por venda, o mesmo de Métricas); por isso as compras de fornecedor e a categoria "Mercadoria" ficam fora das despesas.
+  - O consumo interno aparece a custo, abaixo do Resultado, só como informação.
+  - O CMV usa o custo médio de hoje, então o lucro de um período antigo pode mudar com uma compra nova.
+- **Taxas da maquininha:** o débito, o crédito e o Pix têm uma taxa em % cada.
+  - Salvar grava o evento `taxas_maquininha_definidas` (com um `definicaoId` para não duplicar) e exige o PIN de um gerente; vale de hoje em diante e as anteriores ficam no histórico.
+  - A taxa do período é uma estimativa: cada pagamento não estornado × a taxa que valia no dia dele, arredondada ao centavo por pagamento. Não é o que a operadora de fato cobrou.
+  - Campo vazio salva 0%. A taxa só entra por pagamento das vendas do período, sem o recebimento de fiado.
+- **Estoque parado:** só insumos com saldo e sem saída por venda no período escolhido; o dono precisa escolher "Últimos 30 dias" se quer 30 dias (o período é o compartilhado).
+  - O valor é o saldo de hoje × o custo médio, não o saldo do fim do período. Produto não entra, porque ele baixa insumos.
+- **Ajustes de estoque:** perdas (com o motivo), ajustes de contagem e abertura de garrafa, em ordem cronológica.
+  - "Quem fez" mostra o aparelho, porque o movimento de estoque não guarda a pessoa.
+- **Consumo interno:** Casa (precisa de gerente) e Equipe, ao preço e ao custo.
+  - Em Equipe, "quem liberou" é quem registrou o pagamento (a equipe não tem gerente).
+- **Descontos:** a % é sobre o vendido (depois dos descontos); o desconto removido não conta. A tela mostra o valor cheio do desconto, mesmo quando parte da venda foi consumo interno.
+- **Operador de caixa:** uma linha por abertura de caixa; o total é o Vendido e a diferença total vai nos cards (contado − esperado; negativo é falta; vazio com o caixa aberto). O Fluxo de caixa mostra só os dias com movimento e o Previsto (A receber e A pagar do período).
+- **Exportar:** CSV e PDF saem do que está na tela (cards e a tabela visível, já formatados), com o período por extenso.
+  - Mesas e Central de custos dizem a vista no nome do arquivo; o PDF do Fluxo leva o Previsto numa 2ª tabela.
+- Ruling: o Vendido tira o consumo de casa e de equipe (spec), então Métricas e Relatórios podem mostrar números diferentes para consumo de equipe — custo: duas telas, dois números.
+- Ruling: comanda de R$ 50 com desconto de R$ 5 fecha em R$ 45; o bruto é R$ 50 — custo: nenhum.
+- Ruling: a venda com consumo interno parcial reparte bruto e desconto pela proporção, então pode errar 1 centavo — custo: nenhum que se veja.
+
+Limites conhecidos (aceitos, sem código):
+- Cancelado depois de pronto e prato esperando só enxergam comandas fechadas; comanda aberta ou cancelada inteira não entra.
+- O valor de um item cancelado é o de tabela (sem atacado nem Leve N).
+- O estoque parado e a numeração percorrem todo o histórico a cada pedido; está bem para o tamanho de hoje.
+- O pagamento de uma venda feito em outra data cai no período do fechamento, não no do pagamento.
+- O erro do PDF não tem teste; o PDF usa cores fixas e a tela de detalhe usa o estilo de Clientes.
+- Os prints não mostram o Electron rodando: a conferência visual foi só na prévia do navegador.
