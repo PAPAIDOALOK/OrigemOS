@@ -696,7 +696,11 @@ export function criarApi(
       liberado();
       trocarTokensMesas(db, { trocaId }, autorGerente(gerentePin), ctx());
     },
-    async catalogoBalcao() { exigirOperador(); return catalogoDoDono(db, lojaId); },
+    async catalogoBalcao() {
+      exigirOperador();
+      const pasta = opcoes.pastaFotos;
+      return catalogoDoDono(db, lojaId).map((i) => ({ ...i, temFoto: pasta !== undefined && temFoto(pasta, i.produtoId) }));
+    },
     async definirVisibilidade(v) {
       liberado();
       definirVisibilidadeNoBanco(db, v, autor(), ctx());

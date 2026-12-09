@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { normalize } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { ItemCatalogoBalcao } from '../../../../shared/api';
 import { ErroTela } from '../comum';
@@ -8,7 +9,6 @@ import { QuadroFoto } from './useFoto';
 
 export const MSG_POR_PESO = 'Vendido por peso: só no caixa';
 const TODAS = '';
-const norm = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /**
  * Catálogo do balcão: os produtos ativos, com a busca (nome ou código de barras), o filtro de categoria, `Ativos (N)` e
@@ -47,8 +47,8 @@ export function CatalogoBalcao() {
   const visiveis = (itens ?? []).filter((i) => {
     if (!esgotados && i.esgotado) return false;
     if (categoria !== TODAS && i.categoria !== categoria) return false;
-    const q = norm(busca.trim());
-    return q === '' || norm(i.nome).includes(q) || (i.codigo ?? '').includes(busca.trim());
+    const q = normalize(busca.trim());
+    return q === '' || normalize(i.nome).includes(q) || (i.codigo ?? '').includes(busca.trim());
   });
 
   return (
@@ -80,7 +80,7 @@ export function CatalogoBalcao() {
         <ul className="mloja-produtos">
           {visiveis.map((i) => (
             <li key={i.produtoId} className="mloja-produto">
-              <QuadroFoto produtoId={i.produtoId} nome={i.nome} />
+              <QuadroFoto produtoId={i.produtoId} nome={i.nome} quando={i.temFoto} />
               <div className="mloja-produto-nome">
                 <strong>{i.nome}</strong>
                 <span className="mloja-apagado">{i.categoria}{i.esgotado ? ' · esgotado' : ''}</span>

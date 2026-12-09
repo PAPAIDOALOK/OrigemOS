@@ -28,7 +28,7 @@ const dadosBase = (config: ConfigMinhaLoja = configPadrao(), over: Partial<Minha
 });
 const MESAS: QrMesa[] = [1, 2].map((n) => ({ mesaId: `m${n}`, nome: `Mesa ${n}`, url: `${URL}?m=tok${n}`, qrDataUrl: `data:image/png;base64,M${n}` }));
 const item = (over: Partial<ItemCatalogoBalcao>): ItemCatalogoBalcao => ({
-  produtoId: 'p1', nome: 'Batata Frita', categoria: 'PORÇÕES', precoCentavos: 4500, codigo: '789', porPeso: false, esgotado: false, noBalcao: true, noOnline: true, ...over,
+  produtoId: 'p1', nome: 'Batata Frita', categoria: 'PORÇÕES', precoCentavos: 4500, codigo: '789', porPeso: false, esgotado: false, noBalcao: true, noOnline: true, temFoto: false, ...over,
 });
 
 function instalar(over: Record<string, unknown> = {}, dados: MinhaLojaDados = dadosBase()) {

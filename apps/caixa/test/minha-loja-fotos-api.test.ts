@@ -63,6 +63,7 @@ describe('Minha loja › Categorias e Galeria pela ponte', () => {
     await expect(api.enviarFoto({ fotoId: 'f0', produtoId: 'p1', bytes: new Uint8Array([1, 2, 3, 4]) })).rejects.toThrow('A foto precisa ser um JPG');
     await expect(api.enviarFoto({ fotoId: 'f0', produtoId: 'nao', bytes: JPG })).rejects.toThrow(/Produto/);
     await api.enviarFoto({ fotoId: 'f1', produtoId: 'p1', bytes: JPG });
+    expect((await api.catalogoBalcao()).map((i) => [i.produtoId, i.temFoto])).toEqual([['p2', false], ['p1', true]]);
     expect(existsSync(join(pasta, 'p1.jpg'))).toBe(true);
     expect((await api.galeria()).find((i) => i.produtoId === 'p1')?.temFoto).toBe(true);
     expect(await api.fotoDoProduto('p1')).toMatch(/^data:image\/jpeg;base64,/);

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { normalize } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { ItemGaleria } from '../../../../shared/api';
 import { ErroTela } from '../comum';
@@ -7,7 +8,6 @@ import { Traco, useRecarregar } from '../financeiro/pecas';
 import { recusaDaFoto, reduzirFoto } from './reduzirFoto';
 import { fotoMudou, QuadroFoto } from './useFoto';
 
-const norm = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ICONES = {
   busca: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
   enviar: 'M12 16V4M7 9l5-5 5 5M4 20h16',
@@ -78,9 +78,9 @@ export function AbaGaleria() {
     }
   }
 
-  const q = norm(busca.trim());
+  const q = normalize(busca.trim());
   const faltam = (itens ?? []).filter((i) => !i.temFoto).length;
-  const visiveis = (itens ?? []).filter((i) => (!semFoto || !i.temFoto) && (q === '' || norm(i.nome).includes(q) || norm(i.categoria).includes(q)));
+  const visiveis = (itens ?? []).filter((i) => (!semFoto || !i.temFoto) && (q === '' || normalize(i.nome).includes(q) || normalize(i.categoria).includes(q)));
 
   return (
     <section className="mloja-bloco" aria-labelledby="mloja-galeria-titulo">

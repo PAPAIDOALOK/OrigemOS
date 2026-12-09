@@ -129,7 +129,7 @@ export interface MinhaLojaDados {
   enderecoMudou: boolean;
 }
 export interface QrMesa { mesaId: string; nome: string; url: string; qrDataUrl: string }
-export type ItemCatalogoBalcao = LinhaCatalogo;
+export type ItemCatalogoBalcao = LinhaCatalogo & { temFoto: boolean };
 /** Minha loja › Categorias: os departamentos, quantas categorias estão vazias e os produtos (nome e categoria, ativos ou não). */
 export interface CategoriasDaLoja {
   departamentos: DepartamentoListado[];

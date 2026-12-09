@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { OUTROS_DEPARTAMENTOS, type DepartamentoListado } from '@origem/core';
+import { normalize, OUTROS_DEPARTAMENTOS, type DepartamentoListado } from '@origem/core';
 import { msgErro } from '@origem/ui';
 import type { CategoriasDaLoja } from '../../../../shared/api';
 import { ErroTela } from '../comum';
@@ -9,7 +9,6 @@ import { Traco, TRACOS, useRecarregar } from '../financeiro/pecas';
 export const MSG_CATEGORIA_JA_EXISTE = 'Essa categoria já existe';
 export const MSG_DEPARTAMENTO_JA_EXISTE = 'Esse departamento já existe';
 export const MSG_SO_VAZIA = 'Só dá para apagar a categoria vazia';
-const norm = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const nomeValido = (t: string): boolean => t.trim() !== '' && [...t.trim()].length <= 40;
 const limpar = (t: string): string => t.trim().replace(/\s+/g, ' ');
 
@@ -17,7 +16,6 @@ const ICONES = {
   lixeira: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   chevron: TRACOS.avancar,
   mais: TRACOS.mais,
-  busca: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
 };
 
 type Janela =
@@ -75,11 +73,11 @@ export function AbaCategorias() {
     await recarregar();
   }
 
-  const q = norm(busca.trim());
+  const q = normalize(busca.trim());
   const casa = (c: { nome: string }, d: DepartamentoListado): { categoria: boolean; produtos: string[] } => {
     if (q === '') return { categoria: true, produtos: [] };
-    const porProduto = (produtosDe.get(c.nome) ?? []).filter((n) => norm(n).includes(q));
-    return { categoria: norm(c.nome).includes(q) || norm(d.nome).includes(q) || porProduto.length > 0, produtos: porProduto };
+    const porProduto = (produtosDe.get(c.nome) ?? []).filter((n) => normalize(n).includes(q));
+    return { categoria: normalize(c.nome).includes(q) || normalize(d.nome).includes(q) || porProduto.length > 0, produtos: porProduto };
   };
   const visiveis = deps.map((d) => ({ d, categorias: d.categorias.filter((c) => casa(c, d).categoria) })).filter((x) => q === '' || x.categorias.length > 0);
 
@@ -195,7 +193,7 @@ export function AbaCategorias() {
 
       {janela?.tipo === 'departamento' && (
         <NovoNome titulo="Novo departamento" rotulo="Nome do departamento" botao="Criar"
-          conferir={(n) => (deps.some((d) => norm(d.nome) === norm(n)) ? MSG_DEPARTAMENTO_JA_EXISTE : null)}
+          conferir={(n) => (deps.some((d) => normalize(d.nome) === normalize(n)) ? MSG_DEPARTAMENTO_JA_EXISTE : null)}
           aoSalvar={async (n) => { await gravar([...deps, { nome: n, categorias: [] }]); setJanela(null); }} aoFechar={() => setJanela(null)} />
       )}
       {janela?.tipo === 'categoria' && (
