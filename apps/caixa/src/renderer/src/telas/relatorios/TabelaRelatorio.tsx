@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { msgErro, reais } from '@origem/ui';
+import { msgErro } from '@origem/ui';
 import { Traco } from '../financeiro/pecas';
 import { registros } from './dados';
-import { dadosDoPdf, exportarCsv, textoCelula, type CardRelatorio, type DadosTabela } from './exportar';
+import { celulaNegativa, dadosDoPdf, dinheiro, exportarCsv, textoCelula, type CardRelatorio, type DadosTabela } from './exportar';
 import type { PeriodoRelatorio } from '@origem/core';
 
 const DOWNLOAD = 'M12 3v12M7 10l5 5 5-5M4 21h16';
@@ -10,23 +10,26 @@ const DOCUMENTO = 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14
 
 /**
  * A tabela do print ("Todas as vendas"): título e subtítulo à esquerda, "N registro(s)" e o total à direita; sem linhas,
- * "Sem registros no período.". `aoAbrir`: clicar na linha (ou Enter nela) abre o detalhe.
+ * "Sem registros no período." (ou `vazio`). `aoAbrir`: clicar na linha (ou Enter nela) abre o detalhe. `semCabeca`: só
+ * a tabela (quem chama já pôs o título, como nas seções de Mesas). Dinheiro negativo fica em vermelho.
  */
-export function TabelaRelatorio({ tabela, aoAbrir }: { tabela: DadosTabela; aoAbrir?: (indice: number) => void }) {
+export function TabelaRelatorio({ tabela, aoAbrir, semCabeca = false, vazio = 'Sem registros no período.' }: {
+  tabela: DadosTabela; aoAbrir?: (indice: number) => void; semCabeca?: boolean; vazio?: string;
+}) {
   const t = tabela;
   return (
-    <section className="rel-tabela" aria-label={t.titulo}>
-      <div className="rel-tabela-cabeca">
+    <section className={`rel-tabela${semCabeca && t.linhas.length === 0 ? ' rel-tabela-vazia' : ''}`} aria-label={semCabeca ? undefined : t.titulo}>
+      {!semCabeca && <div className="rel-tabela-cabeca">
         <div>
           <h3>{t.titulo}</h3>
           <p>{t.subtitulo}</p>
         </div>
         <div className="rel-tabela-total">
           <span>{registros(t.linhas.length)}</span>
-          <strong>{reais(t.totalCentavos)}</strong>
+          {t.totalCentavos !== null && <strong>{dinheiro(t.totalCentavos)}</strong>}
         </div>
-      </div>
-      {t.linhas.length === 0 ? <p className="rel-vazio">Sem registros no período.</p> : (
+      </div>}
+      {t.linhas.length === 0 ? <p className="rel-vazio">{vazio}</p> : (
         <div className="rel-rolagem">
           <table>
             <thead>
@@ -39,7 +42,8 @@ export function TabelaRelatorio({ tabela, aoAbrir }: { tabela: DadosTabela; aoAb
                   onKeyDown={aoAbrir ? (e) => { if (e.key === 'Enter') aoAbrir(k); } : undefined}>
                   {l.map((c, i) => {
                     const tipo = t.colunas[i]?.tipo;
-                    return <td key={i} className={tipo && tipo !== 'texto' ? 'rel-num' : undefined}>{textoCelula(c, tipo)}</td>;
+                    const classe = [tipo && tipo !== 'texto' ? 'rel-num' : '', celulaNegativa(c, tipo) ? 'rel-negativo' : ''].filter(Boolean).join(' ');
+                    return <td key={i} className={classe || undefined}>{textoCelula(c, tipo)}</td>;
                   })}
                 </tr>
               ))}
@@ -51,9 +55,13 @@ export function TabelaRelatorio({ tabela, aoAbrir }: { tabela: DadosTabela; aoAb
   );
 }
 
-/** `Exportar CSV` · `Exportar PDF` (a tabela visível; o PDF é feito e salvo pelo main). */
-export function BarraExportar({ aba, periodo, textoPeriodo, cards, tabela }: {
+/**
+ * `Exportar CSV` · `Exportar PDF` (a tabela visível; o PDF é feito e salvo pelo main). `outras`: tabelas que só o PDF
+ * leva, depois da principal (o CSV é sempre a principal).
+ */
+export function BarraExportar({ aba, periodo, textoPeriodo, cards, tabela, outras = [] }: {
   aba: string; periodo: PeriodoRelatorio | null; textoPeriodo: string; cards: readonly CardRelatorio[]; tabela: DadosTabela;
+  outras?: readonly DadosTabela[];
 }) {
   const [gerando, setGerando] = useState(false);
   const [recado, setRecado] = useState<{ texto: string; erro: boolean } | null>(null);
@@ -62,7 +70,7 @@ export function BarraExportar({ aba, periodo, textoPeriodo, cards, tabela }: {
     setGerando(true);
     setRecado(null);
     try {
-      const caminho = await window.api.exportarPdfRelatorio(dadosDoPdf(aba, textoPeriodo, cards, tabela));
+      const caminho = await window.api.exportarPdfRelatorio(dadosDoPdf(aba, textoPeriodo, cards, tabela, outras));
       if (caminho !== null) setRecado({ texto: 'PDF salvo.', erro: false });
     } catch (e) {
       setRecado({ texto: msgErro(e), erro: true });

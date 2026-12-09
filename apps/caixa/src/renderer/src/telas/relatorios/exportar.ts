@@ -1,6 +1,6 @@
 import type { PeriodoRelatorio } from '@origem/core';
 import { fmtNum, reais } from '@origem/ui';
-import type { RelatorioPdf } from '../../../../shared/api';
+import type { RelatorioPdf, TabelaPdf } from '../../../../shared/api';
 import { baixarArquivo, montarCsv, valorCsv } from '../csv';
 import { dataDoDia, percentual, registros } from './dados';
 
@@ -15,16 +15,27 @@ export interface DadosTabela {
   titulo: string; subtitulo: string; colunas: readonly Coluna[]; linhas: readonly (readonly Celula[])[];
   /** linhas riscadas (estornadas): aparecem e não somam */
   riscadas?: readonly boolean[];
-  totalCentavos: number;
+  /** null: a tabela não tem total em dinheiro (ex.: Prato esperando no balcão) */
+  totalCentavos: number | null;
 }
 
-export interface CardRelatorio { rotulo: string; valor: string; nota?: string; aviso?: string }
+export interface CardRelatorio {
+  rotulo: string; valor: string; nota?: string; aviso?: string;
+  /** o valor em vermelho (faltou, saldo negativo) */
+  negativo?: boolean;
+}
+
+/** Dinheiro na tela e no PDF: negativo com o menos tipográfico ("− R$ 5,00"), como no resto do Origem. */
+export const dinheiro = (centavos: number): string => (centavos < 0 ? `− ${reais(-centavos)}` : reais(centavos));
+
+/** A célula fica em vermelho: dinheiro negativo. */
+export const celulaNegativa = (c: Celula, tipo: TipoColuna = 'texto'): boolean => tipo === 'dinheiro' && typeof c === 'number' && c < 0;
 
 /** O valor como aparece na tela e no PDF. */
 export function textoCelula(c: Celula, tipo: TipoColuna = 'texto'): string {
   if (c === null) return '—';
   if (typeof c === 'string') return c;
-  if (tipo === 'dinheiro') return reais(c);
+  if (tipo === 'dinheiro') return dinheiro(c);
   if (tipo === 'percentual') return percentual(c);
   return fmtNum(c);
 }
@@ -61,19 +72,24 @@ export function exportarCsv(aba: string, periodo: PeriodoRelatorio | null, t: Da
   baixarArquivo(nomeDoCsv(aba, periodo), csvDaTabela(t));
 }
 
-/** O que o main precisa para o PDF: tudo já formatado como na tela. */
-export function dadosDoPdf(aba: string, periodo: string, cards: readonly CardRelatorio[], t: DadosTabela): RelatorioPdf {
+const tabelaDoPdf = (t: DadosTabela): TabelaPdf => ({
+  titulo: t.titulo, subtitulo: t.subtitulo, colunas: t.colunas.map((c) => c.rotulo),
+  linhas: t.linhas.map((l) => l.map((c, i) => textoCelula(c, t.colunas[i]?.tipo))),
+  ...(t.riscadas ? { riscadas: [...t.riscadas] } : {}),
+  registros: registros(t.linhas.length), total: t.totalCentavos === null ? '' : dinheiro(t.totalCentavos),
+});
+
+/** O que o main precisa para o PDF: tudo já formatado como na tela. `outras`: seções a mais, depois da tabela. */
+export function dadosDoPdf(
+  aba: string, periodo: string, cards: readonly CardRelatorio[], t: DadosTabela, outras: readonly DadosTabela[] = [],
+): RelatorioPdf {
   return {
     aba, periodo,
     cards: cards.map((c) => {
       const nota = [c.nota, c.aviso].filter(Boolean).join(' · ');
       return nota ? { rotulo: c.rotulo, valor: c.valor, nota } : { rotulo: c.rotulo, valor: c.valor };
     }),
-    tabela: {
-      titulo: t.titulo, subtitulo: t.subtitulo, colunas: t.colunas.map((c) => c.rotulo),
-      linhas: t.linhas.map((l) => l.map((c, i) => textoCelula(c, t.colunas[i]?.tipo))),
-      ...(t.riscadas ? { riscadas: [...t.riscadas] } : {}),
-      registros: registros(t.linhas.length), total: reais(t.totalCentavos),
-    },
+    tabela: tabelaDoPdf(t),
+    ...(outras.length > 0 ? { outrasTabelas: outras.map(tabelaDoPdf) } : {}),
   };
 }

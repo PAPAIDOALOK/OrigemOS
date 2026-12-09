@@ -12,7 +12,8 @@ import {
   avancarPedido as avancarPedidoNoBanco, pedidos as pedidosDoQuadro, salvarFluxoPedidos as salvarFluxoNoBanco,
   aPagar, aReceber, buscarClientePorId, categoriasDoFinanceiro, listarLancamentosFinanceiros, criarRecorrente, lancarFinanceiroPorCategoria, encerrarRecorrente, estornarLancamento, estornarQuitacao, movimentosFinanceiros, pagos, quitarFinanceiro, recorrentes,
   resumoDoPeriodo, removerImpressora, repo, salvarImpressora, salvarMesa, salvarPessoa, sessaoAberta, simularVenda, type SqlDriver,
-  nomesDoRelatorio, periodoDoRelatorio, relatorioFormas, relatorioPorProduto, relatorioVendas,
+  nomesDoRelatorio, periodoDoRelatorio, relatorioFormas, relatorioPorProduto, relatorioVendas, relatorioFluxoDeCaixa,
+  relatorioOperadores, relatorioMesas,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -561,6 +562,21 @@ export function criarApi(
       exigirOperador();
       const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
       return { ...relatorioFormas(db, lojaId, de, ate), nomes: nomesDoRelatorio(db, lojaId) };
+    },
+    async relatorioFluxoDeCaixa(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioFluxoDeCaixa(db, lojaId, de, ate);
+    },
+    async relatorioOperadores(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return { ...relatorioOperadores(db, lojaId, de, ate), nomes: nomesDoRelatorio(db, lojaId) };
+    },
+    async relatorioMesas(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return relatorioMesas(db, lojaId, de, ate);
     },
     async exportarPdfRelatorio(r) {
       exigirOperador();

@@ -19,15 +19,23 @@ export const percentual = (centesimos: number | null): string =>
 
 export const NOME_FORMA: Record<FormaPagamento, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Débito', credito: 'Crédito', fiado: 'Fiado' };
 
+/** Minutos → "12 min" ou "1h 05min" (de 60 em diante); null: "—". */
+export const tempo = (minutos: number | null): string => {
+  if (minutos === null) return '—';
+  if (minutos < 60) return `${minutos} min`;
+  return `${Math.floor(minutos / 60)}h ${String(minutos % 60).padStart(2, '0')}min`;
+};
+
 /** "N registro(s)", como no print. */
 export const registros = (n: number): string => `${n} registro(s)`;
 
 /**
  * Os dados de uma aba para o período escolhido: lê ao montar e quando o período muda. A resposta de um período velho
- * que chega depois não toma o lugar da do novo.
+ * que chega depois não toma o lugar da do novo, e os dados do período anterior somem assim que o período muda (até o
+ * novo chegar, `dados` é null): nada de mostrar ou exportar números velhos com o nome do período novo.
  */
 export function useRelatorio<T>(ler: (p: PeriodoEscolhido) => Promise<T>, escolhido: PeriodoEscolhido): { dados: T | null; erro: string | null } {
-  const [dados, setDados] = useState<T | null>(null);
+  const [lido, setLido] = useState<{ chave: string; dados: T } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const lerRef = useRef(ler);
   lerRef.current = ler;
@@ -36,8 +44,8 @@ export function useRelatorio<T>(ler: (p: PeriodoEscolhido) => Promise<T>, escolh
     let vivo = true;
     setErro(null);
     Promise.resolve().then(() => lerRef.current(JSON.parse(chave) as PeriodoEscolhido))
-      .then((d) => { if (vivo) setDados(d); }, (e: unknown) => { if (vivo) setErro(msgErro(e)); });
+      .then((d) => { if (vivo) setLido({ chave, dados: d }); }, (e: unknown) => { if (vivo) setErro(msgErro(e)); });
     return () => { vivo = false; };
   }, [chave]);
-  return { dados, erro };
+  return { dados: lido !== null && lido.chave === chave ? lido.dados : null, erro };
 }

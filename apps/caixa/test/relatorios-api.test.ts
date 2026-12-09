@@ -38,6 +38,17 @@ describe('htmlRelatorio (o HTML do PDF)', () => {
     expect(h).toContain('Sem registros no período.');
   });
 
+  it('outras tabelas (seções a mais) vêm depois da principal, cada uma com o cabeçalho dela', () => {
+    const h = htmlRelatorio({ ...PDF, outrasTabelas: [
+      { titulo: 'Cancelado depois de pronto', subtitulo: 'Itens cancelados <depois>', colunas: ['Item'], linhas: [['Picanha']], registros: '1 registro(s)', total: 'R$ 50,00' },
+      { titulo: 'A pagar', subtitulo: 'x', colunas: ['Item'], linhas: [], registros: '0 registro(s)', total: 'R$ 0,00' },
+    ] });
+    expect(h.indexOf('<h2>Todas as vendas</h2>')).toBeLessThan(h.indexOf('<h2>Cancelado depois de pronto</h2>'));
+    expect(h).toContain('Itens cancelados &lt;depois&gt;');
+    expect(h).toContain('<td>Picanha</td>');
+    expect(h.indexOf('<h2>A pagar</h2>')).toBeLessThan(h.lastIndexOf('Sem registros no período.'));
+  });
+
   it('o nome sugerido do arquivo', () => {
     expect(nomeDoPdf(PDF)).toBe('Relatório – Vendas detalhadas.pdf');
   });
@@ -95,7 +106,8 @@ describe('Relatórios pela ponte', () => {
   it('sem operador, pedem o PIN', async () => {
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { salvarPdf });
     for (const c of [sem.relatorioPeriodo('este_mes'), sem.relatorioVendas('este_mes'), sem.relatorioPorProduto('este_mes'),
-      sem.relatorioFormas('este_mes'), sem.exportarPdfRelatorio(PDF)]) await expect(c).rejects.toThrow(/PIN/);
+      sem.relatorioFormas('este_mes'), sem.relatorioFluxoDeCaixa('este_mes'), sem.relatorioOperadores('este_mes'),
+      sem.relatorioMesas('este_mes'), sem.exportarPdfRelatorio(PDF)]) await expect(c).rejects.toThrow(/PIN/);
     expect(salvarPdf).not.toHaveBeenCalled();
   });
 
@@ -116,6 +128,21 @@ describe('Relatórios pela ponte', () => {
     const f = await api.relatorioFormas({ de: '2026-12-01', ate: '2026-12-09' });
     expect(f.pagamentos).toEqual([]);
     expect(f.nomes.pessoas).toMatchObject({ ana: 'ana' });
+  });
+
+  it('fluxo de caixa, operador de caixa (com os nomes) e mesas do período escolhido', async () => {
+    const f = await api.relatorioFluxoDeCaixa('este_mes');
+    expect(f.resumo).toEqual({ entradasCentavos: 0, saidasCentavos: 0, saldoCentavos: 0 });
+    expect(f.dias).toEqual([]);
+    expect(f.previsto).toMatchObject({ aReceber: [], aPagar: [], aReceberCentavos: 0, aPagarCentavos: 0 });
+    const o = await api.relatorioOperadores('hoje');
+    expect(o).toMatchObject({ linhas: [], caixasAbertos: 0, vendidoCentavos: 0, diferencaTotalCentavos: 0 });
+    expect(o.nomes.pessoas).toMatchObject({ ana: 'ana' });
+    const m = await api.relatorioMesas({ de: '2026-12-01', ate: '2026-12-09' });
+    expect(m.salao.movimento).toEqual({ mesas: 0, clientes: 0, giro: null, giradoCentavos: 0 });
+    expect(m.salao.pico).toBeNull();
+    expect(m.garcons).toEqual([]);
+    expect(m.nomes.pessoas).toMatchObject({ bia: 'bia' });
   });
 
   it('Exportar PDF monta o HTML e pede ao main para salvar', async () => {

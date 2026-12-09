@@ -1,6 +1,6 @@
 // PDF dos Relatórios: o HTML (função pura) e a impressão por uma janela escondida (printToPDF A4). Nada de Electron
 // aqui em tempo de execução: o main injeta a janela, o diálogo e a gravação (facilita testar).
-import type { RelatorioPdf } from '../shared/api';
+import type { RelatorioPdf, TabelaPdf } from '../shared/api';
 
 const NOME_DA_LOJA = 'Origem Porções';
 
@@ -27,6 +27,7 @@ h1 { margin: 2px 0 0; font-size: 20px; }
 .cabeca p { margin: 0; color: var(--apagado); font-size: 10px; }
 .cabeca .total { text-align: right; }
 .cabeca .total strong { display: block; font-size: 13px; }
+section + section { margin-top: 14px; }
 table { width: 100%; border-collapse: collapse; border: 1px solid var(--borda); }
 th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--borda); vertical-align: top; }
 th { color: var(--apagado); font-size: 9.5px; text-transform: uppercase; }
@@ -35,21 +36,28 @@ tr.riscada td { text-decoration: line-through; color: var(--apagado); }
 .vazio { padding: 14px 10px; border: 1px solid var(--borda); }
 `;
 
-/** O HTML do PDF: cabeçalho (Origem Porções, nome da aba, período), os cards e a tabela. Texto sempre escapado. */
-export function htmlRelatorio(r: RelatorioPdf): string {
-  const cards = r.cards.map((c) => `<div class="card"><div class="rotulo">${escapar(c.rotulo)}</div><div class="valor">${escapar(c.valor)}</div>${
-    c.nota ? `<div class="nota">${escapar(c.nota)}</div>` : ''}</div>`).join('');
-  const t = r.tabela;
+/** Uma tabela com o cabeçalho dela (título, subtítulo, registros e total) ou "Sem registros no período.". */
+function secaoTabela(t: TabelaPdf): string {
   const corpo = t.linhas.length === 0
     ? '<div class="vazio">Sem registros no período.</div>'
     : `<table><thead><tr>${t.colunas.map((c) => `<th>${escapar(c)}</th>`).join('')}</tr></thead><tbody>${
       t.linhas.map((l, k) => `<tr${t.riscadas?.[k] ? ' class="riscada"' : ''}>${l.map((c) => `<td>${escapar(c)}</td>`).join('')}</tr>`).join('')
     }</tbody></table>`;
+  return `<section><div class="cabeca"><div><h2>${escapar(t.titulo)}</h2><p>${escapar(t.subtitulo)}</p></div>`
+    + `<div class="total"><p>${escapar(t.registros)}</p><strong>${escapar(t.total)}</strong></div></div>${corpo}</section>`;
+}
+
+/**
+ * O HTML do PDF: cabeçalho (Origem Porções, nome da aba, período), os cards, a tabela e as outras tabelas (se houver).
+ * Texto sempre escapado.
+ */
+export function htmlRelatorio(r: RelatorioPdf): string {
+  const cards = r.cards.map((c) => `<div class="card"><div class="rotulo">${escapar(c.rotulo)}</div><div class="valor">${escapar(c.valor)}</div>${
+    c.nota ? `<div class="nota">${escapar(c.nota)}</div>` : ''}</div>`).join('');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(`${NOME_DA_LOJA} – ${r.aba}`)}</title><style>${ESTILO}</style></head><body>`
     + `<header><div><div class="loja">${NOME_DA_LOJA}</div><h1>${escapar(r.aba)}</h1></div><div class="periodo">${escapar(r.periodo)}</div></header>`
     + `<section class="cards">${cards}</section>`
-    + `<section><div class="cabeca"><div><h2>${escapar(t.titulo)}</h2><p>${escapar(t.subtitulo)}</p></div>`
-    + `<div class="total"><p>${escapar(t.registros)}</p><strong>${escapar(t.total)}</strong></div></div>${corpo}</section>`
+    + [r.tabela, ...(r.outrasTabelas ?? [])].map(secaoTabela).join('')
     + '</body></html>';
 }
 

@@ -143,3 +143,29 @@
   .rel-periodo-lista { width: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--borda); }
   .rel-meses { flex-direction: column; }
 }
+
+/* valores em vermelho: faltou dinheiro, saldo negativo */
+.tela.relatorios .rel-negativo { color: var(--perigo); }
+
+/* blocos e seções com rótulo em caixa alta (Previsto do Fluxo; as seções de Mesas, como no print) */
+.rel-bloco { display: flex; flex-direction: column; gap: 10px; }
+.rel-bloco-titulo { margin: 8px 0 0; font-size: 17px; font-weight: 700; }
+.rel-secao { display: flex; flex-direction: column; gap: 8px; }
+.rel-secao-titulo { margin: 4px 0 0; color: var(--apagado); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.rel-tabela.rel-tabela-vazia { border-style: dashed; }
+
+/* Mesas: os sub-cartões Salão e Garçons */
+.rel-subcartoes { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+.tela.relatorios button.rel-subcartao {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 92px; padding: 14px 16px; text-align: left;
+  background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; color: var(--texto); box-shadow: none;
+}
+.tela.relatorios button.rel-subcartao.ativo { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
+.rel-subcartao-titulo { display: inline-flex; align-items: center; gap: 8px; font: 700 17px var(--fonte-titulo); }
+.rel-subcartao-texto { font-size: 13px; font-weight: 500; opacity: 0.85; }
+.rel-pico { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.rel-pico ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--apagado); font-size: 13px; }
+.rel-ritmo {
+  display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px;
+}
+.rel-ritmo p { margin: 0; color: var(--apagado); font-size: 13px; }

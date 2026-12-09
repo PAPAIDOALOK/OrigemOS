@@ -1,6 +1,9 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import type { PeriodoEscolhido, PeriodoRelatorio } from '@origem/core';
 import { Abas, EmConstrucaoAba, type AbaRelatorio, type PropsAba } from './Abas';
+import { AbaFluxo } from './AbaFluxo';
+import { AbaMesas } from './AbaMesas';
+import { AbaOperador } from './AbaOperador';
 import { AbaPorForma } from './AbaPorForma';
 import { AbaPorProduto } from './AbaPorProduto';
 import { AbaVendasDetalhadas } from './AbaVendasDetalhadas';
@@ -14,6 +17,9 @@ const TELAS_DAS_ABAS: Partial<Record<AbaRelatorio, ComponentType<PropsAba>>> = {
   'Vendas detalhadas': AbaVendasDetalhadas,
   'Vendas por produto': AbaPorProduto,
   'Por forma de pagamento': AbaPorForma,
+  'Fluxo de caixa': AbaFluxo,
+  'Operador de caixa': AbaOperador,
+  'Mesas': AbaMesas,
 };
 
 /** O período padrão ao abrir a tela. */
