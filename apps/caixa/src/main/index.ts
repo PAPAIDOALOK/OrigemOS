@@ -124,6 +124,8 @@ void app.whenReady().then(() => {
     db, lojaId: LOJA_ID, porta,
     pastaGarcom: join(import.meta.dirname, '../garcom'),
     pastaPainel: join(import.meta.dirname, '../painel'),
+    pastaCardapio: join(import.meta.dirname, '../cardapio'),
+    pastaFotos: join(app.getPath('userData'), 'fotos'),
     aoMudar: (ids) => {
       avisarJanelas(ids);
       imprimir();

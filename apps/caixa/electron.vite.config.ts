@@ -4,7 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 
 /**
- * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom) e `out/painel` (em /painel/), em dev e no
+ * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom) , `out/painel` (em /painel/) e `out/cardapio` (em /cardapio/), em dev e no
  * app empacotado. A cada build do main copia `apps/garcom/dist` e `apps/painel/dist`; sem o build, a pasta some e o
  * servidor mostra a página provisória.
  */
@@ -12,7 +12,7 @@ function copiarApps() {
   return {
     name: 'copiar-apps',
     closeBundle() {
-      for (const app of ['garcom', 'painel']) {
+      for (const app of ['garcom', 'painel', 'cardapio']) {
         const de = resolve(__dirname, `../${app}/dist`);
         const para = resolve(__dirname, `out/${app}`);
         rmSync(para, { recursive: true, force: true });

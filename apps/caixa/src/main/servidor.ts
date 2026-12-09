@@ -20,6 +20,8 @@ import {
   chaveEntrar, chaveGerente, criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO,
   MSG_ENTRE, MSG_GERENTE, pedirAcesso, pinDeGerente, situacaoAparelho,
 } from './acesso';
+import { criarRotasCliente } from './cliente';
+import { arquivoDaFoto, idDeFotoSeguro } from './fotos';
 import { nomeComanda, resumoPainel } from './painel';
 
 export const PORTA_PADRAO = 5000;
@@ -180,6 +182,13 @@ const PAGINA_SEM_PAINEL = `<!doctype html><html lang="pt-BR"><head><meta charset
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
 <body style="font-family:sans-serif;padding:24px"><p>Painel do dono ainda não instalado.</p></body></html>`;
 
+const PAGINA_SEM_CARDAPIO = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
+<body style="font-family:sans-serif;padding:24px"><p>Cardápio ainda não instalado.</p></body></html>`;
+
+/** Só o próprio servidor: scripts, estilos e imagens (as fotos vêm daqui, e `data:` para ícones embutidos). */
+const CSP_CARDAPIO = "default-src 'self'; img-src 'self' data:";
+
 const PAGINA_SEM_APP = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Origem</title></head>
 <body style="font-family:sans-serif;padding:24px"><p>App do garçom ainda não instalado.</p></body></html>`;
@@ -200,21 +209,21 @@ function descartar(req: IncomingMessage): void {
   req.resume();
 }
 
-function lerCorpo(req: IncomingMessage): Promise<unknown> {
+function lerCorpo(req: IncomingMessage, limite = LIMITE_CORPO): Promise<unknown> {
   if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return Promise.reject(new ErroAcesso(415, 'Envie JSON'));
-  if (Number(req.headers['content-length']) > LIMITE_CORPO) return Promise.reject(new ErroAcesso(413, MSG_GRANDE));
+  if (Number(req.headers['content-length']) > limite) return Promise.reject(new ErroAcesso(413, MSG_GRANDE));
   return new Promise((resolver, rejeitar) => {
     const partes: Buffer[] = [];
     let total = 0;
     const aoDado = (c: Buffer) => {
       total += c.length;
-      if (total <= LIMITE_CORPO) return void partes.push(c);
+      if (total <= limite) return void partes.push(c);
       req.off('data', aoDado);
       rejeitar(new ErroAcesso(413, MSG_GRANDE));
     };
     req.on('data', aoDado);
     req.on('end', () => {
-      if (total > LIMITE_CORPO) return;
+      if (total > limite) return;
       try {
         resolver(JSON.parse(Buffer.concat(partes).toString('utf8')));
       } catch {
@@ -278,6 +287,10 @@ export interface OpcoesServidor {
   pastaGarcom: string;
   /** build do painel do dono, servido em /painel/ (sem ele, /painel/ mostra uma página avisando) */
   pastaPainel?: string;
+  /** build do cardápio do cliente, servido em /cardapio/ (sem ele, /cardapio/ mostra uma página avisando) */
+  pastaCardapio?: string;
+  /** fotos dos produtos (`<id>.jpg`), servidas em /cardapio/fotos/ */
+  pastaFotos?: string;
   /** comandas alteradas por um comando vindo do celular (o caixa avisa a janela e roda a fila de impressão) */
   aoMudar: (comandaIds: string[]) => void;
   /** algo entrou na fila de impressão sem mudar comanda (conferência) */
@@ -293,7 +306,7 @@ export interface OpcoesServidor {
 export interface ServidorLoja {
   endereco: string;
   parar(): Promise<void>;
-  avisar(comandaIds: string[]): void;
+  avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number }): void;
   /** fecha na hora os WebSockets de um aparelho (revogado no caixa) */
   desconectar(aparelhoId: string): void;
 }
@@ -357,9 +370,10 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     ws.on('error', () => ws.terminate());
   });
 
-  function avisar(comandaIds: string[]): void {
-    if (comandaIds.length === 0) return;
-    const msg = JSON.stringify({ tipo: 'mudou', comandaIds });
+  /** Comandas que mudaram, ou o aviso de pedido de mesa feito pelo QR ("Pedido do QR na Mesa N"). */
+  function avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number }): void {
+    if (Array.isArray(aviso) && aviso.length === 0) return;
+    const msg = JSON.stringify(Array.isArray(aviso) ? { tipo: 'mudou', comandaIds: aviso } : aviso);
     for (const [ws, quem] of ouvintes) {
       try {
         pessoaDaSessao(quem.sessao, quem.aparelhoId);
@@ -386,6 +400,16 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       throw new ErroAcesso(403, MSG_DESCONHECIDO);
     }
   }
+
+  // ---- rotas do cliente (separadas da API da equipe: nunca usam sessão nem aparelho) ----
+  const rotasCliente = criarRotasCliente({
+    db, lojaId, agora, lerCorpo,
+    aoPedido: (comandaId, mesa) => {
+      avisar([comandaId]);
+      if (mesa !== null) avisar({ tipo: 'pedido_qr', mesa });
+      o.aoMudar([comandaId]);
+    },
+  });
 
   // ---- rotas ----
   async function api(req: IncomingMessage, metodo: string, caminho: string): Promise<unknown> {
@@ -475,7 +499,42 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     return { avisos: r.avisos, jaExecutado: r.jaExecutado, comandasAlteradas: r.comandasAlteradas };
   }
 
+  function servirCardapio(res: ServerResponse, metodo: string, caminho: string): void {
+    const csp = { 'content-security-policy': CSP_CARDAPIO };
+    const foto = /^\/cardapio\/fotos\/([^/]+)\.jpg$/.exec(caminho);
+    if (foto) {
+      let id = '';
+      try { id = decodeURIComponent(foto[1]!); } catch { /* id vazio: 404 */ }
+      const arquivo = o.pastaFotos !== undefined && idDeFotoSeguro(id) ? arquivoDaFoto(o.pastaFotos, id) : null;
+      if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' }, csp);
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...csp });
+      res.end(metodo === 'HEAD' ? undefined : readFileSync(arquivo));
+      return;
+    }
+    const resto = caminho.slice('/cardapio'.length);
+    const pasta = o.pastaCardapio;
+    const temApp = pasta !== undefined && existsSync(join(pasta, 'index.html'));
+    if (!temApp && resto === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...csp });
+      res.end(metodo === 'HEAD' ? undefined : PAGINA_SEM_CARDAPIO);
+      return;
+    }
+    const arquivo = temApp ? arquivoDaPasta(pasta, resto) : null;
+    if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' }, csp);
+    res.writeHead(200, {
+      'content-type': TIPOS[extname(arquivo).toLowerCase()] ?? 'application/octet-stream',
+      'cache-control': extname(arquivo) === '.html' ? 'no-cache' : 'public, max-age=3600', ...csp,
+    });
+    res.end(metodo === 'HEAD' ? undefined : readFileSync(arquivo));
+  }
+
   function servirArquivo(res: ServerResponse, metodo: string, caminho: string): void {
+    if (caminho === '/cardapio') {
+      res.writeHead(301, { location: '/cardapio/' });
+      res.end();
+      return;
+    }
+    if (caminho.startsWith('/cardapio/')) return servirCardapio(res, metodo, caminho);
     if (caminho === '/painel') {
       res.writeHead(301, { location: '/painel/' });
       res.end();
@@ -506,6 +565,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       // linha de requisição torta (ex.: `GET //`) faz o URL lançar: vira 404, nunca uma rejeição solta
       caminho = caminhoDaUrl(req.url) ?? '?';
       if (caminho === '?') throw new ErroAcesso(404, 'Não encontrado');
+      // o cliente anônimo só chega em /api/cliente/*, antes de qualquer rota da equipe
+      if (caminho === '/api/cliente' || caminho.startsWith('/api/cliente/')) return responder(res, 200, await rotasCliente(req, metodo, caminho));
       if (caminho.startsWith('/api/')) return responder(res, 200, await api(req, metodo, caminho));
       if (metodo === 'GET' || metodo === 'HEAD') return servirArquivo(res, metodo, caminho);
       responder(res, 404, { erro: 'Não encontrado' });
