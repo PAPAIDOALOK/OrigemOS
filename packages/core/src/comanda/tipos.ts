@@ -136,4 +136,12 @@ export type Evento = {
       dia: number; fornecedorId: string | null; fornecedorNome: string | null; forma: FormaPagamentoCompra | null; desde: string }
   /** `em`: AAAA-MM-DD; o mês do encerramento ainda tem ocorrência, os seguintes não */
   | { tipo: 'financeiro_recorrente_encerrado'; recorrenteId: string; em: string }
+  /**
+   * Relatórios: as taxas da maquininha (evento da loja, comandaId e sessaoId null). `percentuais` em centésimos de ponto
+   * percentual, inteiros (1,99% = 199); `desde` AAAA-MM-DD, o primeiro dia (da loja) em que valem. Vale a última gravada.
+   */
+  | { tipo: 'taxas_maquininha_definidas'; definicaoId: string; percentuais: PercentuaisMaquininha; desde: string }
 );
+
+/** Taxas da maquininha em centésimos de ponto percentual (1,99% = 199). */
+export interface PercentuaisMaquininha { debito: number; credito: number; pix: number }

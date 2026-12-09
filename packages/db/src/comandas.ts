@@ -130,6 +130,9 @@ function resumoDe(db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao
   return resumoSessao(eventos, originais);
 }
 
+/** O resumo de uma sessão de caixa (`resumoSessao`), com os estornos de pagamentos recebidos em outra sessão. */
+export const resumoDaSessao = (db: SqlDriver, lojaId: string, sessaoId: string): ResumoSessao => resumoDe(db, lojaId, sessaoId);
+
 /** A sessão de caixa aberta da loja (a última aberta, se ainda não foi fechada), ou null. */
 export function sessaoAberta(db: SqlDriver, lojaId: string): ResumoSessao | null {
   const ultima = ultimaSessao(db, lojaId);

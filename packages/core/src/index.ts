@@ -22,3 +22,4 @@ export * from './compra';
 export * from './financeiro';
 export * from './fabricoNaHora';
 export * from './balanca';
+export * from './relatorios';
