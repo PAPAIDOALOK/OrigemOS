@@ -1,15 +1,18 @@
 import {
-  consumoInterno, definicoesDeTaxas, descontosDoPeriodo, estadoComanda, exigirGerente, montarEvento, operadoresDeCaixa,
-  periodoRelatorio, porFormaDePagamento, taxasDoPeriodo, validarTaxas, vendasDoPeriodo, vendasPorProduto,
+  ajustesDeEstoque, centralDeCustos, consumoInterno, custoMedio, definicoesDeTaxas, descontosDoPeriodo, despesasDoDre, diaDaLoja, dre,
+  estadoComanda, estoqueParado, exigirGerente, fluxoDeCaixa, garcons, montarEvento, operadoresDeCaixa, periodoRelatorio,
+  porFormaDePagamento, salao, somarDias, taxasDoPeriodo, TIPOS_AJUSTE, validarTaxas, vendasDoPeriodo, vendasPorProduto,
+  type Dre, type FluxoDeCaixa, type LinhaGarcom, type Salao,
   type Autor, type Contexto, type DefinicaoTaxas, type Evento, type ItemComanda, type PercentuaisMaquininha, type PeriodoEscolhido, type PeriodoRelatorio, type RelatorioVendas,
 } from '@origem/core';
 import { eventosDaComanda, gravarEventos, jaExecutado, paraEvento, resumoDaSessao } from './comandas';
 import { listarClientes } from './clientes';
+import { aPagar, aReceber, movimentosFinanceiros } from './financeiro';
 import type { SqlDriver } from './driver';
 import { comandasFechadasNaSessao, comandasFechadasNoPeriodo } from './metricas';
 import { listarMesas, listarPessoas } from './pessoas';
 import { repo } from './repo';
-import { custosBaseDaLoja } from './servicos';
+import { cmvDoPeriodo, custosBaseDaLoja } from './servicos';
 
 type LinhaDeEvento = Parameters<typeof paraEvento>[0];
 
@@ -187,4 +190,72 @@ export function relatorioTaxas(db: SqlDriver, lojaId: string, de: string, ate: s
   const { atual, definicoes } = taxasMaquininha(db, lojaId);
   const { pagamentos } = relatorioFormas(db, lojaId, de, ate);
   return { ...taxasDoPeriodo(pagamentos, definicoes), atual };
+}
+
+// ---------------------------------------------------------------- mesas
+
+/** Mesas › Salão (os três tempos, o movimento, o pico, o ritmo, o prato esperando e o cancelado depois de pronto) e Garçons. */
+export function relatorioMesas(db: SqlDriver, lojaId: string, de: string, ate: string): { salao: Salao; garcons: LinhaGarcom[]; nomes: NomesRelatorio } {
+  const comandas = comandasDoPeriodo(db, lojaId, de, ate);
+  const { vendas } = vendasDoPeriodo(comandas);
+  return { salao: salao(comandas, vendas), garcons: garcons(comandas, vendas), nomes: nomesDaLoja(db, lojaId) };
+}
+
+// ---------------------------------------------------------------- dinheiro
+
+/** Central de custos: as saídas do período do Financeiro (`movimentosFinanceiros`) por categoria. */
+export function relatorioCentralDeCustos(db: SqlDriver, lojaId: string, de: string, ate: string): ReturnType<typeof centralDeCustos> {
+  return centralDeCustos(movimentosFinanceiros(db, lojaId, de, ate));
+}
+
+/** O primeiro e o último dia da loja (AAAA-MM-DD) de [de, ate), com `ate` no começo do dia seguinte ao último. */
+const diasDoPeriodo = (de: string, ate: string) => ({ diaDe: diaDaLoja(de), diaAte: somarDias(diaDaLoja(ate), -1) });
+
+/**
+ * Fluxo de caixa: os cards e os dias pelos movimentos do Financeiro (`movimentosFinanceiros`) e o Previsto: as parcelas
+ * em aberto dos A receber do Financeiro e dos A pagar (contas de fornecedor, Financeiro e recorrentes) que vencem no
+ * período.
+ */
+export function relatorioFluxoDeCaixa(db: SqlDriver, lojaId: string, de: string, ate: string): FluxoDeCaixa {
+  const { diaDe, diaAte } = diasDoPeriodo(de, ate);
+  // as ocorrências recorrentes vão até o mês do último dia do período; vencida/vence em breve não valem aqui
+  const receber = aReceber(db, lojaId, diaAte).financeiro.map(({ vencida: _v, venceEmBreve: _b, ...p }) => ({ ...p, origem: 'financeiro' }));
+  const pagar = aPagar(db, lojaId, diaAte).map(({ vencida: _v, venceEmBreve: _b, ...p }) => p);
+  return fluxoDeCaixa(movimentosFinanceiros(db, lojaId, de, ate), { aReceber: receber, aPagar: pagar }, diaDe, diaAte);
+}
+
+/**
+ * DRE do período: Receita bruta e Descontos das vendas (`vendasDoPeriodo`), CMV (`cmvDoPeriodo`), Taxas
+ * (`relatorioTaxas`), Despesas pagas no período (sem compras de mercadoria) e o consumo interno a custo.
+ */
+export function relatorioDre(db: SqlDriver, lojaId: string, de: string, ate: string): Dre {
+  const { resumo } = vendasDoPeriodo(comandasDoPeriodo(db, lojaId, de, ate));
+  return dre({
+    brutoCentavos: resumo.brutoCentavos, descontosCentavos: resumo.descontosCentavos, cmvCentavos: cmvDoPeriodo(db, lojaId, de, ate),
+    taxasCentavos: relatorioTaxas(db, lojaId, de, ate).totalCentavos, despesas: despesasDoDre(movimentosFinanceiros(db, lojaId, de, ate)),
+    consumoInternoCustoCentavos: relatorioConsumoInterno(db, lojaId, de, ate).linhas.reduce((t, l) => t + l.custoCentavos, 0),
+  });
+}
+
+// ---------------------------------------------------------------- estoque
+
+/** O custo médio (centavos por unidade principal, sem arredondar) de cada insumo da loja, pelas entradas. */
+function custosMedios(db: SqlDriver, lojaId: string, ids: readonly string[]): (insumoId: string) => number {
+  const entradas = repo.listarMovimentos(db, { lojaId, tipo: 'entrada' });
+  const custos = new Map(ids.map((id) => [id, custoMedio(entradas, id)]));
+  return (id) => custos.get(id) ?? 0;
+}
+
+/** Estoque parado: insumos com saldo (hoje) que não tiveram saída por venda em [de, ate), com o valor parado. */
+export function relatorioEstoqueParado(db: SqlDriver, lojaId: string, de: string, ate: string, agora: string): ReturnType<typeof estoqueParado> {
+  const insumos = repo.listarInsumos(db, lojaId);
+  return estoqueParado(insumos, repo.saldos(db, lojaId), custosMedios(db, lojaId, insumos.map((i) => i.id)),
+    repo.listarMovimentos(db, { lojaId, tipo: 'venda', ate: agora }), { de, ate }, agora);
+}
+
+/** Ajustes de estoque do período [de, ate): perdas (com motivo), ajustes de contagem e aberturas de garrafa. */
+export function relatorioAjustes(db: SqlDriver, lojaId: string, de: string, ate: string): ReturnType<typeof ajustesDeEstoque> {
+  const insumos = repo.listarInsumos(db, lojaId);
+  const movimentos = TIPOS_AJUSTE.flatMap((tipo) => repo.listarMovimentos(db, { lojaId, tipo, de, ate })).filter((m) => m.criadoEm < ate);
+  return ajustesDeEstoque(movimentos, new Map(insumos.map((i) => [i.id, i])), custosMedios(db, lojaId, insumos.map((i) => i.id)));
 }

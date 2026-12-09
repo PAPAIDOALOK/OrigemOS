@@ -19,7 +19,7 @@ export function custoMedio(movimentos: Movimento[], insumoId: string): number {
 }
 
 /** Garrafa: custo por ml. Simples: o próprio custo. Sem arredondar (arredonda só quem mostra ou soma valor). */
-export function custoPorUnidadeBase(insumo: Insumo, custoMedioCentavos: number): number {
+export function custoPorUnidadeBase(insumo: Pick<Insumo, 'tipo' | 'volumeMl'>, custoMedioCentavos: number): number {
   if (insumo.tipo !== 'garrafa') return custoMedioCentavos;
   const ml = insumo.volumeMl;
   if (ml === null || !(ml > 0)) return 0;
