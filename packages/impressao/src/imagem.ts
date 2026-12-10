@@ -28,7 +28,9 @@ export function escalarImagem(img: Imagem1Bit, larguraPontos: number): Imagem1Bi
 /** `GS v 0` (m = 0, densidade normal): xL xH (bytes por linha), yL yH (linhas) e os dados. */
 export function rasterGsV0(img: Imagem1Bit): number[] {
   const xb = bytesPorLinha(img.largura);
-  return [0x1d, 0x76, 0x30, 0x00, xb & 0xff, xb >> 8, img.altura & 0xff, img.altura >> 8, ...img.bits];
+  const saida = [0x1d, 0x76, 0x30, 0x00, xb & 0xff, xb >> 8, img.altura & 0xff, img.altura >> 8];
+  for (const b of img.bits) saida.push(b);
+  return saida;
 }
 
 /** Largura do logo em pontos: `porcento` do papel, para baixo até múltiplo de 8, entre 8 e a largura do papel. */
@@ -36,4 +38,23 @@ export function larguraDoLogo(largura: Largura, porcento: number): number {
   const papel = PONTOS_PAPEL[largura];
   const pontos = Math.floor((papel * porcento) / 100 / 8) * 8;
   return Math.min(papel, Math.max(8, pontos));
+}
+
+/** Altura máxima do logo do cupom, em linhas de pontos (um logo mais alto que isso é reduzido para caber). */
+export const ALTURA_MAX_LOGO = 1200;
+
+/**
+ * O logo do cupom pronto para o papel: `porcento` da largura e, se passar de `ALTURA_MAX_LOGO` linhas, reduzido
+ * (mantendo a proporção, largura múltipla de 8, no mínimo 8) até caber.
+ */
+export function logoNoPapel(img: Imagem1Bit, largura: Largura, porcento: number): Imagem1Bit {
+  let pontos = larguraDoLogo(largura, porcento);
+  const altura = Math.round((img.altura * pontos) / img.largura);
+  if (altura > ALTURA_MAX_LOGO) {
+    pontos = Math.max(8, Math.floor((img.largura * ALTURA_MAX_LOGO) / img.altura / 8) * 8);
+  }
+  const e = escalarImagem(img, pontos);
+  // largura mínima (8) com imagem finíssima e altíssima: corta o que sobra embaixo
+  if (e.altura <= ALTURA_MAX_LOGO) return e;
+  return { largura: e.largura, altura: ALTURA_MAX_LOGO, bits: e.bits.slice(0, bytesPorLinha(e.largura) * ALTURA_MAX_LOGO) };
 }

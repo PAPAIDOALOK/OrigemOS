@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
-import { escalarImagem, larguraDoLogo, montarConferencia, processarFila, rasterGsV0, type Imagem1Bit } from '../src';
+import { ALTURA_MAX_LOGO, escalarImagem, larguraDoLogo, logoNoPapel, montarConferencia, processarFila, rasterGsV0, type Imagem1Bit } from '../src';
 
 const GS_V_0 = Buffer.from([0x1d, 0x76, 0x30, 0x00]);
 const tem = (b: Uint8Array) => Buffer.from(b).includes(GS_V_0);
@@ -42,6 +42,32 @@ describe('montarConferencia com logo', () => {
   it('com logo leva GS v 0; sem logo não leva', () => {
     expect(tem(montarConferencia({ ...base, logo }, 58))).toBe(true);
     expect(tem(montarConferencia(base, 58))).toBe(false);
+  });
+  it('logo enorme (576x4000) não estoura a pilha ao montar', () => {
+    const enorme: Imagem1Bit = { largura: 576, altura: 4000, bits: new Uint8Array(72 * 4000).fill(0xaa) };
+    const b = montarConferencia({ ...base, logo: enorme }, 80);
+    expect(b.length).toBeGreaterThan(72 * 4000);
+  });
+});
+
+describe('logoNoPapel', () => {
+  const alto = (largura: number, altura: number): Imagem1Bit => ({ largura, altura, bits: new Uint8Array(Math.ceil(largura / 8) * altura) });
+  it('logo comum: só escala para a % do papel', () => {
+    const l = logoNoPapel(alto(600, 300), 80, 100);
+    expect(l.largura).toBe(576);
+    expect(l.altura).toBe(288);
+  });
+  it(`logo alto demais: reduz até caber em ${ALTURA_MAX_LOGO} linhas, largura múltipla de 8`, () => {
+    const l = logoNoPapel(alto(576, 4000), 80, 100);
+    expect(l.altura).toBeLessThanOrEqual(ALTURA_MAX_LOGO);
+    expect(l.largura % 8).toBe(0);
+    expect(l.largura).toBeLessThanOrEqual(576);
+    expect(l.bits.length).toBe((l.largura / 8) * l.altura);
+  });
+  it('logo de 1 ponto de largura e muito alto: ainda cabe', () => {
+    const l = logoNoPapel(alto(1, 100000), 58, 20);
+    expect(l.altura).toBeLessThanOrEqual(ALTURA_MAX_LOGO);
+    expect(l.largura).toBeGreaterThanOrEqual(8);
   });
 });
 
@@ -97,6 +123,14 @@ describe('processarFila com logoCupom', () => {
       expect(tem(bytes)).toBe(false);
     });
   }
+  it('logo muito alto: imprime com o logo reduzido (no máximo ALTURA_MAX_LOGO linhas)', async () => {
+    const enorme: Imagem1Bit = { largura: 576, altura: 4000, bits: new Uint8Array(72 * 4000).fill(0xff) };
+    const { r, bytes } = await imprimir('conferencia', { logoCupom: () => ({ imagem: enorme, porcento: 100 }) });
+    expect(r).toEqual({ impressos: 1, erros: 0 });
+    const i = Buffer.from(bytes).indexOf(GS_V_0);
+    expect(i).toBeGreaterThan(-1);
+    expect(bytes[i + 6]! | (bytes[i + 7]! << 8)).toBeLessThanOrEqual(ALTURA_MAX_LOGO);
+  });
   it('logoCupom que devolve null: imprime sem logo', async () => {
     const { bytes } = await imprimir('conferencia', { logoCupom: () => null });
     expect(tem(bytes)).toBe(false);

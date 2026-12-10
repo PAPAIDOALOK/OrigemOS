@@ -4,7 +4,7 @@ import {
   montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha,
   type ComprovanteAReceber, type Conferencia,
 } from './layouts';
-import { escalarImagem, larguraDoLogo, type Imagem1Bit } from './imagem';
+import { logoNoPapel, type Imagem1Bit } from './imagem';
 import type { Transporte } from './transporte';
 
 /** Opções da fila. `logoCupom`: o logo do cupom e a % da largura do papel; null ou erro: imprime sem logo. */
@@ -88,8 +88,9 @@ function renderizar(conteudo: Uint8Array, largura: Largura, logoCupom?: OpcoesFi
   const logo = (): { logo: Imagem1Bit } | Record<string, never> => {
     try {
       const l = logoCupom?.();
-      return l ? { logo: escalarImagem(l.imagem, larguraDoLogo(largura, l.porcento)) } : {};
-    } catch {
+      return l ? { logo: logoNoPapel(l.imagem, largura, l.porcento) } : {};
+    } catch (e) {
+      console.warn('Logo do cupom não saiu; imprimindo sem ele:', e);
       return {};
     }
   };

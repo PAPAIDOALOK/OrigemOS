@@ -94,7 +94,8 @@ export class Montador {
 
   /** Imagem em 1 bit (`GS v 0`), no alinhamento corrente. */
   imagem(img: Imagem1Bit): this {
-    this.partes.push(...rasterGsV0(img));
+    // um a um: `push(...dados)` com centenas de milhares de bytes estoura a pilha ("Maximum call stack size exceeded")
+    for (const b of rasterGsV0(img)) this.partes.push(b);
     return this;
   }
 
