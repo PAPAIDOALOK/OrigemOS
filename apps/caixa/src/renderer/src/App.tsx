@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Pessoa } from '@origem/core';
-import { msgErro, reais } from '@origem/ui';
-import type { EstadoSync } from '../../shared/api';
+import { aplicarVariaveis, guardarEscolhaLocal, modoEfetivo, msgErro, reais } from '@origem/ui';
+import type { EstadoSync, TemaDaLoja } from '../../shared/api';
 import { Estoque } from './telas/estoque/Estoque';
 import { Cadastros } from './telas/Cadastros';
+import { Administracao } from './telas/administracao/Administracao';
 import { AvisoImpressao } from './telas/Cozinha';
 import { PaginaCaixa } from './telas/pdv/PaginaCaixa';
 import type { ResultadoFechamento } from './telas/Caixa';
@@ -72,16 +73,48 @@ function useSituacao(chave: unknown): Situacao {
   return s;
 }
 
-/** Tema escuro por padrão (como o 360giro); a escolha fica guardada. */
-function useTema(): [boolean, () => void] {
+const CHAVE_TEMA = 'origem.caixa.tema';
+
+/** A escolha antiga ('light'/'dark') vira escolha local de hoje, sem modo salvo (versaoModo null). */
+function migrarEscolhaAntiga(): void {
+  try {
+    const antiga = localStorage.getItem(CHAVE_TEMA);
+    if (antiga === 'light' || antiga === 'dark') guardarEscolhaLocal(CHAVE_TEMA, antiga === 'light' ? 'claro' : 'escuro', null);
+  } catch { /* sem Storage */ }
+}
+
+/**
+ * O tema do caixa: lê o tema da loja ao abrir e aplica as variáveis do modo que vale neste aparelho. Escuro por padrão
+ * (como o 360giro); o sol/lua guarda a escolha local, que vale até o modo salvo da loja mudar. Sem tema (ou sem a API),
+ * ficam as variáveis do `estilo.css`.
+ */
+function useTema(): { escuro: boolean; trocarTema: () => void; tema: TemaDaLoja | null; recarregarTema: () => void } {
+  const [tema, setTema] = useState<TemaDaLoja | null>(null);
   const [escuro, setEscuro] = useState(() => {
-    try { return localStorage.getItem('origem.caixa.tema') !== 'light'; } catch { return true; }
+    migrarEscolhaAntiga();
+    return modoEfetivo({ modo: null, versaoModo: null }, CHAVE_TEMA, 'escuro') === 'escuro';
   });
+  const recarregarTema = useCallback(() => {
+    void (async () => {
+      try {
+        const t = await window.api.tema();
+        setTema(t);
+        setEscuro(modoEfetivo({ modo: t.escolha.modo, versaoModo: t.escolha.versaoModo }, CHAVE_TEMA, 'escuro') === 'escuro');
+      } catch { /* sem tema: fica o do estilo.css */ }
+    })();
+  }, []);
+  useEffect(() => { recarregarTema(); }, [recarregarTema]);
   useEffect(() => {
     document.documentElement.dataset['theme'] = escuro ? 'dark' : 'light';
-    try { localStorage.setItem('origem.caixa.tema', escuro ? 'dark' : 'light'); } catch { /* sem Storage */ }
-  }, [escuro]);
-  return [escuro, () => setEscuro((e) => !e)];
+    // sem tema salvo, as variáveis da Origem são as do estilo.css: nada a aplicar por cima
+    aplicarVariaveis(tema && tema.escolha.versao !== null ? tema.variaveis[escuro ? 'escuro' : 'claro'] : {});
+  }, [escuro, tema]);
+  const trocarTema = () => {
+    const novo = !escuro;
+    guardarEscolhaLocal(CHAVE_TEMA, novo ? 'escuro' : 'claro', tema?.escolha.versaoModo ?? null);
+    setEscuro(novo);
+  };
+  return { escuro, trocarTema, tema, recarregarTema };
 }
 
 function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => void; aoCancelar: (() => void) | null }) {
@@ -169,8 +202,8 @@ function Casca() {
   }, [restaurando]);
 
   const situacao = useSituacao(operador?.id);
-  const [escuro, trocarTema] = useTema();
-  const casca: DadosCasca = { operador: operador ?? null, sync, escuro, trocarTema };
+  const { escuro, trocarTema, tema, recarregarTema } = useTema();
+  const casca: DadosCasca = { operador: operador ?? null, sync, escuro, trocarTema, tema, recarregarTema };
   const { id: ativo, tela } = aberto;
   const setTela = (t: Tela) => setAberto((a) => ({ ...a, tela: t }));
   const modulo = itemDo(ativo);
@@ -253,12 +286,12 @@ function Casca() {
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
             {/* Estoque, Clientes, Fornecedores e Promoções: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja', 'Administração'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
               || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
                 aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
               : tela === 'Equipe' ? <Cadastros parte="equipe" />
-              : tela === 'Administração' ? <Cadastros parte="administracao" />
+              : tela === 'Administração' ? <Administracao />
               : tela === 'Estoque' ? <Estoque restaurando={restaurando} exigirOperador={pedirOperador} abaInicial={aberto.aba as AbaEstoque | undefined} />
               : tela === 'Clientes' ? <Clientes perfilInicial={aberto.clienteId} aoAbrirFinanceiro={() => abrir('financeiro', undefined, undefined, 'A receber')} />
               : tela === 'Financeiro' ? (

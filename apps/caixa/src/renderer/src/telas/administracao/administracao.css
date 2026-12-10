@@ -1,0 +1,5 @@
+/* Administração: cabeçalho e abas (as pílulas são as `rel-aba` dos Relatórios) */
+.administracao .admin-cabecalho { margin-bottom: 12px; }
+.administracao .admin-titulo { margin: 0; font: 700 22px var(--fonte-titulo); color: var(--texto); }
+.administracao .admin-subtitulo { margin: 2px 0 0; color: var(--apagado); font-size: 14px; }
+.administracao .rel-aba .icone { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }

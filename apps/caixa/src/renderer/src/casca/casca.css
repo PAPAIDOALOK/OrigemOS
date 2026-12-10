@@ -7,6 +7,7 @@
 .menu-logo { height: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-bottom: 1px solid var(--borda); }
 .logo { width: 120px; height: 35px; }
 .logo text { font: 800 34px var(--fonte-titulo); letter-spacing: -1px; }
+.logo-imagem { width: auto; max-width: 100%; height: calc(35px * var(--logo-escala, 1)); object-fit: contain; }
 .logo-marca { fill: var(--cor); }
 .logo-cor { fill: var(--vermelho); }
 .logo-claro { fill: var(--texto); }

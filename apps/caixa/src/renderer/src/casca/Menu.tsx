@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ICONES, MENU, type IdModulo, type ItemMenu, type NomeIcone, type Situacao } from './modulos';
+import { Logo as LogoImagem } from '@origem/ui';
+import { useCasca } from './contexto';
 import './casca.css';
 
 export { ICONES, type NomeIcone } from './modulos';
@@ -8,7 +10,11 @@ export function Icone({ nome }: { nome: NomeIcone }) {
   return <svg className="icone" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES[nome]} /></svg>;
 }
 
-export function Logo() {
+/** O logo da loja (do modo de agora) quando ela enviou um; senão a marca Origem. `escala` (%) é só do menu. */
+export function Logo({ escala }: { escala?: number }) {
+  const { tema, escuro } = useCasca();
+  const imagem = tema?.logos[escuro ? 'escuro' : 'claro'] ?? null;
+  if (imagem) return <LogoImagem imagem={imagem} escala={escala} />;
   return (
     <svg className="logo" viewBox="0 0 220 64" role="img" aria-label="Origem">
       <circle cx="32" cy="32" r="27" className="logo-marca" />
@@ -35,6 +41,7 @@ interface PropsMenu { ativo: IdModulo; situacao: Situacao; aoAbrir: (id: IdModul
 
 export function Menu({ ativo, situacao, aoAbrir }: PropsMenu) {
   const [recolhido, trocar] = useRecolhido();
+  const { tema, escuro } = useCasca();
 
   function item(m: ItemMenu) {
     const sit = m.subtitulo !== undefined ? { texto: m.subtitulo } : situacao[m.id];
@@ -55,7 +62,7 @@ export function Menu({ ativo, situacao, aoAbrir }: PropsMenu) {
 
   return (
     <nav className={`menu${recolhido ? ' recolhido' : ''}`} aria-label="Módulos">
-      <div className="menu-logo"><Logo /></div>
+      <div className="menu-logo"><Logo escala={tema?.escolha.logoMenu[escuro ? 'escuro' : 'claro']} /></div>
       <div className="menu-lista" role="group" aria-label="Lista de módulos">
         {MENU.filter((m) => !m.fixo).map(item)}
       </div>
