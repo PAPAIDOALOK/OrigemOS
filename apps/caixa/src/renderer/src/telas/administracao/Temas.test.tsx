@@ -42,4 +42,16 @@ describe('aba Temas', () => {
     await waitFor(() => expect(salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { paleta: 'bandana' } }, '1234'));
     expect(recarregarTema).toHaveBeenCalled();
   });
+
+  it('a raiz do Temas tem `tela temas` (botões e campos com o visual padrão do telas.css)', () => {
+    const { container } = render(
+      <CascaContexto.Provider value={{ operador: null, sync: null, escuro: true, trocarTema: () => {}, tema, recarregarTema }}>
+        <Temas abas={[{ id: 'paletas', rotulo: 'Paletas', conteudo: <AbaPaletas /> }]} />
+      </CascaContexto.Provider>,
+    );
+    const raiz = screen.getByRole('region', { name: 'Temas' });
+    expect(raiz.classList.contains('tela')).toBe(true);
+    expect(raiz.classList.contains('temas')).toBe(true);
+    expect(container.querySelectorAll('.tela')).toHaveLength(1); // só a raiz: nada de `.tela` dentro de outra
+  });
 });

@@ -623,11 +623,12 @@ Escolhas do dono:
 - **Garçom: "Passar para a paleta":** o `estilo.css` do garçom, que era branco e verde fixos, passa a usar as variáveis do tema, com claro, escuro e sol/lua no topo. Por padrão fica com a Origem, então a cara do garçom muda já nesta etapa. Os textos e o lugar de cada coisa não mudam.
 
 Como funciona:
-- **Servidor:** `GET /api/tema` é público (como `/cardapio/`) e devolve o modo, as variáveis calculadas do claro e do escuro, os endereços dos logos, o tamanho do logo no menu e o Login. Os logos ficam em `/tema/logo-claro.png` e `/tema/logo-escuro.png`, com `?v=`. Nunca leva PIN nem dado da loja.
-- **Caixa:** o sol/lua do topo vale só naquele aparelho, por cima do modo da loja. O caixa abre no escuro quando a loja não salvou tema.
+- **Servidor:** `GET /api/tema` é público (como `/cardapio/`) e devolve o modo, as variáveis calculadas do claro e do escuro, os endereços dos logos, o tamanho do logo no menu e o Login. Os logos ficam em `/tema/logo-claro` e `/tema/logo-escuro` (sem extensão; o tipo vem no cabeçalho), com `?v=` e o id do logo. Nunca leva PIN nem dado da loja.
+- **Caixa:** o sol/lua do topo vale só naquele aparelho, por cima do modo da loja. O caixa abre no escuro quando a loja não salvou tema. Usa o mesmo hook `useTemaDaLoja` dos outros apps (chave `origem.caixa.tema`, padrão escuro; a escolha antiga `light`/`dark` passa para o formato novo). Lê o tema ao abrir mesmo sem operador (a tela do PIN já sai com as cores e a mensagem) e de novo quando o operador entra ou troca. A prévia das cores também não pede operador; enviar logo pede (grava arquivo e diz quem fez), e sem operador o erro aparece no bloco, com o botão para entrar com o PIN ali mesmo.
 - **Garçom:** aplica o tema ao abrir e de novo quando chega o aviso `tema` pelo WebSocket (só para aparelho já com sessão). Sol/lua no topo e na tela do PIN; chave local `origem.garcom.tema`, padrão `sistema`. Se o caixa não responde, fica o `estilo.css`, sem erro na tela.
 - **Painel:** aplica ao abrir e de novo quando a janela volta a ter foco (não tem WebSocket). Chave `origem.painel.tema`, padrão `sistema`. A escolha antiga (`dark`/`light`) é lida e passada para o formato novo.
 - **Cardápio:** aplica ao abrir, sem sol/lua. Usa o modo salvo da loja; `sistema` ou sem modo seguem o celular, como hoje.
+- **Modo `sistema`:** no garçom, no painel e no cardápio (e no caixa, se a loja salvar `sistema`), sem sol/lua local, o app acompanha o aparelho trocando de claro para escuro no meio do uso.
 - **Logo:** o `Logo` do `packages/ui` usa a imagem do tema e, sem imagem para o modo atual, o Origem. A escala de 50% a 150% vale só para o menu do caixa.
 - **Cupom:** o logo sai na conferência, no comprovante de fiado e no de a receber; nunca no pedido da cozinha nem no cancelamento. Sem logo de cupom, o papel sai como hoje. O cartaz e os PDFs (`cartaz.ts`, `relatorioPdf.ts`) continuam com a paleta e o logo Origem.
 - **Permissões:** qualquer operador vê a aba; Salvar alterações pede o PIN do gerente. A prévia é só local: nada é gravado nem avisado antes de salvar.
@@ -650,12 +651,14 @@ Decisões de quem construiu:
 - Ruling: sair da aba sem salvar volta ao tema salvo — cost: nenhum.
 - Ruling: a barra do topo do garçom usa `--superficie` e `--texto`, não mais o cinza escuro fixo — cost: a barra do garçom fica clara no tema claro.
 - Ruling: a lógica do tema nos apps (`temaValido`, `buscarTema` e o hook `useTemaDaLoja`, com o sol/lua) fica uma vez só no `@origem/ui`; cada app só decide quando buscar de novo — cost: o garçom e o painel dependem do hook compartilhado.
-- Ruling: o garçom, o painel e o cardápio só aceitam como tema uma resposta com `variaveis`, `logos` e `logoMenu`; qualquer outra coisa (caixa antigo, erro) vale como "sem tema" — cost: nenhum.
+- Ruling: o garçom, o painel e o cardápio só aceitam como tema uma resposta com `variaveis`, `logos`, `logoMenu`, `login` (`mostrarLogo` e `mensagem`), `modo` (`claro`, `escuro`, `sistema` ou nulo) e `versaoModo` (texto ou nulo); qualquer outra coisa (caixa antigo, erro) vale como "sem tema" — cost: nenhum.
+- Ruling: o logo do cupom sai com no máximo 1200 linhas de pontos; um logo mais alto é reduzido para caber (a largura cai junto) — cost: um logo muito comprido sai mais estreito que a % escolhida.
+- Ruling: `tema()` do caixa responde sem operador (o mesmo que a rede já serve em `/api/tema`, mais os logos em data URL, o histórico e o logo do cupom, só para a tela deste caixa) — cost: nenhum; salvar continua pedindo o PIN do gerente.
 
 Aceito como está:
-- Se outro aparelho salvar um tema enquanto o dono mexe na prévia, o rascunho dele zera.
+- O caixa só lê o tema de novo ao abrir, quando o operador entra ou troca e depois de salvar ali mesmo; ele não acompanha ao vivo o que outro caixa salva. Se uma dessas leituras trouxer um tema salvo em outro aparelho enquanto o dono mexe na prévia, o rascunho dele zera.
 - O Bandana Azul usa azul no `--aviso`, em vez de amarelo.
-- Se o arquivo de logo for apagado da pasta `marca/` com o tema ainda apontando para ele, o app mostra o logo Origem e `/tema/logo-*.png` dá 404.
+- Se o arquivo de logo for apagado da pasta `marca/` com o tema ainda apontando para ele, o app mostra o logo Origem e `/tema/logo-claro` (ou `/tema/logo-escuro`) dá 404.
 - O garçom busca o tema ao abrir, no aviso `tema` do WebSocket e de novo quando o WebSocket reconecta (assim um aviso perdido enquanto estava fora é recuperado); com o WebSocket caído, a troca espera a reconexão. O painel só vê a troca quando a janela volta a ter foco.
 
 Em breve (aparecem desligados, com o aviso na tela): "Gerar tema com IA", "Criar logo com IA", a Pré-visualização no WhatsApp (depende da loja online no ar), Auditoria e Segurança.

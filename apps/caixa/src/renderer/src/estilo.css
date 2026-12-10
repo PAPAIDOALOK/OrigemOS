@@ -101,6 +101,6 @@ h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.2px; }
 /* aviso da fila de impressão, no topo de todas as telas */
 .aviso-impressao {
   display: block; width: 100%; text-align: left; margin: 0 0 14px; padding: 12px 16px; border: 0; border-radius: var(--raio);
-  background: var(--perigo-forte); color: #fff; font-weight: 600; cursor: pointer;
+  background: var(--perigo-forte); color: var(--perigo-texto); font-weight: 600; cursor: pointer;
 }
 

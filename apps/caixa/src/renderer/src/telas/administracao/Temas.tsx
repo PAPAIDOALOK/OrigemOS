@@ -4,6 +4,7 @@ import { msgErro } from '../formato';
 import { PedirDados } from '../comum';
 import { JanelaPedidos } from '../pedidos/Configurar';
 import { usePreviaTema } from './usePreviaTema';
+import '../telas.css';
 import './temas.css';
 
 type Previa = ReturnType<typeof usePreviaTema>;
@@ -46,7 +47,7 @@ export function Temas({ abas }: { abas: SubAba[] }) {
 
   return (
     <PreviaContexto.Provider value={previa}>
-      <section className="admin-temas temas" aria-label="Temas">
+      <section className="admin-temas tela temas" aria-label="Temas">
         <header className="temas-cabecalho">
           <div>
             <p className="temas-titulo">Temas &amp; Personalização</p>
