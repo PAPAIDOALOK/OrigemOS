@@ -10,7 +10,7 @@ export { QuantoPesou, PESO_PEDE_CONFIRMACAO_GRAMAS, PESO_VAZIO, gramasDigitadas,
 export type { PesoDigitado, UnidadePeso } from './QuantoPesou';
 export { Logo } from './Logo';
 export { instalarRandomUUID } from './uuid';
-export { aplicarVariaveis, modoEfetivo, guardarEscolhaLocal, modoInicial, modoAoChegarTema, temaValido, buscarTema } from './tema';
+export { aplicarVariaveis, modoEfetivo, escolhaLocal, guardarEscolhaLocal, modoInicial, modoAoChegarTema, temaValido, buscarTema, seguirSistema } from './tema';
 export { useTemaDaLoja } from './useTemaDaLoja';
-export type { OpcoesTemaDaLoja, TemaDaLoja } from './useTemaDaLoja';
+export type { DadosDoTema, OpcoesTemaDaLoja, TemaDaLoja } from './useTemaDaLoja';
 export type { TemaPublico } from './tema';

@@ -267,6 +267,27 @@ describe('cardápio no celular', () => {
       expect(document.documentElement.dataset['theme']).toBe('dark');
     });
 
+    it("modo 'sistema': acompanha o celular trocando claro/escuro no meio do uso", async () => {
+      let escuro = false;
+      const ouvintes = new Set<() => void>();
+      vi.stubGlobal('matchMedia', () => ({
+        get matches() { return escuro; },
+        addEventListener: (_t: string, f: () => void) => { ouvintes.add(f); },
+        removeEventListener: (_t: string, f: () => void) => { ouvintes.delete(f); },
+      }));
+      try {
+        const buscar = comTema(() => json(200, { ...tema, modo: 'sistema', variaveis: { claro: { '--cor': '#111111' }, escuro: { '--cor': '#eeeeee' } } }));
+        render(<App buscar={buscar} token={null} />);
+        await screen.findByRole('heading', { name: 'Balcão' });
+        await waitFor(() => expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#111111'));
+        act(() => { escuro = true; for (const f of ouvintes) f(); });
+        expect(document.documentElement.dataset['theme']).toBe('dark');
+        expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#eeeeee');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('com o caixa fora do ar não aplica nada e não dá erro', async () => {
       document.documentElement.style.removeProperty('--cor');
       const buscar = comTema(() => { throw new TypeError('Failed to fetch'); });

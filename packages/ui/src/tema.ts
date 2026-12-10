@@ -91,8 +91,26 @@ const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 
 /** Só aceita o que tem o formato de `TemaPublico` (um servidor antigo ou outra resposta vira "sem tema"). */
 export function temaValido(x: unknown): x is TemaPublico {
-  return ehObjeto(x) && ehObjeto(x['variaveis']) && ehObjeto(x['variaveis']['claro']) && ehObjeto(x['variaveis']['escuro'])
-    && ehObjeto(x['logos']) && ehObjeto(x['logoMenu']);
+  if (!ehObjeto(x)) return false;
+  const { variaveis, logos, logoMenu, login, modo, versaoModo } = x;
+  return ehObjeto(variaveis) && ehObjeto(variaveis['claro']) && ehObjeto(variaveis['escuro'])
+    && ehObjeto(logos) && ehObjeto(logoMenu)
+    && ehObjeto(login) && typeof login['mostrarLogo'] === 'boolean' && typeof login['mensagem'] === 'string'
+    && (modo === null || modo === 'claro' || modo === 'escuro' || modo === 'sistema')
+    && (versaoModo === null || typeof versaoModo === 'string');
+}
+
+/**
+ * Enquanto `ativo`, avisa `aoMudar(escuro)` quando o aparelho troca entre claro e escuro (o modo 'sistema' acompanha
+ * no meio do uso). Sem `matchMedia`, não faz nada. Devolve a função que para de escutar.
+ */
+export function seguirSistema(aoMudar: (escuro: boolean) => void): () => void {
+  if (typeof matchMedia !== 'function') return () => {};
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  if (typeof mq.addEventListener !== 'function') return () => {};
+  const ouvir = () => aoMudar(mq.matches);
+  mq.addEventListener('change', ouvir);
+  return () => mq.removeEventListener('change', ouvir);
 }
 
 /** GET do tema público da loja. Nunca lança: caixa fora do ar, erro ou resposta estranha devolvem `null`. */
