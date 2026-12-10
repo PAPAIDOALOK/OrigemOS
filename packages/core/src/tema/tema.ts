@@ -1,6 +1,6 @@
 import { ErroComando } from '../comanda/comandos';
 import type { Evento } from '../comanda/tipos';
-import { juntarParcial, type Parcial } from '../juntar';
+import { ehObjeto, juntarParcial, type Parcial } from '../juntar';
 import {
   clarearAte, comAlfa, diferencaDeMatiz, escurecerAte, hexParaHsl, hexParaRgb, hslParaHex, HEX, textoSobre,
 } from './cores';
@@ -57,8 +57,6 @@ export function temaDaLoja(eventos: readonly Evento[]): EscolhaTema & { versao: 
   return { ...t, versao, versaoModo };
 }
 
-const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
 /** Confere (e apara a mensagem de) o que o comando traz; recusa o que não faz sentido. A regra da personalizada completa fica no comando. */
 export function validarParcialTema(p: ParcialTema): ParcialTema {
   if (!ehObjeto(p)) throw new ErroComando(MSG);
@@ -76,7 +74,6 @@ export function validarParcialTema(p: ParcialTema): ParcialTema {
     so(c.personalizada, ['destaque', 'alerta', 'tomFundo']);
     for (const k of ['destaque', 'alerta', 'tomFundo'] as const) {
       const v = c.personalizada[k];
-      if (v === undefined) continue;
       if (typeof v !== 'string' || !HEX.test(v)) throw new ErroComando(MSG);
       c.personalizada[k] = v.toLowerCase();
     }
@@ -104,9 +101,17 @@ export function validarParcialTema(p: ParcialTema): ParcialTema {
   return c;
 }
 
+/** As cores da personalizada, só se a paleta é a personalizada e as três cores estão completas e válidas (senão cai na Origem). */
+function personalizadaValida(e: EscolhaTema): CoresPersonalizadas | null {
+  const p = e.paleta === 'personalizada' ? e.personalizada : null;
+  if (!p || ![p.destaque, p.alerta, p.tomFundo].every((v) => typeof v === 'string' && HEX.test(v))) return null;
+  return p;
+}
+
 /** Destaque e alerta em uso (das paletas prontas ou da personalizada). */
 function destaqueEAlerta(e: EscolhaTema): { destaque: string; alerta: string } {
-  if (e.paleta === 'personalizada' && e.personalizada) return e.personalizada;
+  const p = personalizadaValida(e);
+  if (p) return p;
   return DESTAQUE_E_ALERTA[e.paleta === 'bandana' ? 'bandana' : 'origem'];
 }
 
@@ -145,7 +150,7 @@ function personalizada(c: CoresPersonalizadas, modo: 'claro' | 'escuro'): Record
     '--texto': escuro ? '#ffffff' : '#0a0a0a',
     '--apagado': ajusta(neutro(escuro ? 64 : 33)),
     '--cor': destaque, '--cor-forte': corForte, '--cor-suave': corSuave, '--cor-texto': textoSobre(destaque), '--tinta': tinta,
-    '--vermelho': alerta, '--perigo': alerta, '--perigo-forte': alerta, '--perigo-suave': comAlfa(c.alerta.toLowerCase(), escuro ? '26' : '14'),
+    '--vermelho': alerta, '--perigo': alerta, '--perigo-forte': alerta, '--perigo-texto': textoSobre(alerta), '--perigo-suave': comAlfa(c.alerta.toLowerCase(), escuro ? '26' : '14'),
     '--aviso': escuro ? destaque : tinta, '--aviso-suave': corSuave,
     '--brilho-cor': escuro ? `0 8px 26px -12px rgba(${r}, ${g}, ${b}, 0.55)` : `0 8px 22px -12px rgba(${r}, ${g}, ${b}, 0.7)`,
   };
@@ -156,10 +161,9 @@ function personalizada(c: CoresPersonalizadas, modo: 'claro' | 'escuro'): Record
  * Inclui os nomes extras do painel e do cardápio (`--cor-60`, `--vermelho-suave`, `--botao-tema`, `--logo-escuro`).
  */
 export function variaveisDoTema(e: EscolhaTema, modo: 'claro' | 'escuro'): VariaveisTema {
-  const base = e.paleta === 'personalizada' && e.personalizada
-    ? personalizada(e.personalizada, modo)
-    : TABELAS[e.paleta === 'bandana' ? 'bandana' : 'origem'][modo];
-  const v: Record<string, string> = { ...base, ...FIXAS[modo] };
+  const pers = personalizadaValida(e);
+  const base = pers ? personalizada(pers, modo) : TABELAS[e.paleta === 'bandana' ? 'bandana' : 'origem'][modo];
+  const v: Record<string, string> = { ...FIXAS[modo], ...base };
   v['--cor-60'] = v['--cor-forte']!;
   v['--vermelho-suave'] = v['--perigo-suave']!;
   v['--botao-tema'] = v['--superficie-2']!;

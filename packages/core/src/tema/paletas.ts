@@ -1,5 +1,3 @@
-
-
 /** Cores que não mudam com a paleta (status, papel). Os valores são os da Origem. */
 export const FIXAS = {
   escuro: {

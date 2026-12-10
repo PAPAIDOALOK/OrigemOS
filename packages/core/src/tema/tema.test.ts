@@ -41,6 +41,13 @@ function confereContraste(e: EscolhaTema): void {
   }
 }
 
+function confereTextoDoPerigo(e: EscolhaTema): void {
+  for (const modo of ['claro', 'escuro'] as const) {
+    const v = variaveisDoTema(e, modo);
+    expect(contraste(v['--perigo-texto']!, v['--perigo-forte']!), `${e.paleta} ${modo}`).toBeGreaterThanOrEqual(4.5);
+  }
+}
+
 const semente = (n: number) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hexAleatorio = (r: () => number) => '#' + [r(), r(), r()].map((x) => Math.floor(x * 256).toString(16).padStart(2, '0')).join('');
 
@@ -70,7 +77,7 @@ describe('variaveisDoTema', () => {
     }
   });
   it('as cores de status e o papel não mudam com a paleta', () => {
-    const fixos = ['--sucesso', '--info', '--papel', '--papel-texto', '--perigo-texto', '--sucesso-suave', '--info-suave'];
+    const fixos = ['--sucesso', '--info', '--papel', '--papel-texto', '--sucesso-suave', '--info-suave'];
     const p: EscolhaTema = { ...temaPadrao(), paleta: 'personalizada', personalizada: { destaque: '#2f5fd0', alerta: '#ff00ff', tomFundo: '#123456' } };
     for (const modo of ['claro', 'escuro'] as const) {
       const base = variaveisDoTema(temaPadrao(), modo);
@@ -98,11 +105,23 @@ describe('contraste das paletas', () => {
   it('Origem e Bandana Azul passam nos 6 pares, nos dois modos', () => {
     confereContraste(temaPadrao());
     confereContraste({ ...temaPadrao(), paleta: 'bandana' });
+    confereTextoDoPerigo(temaPadrao());
+    confereTextoDoPerigo({ ...temaPadrao(), paleta: 'bandana' });
+  });
+  it('personalizada incompleta ou inválida cai na Origem, sem erro', () => {
+    for (const personalizada of [null, { destaque: '#2f5fd0' }, { destaque: '#2f5fd0', alerta: 'x', tomFundo: '#101010' }]) {
+      const e = { ...temaPadrao(), paleta: 'personalizada', personalizada } as unknown as EscolhaTema;
+      expect(variaveisDoTema(e, 'escuro')).toEqual(ORIGEM_ESCURO);
+      expect(variaveisDoTema(e, 'claro')).toEqual(ORIGEM_CLARO);
+      expect(avisoDoTema(e)).toBeNull();
+    }
   });
   it('200 personalizadas sorteadas (semente fixa) passam', () => {
     const r = semente(20261210);
     for (let i = 0; i < 200; i++) {
-      confereContraste({ ...temaPadrao(), paleta: 'personalizada', personalizada: { destaque: hexAleatorio(r), alerta: hexAleatorio(r), tomFundo: hexAleatorio(r) } });
+      const e: EscolhaTema = { ...temaPadrao(), paleta: 'personalizada', personalizada: { destaque: hexAleatorio(r), alerta: hexAleatorio(r), tomFundo: hexAleatorio(r) } };
+      confereContraste(e);
+      confereTextoDoPerigo(e);
     }
   });
   it('cores extremas passam', () => {
@@ -139,10 +158,15 @@ describe('validarParcialTema', () => {
   });
   it('recusa cor fora de #rrggbb', () => {
     for (const c of ['#fff', 'ffc400', '#ffc40g', '#ffc40022', 'red', '']) {
-      recusa({ personalizada: { destaque: c } });
+      recusa({ personalizada: { destaque: c, alerta: '#e3262f', tomFundo: '#101820' } });
     }
-    recusa({ personalizada: { alerta: 12 } });
-    recusa({ personalizada: { tomFundo: null } });
+    recusa({ personalizada: { alerta: 12, destaque: '#2f5fd0', tomFundo: '#101820' } });
+    recusa({ personalizada: { destaque: '#2f5fd0', alerta: '#e3262f', tomFundo: null } });
+    // as três cores são obrigatórias
+    recusa({ personalizada: { destaque: '#2f5fd0' } });
+    recusa({ personalizada: { destaque: '#2f5fd0', alerta: '#e3262f' } });
+    recusa({ personalizada: {} });
+    expect(validarParcialTema({ personalizada: null })).toEqual({ personalizada: null });
   });
   it('recusa tamanhos de logo fora da faixa', () => {
     recusa({ logoMenu: { claro: 49 } });

@@ -1,6 +1,6 @@
 import { ErroComando } from '../comanda/comandos';
 import type { Evento } from '../comanda/tipos';
-import { juntarParcial, type Parcial } from '../juntar';
+import { ehObjeto, juntarParcial, type Parcial } from '../juntar';
 import { horaValida, horarioPadrao, type HorarioBalcao } from './horario';
 
 /** Taxa e área de entrega (a tela do print; nada é cobrado nesta etapa). */
@@ -51,8 +51,6 @@ export function configPadrao(): ConfigMinhaLoja {
     },
   };
 }
-
-const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** A configuração: o padrão com as definições parciais juntadas na ordem em que foram gravadas (a última vale). */
 export function configMinhaLoja(eventos: readonly Evento[]): ConfigMinhaLoja {
