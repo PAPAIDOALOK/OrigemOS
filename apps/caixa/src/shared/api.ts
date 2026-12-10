@@ -3,14 +3,15 @@ import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
   DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja, DepartamentoListado,
+  EscolhaTema, ParcialTema, VariaveisTema,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir, NomesRelatorio,
   relatorioFormas, relatorioPorProduto, relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos,
-  relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, LinhaCatalogo,
+  relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, LinhaCatalogo, EscolhaTemaLida,
 } from '@origem/db';
-import type { ComprovanteAReceber } from '@origem/impressao';
+import type { ComprovanteAReceber, Imagem1Bit } from '@origem/impressao';
 
 export interface EstadoSync {
   ativo: boolean;
@@ -138,6 +139,17 @@ export interface CategoriasDaLoja {
 }
 /** Minha loja › Galeria: um produto ativo e se ele tem foto no caixa. */
 export interface ItemGaleria { produtoId: string; nome: string; categoria: string; temFoto: boolean }
+
+/** O tema da loja para a aba Temas: a escolha salva, as variáveis dos dois modos, os logos e o histórico. */
+export interface TemaDaLoja {
+  escolha: EscolhaTemaLida;
+  variaveis: { claro: VariaveisTema; escuro: VariaveisTema };
+  aviso: string | null;
+  /** data URL do logo em uso (ou null: vale o logo Origem) */
+  logos: { claro: string | null; escuro: string | null };
+  historico: { id: string; imagem: string }[];
+  cupom: Imagem1Bit | null;
+}
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 /** pedido de mesa feito pelo QR: main → janela, com o número da mesa */
@@ -402,6 +414,16 @@ export interface ApiCaixa {
   enviarFoto(f: { fotoId: string; produtoId: string; bytes: Uint8Array }): Promise<void>;
   /** apaga a foto do produto e registra a remoção */
   removerFoto(f: { fotoId: string; produtoId: string }): Promise<void>;
+  /** o tema da loja (qualquer operador vê) */
+  tema(): Promise<TemaDaLoja>;
+  /** salva o tema (só o PIN de um gerente); `configId` é a chave de idempotência */
+  salvarTema(c: { configId: string; parcial: ParcialTema }, gerentePin: string): Promise<void>;
+  /** guarda o logo (PNG ou JPG, até 2 MB, já reduzido) no histórico; devolve o id (só vale depois de `salvarTema` apontar para ele) */
+  enviarLogo(bytes: Uint8Array): Promise<string>;
+  /** guarda o logo do cupom já em 1 bit; devolve o id */
+  enviarLogoCupom(img: Imagem1Bit): Promise<string>;
+  /** as variáveis de cor de uma escolha, só para a prévia (nada é gravado nem avisado) */
+  variaveisDaPrevia(e: EscolhaTema): Promise<{ claro: VariaveisTema; escuro: VariaveisTema; aviso: string | null }>;
   /** abre o cardápio do balcão no navegador padrão */
   abrirCardapioBalcao(): Promise<void>;
   /** o cartaz A4 em PDF (salvo onde o dono escolher) e grava o endereço impresso; o caminho ou null */
@@ -435,6 +457,7 @@ export const NOMES_API = [
   'minhaLoja', 'configurarMinhaLoja', 'qrsDasMesas', 'trocarQrsDasMesas', 'catalogoBalcao', 'definirVisibilidade', 'desempenhoBalcao',
   'categoriasDaLoja', 'organizarCategorias', 'renomearCategoria', 'apagarCategorias', 'galeria', 'fotoDoProduto', 'enviarFoto', 'removerFoto',
   'pedidosBalcaoAbertos', 'abrirCardapioBalcao', 'imprimirCartaz', 'imprimirQrsDasMesas', 'baixarCartaz',
+  'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

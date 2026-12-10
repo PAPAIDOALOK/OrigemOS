@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  avisoDoTema, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -18,6 +18,7 @@ import {
   catalogoDoDono, configDaMinhaLoja, configurarMinhaLoja as configurarNoBanco, definirVisibilidade as definirVisibilidadeNoBanco,
   desempenhoBalcao as desempenhoBalcaoNoBanco, categoriasDaLoja as categoriasNoBanco, organizarCategorias as organizarNoBanco,
   renomearCategoria as renomearNoBanco, apagarCategoria as apagarNoBanco, registrarFotoTrocada, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
+  configurarTema, temaDaLojaNoBanco,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -33,6 +34,7 @@ import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
   type LeituraFeita,
 } from './leitorCelular';
+import { historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
@@ -94,6 +96,10 @@ export interface OpcoesApi {
   salvarPng?: (html: string, nomeSugerido: string) => Promise<string | null>;
   /** a pasta das fotos dos produtos (`userData/fotos`); sem ela, a Galeria diz que não dá para guardar */
   pastaFotos?: string;
+  /** a pasta dos logos da loja (`userData/marca`); sem ela, o tema fica sem logos e o envio diz que não dá para guardar */
+  pastaMarca?: string;
+  /** o tema foi salvo: o main avisa os celulares e o painel (que só ouvem quem já entrou) */
+  aoTemaMudou?: () => void;
   /** o QR de um texto, como data URL (padrão: o pacote `qrcode`); os testes injetam um falso */
   qr?: (texto: string) => Promise<string>;
 }
@@ -758,6 +764,44 @@ export function criarApi(
       if (!repo.buscarProduto(db, lojaId, f.produtoId)) throw new Error('Produto não encontrado');
       removerArquivoFoto(opcoes.pastaFotos, f.produtoId);
       registrarFotoTrocada(db, { fotoId: f.fotoId, produtoId: f.produtoId, removida: true }, quem, ctx());
+    },
+    async tema() {
+      exigirOperador();
+      const escolha = temaDaLojaNoBanco(db, lojaId);
+      const pasta = opcoes.pastaMarca;
+      const logo = (id: string | null): string | null => (pasta === undefined ? null : logoComoDataUrl(pasta, id));
+      return {
+        escolha,
+        variaveis: { claro: variaveisDoTema(escolha, 'claro'), escuro: variaveisDoTema(escolha, 'escuro') },
+        aviso: avisoDoTema(escolha),
+        logos: { claro: logo(escolha.logos.claro), escuro: logo(escolha.logos.escuro) },
+        historico: pasta === undefined ? [] : historicoDeLogos(pasta).flatMap((id) => {
+          const imagem = logoComoDataUrl(pasta, id);
+          return imagem === null ? [] : [{ id, imagem }];
+        }),
+        cupom: pasta === undefined ? null : lerCupom(pasta, escolha.logos.cupom),
+      };
+    },
+    async salvarTema(c, gerentePin) {
+      liberado();
+      const r = configurarTema(db, c, autorGerente(gerentePin), ctx());
+      if (!r.jaExecutado) opcoes.aoTemaMudou?.();
+    },
+    async enviarLogo(bytes) {
+      liberado();
+      exigirOperador();
+      if (opcoes.pastaMarca === undefined) throw new Error('Não foi possível guardar o logo');
+      return salvarLogo(opcoes.pastaMarca, Buffer.from(bytes));
+    },
+    async enviarLogoCupom(img) {
+      liberado();
+      exigirOperador();
+      if (opcoes.pastaMarca === undefined) throw new Error('Não foi possível guardar o logo');
+      return salvarCupom(opcoes.pastaMarca, img);
+    },
+    async variaveisDaPrevia(e) {
+      exigirOperador();
+      return { claro: variaveisDoTema(e, 'claro'), escuro: variaveisDoTema(e, 'escuro'), aviso: avisoDoTema(e) };
     },
     async pedidosBalcaoAbertos() { exigirOperador(); return pedidosBalcaoAbertosNoBanco(db, lojaId); },
     async abrirCardapioBalcao() {

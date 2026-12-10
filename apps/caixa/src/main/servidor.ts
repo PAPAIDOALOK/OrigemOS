@@ -8,11 +8,11 @@ import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
   brutoDaLinha, descontosDaComanda, ErroComando, ErroEscolha, textoDoItemPorPeso, textosDosSabores,
-  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto,
+  type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto, variaveisDoTema,
 } from '@origem/core';
 import {
   comandasAbertas, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, nomesDosRemovidos, repo,
-  sessaoAberta, type SqlDriver,
+  sessaoAberta, temaDaLojaNoBanco, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
 import { MSG_RESTAURANDO } from '../shared/api';
@@ -22,6 +22,7 @@ import {
 } from './acesso';
 import { criarRotasCliente } from './cliente';
 import { arquivoDaFoto, idDeFotoSeguro } from './fotos';
+import { arquivoDoLogo, tipoDoLogo } from './marca';
 import { nomeComanda, resumoPainel } from './painel';
 
 export const PORTA_PADRAO = 5000;
@@ -291,6 +292,8 @@ export interface OpcoesServidor {
   pastaCardapio?: string;
   /** fotos dos produtos (`<id>.jpg`), servidas em /cardapio/fotos/ */
   pastaFotos?: string;
+  /** logos da loja (`<userData>/marca`), servidos em /tema/logo-claro e /tema/logo-escuro */
+  pastaMarca?: string;
   /** comandas alteradas por um comando vindo do celular (o caixa avisa a janela e roda a fila de impressão) */
   aoMudar: (comandaIds: string[]) => void;
   /** pedido de mesa feito pelo QR (o caixa mostra o aviso "Pedido do QR na Mesa N" na janela) */
@@ -308,7 +311,7 @@ export interface OpcoesServidor {
 export interface ServidorLoja {
   endereco: string;
   parar(): Promise<void>;
-  avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number }): void;
+  avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number } | { tipo: 'tema' }): void;
   /** fecha na hora os WebSockets de um aparelho (revogado no caixa) */
   desconectar(aparelhoId: string): void;
 }
@@ -372,8 +375,8 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     ws.on('error', () => ws.terminate());
   });
 
-  /** Comandas que mudaram, ou o aviso de pedido de mesa feito pelo QR ("Pedido do QR na Mesa N"). */
-  function avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number }): void {
+  /** Comandas que mudaram, o aviso de pedido de mesa feito pelo QR ("Pedido do QR na Mesa N") ou `{ tipo: 'tema' }` (o tema foi salvo). */
+  function avisar(aviso: string[] | { tipo: 'pedido_qr'; mesa: number } | { tipo: 'tema' }): void {
     if (Array.isArray(aviso) && aviso.length === 0) return;
     const msg = JSON.stringify(Array.isArray(aviso) ? { tipo: 'mudou', comandaIds: aviso } : aviso);
     for (const [ws, quem] of ouvintes) {
@@ -561,6 +564,30 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     res.end(metodo === 'HEAD' ? undefined : readFileSync(arquivo));
   }
 
+  /** O tema da loja, público (o garçom, o painel e o cardápio pintam a tela antes de qualquer login): só o que pinta. */
+  function temaPublico(): unknown {
+    const t = temaDaLojaNoBanco(db, lojaId);
+    const url = (lado: 'claro' | 'escuro'): string | null => {
+      const id = t.logos[lado];
+      return o.pastaMarca !== undefined && arquivoDoLogo(o.pastaMarca, id) !== null ? `/tema/logo-${lado}?v=${id}` : null;
+    };
+    return {
+      versao: t.versao, versaoModo: t.versaoModo, modo: t.modo,
+      variaveis: { claro: variaveisDoTema(t, 'claro'), escuro: variaveisDoTema(t, 'escuro') },
+      logos: { claro: url('claro'), escuro: url('escuro') },
+      logoMenu: t.logoMenu, login: t.login,
+    };
+  }
+
+  function servirLogo(res: ServerResponse, metodo: string, lado: 'claro' | 'escuro'): void {
+    const arquivo = o.pastaMarca === undefined ? null : arquivoDoLogo(o.pastaMarca, temaDaLojaNoBanco(db, lojaId).logos[lado]);
+    if (!arquivo) return responder(res, 404, { erro: 'Não encontrado' });
+    let bytes: Buffer;
+    try { bytes = readFileSync(arquivo); } catch { return responder(res, 404, { erro: 'Não encontrado' }); }
+    res.writeHead(200, { 'content-type': tipoDoLogo(arquivo), 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(metodo === 'HEAD' ? undefined : bytes);
+  }
+
   async function tratar(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const metodo = req.method ?? 'GET';
     let caminho = '?';
@@ -570,6 +597,12 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
       if (caminho === '?') throw new ErroAcesso(404, 'Não encontrado');
       // o cliente anônimo só chega em /api/cliente/*, antes de qualquer rota da equipe
       if (caminho === '/api/cliente' || caminho.startsWith('/api/cliente/')) return responder(res, 200, await rotasCliente(req, metodo, caminho));
+      // o tema da loja também é público (a tela de login já usa as cores e o logo), antes das rotas da equipe
+      if (caminho === '/api/tema' || caminho === '/tema/logo-claro' || caminho === '/tema/logo-escuro') {
+        if (metodo !== 'GET' && metodo !== 'HEAD') throw new ErroAcesso(404, 'Não encontrado');
+        if (caminho === '/api/tema') return responder(res, 200, temaPublico());
+        return servirLogo(res, metodo, caminho === '/tema/logo-claro' ? 'claro' : 'escuro');
+      }
       if (caminho.startsWith('/api/')) return responder(res, 200, await api(req, metodo, caminho));
       if (metodo === 'GET' || metodo === 'HEAD') return servirArquivo(res, metodo, caminho);
       responder(res, 404, { erro: 'Não encontrado' });

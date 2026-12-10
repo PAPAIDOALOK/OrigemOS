@@ -3,12 +3,13 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import type { Produto } from '@origem/core';
-import { driverNodeSqlite, migrar } from '@origem/db';
-import { processarFila } from '@origem/impressao';
+import { driverNodeSqlite, migrar, temaDaLojaNoBanco } from '@origem/db';
+import { processarFila, type Imagem1Bit } from '@origem/impressao';
 import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
+import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
 import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
@@ -97,8 +98,15 @@ void app.whenReady().then(() => {
 
   // impressão: a cada 3 s e logo depois de cada lançamento/cancelamento/conferência (a fila não sobrepõe rodadas)
   const transportes = transportesDaLoja(db, LOJA_ID);
+  const pastaMarca = join(app.getPath('userData'), 'marca');
+  // o logo do cupom é lido a cada rodada: trocar o tema vale na próxima impressão (arquivo faltando ou corrompido: sem logo)
+  const logoCupom = (): { imagem: Imagem1Bit; porcento: number } | null => {
+    const t = temaDaLojaNoBanco(db, LOJA_ID);
+    const imagem = lerCupom(pastaMarca, t.logos.cupom);
+    return imagem ? { imagem, porcento: t.logoCupom } : null;
+  };
   const imprimir = (): void => {
-    processarFila(db, transportes).catch((e: unknown) => console.error('fila de impressão:', e instanceof Error ? e.message : e));
+    processarFila(db, transportes, Date.now(), { logoCupom }).catch((e: unknown) => console.error('fila de impressão:', e instanceof Error ? e.message : e));
   };
   const timerImpressao = setInterval(imprimir, INTERVALO_IMPRESSAO_MS);
 
@@ -128,6 +136,8 @@ void app.whenReady().then(() => {
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
     pastaFotos: join(app.getPath('userData'), 'fotos'),
+    pastaMarca,
+    aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
     abrirExterno: (url) => shell.openExternal(url),
@@ -166,6 +176,7 @@ void app.whenReady().then(() => {
     pastaPainel: join(import.meta.dirname, '../painel'),
     pastaCardapio: join(import.meta.dirname, '../cardapio'),
     pastaFotos: join(app.getPath('userData'), 'fotos'),
+    pastaMarca,
     aoMudar: (ids) => {
       avisarJanelas(ids);
       imprimir();

@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { MSG_RESTAURANDO } from '../src/shared/api';
 import { criarApi } from '../src/main/api';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
 import { iniciarServidor } from '../src/main/servidor';
+import { arquivoDoLogo, salvarLogo } from '../src/main/marca';
 
 const produto = (): Produto => ({
   id: 'lata', lojaId: 'origem', nome: 'Lata', categoria: 'Bar', precoCentavos: 800, codigo: null, faixasPreco: [], combo: null, promocao: null,
@@ -26,11 +27,12 @@ let agora: number;
 let mudou: string[][];
 let impressoes: number;
 let restaurando: boolean;
+let pastaMarca: string;
 
 async function subir(pastaGarcom = join(tmpdir(), 'origem-garcom-inexistente')): Promise<void> {
   srv = await iniciarServidor({
     db, lojaId: 'origem', porta: 0, pastaGarcom, host: '127.0.0.1', agora: () => agora,
-    aoMudar: (ids) => mudou.push(ids), aoImprimir: () => { impressoes++; }, restaurando: () => restaurando,
+    pastaMarca, aoMudar: (ids) => mudou.push(ids), aoImprimir: () => { impressoes++; }, restaurando: () => restaurando,
   });
   base = `http://127.0.0.1:${new URL(srv.endereco).port}`;
 }
@@ -46,10 +48,12 @@ beforeEach(async () => {
   mudou = [];
   impressoes = 0;
   restaurando = false;
+  pastaMarca = join(mkdtempSync(join(tmpdir(), 'marca-srv-')), 'marca');
   await subir();
 });
 afterEach(async () => {
   await srv.parar();
+  rmSync(join(pastaMarca, '..'), { recursive: true, force: true });
 });
 
 type Resp = { status: number; json: any };
@@ -605,5 +609,82 @@ describe('requisição torta (F1)', () => {
       + 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n');
     expect(r).toBe('');
     expect((await chamar('GET', '/api/dados')).status).toBe(403);
+  });
+});
+
+describe('tema da loja (público)', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const gerenteApi = async () => {
+    const api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { pastaMarca, aoTemaMudou: () => srv.avisar({ tipo: 'tema' }) });
+    await api.entrarOperador('9999');
+    return api;
+  };
+
+  it('/api/tema responde sem sessão, com os campos públicos e sem pin nem gerente', async () => {
+    const r = await chamar('GET', '/api/tema');
+    expect(r.status).toBe(200);
+    expect(Object.keys(r.json).sort()).toEqual(['login', 'logoMenu', 'logos', 'modo', 'variaveis', 'versao', 'versaoModo']);
+    expect(r.json.versao).toBeNull();
+    expect(r.json.logos).toEqual({ claro: null, escuro: null });
+    expect(r.json.variaveis.claro['--fundo']).toBeTypeOf('string');
+    expect(r.json.variaveis.escuro['--fundo']).toBeTypeOf('string');
+    expect(JSON.stringify(r.json)).not.toMatch(/pin|gerente/i);
+  });
+
+  it('depois de salvar, /api/tema traz a versão, o modo e a url do logo; o arquivo é servido com o tipo certo', async () => {
+    const api = await gerenteApi();
+    const claro = salvarLogo(pastaMarca, PNG);
+    const escuro = salvarLogo(pastaMarca, JPG);
+    await api.salvarTema({ configId: 't1', parcial: { paleta: 'bandana', modo: 'escuro', logos: { claro, escuro } } }, '9999');
+    const r = await chamar('GET', '/api/tema');
+    expect(r.json.versao).toBe('t1');
+    expect(r.json.versaoModo).toBe('t1');
+    expect(r.json.modo).toBe('escuro');
+    expect(r.json.logos).toEqual({ claro: `/tema/logo-claro?v=${claro}`, escuro: `/tema/logo-escuro?v=${escuro}` });
+    const a = await fetch(`${base}/tema/logo-claro?v=${claro}`);
+    expect(a.status).toBe(200);
+    expect(a.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await a.arrayBuffer())).toEqual(PNG);
+    const b = await fetch(`${base}/tema/logo-escuro`);
+    expect(b.headers.get('content-type')).toBe('image/jpeg');
+  });
+
+  it('logo apagado da pasta: 404 e /api/tema não aponta mais para ele', async () => {
+    const api = await gerenteApi();
+    const claro = salvarLogo(pastaMarca, PNG);
+    await api.salvarTema({ configId: 't1', parcial: { logos: { claro } } }, '9999');
+    rmSync(arquivoDoLogo(pastaMarca, claro)!);
+    expect((await fetch(`${base}/tema/logo-claro`)).status).toBe(404);
+    expect((await chamar('GET', '/api/tema')).json.logos.claro).toBeNull();
+  });
+
+  it('sem logo salvo, /tema/logo-claro dá 404; sem pastaMarca também', async () => {
+    expect((await fetch(`${base}/tema/logo-claro`)).status).toBe(404);
+    expect((await fetch(`${base}/tema/logo-escuro`)).status).toBe(404);
+    mkdirSync(pastaMarca, { recursive: true });
+    expect((await fetch(`${base}/tema/outro`)).status).toBe(404);
+  });
+
+  it('salvarTema avisa quem entrou no WebSocket e não quem ficou de fora', async () => {
+    const cab = await logado();
+    const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+    const msgs: unknown[] = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(String(d))));
+    await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+    ws.send(JSON.stringify({ tipo: 'entrar', aparelho: cab['x-aparelho'], sessao: cab['authorization']!.slice(7) }));
+    const anonimo = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+    const msgsAnonimo: unknown[] = [];
+    anonimo.on('message', (d) => msgsAnonimo.push(JSON.parse(String(d))));
+    await new Promise<void>((resolve, reject) => { anonimo.once('open', () => resolve()); anonimo.once('error', reject); });
+    for (let i = 0; i < 200 && !msgs.some((m) => (m as { tipo: string }).tipo === 'pronto'); i++) await new Promise((r) => setTimeout(r, 10));
+
+    const api = await gerenteApi();
+    await api.salvarTema({ configId: 't1', parcial: { paleta: 'bandana' } }, '9999');
+    for (let i = 0; i < 200 && !msgs.some((m) => (m as { tipo: string }).tipo === 'tema'); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(msgs).toContainEqual({ tipo: 'tema' });
+    expect(msgsAnonimo).toEqual([]);
+    ws.close();
+    anonimo.close();
   });
 });
