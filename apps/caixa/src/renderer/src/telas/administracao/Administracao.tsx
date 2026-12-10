@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { Cadastros } from '../Cadastros';
 import { EmConstrucao } from '../../casca/EmConstrucao';
 import { Icone, type NomeIcone } from '../../casca/Menu';
-import '../telas.css';
-import '../relatorios/relatorios.css';
 import './administracao.css';
 
 const ABAS: { nome: string; icone: NomeIcone }[] = [
@@ -17,14 +15,14 @@ const ABAS: { nome: string; icone: NomeIcone }[] = [
 export function Administracao() {
   const [aba, setAba] = useState('Geral');
   return (
-    <div className="tela relatorios administracao">
+    <div className="administracao">
       <header className="admin-cabecalho">
         <p className="admin-titulo">Administração</p>
         <p className="admin-subtitulo">Configurações do estabelecimento, usuários e segurança.</p>
       </header>
-      <div className="rel-abas" role="tablist" aria-label="Administração">
+      <div className="admin-abas" role="tablist" aria-label="Administração">
         {ABAS.map((a) => (
-          <button key={a.nome} type="button" role="tab" aria-selected={a.nome === aba} className={`rel-aba${a.nome === aba ? ' ativa' : ''}`} onClick={() => setAba(a.nome)}>
+          <button key={a.nome} type="button" role="tab" aria-selected={a.nome === aba} className={`admin-aba${a.nome === aba ? ' ativa' : ''}`} onClick={() => setAba(a.nome)}>
             <Icone nome={a.icone} />{a.nome}
           </button>
         ))}

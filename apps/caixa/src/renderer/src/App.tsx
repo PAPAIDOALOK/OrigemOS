@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Pessoa } from '@origem/core';
-import { aplicarVariaveis, guardarEscolhaLocal, modoEfetivo, msgErro, reais } from '@origem/ui';
+import { aplicarVariaveis, guardarEscolhaLocal, modoAoChegarTema, modoInicial, msgErro, reais } from '@origem/ui';
 import type { EstadoSync, TemaDaLoja } from '../../shared/api';
 import { Estoque } from './telas/estoque/Estoque';
 import { Cadastros } from './telas/Cadastros';
@@ -92,14 +92,21 @@ function useTema(): { escuro: boolean; trocarTema: () => void; tema: TemaDaLoja 
   const [tema, setTema] = useState<TemaDaLoja | null>(null);
   const [escuro, setEscuro] = useState(() => {
     migrarEscolhaAntiga();
-    return modoEfetivo({ modo: null, versaoModo: null }, CHAVE_TEMA, 'escuro') === 'escuro';
+    return modoInicial(CHAVE_TEMA, 'escuro') === 'escuro'; // sem apagar a escolha local: o tema da loja ainda não chegou
   });
+  /** o que o operador escolheu no sol/lua antes de o tema chegar: grava com o versaoModo de verdade quando ele vier */
+  const pendente = useRef<'claro' | 'escuro' | null>(null);
+  const vivo = useRef(true);
+  useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
   const recarregarTema = useCallback(() => {
     void (async () => {
       try {
         const t = await window.api.tema();
+        if (!vivo.current) return;
         setTema(t);
-        setEscuro(modoEfetivo({ modo: t.escolha.modo, versaoModo: t.escolha.versaoModo }, CHAVE_TEMA, 'escuro') === 'escuro');
+        const modo = modoAoChegarTema({ modo: t.escolha.modo, versaoModo: t.escolha.versaoModo }, CHAVE_TEMA, 'escuro', pendente.current);
+        pendente.current = null;
+        setEscuro(modo === 'escuro');
       } catch { /* sem tema: fica o do estilo.css */ }
     })();
   }, []);
@@ -111,7 +118,8 @@ function useTema(): { escuro: boolean; trocarTema: () => void; tema: TemaDaLoja 
   }, [escuro, tema]);
   const trocarTema = () => {
     const novo = !escuro;
-    guardarEscolhaLocal(CHAVE_TEMA, novo ? 'escuro' : 'claro', tema?.escolha.versaoModo ?? null);
+    if (tema) guardarEscolhaLocal(CHAVE_TEMA, novo ? 'escuro' : 'claro', tema.escolha.versaoModo);
+    else pendente.current = novo ? 'escuro' : 'claro';
     setEscuro(novo);
   };
   return { escuro, trocarTema, tema, recarregarTema };

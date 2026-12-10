@@ -23,6 +23,11 @@ export function aplicarVariaveis(v: VariaveisTema, raiz: HTMLElement = document.
   aplicadas.set(raiz, agora);
 }
 
+/** A escolha local do sol/lua, sem apagar nada (para o primeiro desenho, antes de o tema da loja chegar). */
+export function escolhaLocal(chave: string): { escolha: 'claro' | 'escuro'; versaoModo: string | null } | null {
+  return lerEscolhaLocal(chave);
+}
+
 function lerEscolhaLocal(chave: string): { escolha: 'claro' | 'escuro'; versaoModo: string | null } | null {
   try {
     const bruto = localStorage.getItem(chave);
@@ -60,4 +65,24 @@ export function modoEfetivo(
 /** Guarda a escolha do sol/lua deste aparelho, junto do `versaoModo` em que ela foi feita. */
 export function guardarEscolhaLocal(chave: string, escolha: 'claro' | 'escuro', versaoModo: string | null): void {
   try { localStorage.setItem(chave, JSON.stringify({ escolha, versaoModo })); } catch { /* sem Storage */ }
+}
+
+/** O modo do primeiro desenho, antes de o tema da loja chegar: a escolha local (sem apagar) ou o padrão do app. */
+export function modoInicial(chave: string, padraoDoApp: 'claro' | 'escuro' | 'sistema'): 'claro' | 'escuro' {
+  const local = lerEscolhaLocal(chave);
+  if (local) return local.escolha;
+  if (padraoDoApp === 'sistema') return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
+  return padraoDoApp;
+}
+
+/**
+ * Chegou o tema da loja: grava antes a escolha que o operador fez enquanto ele não vinha (`pendente`, agora com o
+ * `versaoModo` de verdade) e devolve o modo que vale.
+ */
+export function modoAoChegarTema(
+  t: { modo: Modo | null; versaoModo: string | null }, chave: string, padraoDoApp: 'claro' | 'escuro' | 'sistema',
+  pendente: 'claro' | 'escuro' | null,
+): 'claro' | 'escuro' {
+  if (pendente) guardarEscolhaLocal(chave, pendente, t.versaoModo);
+  return modoEfetivo(t, chave, padraoDoApp);
 }

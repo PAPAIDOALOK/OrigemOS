@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { aplicarVariaveis, guardarEscolhaLocal, modoEfetivo } from '../src/tema';
+import { aplicarVariaveis, guardarEscolhaLocal, modoAoChegarTema, modoEfetivo, modoInicial } from '../src/tema';
 import { Logo } from '../src/Logo';
 
 const CHAVE = 'origem.teste.tema';
@@ -60,5 +60,31 @@ describe('Logo', () => {
     render(<Logo imagem={null} />);
     expect(screen.getByRole('img', { name: 'Origem' }).tagName.toLowerCase()).toBe('svg');
     expect(screen.queryByAltText('Logo da loja')).toBeNull();
+  });
+});
+
+describe('início do tema (primeiro desenho e chegada do tema da loja)', () => {
+  it('o primeiro desenho usa a escolha local sem apagar nada', () => {
+    guardarEscolhaLocal(CHAVE, 'claro', 'v1');
+    expect(modoInicial(CHAVE, 'escuro')).toBe('claro');
+    expect(localStorage.getItem(CHAVE)).not.toBeNull();
+    localStorage.clear();
+    expect(modoInicial(CHAVE, 'escuro')).toBe('escuro');
+  });
+  it('com o mesmo versaoModo, a escolha local sobrevive e vence', () => {
+    guardarEscolhaLocal(CHAVE, 'claro', 'v1');
+    modoInicial(CHAVE, 'escuro');
+    expect(modoAoChegarTema({ modo: 'escuro', versaoModo: 'v1' }, CHAVE, 'escuro', null)).toBe('claro');
+    expect(localStorage.getItem(CHAVE)).not.toBeNull();
+  });
+  it('com outro versaoModo, a escolha local é apagada e vale o modo salvo', () => {
+    guardarEscolhaLocal(CHAVE, 'claro', 'v1');
+    modoInicial(CHAVE, 'escuro');
+    expect(modoAoChegarTema({ modo: 'escuro', versaoModo: 'v2' }, CHAVE, 'escuro', null)).toBe('escuro');
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+  });
+  it('a escolha feita antes de o tema chegar é gravada com o versaoModo de verdade e sobrevive', () => {
+    expect(modoAoChegarTema({ modo: 'escuro', versaoModo: 'v7' }, CHAVE, 'escuro', 'claro')).toBe('claro');
+    expect(JSON.parse(localStorage.getItem(CHAVE) ?? '{}')).toEqual({ escolha: 'claro', versaoModo: 'v7' });
   });
 });

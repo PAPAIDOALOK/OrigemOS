@@ -1,5 +1,11 @@
-/* Administração: cabeçalho e abas (as pílulas são as `rel-aba` dos Relatórios) */
+/* Administração: cabeçalho e abas. Tudo escopado ao cabeçalho e às abas; nada dentro da aba Geral muda. */
 .administracao .admin-cabecalho { margin-bottom: 12px; }
 .administracao .admin-titulo { margin: 0; font: 700 22px var(--fonte-titulo); color: var(--texto); }
 .administracao .admin-subtitulo { margin: 2px 0 0; color: var(--apagado); font-size: 14px; }
-.administracao .rel-aba .icone { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.administracao .admin-abas { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: thin; }
+.administracao button.admin-aba {
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; min-height: 40px; padding: 0 18px; white-space: nowrap;
+  border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); color: var(--texto); font-size: 15px; font-weight: 600;
+}
+.administracao button.admin-aba.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); font-weight: 700; box-shadow: var(--brilho-cor); }
+.administracao .admin-abas .icone { width: 16px; height: 16px; }
