@@ -4,7 +4,13 @@ import {
   montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha,
   type ComprovanteAReceber, type Conferencia,
 } from './layouts';
+import { escalarImagem, larguraDoLogo, type Imagem1Bit } from './imagem';
 import type { Transporte } from './transporte';
+
+/** Opções da fila. `logoCupom`: o logo do cupom e a % da largura do papel; null ou erro: imprime sem logo. */
+export interface OpcoesFila {
+  logoCupom?: () => { imagem: Imagem1Bit; porcento: number } | null;
+}
 
 interface LinhaFila {
   id: string;
@@ -58,7 +64,7 @@ function dataLocal(iso: string): string {
 }
 
 /** O banco guarda o pedido como JSON; os bytes ESC/POS são montados só na hora de imprimir, na largura da impressora. */
-function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
+function renderizar(conteudo: Uint8Array, largura: Largura, logoCupom?: OpcoesFila['logoCupom']): Uint8Array {
   const p = JSON.parse(new TextDecoder().decode(conteudo)) as Payload;
   if (p.tipo === 'pedido') {
     return montarPedidoCozinha({
@@ -78,15 +84,25 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
       ...(i?.peso ? { peso: i.peso } : {}), motivo: p.motivo,
     }, largura);
   }
-  if (p.tipo === 'conferencia') return montarConferencia(p, largura);
+  // o logo só sai nos comprovantes do caixa, nunca na cozinha nem no cancelamento; se falhar, imprime sem ele
+  const logo = (): { logo: Imagem1Bit } | Record<string, never> => {
+    try {
+      const l = logoCupom?.();
+      return l ? { logo: escalarImagem(l.imagem, larguraDoLogo(largura, l.porcento)) } : {};
+    } catch {
+      return {};
+    }
+  };
+  if (p.tipo === 'conferencia') return montarConferencia({ ...p, ...logo() }, largura);
   if (p.tipo === 'comprovante_fiado') {
     return montarComprovanteFiado({
       cliente: p.cliente, devidoCentavos: p.devidoCentavos,
       compras: p.compras.map((c) => ({ data: dataLocal(c.em), valorCentavos: c.valorCentavos, quitadoCentavos: c.quitadoCentavos })),
       recebimentos: p.recebimentos.map((r) => ({ data: dataLocal(r.em), valorCentavos: r.valorCentavos, forma: r.forma })),
+      ...logo(),
     }, largura);
   }
-  if (p.tipo === 'comprovante_a_receber') return montarComprovanteAReceber(p, largura);
+  if (p.tipo === 'comprovante_a_receber') return montarComprovanteAReceber({ ...p, ...logo() }, largura);
   throw new Error('Conteúdo de impressão desconhecido');
 }
 
@@ -97,11 +113,12 @@ function renderizar(conteudo: Uint8Array, largura: Largura): Uint8Array {
  */
 export function processarFila(
   db: SqlDriver, transportes: (impressoraId: string) => Transporte | null, agora: number = Date.now(),
+  opcoes: OpcoesFila = {},
 ): Promise<{ impressos: number; erros: number }> {
   // chamadas sobrepostas (timer + botão) dividem a mesma rodada: senão a mesma linha sairia duas vezes
   const rodando = emAndamento.get(db);
   if (rodando) return rodando;
-  const rodada = processar(db, transportes, agora).finally(() => emAndamento.delete(db));
+  const rodada = processar(db, transportes, agora, opcoes).finally(() => emAndamento.delete(db));
   emAndamento.set(db, rodada);
   return rodada;
 }
@@ -109,7 +126,7 @@ export function processarFila(
 const emAndamento = new WeakMap<SqlDriver, Promise<{ impressos: number; erros: number }>>();
 
 async function processar(
-  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null, agora: number,
+  db: SqlDriver, transportes: (impressoraId: string) => Transporte | null, agora: number, opcoes: OpcoesFila,
 ): Promise<{ impressos: number; erros: number }> {
   const linhas = db.all<LinhaFila>(
     `SELECT id, loja_id, papel, conteudo, impressora_id, estado, tentativas, tentado_em FROM fila_impressao
@@ -136,7 +153,7 @@ async function processar(
     );
     if (!atual) continue;
     try {
-      await transporte.enviar(renderizar(atual.conteudo, impressora.largura));
+      await transporte.enviar(renderizar(atual.conteudo, impressora.largura, opcoes.logoCupom));
       db.run(
         `UPDATE fila_impressao SET estado = 'impresso', ja_impresso = 1, erro = NULL, impressora_id = ?, tentativas = tentativas + 1,
            tentado_em = ? WHERE id = ?`,

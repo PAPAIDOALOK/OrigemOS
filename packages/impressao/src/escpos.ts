@@ -1,5 +1,7 @@
 /** Comandos ESC/POS e utilidades de texto. Texto sai em ASCII puro (codepage segura em qualquer impressora). */
 
+import { rasterGsV0, type Imagem1Bit } from './imagem';
+
 export type Largura = 58 | 80;
 
 const ESC = 0x1b;
@@ -87,6 +89,12 @@ export class Montador {
   /** Código de barras CODE128 numa linha própria (termina em LF). */
   codigoBarras(dados: string, larguraModulo: 2 | 3 = 2): this {
     this.partes.push(...codigoBarras128(dados, larguraModulo), 0x0a);
+    return this;
+  }
+
+  /** Imagem em 1 bit (`GS v 0`), no alinhamento corrente. */
+  imagem(img: Imagem1Bit): this {
+    this.partes.push(...rasterGsV0(img));
     return this;
   }
 

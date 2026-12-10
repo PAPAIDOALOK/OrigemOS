@@ -2,6 +2,7 @@ import {
   CENTRO, DUPLA, ESQUERDA, NEGRITO_DESLIGA, NEGRITO_LIGA, NORMAL, Montador, codigoDoPedido, colunaDupla, colunas, quebrar, semAcentos,
   type Largura,
 } from './escpos';
+import type { Imagem1Bit } from './imagem';
 
 /** "Mesa 4 · Cartão 57" vira "MESA 4 / CARTAO 57" (maiúsculas, letra dupla). */
 function tituloComanda(comanda: string): string {
@@ -83,6 +84,13 @@ export interface Conferencia {
   totalCentavos: number;
   pagoCentavos: number;
   restanteCentavos: number;
+  /** logo já escalado para o papel; sai centralizado antes do título */
+  logo?: Imagem1Bit;
+}
+
+/** Logo já escalado, centralizado, seguido de uma linha em branco; sem logo não escreve nada. */
+function logoNoTopo(m: Montador, logo: Imagem1Bit | undefined): void {
+  if (logo) m.comando(CENTRO).imagem(logo).comando(ESQUERDA).linhas(['']);
 }
 
 const reais = (centavos: number): string => `R$ ${(centavos / 100).toFixed(2).replace('.', ',')}`;
@@ -90,6 +98,7 @@ const reais = (centavos: number): string => `R$ ${(centavos / 100).toFixed(2).re
 export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array {
   const max = colunas(largura);
   const m = new Montador();
+  logoNoTopo(m, p.logo);
   m.comando(CENTRO).linhas(['CONFERENCIA']);
   m.comando(DUPLA).linhas(quebrar(tituloComanda(p.comanda), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
   m.separador(max);
@@ -112,6 +121,8 @@ export interface ComprovanteFiado {
   compras: { data: string; valorCentavos: number; quitadoCentavos: number }[];
   recebimentos: { data: string; valorCentavos: number; forma: string }[];
   devidoCentavos: number;
+  /** logo já escalado para o papel; sai centralizado antes do título */
+  logo?: Imagem1Bit;
 }
 
 const NOME_FORMA: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'Pix', debito: 'Debito', credito: 'Credito' };
@@ -119,6 +130,7 @@ const NOME_FORMA: Record<string, string> = { dinheiro: 'Dinheiro', pix: 'Pix', d
 export function montarComprovanteFiado(p: ComprovanteFiado, largura: Largura): Uint8Array {
   const max = colunas(largura);
   const m = new Montador();
+  logoNoTopo(m, p.logo);
   m.comando(CENTRO).linhas(['COMPROVANTE DE FIADO']);
   m.comando(DUPLA).linhas(quebrar(semAcentos(p.cliente).toUpperCase(), Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
   m.separador(max);
@@ -152,11 +164,14 @@ export interface ComprovanteAReceber {
   observacao?: string;
   /** true: sai duas vezes, "1ª via — loja" (com a assinatura) e "2ª via — cliente", cada uma com o seu corte */
   duasVias: boolean;
+  /** logo já escalado para o papel; sai centralizado antes do título, em cada via */
+  logo?: Imagem1Bit;
 }
 
 function viaAReceber(p: ComprovanteAReceber, largura: Largura, via: 1 | 2 | null): Uint8Array {
   const max = colunas(largura);
   const m = new Montador();
+  logoNoTopo(m, p.logo);
   m.comando(CENTRO).comando(NEGRITO_LIGA).linhas(['COMPROVANTE A RECEBER']).comando(NEGRITO_DESLIGA);
   if (via !== null) m.linhas([via === 1 ? '1ª via — loja' : '2ª via — cliente']);
   m.comando(ESQUERDA).linhas([`Emitido em ${p.emitidoEm}`]);
