@@ -117,6 +117,9 @@ describe('cliente do servidor da loja', () => {
     const ws = WsFalso.abertos[0]!;
     ws.onmessage!({ data: JSON.stringify({ tipo: 'tema' }) });
     expect(aoTema).toHaveBeenCalledTimes(1);
+    // reconectou: um aviso perdido enquanto estava fora também é recuperado
+    ws.onmessage!({ data: JSON.stringify({ tipo: 'pronto' }) });
+    expect(aoTema).toHaveBeenCalledTimes(2);
     parar();
   });
 });

@@ -86,3 +86,25 @@ export function modoAoChegarTema(
   if (pendente) guardarEscolhaLocal(chave, pendente, t.versaoModo);
   return modoEfetivo(t, chave, padraoDoApp);
 }
+
+const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+
+/** Só aceita o que tem o formato de `TemaPublico` (um servidor antigo ou outra resposta vira "sem tema"). */
+export function temaValido(x: unknown): x is TemaPublico {
+  return ehObjeto(x) && ehObjeto(x['variaveis']) && ehObjeto(x['variaveis']['claro']) && ehObjeto(x['variaveis']['escuro'])
+    && ehObjeto(x['logos']) && ehObjeto(x['logoMenu']);
+}
+
+/** GET do tema público da loja. Nunca lança: caixa fora do ar, erro ou resposta estranha devolvem `null`. */
+export async function buscarTema(
+  buscar: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i), url = '/api/tema',
+): Promise<TemaPublico | null> {
+  try {
+    const r = await buscar(url, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const t: unknown = await r.json();
+    return temaValido(t) ? t : null;
+  } catch {
+    return null;
+  }
+}

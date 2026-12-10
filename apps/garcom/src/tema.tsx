@@ -1,51 +1,15 @@
 // O tema da loja no celular do garçom: as variáveis vêm de GET /api/tema e o sol/lua vale só neste aparelho.
 // Sem tema salvo (ou com o caixa fora do ar) ficam as variáveis do estilo.css.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { aplicarVariaveis, guardarEscolhaLocal, modoAoChegarTema, modoInicial, type TemaPublico } from '@origem/ui';
+import { useTemaDaLoja, type TemaDaLoja } from '@origem/ui';
 import type { Cliente } from './cliente';
 
 export const CHAVE_TEMA = 'origem.garcom.tema';
 
-export interface TemaGarcom {
-  escuro: boolean;
-  tema: TemaPublico | null;
-  trocarTema: () => void;
-  /** busca o tema de novo e reaplica (o aviso `tema` do WebSocket chama isto) */
-  recarregarTema: () => void;
-}
+export type TemaGarcom = TemaDaLoja;
 
+/** O tema da loja no celular do garçom; o aviso `tema` do WebSocket chama `recarregarTema` (ver App.tsx). */
 export function useTema(cliente: Cliente): TemaGarcom {
-  const [tema, setTema] = useState<TemaPublico | null>(null);
-  // primeiro desenho: a escolha local ou o celular, sem apagar nada (o tema da loja ainda não chegou)
-  const [escuro, setEscuro] = useState(() => modoInicial(CHAVE_TEMA, 'sistema') === 'escuro');
-  /** a escolha do sol/lua feita antes de o tema chegar: grava com o versaoModo de verdade quando ele vier */
-  const pendente = useRef<'claro' | 'escuro' | null>(null);
-  const vivo = useRef(true);
-  useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
-
-  const recarregarTema = useCallback(() => {
-    void cliente.tema().then((t) => {
-      if (!t || !vivo.current) return;
-      setTema(t);
-      const modo = modoAoChegarTema({ modo: t.modo, versaoModo: t.versaoModo }, CHAVE_TEMA, 'sistema', pendente.current);
-      pendente.current = null;
-      setEscuro(modo === 'escuro');
-    });
-  }, [cliente]);
-  useEffect(() => { recarregarTema(); }, [recarregarTema]);
-
-  useEffect(() => {
-    document.documentElement.dataset['theme'] = escuro ? 'dark' : 'light';
-    aplicarVariaveis(tema && tema.versao !== null ? tema.variaveis[escuro ? 'escuro' : 'claro'] : {});
-  }, [escuro, tema]);
-
-  const trocarTema = () => {
-    const novo = escuro ? 'claro' : 'escuro';
-    if (tema) guardarEscolhaLocal(CHAVE_TEMA, novo, tema.versaoModo);
-    else pendente.current = novo;
-    setEscuro(!escuro);
-  };
-  return { escuro, tema, trocarTema, recarregarTema };
+  return useTemaDaLoja({ chave: CHAVE_TEMA, padrao: 'sistema', buscar: () => cliente.tema() });
 }
 
 export function BotaoTema({ escuro, aoTrocar }: { escuro: boolean; aoTrocar: () => void }) {

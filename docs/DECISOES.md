@@ -649,13 +649,14 @@ Decisões de quem construiu:
 - Ruling: a tela de PIN do caixa mostra o logo Origem mesmo sem tema salvo, porque "Logo na entrada" nasce ligado — cost: muda um pouco a tela de PIN de hoje.
 - Ruling: sair da aba sem salvar volta ao tema salvo — cost: nenhum.
 - Ruling: a barra do topo do garçom usa `--superficie` e `--texto`, não mais o cinza escuro fixo — cost: a barra do garçom fica clara no tema claro.
+- Ruling: a lógica do tema nos apps (`temaValido`, `buscarTema` e o hook `useTemaDaLoja`, com o sol/lua) fica uma vez só no `@origem/ui`; cada app só decide quando buscar de novo — cost: o garçom e o painel dependem do hook compartilhado.
 - Ruling: o garçom, o painel e o cardápio só aceitam como tema uma resposta com `variaveis`, `logos` e `logoMenu`; qualquer outra coisa (caixa antigo, erro) vale como "sem tema" — cost: nenhum.
 
 Aceito como está:
 - Se outro aparelho salvar um tema enquanto o dono mexe na prévia, o rascunho dele zera.
 - O Bandana Azul usa azul no `--aviso`, em vez de amarelo.
 - Se o arquivo de logo for apagado da pasta `marca/` com o tema ainda apontando para ele, o app mostra o logo Origem e `/tema/logo-*.png` dá 404.
-- O garçom só reaplica o tema quando chega o aviso `tema` (ou ao abrir); se o WebSocket estiver caído, a troca espera a reconexão. O painel só vê a troca quando a janela volta a ter foco.
+- O garçom busca o tema ao abrir, no aviso `tema` do WebSocket e de novo quando o WebSocket reconecta (assim um aviso perdido enquanto estava fora é recuperado); com o WebSocket caído, a troca espera a reconexão. O painel só vê a troca quando a janela volta a ter foco.
 
 Em breve (aparecem desligados, com o aviso na tela): "Gerar tema com IA", "Criar logo com IA", a Pré-visualização no WhatsApp (depende da loja online no ar), Auditoria e Segurança.
 

@@ -1,6 +1,6 @@
 // Conversa com o servidor da loja (apps/caixa/src/main/servidor.ts): HTTP + WebSocket em /ws.
 // Credenciais do aparelho e a sessão ficam no Storage do celular; o PIN nunca é guardado.
-import type { TemaPublico } from '@origem/ui';
+import { buscarTema, type TemaPublico } from '@origem/ui';
 import type { Comando, Conta, EstadoComanda, Mesa, Pessoa, Produto, RegraLeveN } from '@origem/core';
 
 export const MSG_SEM_CONEXAO = 'Sem conexão com o caixa';
@@ -61,9 +61,6 @@ export interface OpcoesCliente {
 }
 
 const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
-/** só aceita o que tem o formato de `TemaPublico` (um servidor antigo ou outra resposta vira `null`) */
-const temaValido = (t: unknown): t is TemaPublico => ehObjeto(t) && ehObjeto(t['variaveis']) && ehObjeto(t['variaveis']['claro'])
-  && ehObjeto(t['variaveis']['escuro']) && ehObjeto(t['logos']) && ehObjeto(t['logoMenu']);
 
 export function criarCliente(base: string, armazenamento: Storage, opcoes: OpcoesCliente = {}): Cliente {
   const raiz = base.replace(/\/+$/, '');
@@ -170,16 +167,7 @@ export function criarCliente(base: string, armazenamento: Storage, opcoes: Opcoe
     async enviar(cmd, gerentePin, comandoId) {
       await pedir('POST', '/api/comando', { comando: cmd, gerentePin, comandoId });
     },
-    async tema() {
-      try {
-        const r = await buscar(`${raiz}/api/tema`, { cache: 'no-store' });
-        if (!r.ok) return null;
-        const t: unknown = await r.json();
-        return temaValido(t) ? t : null;
-      } catch {
-        return null;
-      }
-    },
+    tema: () => buscarTema(buscar, `${raiz}/api/tema`),
     aoMudar(fn, aoPedidoQr, aoTema) {
       let parado = false;
       let ws: WebSocket | null = null;
@@ -212,6 +200,7 @@ export function criarCliente(base: string, armazenamento: Storage, opcoes: Opcoe
           if (m['tipo'] === 'pronto') {
             espera = 1000;
             fn([]); // pode ter perdido avisos enquanto estava fora
+            aoTema?.(); // e o aviso de tema também
           } else if (m['tipo'] === 'mudou' && Array.isArray(m['comandaIds'])) {
             fn(m['comandaIds'].filter((x): x is string => typeof x === 'string'));
           } else if (m['tipo'] === 'pedido_qr' && typeof m['mesa'] === 'number') {
