@@ -1,7 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import type { Imagem1Bit } from '@origem/impressao';
 import { Logo } from '../../casca/Menu';
-import { useCasca } from '../../casca/contexto';
 import { msgErro } from '../formato';
 import { reduzirImagem } from '../minhaLoja/reduzirFoto';
 import { pontosDaOrigem, pontosDe, type PontosRgba } from './canvasLogo';
@@ -74,26 +73,14 @@ function Regua({ rotulo, min, max, valor, padrao, rotuloRestaurar, aoMudar, most
 
 /** Sub-aba Logos: logos do sistema, cupom impresso, histórico, prévia no menu lateral e (em breve) no WhatsApp. */
 export function AbaLogos() {
-  const { rascunho, mudar, variaveis } = usePrevia();
-  const { tema } = useCasca();
-  const [novos, setNovos] = useState<{ id: string; imagem: string }[]>([]);
-  const [cupons, setCupons] = useState<Record<string, Imagem1Bit>>({});
+  const { rascunho, mudar, variaveis, imagemDoLogo, cupomDo, guardarEnviado, historico } = usePrevia();
   const [escolhendo, setEscolhendo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const entradaCupom = useRef<HTMLInputElement>(null);
 
-  const salvo = tema?.escolha;
-  /** a imagem de um logo do rascunho: o que acabou de subir, o histórico ou o logo em uso */
-  function imagemDe(id: string | null): string | null {
-    if (!id) return null;
-    return novos.find((n) => n.id === id)?.imagem ?? tema?.historico.find((h) => h.id === id)?.imagem
-      ?? (id === salvo?.logos.claro ? tema?.logos.claro : id === salvo?.logos.escuro ? tema?.logos.escuro : null) ?? null;
-  }
-  const imagens: Record<ModoLogo, string | null> = { claro: imagemDe(rascunho.logos.claro), escuro: imagemDe(rascunho.logos.escuro) };
-  const idCupom = rascunho.logos.cupom;
-  const cupom: Imagem1Bit | null = idCupom ? (cupons[idCupom] ?? (idCupom === salvo?.logos.cupom ? tema?.cupom ?? null : null)) : null;
-  const historico = [...(tema?.historico ?? []), ...novos.filter((n) => !tema?.historico.some((h) => h.id === n.id))];
+  const imagens: Record<ModoLogo, string | null> = { claro: imagemDoLogo(rascunho.logos.claro), escuro: imagemDoLogo(rascunho.logos.escuro) };
+  const cupom = cupomDo(rascunho.logos.cupom);
   const estilo: Record<ModoLogo, CSSProperties | undefined> = { claro: variaveis?.claro as CSSProperties | undefined, escuro: variaveis?.escuro as CSSProperties | undefined };
 
   /** roda uma ação de envio: um por vez, com a mensagem de erro no lugar */
@@ -109,7 +96,7 @@ export function AbaLogos() {
     if (f.size > LIMITE_LOGO) throw new Error('O logo passa de 2 MB');
     const bytes = await reduzirImagem(f, { formato: 'png', max: LARGURA_LOGO, medida: 'largura' });
     const id = await window.api.enviarLogo(bytes); // o arquivo fica guardado já; só vale depois de Salvar alterações
-    setNovos((n) => [...n, { id, imagem: bytesParaUrl(bytes) }]);
+    guardarEnviado({ logo: { id, imagem: bytesParaUrl(bytes) } });
     mudar({ logos: { [modo]: id } });
   });
 
@@ -118,13 +105,13 @@ export function AbaLogos() {
     const { rgba, largura, altura } = await pontos();
     const img = paraUmBit(rgba, largura, altura, LARGURA_CUPOM);
     const id = await window.api.enviarLogoCupom(img);
-    setCupons((c) => ({ ...c, [id]: img }));
+    guardarEnviado({ cupom: { id, imagem: img } });
     mudar({ logos: { cupom: id } });
   });
   const subirCupom = (f: File) => {
     if (f.type !== 'image/png' && f.type !== 'image/jpeg') { setErro('A imagem do cupom precisa ser PNG ou JPG'); return; }
     if (f.size > LIMITE_LOGO) { setErro('A imagem do cupom passa de 2 MB'); return; }
-    void enviarCupom(() => pontosDe(f));
+    enviarCupom(() => pontosDe(f));
   };
   // regenerar: do logo claro atual, ou do Origem desenhado quando a loja ainda não tem logo
   const regenerar = () => enviarCupom(() => (imagens.claro ? pontosDe(imagens.claro) : pontosDaOrigem()));

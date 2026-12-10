@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { juntarParcial, temaPadrao, type EscolhaTema, type ParcialTema, type VariaveisTema } from '@origem/core';
+import type { Imagem1Bit } from '@origem/impressao';
 import { aplicarVariaveis } from '@origem/ui';
 import type { TemaDaLoja } from '../../../../shared/api';
 import { useCasca } from '../../casca/contexto';
@@ -32,11 +33,21 @@ export function usePreviaTema(): {
   rascunho: EscolhaTema; mudar(p: ParcialTema): void; mudou: boolean; salvar(pin: string): Promise<void>; descartar(): void; aviso: string | null;
   /** as variáveis dos dois modos para o rascunho (as salvas enquanto nada mudou) */
   variaveis: VariaveisDosModos | null;
+  /** a imagem (data URL) de um logo do rascunho: o logo em uso, o histórico ou o enviado nesta sessão; null = Origem */
+  imagemDoLogo(id: string | null): string | null;
+  /** o logo do cupom em 1 bit de um id do rascunho (em uso ou enviado nesta sessão) */
+  cupomDo(id: string | null): Imagem1Bit | null;
+  /** guarda o que acabou de ser enviado (as sub-abas trocam, o Temas fica) */
+  guardarEnviado(e: { logo?: { id: string; imagem: string }; cupom?: { id: string; imagem: Imagem1Bit } }): void;
+  /** o histórico mostrado: o da loja mais os enviados nesta sessão, do mais novo ao mais antigo, até 12 */
+  historico: { id: string; imagem: string }[];
 } {
   const { tema, escuro, recarregarTema } = useCasca();
   const salvo = escolhaSalva(tema);
   const [rascunho, setRascunho] = useState<EscolhaTema>(salvo);
   const [previa, setPrevia] = useState<{ variaveis: VariaveisDosModos; aviso: string | null } | null>(null);
+  const [logosEnviados, setLogosEnviados] = useState<{ id: string; imagem: string }[]>([]);
+  const [cuponsEnviados, setCuponsEnviados] = useState<Record<string, Imagem1Bit>>({});
   const modo: 'claro' | 'escuro' = escuro ? 'escuro' : 'claro';
   const mudou = JSON.stringify(rascunho) !== JSON.stringify(salvo);
 
@@ -85,6 +96,19 @@ export function usePreviaTema(): {
     recarregarTema();
   }, [rascunho, recarregarTema]);
 
+  const guardarEnviado = useCallback((e: { logo?: { id: string; imagem: string }; cupom?: { id: string; imagem: Imagem1Bit } }) => {
+    if (e.logo) { const l = e.logo; setLogosEnviados((v) => [...v.filter((x) => x.id !== l.id), l]); }
+    if (e.cupom) { const c = e.cupom; setCuponsEnviados((v) => ({ ...v, [c.id]: c.imagem })); }
+  }, []);
+  const imagemDoLogo = (id: string | null): string | null => {
+    if (!id) return null;
+    return (id === tema?.escolha.logos.claro ? tema.logos.claro : id === tema?.escolha.logos.escuro ? tema.logos.escuro : null)
+      ?? tema?.historico.find((h) => h.id === id)?.imagem ?? logosEnviados.find((l) => l.id === id)?.imagem ?? null;
+  };
+  const cupomDo = (id: string | null): Imagem1Bit | null => (id ? (id === tema?.escolha.logos.cupom ? tema.cupom : null) ?? cuponsEnviados[id] ?? null : null);
+  const historico = [...(tema?.historico ?? []), ...logosEnviados.filter((l) => !tema?.historico.some((h) => h.id === l.id))].reverse().slice(0, 12);
+
   const variaveis = mudou && previa ? previa.variaveis : tema ? tema.variaveis : null;
-  return { rascunho, mudar, mudou, salvar, descartar, aviso: mudou ? (previa?.aviso ?? null) : (tema?.aviso ?? null), variaveis };
+  return { rascunho, mudar, mudou, salvar, descartar, aviso: mudou ? (previa?.aviso ?? null) : (tema?.aviso ?? null), variaveis,
+    imagemDoLogo, cupomDo, guardarEnviado, historico };
 }

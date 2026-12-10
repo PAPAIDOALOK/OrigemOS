@@ -93,7 +93,7 @@ describe('abas Logos e Login', () => {
   it('clicar num logo do histórico pergunta o modo e muda o rascunho', async () => {
     const u = userEvent.setup();
     await montar(criarTema({ historico: [{ id: 'a1', imagem: URL_A }, { id: 'b2', imagem: URL_B }] }));
-    await u.click(screen.getByRole('button', { name: 'Logo guardado 2' }));
+    await u.click(screen.getByRole('button', { name: 'Logo guardado 1' }));
     await u.click(screen.getByRole('button', { name: 'Usar no modo escuro' }));
     await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
     await u.type(screen.getByLabelText('PIN do gerente'), '1234');
@@ -119,127 +119,32 @@ describe('abas Logos e Login', () => {
     const e = { ...escolha, logos: { claro: 'a1', escuro: null, cupom: null } };
     api.enviarLogoCupom.mockResolvedValue('cupom-novo');
     vi.mocked(pontosDe).mockResolvedValue({ rgba: new Uint8ClampedArray([0, 0, 0, 255]), largura: 1, altura: 1 });
-    await montar(criarTema({ escolha: e, logos: { claro: URL_A, escuro: null }, historico: [{ id: 'a1', imagem: URL_A }] }));
-    await u.click(screen.getByRole('button', { name: 'Remover logo do modo claro' }));
-    expect(screen.queryByRole('button', { name: 'Remover logo do modo claro' })).toBeNull();
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: null, cupom: null } } }, '1234'));
-  });
-
-  it('clicar num logo do histórico pergunta o modo e muda o rascunho', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema({ historico: [{ id: 'a1', imagem: URL_A }, { id: 'b2', imagem: URL_B }] }));
-    await u.click(screen.getByRole('button', { name: 'Logo guardado 2' }));
-    await u.click(screen.getByRole('button', { name: 'Usar no modo escuro' }));
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: 'b2', cupom: null } } }, '1234'));
-  });
-
-  it('as réguas do cupom (20 a 100, padrão 55) e do menu (50 a 150, padrão 100) têm Restaurar', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema());
-    const cupom = screen.getByLabelText('Tamanho do logo do cupom') as HTMLInputElement;
-    expect([cupom.min, cupom.max, cupom.value]).toEqual(['20', '100', '55']);
-    await u.click(screen.getByRole('button', { name: 'Restaurar' }));
-    const menu = screen.getByLabelText('Tamanho do logo (modo claro)') as HTMLInputElement;
-    expect([menu.min, menu.max, menu.value]).toEqual(['50', '150', '100']);
-    const cartao = screen.getByText('Modo claro').closest('.logos-menu-cartao') as HTMLElement;
-    await u.click(within(cartao).getByRole('button', { name: 'Restaurar 100%' }));
-    expect(menu.value).toBe('100');
-  });
-
-  it('Regenerar logo do cupom manda o logo claro em 1 bit e põe o id no rascunho', async () => {
-    const u = userEvent.setup();
-    const e = { ...escolha, logos: { claro: 'a1', escuro: null, cupom: null } };
-    api.enviarLogoCupom.mockResolvedValue('cupom-novo');
-    vi.mocked(pontosDe).mockResolvedValue({ rgba: new Uint8ClampedArray([0, 0, 0, 255]), largura: 1, altura: 1 });
-    await montar(criarTema({ escolha: e, logos: { claro: URL_A, escuro: null }, historico: [{ id: 'a1', imagem: URL_A }] }));
-    await u.click(screen.getByRole('button', { name: 'Remover logo do modo claro' }));
-    expect(screen.queryByRole('button', { name: 'Remover logo do modo claro' })).toBeNull();
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: null, cupom: null } } }, '1234'));
-  });
-
-  it('clicar num logo do histórico pergunta o modo e muda o rascunho', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema({ historico: [{ id: 'a1', imagem: URL_A }, { id: 'b2', imagem: URL_B }] }));
-    await u.click(screen.getByRole('button', { name: 'Logo guardado 2' }));
-    await u.click(screen.getByRole('button', { name: 'Usar no modo escuro' }));
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: 'b2', cupom: null } } }, '1234'));
-  });
-
-  it('as réguas do cupom (20 a 100, padrão 55) e do menu (50 a 150, padrão 100) têm Restaurar', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema());
-    const cupom = screen.getByLabelText('Tamanho do logo do cupom') as HTMLInputElement;
-    expect([cupom.min, cupom.max, cupom.value]).toEqual(['20', '100', '55']);
-    await u.click(screen.getByRole('button', { name: 'Restaurar' }));
-    const menu = screen.getByLabelText('Tamanho do logo (modo claro)') as HTMLInputElement;
-    expect([menu.min, menu.max, menu.value]).toEqual(['50', '150', '100']);
-    const cartao = screen.getByText('Modo claro').closest('.logos-menu-cartao') as HTMLElement;
-    await u.click(within(cartao).getByRole('button', { name: 'Restaurar 100%' }));
-    expect(menu.value).toBe('100');
-  });
-
-  it('Regenerar logo do cupom manda o logo claro em 1 bit e põe o id no rascunho', async () => {
-    const u = userEvent.setup();
-    const e = { ...escolha, logos: { claro: 'a1', escuro: null, cupom: null } };
-    api.enviarLogoCupom.mockResolvedValue('cupom-novo');
-    vi.mocked(pontosDe).mockResolvedValue({ rgba: new Uint8ClampedArray([0, 0, 0, 255]), largura: 1, altura: 1 });
-    await montar(criarTema({ escolha: e, logos: { claro: URL_A, escuro: null }, historico: [{ id: 'a1', imagem: URL_A }] }));
-    await u.click(screen.getByRole('button', { name: 'Remover logo do modo claro' }));
-    expect(screen.queryByRole('button', { name: 'Remover logo do modo claro' })).toBeNull();
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: null, cupom: null } } }, '1234'));
-  });
-
-  it('clicar num logo do histórico pergunta o modo e muda o rascunho', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema({ historico: [{ id: 'a1', imagem: URL_A }, { id: 'b2', imagem: URL_B }] }));
-    await u.click(screen.getByRole('button', { name: 'Logo guardado 2' }));
-    await u.click(screen.getByRole('button', { name: 'Usar no modo escuro' }));
-    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }));
-    await u.type(screen.getByLabelText('PIN do gerente'), '1234');
-    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(api.salvarTema).toHaveBeenCalledWith({ configId: expect.any(String), parcial: { logos: { claro: null, escuro: 'b2', cupom: null } } }, '1234'));
-  });
-
-  it('as réguas do cupom (20 a 100, padrão 55) e do menu (50 a 150, padrão 100) têm Restaurar', async () => {
-    const u = userEvent.setup();
-    await montar(criarTema());
-    const cupom = screen.getByLabelText('Tamanho do logo do cupom') as HTMLInputElement;
-    expect([cupom.min, cupom.max, cupom.value]).toEqual(['20', '100', '55']);
-    await u.click(screen.getByRole('button', { name: 'Restaurar' }));
-    const menu = screen.getByLabelText('Tamanho do logo (modo claro)') as HTMLInputElement;
-    expect([menu.min, menu.max, menu.value]).toEqual(['50', '150', '100']);
-    const cartao = screen.getByText('Modo claro').closest('.logos-menu-cartao') as HTMLElement;
-    await u.click(within(cartao).getByRole('button', { name: 'Restaurar 100%' }));
-    expect(menu.value).toBe('100');
-  });
-
-  it('Regenerar logo do cupom manda o logo claro em 1 bit e põe o id no rascunho', async () => {
-    const u = userEvent.setup();
-    const e = { ...escolha, logos: { claro: 'a1', escuro: null, cupom: null } };
-    api.enviarLogoCupom.mockResolvedValue('cupom-novo');
-    const canvas = await import('./canvasLogo');
-    const pontos = vi.spyOn(canvas, 'pontosDe').mockResolvedValue({ rgba: new Uint8ClampedArray(4).fill(0).map((_, i) => (i === 3 ? 255 : 0)), largura: 1, altura: 1 });
     await montar(criarTema({ escolha: e, logos: { claro: URL_A, escuro: null }, historico: [{ id: 'a1', imagem: URL_A }] }));
     await u.click(screen.getByRole('button', { name: 'Regenerar logo do cupom' }));
     await waitFor(() => expect(api.enviarLogoCupom).toHaveBeenCalledTimes(1));
     expect(pontosDe).toHaveBeenCalledWith(URL_A);
     expect(api.enviarLogoCupom.mock.calls[0]![0]).toMatchObject({ largura: 576 });
     await waitFor(() => expect((screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('o logo enviado continua na prévia depois de trocar de sub-aba', async () => {
+    const u = userEvent.setup();
+    await montar(criarTema());
+    await u.upload(screen.getByLabelText('Arquivo do logo (modo escuro)'), new File(['x'], 'logo.png', { type: 'image/png' }));
+    await waitFor(() => expect(api.enviarLogo).toHaveBeenCalled());
+    await u.click(screen.getByRole('tab', { name: 'Login' }));
+    const dentro = () => document.querySelector('.login-previa img[alt="Logo da loja"]');
+    expect(dentro()).toBeTruthy(); // a prévia de PIN (escuro, como o teste) usa o logo recém-enviado
+    await u.click(screen.getByRole('tab', { name: 'Logos' }));
+    expect(document.querySelector('.logos-moldura img[alt="Logo da loja"]')).toBeTruthy();
+  });
+
+  it('o histórico mostra no máximo 12, do mais novo ao mais antigo', async () => {
+    const h = Array.from({ length: 14 }, (_, i) => ({ id: `l${i}`, imagem: `data:image/png;base64,${i}` }));
+    await montar(criarTema({ historico: h }));
+    const itens = screen.getAllByRole('button', { name: /^Logo guardado/ });
+    expect(itens).toHaveLength(12);
+    expect(itens[0]!.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,13');
   });
 
   it('Login: interruptor, mensagem com contador n/60 e a prévia da tela de PIN', async () => {

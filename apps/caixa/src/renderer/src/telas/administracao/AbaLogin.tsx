@@ -7,14 +7,11 @@ const MAXIMO_MENSAGEM = 60;
 
 /** Sub-aba Login: o logo e a mensagem de boas-vindas da tela de PIN, com a prévia dela. */
 export function AbaLogin() {
-  const { rascunho, mudar, variaveis } = usePrevia();
-  const { tema, escuro } = useCasca();
+  const { rascunho, mudar, variaveis, imagemDoLogo } = usePrevia();
+  const { escuro } = useCasca();
   const { mostrarLogo, mensagem } = rascunho.login;
   const modo = escuro ? 'escuro' : 'claro';
-  // a imagem do logo do modo atual: o rascunho (já enviado) ou o salvo; sem logo, a marca Origem
-  const id = rascunho.logos[modo];
-  const imagem = id === null ? null
-    : tema?.historico.find((h) => h.id === id)?.imagem ?? (id === tema?.escolha.logos[modo] ? tema.logos[modo] : null);
+  const imagem = imagemDoLogo(rascunho.logos[modo]); // sem logo, a marca Origem
 
   return (
     <div className="login">
