@@ -1,0 +1,48 @@
+/* Aba Temas da Administração. Só variáveis do tema; as cores das bolinhas e da prévia vêm como dados (estilo em linha). */
+.temas-cabecalho { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.temas-titulo { margin: 0; font: 700 18px var(--fonte-titulo); color: var(--texto); }
+.temas-subtitulo { margin: 2px 0 0; color: var(--apagado); font-size: 14px; }
+.temas-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.temas-segmentado { display: inline-flex; border: 1px solid var(--borda); border-radius: var(--raio); overflow: hidden; }
+.temas-segmentado button { border: 0; border-radius: 0; background: var(--superficie); color: var(--texto); min-height: 40px; padding: 0 14px; }
+.temas-segmentado button.ativo { background: var(--cor); color: var(--cor-texto); font-weight: 700; }
+.temas-selo { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--cor-suave); color: var(--tinta); font-size: 12px; font-weight: 700; }
+.temas-pilulas { display: flex; gap: 8px; margin-bottom: 14px; }
+.temas-pilula { min-height: 36px; padding: 0 16px; border: 1px solid var(--borda); border-radius: 999px; background: var(--superficie); color: var(--texto); font-weight: 600; }
+.temas-pilula.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); font-weight: 700; }
+.temas-secao { margin: 0 0 8px; font-size: 16px; color: var(--texto); }
+
+.temas-paletas { display: flex; flex-direction: column; gap: 16px; }
+.temas-cartoes { display: flex; flex-wrap: wrap; gap: 12px; }
+.temas-paleta { position: relative; display: flex; align-items: stretch; min-width: 200px; border: 2px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+.temas-paleta.ativa { border-color: var(--cor); box-shadow: var(--brilho-cor); }
+.temas-paleta-corpo { flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px; border: 0; background: none; color: var(--texto); text-align: left; }
+.temas-paleta-nome { font-weight: 700; }
+.temas-bolinhas { display: flex; gap: 6px; }
+.temas-bolinha { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--borda-forte); }
+.temas-paleta-menu { align-self: flex-start; margin: 6px; width: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--apagado); font-size: 20px; }
+.temas-mini-menu { position: absolute; top: 40px; right: 6px; z-index: 5; list-style: none; margin: 0; padding: 4px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra); }
+.temas-mini-menu button { width: 100%; border: 0; background: none; color: var(--texto); text-align: left; padding: 8px 12px; white-space: nowrap; }
+
+.temas-cores { display: flex; flex-wrap: wrap; gap: 16px; }
+.temas-cor { display: flex; flex-direction: column; gap: 6px; }
+.temas-cor label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--apagado); }
+.temas-cor input[type='color'] { width: 100%; min-width: 120px; height: 40px; padding: 2px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--controle); }
+.temas-cor input[type='text'] { width: 120px; font-family: monospace; }
+.temas-aviso { margin: 0; padding: 10px 14px; border: 1px solid var(--aviso); border-radius: var(--raio); background: var(--aviso-suave); color: var(--aviso); font-weight: 600; }
+.temas-restaurar { align-self: flex-start; }
+
+.previa-lados { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.previa-lado { padding: 12px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--fundo); color: var(--texto); }
+.previa-rotulo { margin: 0 0 8px; font-weight: 700; color: var(--texto); }
+.previa-corpo { display: flex; gap: 12px; }
+.previa-menu { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 90px; }
+.previa-menu li { padding: 6px 10px; border-radius: var(--raio); color: var(--texto); }
+.previa-menu li.ativo { background: var(--cor); color: var(--cor-texto); font-weight: 700; }
+.previa-conteudo { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.previa-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.previa-principal { border: 0; border-radius: var(--raio); background: var(--cor); color: var(--cor-texto); font-weight: 700; padding: 8px 14px; }
+.previa-perigo { border: 0; border-radius: var(--raio); background: var(--perigo-forte); color: var(--perigo-texto); font-weight: 700; padding: 8px 14px; }
+.previa-cartao { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); color: var(--texto); }
+.previa-apagado { color: var(--apagado); font-size: 13px; }
+.previa-pilula { align-self: flex-start; padding: 2px 10px; border-radius: 999px; background: var(--cor-suave); color: var(--tinta); font-size: 12px; font-weight: 700; }
