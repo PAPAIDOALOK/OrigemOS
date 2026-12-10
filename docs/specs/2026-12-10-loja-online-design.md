@@ -146,7 +146,7 @@ Cliente (site no Cloudflare) ── funções públicas ──> Supabase (cardá
 ## No caixa: Entrega e Retirada
 - **Dois tipos de venda novos** em Pedidos & Delivery: **Entrega** e **Retirada**.
   - Rótulos: `Entrega · <nome>` e `Retirada · <nome>`, com a etiqueta `Online`.
-  - O caminho de status de cada tipo entra no `Configurar` que já existe. Padrão: Entrega com preparo e entrega; Retirada com preparo e sem entrega.
+  - O caminho de status de cada tipo entra no `Configurar` que já existe. Padrão: os dois com preparo e entrega (na Retirada, o passo de entrega aparece como "Pronto: retire na loja").
 - **A comanda online:**
   - leva o nome, o celular, o endereço (na entrega), a forma de pagamento prevista, o troco e a taxa de entrega;
   - a taxa entra como um item "Taxa de entrega", sem estoque, que não vai para a cozinha.
