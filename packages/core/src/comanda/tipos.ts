@@ -1,6 +1,7 @@
 import type { Combo, PromocaoProduto } from '../tipos';
 import type { FormaPagamentoCompra, ItemCompra, NotaDaCompra, Parcela } from '../compra';
 import type { ParcialMinhaLoja } from '../minhaLoja/config';
+import type { ParcialTema } from '../tema/tema';
 import type { ComprovanteLancamento, ItemFinanceiro, NaturezaLancamento } from '../financeiro';
 
 export type FormaPagamento = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'fiado';
@@ -149,6 +150,8 @@ export type Evento = {
    * juntados com os anteriores na leitura (`configMinhaLoja`). `gerenteId`: o gerente que liberou, quando o campo pede.
    */
   | { tipo: 'minha_loja_configurada'; configId: string; gerenteId: string | null; parcial: ParcialMinhaLoja }
+  /** O tema da loja (evento da loja; vale o último, campo a campo): a paleta, o modo, os logos e a tela de entrada. `gerenteId`: quem liberou o Salvar. */
+  | { tipo: 'tema_configurado'; configId: string; gerenteId: string; parcial: ParcialTema }
   /** os QRs das mesas: um token (16 bytes, base64url) por mesa; o último evento que cita a mesa vale; `trocar` = foi "Trocar os QRs" */
   | { tipo: 'tokens_mesas_definidos'; trocaId: string; gerenteId: string | null; tokens: { mesaId: string; token: string }[] }
   /** o produto no cardápio do balcão e/ou da loja online (ausente = não mudou; o padrão é ligado) */

@@ -1,5 +1,6 @@
 import { ErroComando } from '../comanda/comandos';
 import type { Evento } from '../comanda/tipos';
+import { juntarParcial, type Parcial } from '../juntar';
 import { horaValida, horarioPadrao, type HorarioBalcao } from './horario';
 
 /** Taxa e área de entrega (a tela do print; nada é cobrado nesta etapa). */
@@ -30,7 +31,6 @@ export interface ConfigMinhaLoja {
   online: { pedidoMinimoCentavos: number; mostrarEsgotados: boolean; entrega: EntregaConfig };
 }
 
-type Parcial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: Parcial<T[K]> } : T;
 /** O que um comando de configuração traz: só os campos que mudam (objetos juntam com o anterior; listas e `null` trocam). */
 export type ParcialMinhaLoja = Parcial<ConfigMinhaLoja>;
 
@@ -54,21 +54,10 @@ export function configPadrao(): ConfigMinhaLoja {
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Junta `p` em `base`: objetos juntam campo a campo; listas, `null` e valores simples trocam. Campo `undefined` não muda nada. */
-function juntar<T>(base: T, p: unknown): T {
-  if (p === undefined) return base;
-  if (ehObjeto(p) && ehObjeto(base)) {
-    const saida: Record<string, unknown> = { ...base };
-    for (const [k, v] of Object.entries(p)) saida[k] = juntar(saida[k], v);
-    return saida as T;
-  }
-  return structuredClone(p) as T;
-}
-
 /** A configuração: o padrão com as definições parciais juntadas na ordem em que foram gravadas (a última vale). */
 export function configMinhaLoja(eventos: readonly Evento[]): ConfigMinhaLoja {
   let c = configPadrao();
-  for (const e of eventos) if (e.tipo === 'minha_loja_configurada') c = juntar(c, e.parcial);
+  for (const e of eventos) if (e.tipo === 'minha_loja_configurada') c = juntarParcial(c, e.parcial);
   return c;
 }
 

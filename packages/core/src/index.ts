@@ -28,3 +28,5 @@ export * from './minhaLoja/config';
 export * from './minhaLoja/categorias';
 export * from './minhaLoja/cardapio';
 export * from './minhaLoja/desempenho';
+export * from './tema';
+export { juntarParcial, type Parcial } from './juntar';
