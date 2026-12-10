@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  desempenhoDoBalcao, ErroComando, exigirCaixa, exigirGerente, listarCategorias, montarCardapio, montarEvento, nomeDaCategoria, pedeGerente,
+  desempenhoDoBalcao, ErroComando, exigirCaixa, exigirGerente, listarCategorias, montarCardapio, montarEvento, nomeDaCategoria, pedeGerente, pedidosNasMesas,
   produtoCardapio, renomearNaOrganizacao, SEM_CATEGORIA, tirarDaOrganizacao, validarOrganizacao, validarParcial, vendasDoPeriodo,
   type Autor, type CardapioPublico, type ConfigMinhaLoja, type Contexto, type DepartamentoListado, type DesempenhoBalcao, type Evento,
   type ParcialMinhaLoja, type Produto, type ProdutoCardapio,
@@ -247,7 +247,7 @@ export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao', 
   const nomes = new Map([...base.insumos].map(([id, i]) => [id, i.nome]));
   const regras = repo.listarRegrasLeveN(db, lojaId);
   const comFoto = produtosComFoto(db, lojaId);
-  const mostrarEsgotados = minhaLojaDaLoja(db, lojaId).online.mostrarEsgotados;
+  const mostrarEsgotados = minhaLojaDaLoja(db, lojaId).balcao.mostrarEsgotados;
   const visibilidade = visibilidadeDaLoja(db, lojaId);
   const visivel = (p: Produto) => noCardapioDoBalcao(db, lojaId, p, visibilidade);
 
@@ -318,12 +318,13 @@ export function catalogoDoDono(db: SqlDriver, lojaId: string): LinhaCatalogo[] {
 
 /**
  * Quem escaneou o cartaz e pediu: as vendas dos Relatórios (`vendasDoPeriodo`, a regra de `partilharVenda`) das comandas
- * abertas pelo QR do balcão, mais as das mesas pelo QR num card à parte. Os pedidos ainda abertos contam como pedido.
+ * abertas pelo QR do balcão, mais os lotes do QR nas mesas (de quem abriu a comanda) num card à parte. Os pedidos ainda abertos contam como pedido.
  */
 export function desempenhoBalcao(db: SqlDriver, lojaId: string, de: string, ate: string): DesempenhoBalcao {
   const comandas = comandasFechadasNoPeriodo(db, lojaId, de, ate).map((id) => eventosDaComanda(db, lojaId, id));
   const abertos = comandasAbertas(db, lojaId).filter((c) => c.qr === 'balcao' && c.abertaEm >= de && c.abertaEm < ate).map((c) => c.abertaEm);
-  return desempenhoDoBalcao(vendasDoPeriodo(comandas).vendas, abertos, de, ate);
+  const vendas = vendasDoPeriodo(comandas).vendas;
+  return desempenhoDoBalcao(vendas, abertos, de, ate, pedidosNasMesas(comandas, vendas));
 }
 
 /** Quantos pedidos do QR do balcão estão abertos agora (o "N no balcão" do menu). */

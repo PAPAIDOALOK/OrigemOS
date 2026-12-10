@@ -558,7 +558,7 @@ Limites conhecidos (aceitos, sem código):
 
 ## Minha loja
 
-Desenho: `docs/specs/2026-12-09-minha-loja-design.md`. Plano: `docs/plans/2026-12-09-minha-loja.md`. Prints: `docs/telas/minha-loja-*.png`.
+Desenho: `docs/specs/2026-12-09-minha-loja-design.md`. Plano: `docs/plans/2026-12-09-minha-loja.md`. Prints: `docs/telas/minha-loja-*.png` e `docs/telas/lado-minha-loja-*.jpg`.
 
 Quatro abas (Balcão, Loja online, Categorias e Galeria de imagens) e um app novo para o celular do cliente, `apps/cardapio`, servido pelo servidor da loja em `/cardapio/`. Nada vai para a internet nesta etapa: a Loja online fica pronta na tela, mas só liga quando o Origem estiver na internet. Sem migração: o SQLite continua na v9.
 
@@ -569,7 +569,7 @@ Modelo:
 - **Status no celular:** vem do `mudar_status_pedido` de sempre (quadro de Pedidos e leitores): `Recebido` = novo, `Em preparo`, `Pronto: retire no balcão`, e `Retirado` = comanda fechada. O celular consulta a cada 5 s.
 - **Segurança (o cliente do Wi-Fi é anônimo):** só `GET /api/cliente/cardapio`, `POST /api/cliente/pedido` e `GET /api/cliente/pedido/:id`; nunca usam a sessão nem as rotas da equipe, e as respostas não trazem custos, estoques em número, pessoas nem outras comandas. O token da mesa tem 16 bytes aleatórios (base64url), é comparado com `timingSafeEqual` e `Trocar os QRs` (gerente) invalida os impressos. O preço é sempre recalculado no caixa; o preço que o celular viu só serve para recusar se subiu. Caixa fechado recusa balcão e mesa. Há um interruptor por tipo para aceitar pedidos. CSP só `'self'`.
 - **Limites:** 5 pedidos e 60 consultas por minuto por IP, 120 pedidos por minuto no total; até 30 unidades e 40 linhas por pedido; corpo até 32 KB; textos aparados e limitados (observação até 140 letras, nome de 1 a 40).
-- **Onde guarda:** tudo em eventos que sincronizam, valendo o último: `minha_loja_configurada`, `tokens_mesas_definidos`, `cardapio_visibilidade`, `categorias_organizadas` e `foto_produto_trocada`. As fotos são arquivos em `userData/fotos/<produtoId>.jpg` (reduzidas a 800 px no lado maior, JPG) e não sincronizam nesta etapa. O Wi-Fi e o horário pedem gerente; os outros campos, operador.
+- **Onde guarda:** tudo em eventos que sincronizam, valendo o último: `minha_loja_configurada`, `tokens_mesas_definidos`, `cardapio_visibilidade`, `categorias_organizadas` e `foto_produto_trocada`. As fotos são arquivos em `userData/fotos/<produtoId>.jpg` (reduzidas a 800 px no lado maior, JPG) e não sincronizam nesta etapa. Pedem gerente: o Wi-Fi, o horário, os dois interruptores de aceitar pedidos (balcão e mesas), `Trocar os QRs`, a `Taxa e área de entrega` e apagar categoria; os outros campos (inclusive `Mostrar esgotados`), operador.
 - **Recomendação: fixar o IP do caixa no roteador** (reserva de DHCP). Se o IP mudar, os QRs impressos param de abrir; a aba Balcão guarda o último endereço impresso e avisa "O endereço do caixa mudou. Imprima o cartaz e os QRs das mesas de novo.", mas só o IP fixo evita reimprimir.
 
 Decisões de quem construiu (a ordem é a do registro da construção):
@@ -578,7 +578,7 @@ Decisões de quem construiu (a ordem é a do registro da construção):
 - Ruling T1a: um item aparece esgotado quando o combo não monta a quantidade, ou quando a baixa deixaria negativo um insumo que já tem movimento de estoque (ou a garrafa sem estoque); insumo nunca lançado nunca esgota — cost: um item com estoque real zero, mas sem nenhuma entrada lançada, aparece disponível.
 - Ruling T1b: cada item do pedido pode levar o preço que o cliente viu, para a mensagem "O preço de X mudou" citar o item certo — cost: nenhum.
 - Ruling T1c: os itens do pedido do cliente carregam os mesmos campos de escolha do lançamento (combo e sabores), porque o desenho manda os combos poderem ser pedidos — cost: nenhum.
-- Ruling T1d: o preço visto é o unitário antes da quantidade (promoção e adicionais), e o pedido só é recusado se o total recalculado passar do total visto — cost: nenhum, porque Leve N e atacado só baixam o valor e o cliente nunca paga mais do que viu.
+- Ruling T1d: o preço visto é o unitário antes da quantidade (promoção e adicionais), e o pedido só é recusado se o preço recalculado de algum item passar do visto ou se o total recalculado passar do total visto (preço mais baixo é aceito, nos dois) — cost: nenhum, porque Leve N e atacado só baixam o valor e o cliente nunca paga mais do que viu.
 - Ruling T1e: os limites do pedido também valem no banco, além do servidor — cost: nenhum.
 - Ruling T2a: o horário do balcão é conferido dentro de `receberPedidoCliente` (só no balcão); o interruptor de aceitar pedidos fica no servidor — cost: nenhum.
 - Ruling T2b: a parte fixa de um combo entra sempre, mesmo escondida, mas não pode ser escolhida; as opções (escolhas do combo e sabores) tiram inativos e escondidos, e o esgotado sai ou fica marcado conforme "Mostrar esgotados"; o pedido valida o que foi escolhido — cost: se o dono esconde um sabor que é parte fixa de um combo, ele continua entrando nesse combo.
@@ -587,11 +587,23 @@ Decisões de quem construiu (a ordem é a do registro da construção):
 - Ruling T7a: o main põe User-Agent e Referer nos pedidos aos mapas do OpenStreetMap (webRequest) e o `connect-src` não usado sai — cost: o mapa depende da regra de uso do OSM e de internet.
 - Ruling T7b: "Agrupar unidade e pacote" começa desligado e agrupa só produtos vizinhos na lista — cost: dois pacotes do mesmo produto separados por outro item não se agrupam.
 
+- Ruling F1 (revisão final): ao receber um 422 do pedido, o celular busca o cardápio de novo, refaz o preço de cada linha da sacola, tira a linha cujo produto saiu ou esgotou e mostra a mensagem do servidor mais `Sacola atualizada: confira e envie de novo`, mantendo o resto da sacola; no banco, o item só é recusado se o preço subiu (preço mais baixo é aceito, como no total) — cost: uma busca a mais do cardápio a cada recusa, e a sacola pode mudar de valor sozinha (o cliente vê o total novo antes de reenviar).
+- Ruling F2 (revisão final): o card `PEDIDOS NAS MESAS` conta por lote do QR: cada lançamento de `cliente-qr` numa comanda de mesa vendida no período, não importa quem abriu a comanda, valorizado pelas linhas finais desse lote, antes de qualquer desconto da conta — cost: o valor do card é o preço cheio dos itens do lote, então não bate com o que a mesa pagou quando houve desconto na conta; lote todo cancelado não conta.
+- Ruling F3 (revisão final): o balcão tem o próprio `Mostrar esgotados` (`balcao.mostrarEsgotados`, padrão ligado, no bloco Catálogo do balcão, operador), e é ele que manda no cardápio do celular (balcão e mesas); o da loja online (`online.mostrarEsgotados`) fica só para a loja online — cost: dois interruptores com o mesmo nome em abas diferentes.
+
 Aceito como está:
 - Dois produtos que dividem o mesmo insumo podem vender mais do que o estoque, porque a conferência de esgotado olha cada produto sozinho.
 - O agrupamento de unidade e pacote só junta vizinhos.
 - Um só campo, `enderecoImpresso`, vale para o cartaz e para as folhas das mesas: imprimir um deles marca o endereço como atualizado para os dois.
 - `loja.nome` é a constante "Origem" (título, logo e cartaz), sem campo para trocar.
+- O evento `minha_loja_configurada` é gravado a cada impressão, mesmo quando o endereço não mudou.
+- Se `relatorioPeriodo` falhar, o Desempenho do balcão engole o erro (o card fica sem números).
+- A consulta de status do celular (a cada 5 s) varre o histórico de lançamentos da loja; o custo cresce com os meses de história.
+- `validarParcial` deixa passar chaves desconhecidas para o evento permanente (só a equipe chega lá).
+- A comparação de datas ISO no desempenho erra por alguns milissegundos na borda do período.
+- `servirCardapio` repete o código de arquivos estáticos de `servirArquivo`.
+- O acompanhamento no celular mostra "Recebido" até a primeira resposta e, com 404, continua consultando por até 12 h.
+- Nomes de balcão repetidos: a comanda recebe o número, mas o rótulo em Pedidos, `Balcão · nome`, não mostra número; quem distingue é o número da cozinha.
 
 Conferências manuais que faltam (nenhuma roda em teste automático):
 - O PDF e o PNG do cartaz e das mesas, de verdade, no Electron.

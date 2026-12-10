@@ -21,6 +21,8 @@ export interface ConfigMinhaLoja {
     cartaz: { titulo: string; subtitulo: string };
     wifi: { rede: string; senha: string } | null;
     aceitarPedidos: boolean;
+    /** o cardápio do celular (balcão e mesas) mostra o produto esgotado, marcado (padrão ligado) */
+    mostrarEsgotados: boolean;
   };
   mesas: { aceitarPedidos: boolean };
   enderecoImpresso: string;
@@ -36,7 +38,7 @@ export function configPadrao(): ConfigMinhaLoja {
   return {
     balcao: {
       horario: horarioPadrao(), cartaz: { titulo: 'Peça pelo celular', subtitulo: 'Aponte a câmera e peça aqui no balcão' },
-      wifi: null, aceitarPedidos: true,
+      wifi: null, aceitarPedidos: true, mostrarEsgotados: true,
     },
     mesas: { aceitarPedidos: true },
     enderecoImpresso: '',
@@ -107,6 +109,7 @@ export function validarParcial(p: ParcialMinhaLoja): ParcialMinhaLoja {
     b.wifi = { rede, senha };
   }
   if (b?.aceitarPedidos !== undefined) booleano(b.aceitarPedidos);
+  if (b?.mostrarEsgotados !== undefined) booleano(b.mostrarEsgotados);
   if (b?.horario) {
     for (const d of Object.values(b.horario)) {
       if (d === undefined) continue;

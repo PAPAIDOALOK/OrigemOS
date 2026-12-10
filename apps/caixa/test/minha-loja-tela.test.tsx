@@ -281,6 +281,18 @@ describe('catálogo do balcão', () => {
     expect(screen.queryByText('Cerveja')).toBeNull();
     expect(screen.getByText('Batata Frita')).toBeTruthy();
   });
+
+  it('Mostrar esgotados do balcão grava só o campo do balcão', async () => {
+    const api = instalar();
+    const user = userEvent.setup();
+    await abrir();
+    const chave = await screen.findByRole('switch', { name: 'Mostrar esgotados' });
+    expect(chave.getAttribute('aria-checked')).toBe('true');
+    await user.click(chave);
+    await waitFor(() => expect(api.configurarMinhaLoja).toHaveBeenCalledTimes(1));
+    expect(api.configurarMinhaLoja.mock.calls[0]![0].parcial).toEqual({ balcao: { mostrarEsgotados: false } });
+    expect(screen.getByRole('switch', { name: 'Mostrar esgotados' }).getAttribute('aria-checked')).toBe('false');
+  });
 });
 
 describe('Ativar loja online', () => {

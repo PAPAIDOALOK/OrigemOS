@@ -257,8 +257,16 @@ describe('cardapioPublico', () => {
     repo.inserirMovimentos(db, [{ id: 'zera', lojaId: 'L1', insumoId: 'cerveja', parte: 'principal', quantidade: -4242, tipo: 'perda', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 't', aparelho: 'c', criadoEm: AGORA }]);
     expect(lista().find((p) => p.id === 'p-cerveja')?.esgotado).toBe(true);
     expect(lista().find((p) => p.id === 'p-batata')?.esgotado).toBe(false);
-    configurarMinhaLoja(db, { configId: 'e', parcial: { online: { mostrarEsgotados: false } } }, caixa, ctx());
+    configurarMinhaLoja(db, { configId: 'e', parcial: { balcao: { mostrarEsgotados: false } } }, caixa, ctx());
     expect(lista().map((p) => p.id)).toEqual(['p-batata']);
+  });
+
+  it('o cardápio do celular segue o "Mostrar esgotados" do balcão, não o do online', () => {
+    repo.inserirMovimentos(db, [{ id: 'zera2', lojaId: 'L1', insumoId: 'cerveja', parte: 'principal', quantidade: -4242, tipo: 'perda', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 't', aparelho: 'c', criadoEm: AGORA }]);
+    configurarMinhaLoja(db, { configId: 'b', parcial: { balcao: { mostrarEsgotados: false }, online: { mostrarEsgotados: true } } }, caixa, ctx());
+    expect(lista().map((p) => p.id)).toEqual(['p-batata']);
+    configurarMinhaLoja(db, { configId: 'c', parcial: { balcao: { mostrarEsgotados: true }, online: { mostrarEsgotados: false } } }, caixa, ctx());
+    expect(lista().find((p) => p.id === 'p-cerveja')?.esgotado).toBe(true);
   });
 
   it('combo: os produtos de dentro vêm em `componentes` quando o cardápio não os lista', () => {
@@ -310,7 +318,7 @@ describe('combinação e combo no cardápio', () => {
     expect(meioNoCardapio().esgotado).toBe(false); // s1 e s2 bastam para duas partes
     zerar('s2');
     expect(meioNoCardapio().esgotado).toBe(true); // só o s1 sobrou
-    configurarMinhaLoja(db, { configId: 'e', parcial: { online: { mostrarEsgotados: false } } }, caixa, ctx());
+    configurarMinhaLoja(db, { configId: 'e', parcial: { balcao: { mostrarEsgotados: false } } }, caixa, ctx());
     expect(ids()).toContain('s1');
     expect(ids()).not.toContain('s2');
     expect(ids()).not.toContain('s3');
@@ -434,5 +442,19 @@ describe('desempenhoBalcao', () => {
     expect(d.porDia).toEqual([{ dia: '2026-12-09', pedidos: 2, centavos: 3000 }]);
     // outro período: nada
     expect(desempenhoBalcao(db, 'L1', '2026-12-01T03:00:00.000Z', '2026-12-02T03:00:00.000Z')).toMatchObject({ pedidos: 0, retirados: 0, ticketCentavos: null, mesas: { pedidos: 0, centavos: 0 } });
+  });
+
+  it('mesas contam o lote do QR, mesmo na comanda que o garçom abriu; lote do garçom na comanda do QR não conta', () => {
+    // m5: o garçom abre e lança 1 cerveja; o cliente pede 1 batata pelo QR (3000)
+    exec({ tipo: 'abrir', comandaId: 'c-m5', mesaId: 'm5', cartao: null });
+    exec({ tipo: 'lancar', comandaId: 'c-m5', loteId: 'lote-gar', itens: [{ id: 'i-gar', produtoId: 'p-cerveja', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }] });
+    const qr5 = receber(pedido({ nome: undefined, itens: [{ produtoId: 'p-batata', quantidade: 1 }], totalVistoCentavos: 3000 }), { tipo: 'mesa', mesaId: 'm5' });
+    expect(qr5.comandaId).toBe('c-m5');
+    retirar('c-m5', 3800, 'pg5');
+    // m4: o QR abre com 1 cerveja (800); o garçom lança 1 batata (3000) que não conta
+    const qr4 = receber(pedido({ nome: undefined, itens: [{ produtoId: 'p-cerveja', quantidade: 1 }], totalVistoCentavos: 800 }), { tipo: 'mesa', mesaId: 'm4' });
+    exec({ tipo: 'lancar', comandaId: qr4.comandaId, loteId: 'lote-gar4', itens: [{ id: 'i-gar4', produtoId: 'p-batata', quantidade: 1, escolhas: {}, observacao: '', escolhasCombo: null }] });
+    retirar(qr4.comandaId, 3800, 'pg4');
+    expect(desempenhoBalcao(db, 'L1', de, ate).mesas).toEqual({ pedidos: 2, centavos: 3000 + 800 });
   });
 });

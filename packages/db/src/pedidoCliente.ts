@@ -231,9 +231,9 @@ export function receberPedidoCliente(
 
     // o preço do celular nunca vale: o que o caixa cobra agora tem de ser o que o cliente viu (senão desfaz tudo)
     // `precoVisto` é o preço de uma unidade como o cardápio mostra (promoção valendo e acréscimos, sem Leve N, atacado nem
-    // desconto): só difere se o preço mudou. O total só recusa se ficou MAIOR que o visto (mais barato, o cliente aceita).
+    // desconto): só recusa se o preço subiu. O total também só recusa se ficou MAIOR que o visto (mais barato, o cliente aceita).
     const mudou = p.itens.findIndex((i, k) => i.precoVistoCentavos !== undefined
-      && precoSemRegras(lote.itens[k]!) !== i.precoVistoCentavos * i.quantidade);
+      && precoSemRegras(lote.itens[k]!) > i.precoVistoCentavos * i.quantidade);
     const total = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos).totalCentavos - antes;
     if (mudou >= 0 || total > p.totalVistoCentavos) {
       throw new ErroComando(`O preço de ${produtos.get(p.itens[Math.max(mudou, 0)]!.produtoId)!.nome} mudou: confira a sacola`);

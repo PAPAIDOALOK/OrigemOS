@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  balcaoAberto, configMinhaLoja, desempenhoDoBalcao, horarioPadrao, listarCategorias, montarCardapio, pedeGerente, produtoCardapio,
+  balcaoAberto, configMinhaLoja, desempenhoDoBalcao, horarioPadrao, listarCategorias, montarCardapio, pedeGerente, pedidosNasMesas, produtoCardapio,
   produtoDoCardapio, validarParcial,
   type Evento, type HorarioBalcao, type Produto, type VendaRelatorio,
 } from '../src';
@@ -72,6 +72,7 @@ describe('configMinhaLoja', () => {
     expect(c.balcao.wifi).toBeNull();
     expect(c.balcao.horario[0]).toMatchObject({ modo: 'dia_todo' });
     expect(c.online.mostrarEsgotados).toBe(true);
+    expect(c.balcao.mostrarEsgotados).toBe(true);
   });
 
   it('junta duas definições parciais em ordem; a última vale', () => {
@@ -100,6 +101,7 @@ describe('configMinhaLoja', () => {
     expect(pedeGerente({ mesas: { aceitarPedidos: false } })).toBe(true);
     expect(pedeGerente({ online: { entrega: { raioKm: 3 } } })).toBe(true);
     expect(pedeGerente({ balcao: { cartaz: { titulo: 'x' } }, online: { mostrarEsgotados: false, pedidoMinimoCentavos: 100 }, lojaOnlineLigada: true })).toBe(false);
+    expect(pedeGerente({ balcao: { mostrarEsgotados: false } })).toBe(false);
   });
 
   it('validarParcial apara textos e recusa o que não faz sentido', () => {
@@ -154,7 +156,7 @@ describe('desempenhoDoBalcao', () => {
     const d = desempenhoDoBalcao([
       venda('balcao', '2026-12-08T15:00:00Z', 3000), venda('balcao', '2026-12-08T16:00:00Z', 2000),
       venda('mesa', '2026-12-09T15:00:00Z', 5000), venda(undefined, '2026-12-09T15:00:00Z', 9999),
-    ], ['2026-12-09T14:00:00Z', '2026-12-20T14:00:00Z'], de, ate);
+    ], ['2026-12-09T14:00:00Z', '2026-12-20T14:00:00Z'], de, ate, { pedidos: 1, centavos: 5000 });
     expect(d).toMatchObject({ pedidos: 3, retirados: 2, faturamentoCentavos: 5000, ticketCentavos: 2500, mesas: { pedidos: 1, centavos: 5000 } });
     expect(d.porDia).toEqual([
       { dia: '2026-12-08', pedidos: 2, centavos: 5000 }, { dia: '2026-12-09', pedidos: 1, centavos: 0 }, { dia: '2026-12-10', pedidos: 0, centavos: 0 },
@@ -200,5 +202,30 @@ describe('ProdutoCardapio', () => {
     expect(a.escolhas).toBeNull();
     const c = montarCardapio([a, b], { departamentos: [{ nome: 'Comida', categorias: ['Pizzas', 'Vazia'] }], vazias: ['Vazia'] });
     expect(c.map((d) => [d.nome, d.categorias.map((x) => x.nome)])).toEqual([['Comida', ['Pizzas']], ['Outros departamentos', ['Bar']]]);
+  });
+});
+
+describe('pedidosNasMesas', () => {
+  const lote = (comandaId: string, pessoaId: string, loteId: string, ids: string[]) => ({
+    tipo: 'itens_lancados', comandaId, pessoaId, loteId, itens: ids.map((id) => ({ id })),
+  }) as unknown as Evento;
+  const vendaMesa = (comandaId: string, itens: [string, number][], tipo: VendaRelatorio['tipo'] = 'mesa'): VendaRelatorio => ({
+    ...venda(undefined, '2026-12-09T15:00:00Z', 0), comandaId, tipo,
+    itens: itens.map(([itemId, bruto]) => ({ itemId, produtoId: 'p', lancadoPor: 'x', lancadoEm: '', quantidade: 1, unidades: 1, brutoCentavos: bruto, descontoCentavos: 0, vendidoCentavos: bruto - 100 })),
+  });
+
+  it('o lote do QR numa mesa que o garçom abriu conta, pelas linhas dele (antes do desconto da conta)', () => {
+    const eventos = [[lote('c1', 'garcom', 'l0', ['a']), lote('c1', 'cliente-qr', 'l1', ['b', 'c'])]];
+    expect(pedidosNasMesas(eventos, [vendaMesa('c1', [['a', 1000], ['b', 2000], ['c', 500]])])).toEqual({ pedidos: 1, centavos: 2500 });
+  });
+
+  it('os lotes do garçom numa comanda que o QR abriu não contam; balcão e lote todo cancelado também não', () => {
+    const eventos = [
+      [lote('c1', 'garcom', 'l1', ['a']), lote('c1', 'garcom', 'l2', ['b'])],
+      [lote('c2', 'cliente-qr', 'l3', ['x'])],
+      [lote('c3', 'cliente-qr', 'l4', ['z'])],
+    ];
+    expect(pedidosNasMesas(eventos, [vendaMesa('c1', [['a', 1000], ['b', 1000]]), vendaMesa('c2', [['x', 900]], 'balcao'), vendaMesa('c3', [])]))
+      .toEqual({ pedidos: 0, centavos: 0 });
   });
 });

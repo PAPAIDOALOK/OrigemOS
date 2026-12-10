@@ -427,10 +427,17 @@ describe('correções: preço visto sem regras de quantidade e limites', () => {
     nadaGravado();
   });
 
+  it('preço por item: o que desceu desde que o cliente viu é aceito, o que subiu é recusado', () => {
+    lata();
+    expect(receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 1200 }], totalVistoCentavos: 1200 })).jaExecutado).toBe(false);
+    expect(erro(() => receber(pedido({ pedidoId: 'ped-outro', itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 900 }], totalVistoCentavos: 1200 }))))
+      .toBe('O preço de Lata mudou: confira a sacola');
+  });
+
   it('promoção que mudou: recusa e cita o item', () => {
     repo.salvarProduto(db, produto({ id: 'p-lata', nome: 'Lata', precoCentavos: 1000, ficha: { fixos: [], grupos: [] },
       promocao: { precoCentavos: 600, inicio: '2026-12-01T00:00:00Z', fim: '2026-12-31T00:00:00Z' } }));
-    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 700 }], totalVistoCentavos: 700 }))))
+    expect(erro(() => receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 500 }], totalVistoCentavos: 700 }))))
       .toBe('O preço de Lata mudou: confira a sacola');
     nadaGravado();
     expect(receber(pedido({ itens: [{ produtoId: 'p-lata', quantidade: 1, precoVistoCentavos: 600 }], totalVistoCentavos: 600 })).jaExecutado).toBe(false);

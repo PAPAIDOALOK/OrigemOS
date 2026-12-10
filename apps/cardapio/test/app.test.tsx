@@ -149,13 +149,45 @@ describe('cardápio no celular', () => {
     expect(chamadas.find((c) => c.metodo === 'POST')!.corpo.nome).toBeUndefined();
   });
 
-  it('o erro 422 mostra a mensagem e mantém a sacola', async () => {
-    const { user } = await abrir({ pedido: () => json(422, { erro: 'O preço de Coca-Cola mudou: confira a sacola' }) });
+  it('o erro 422 busca o cardápio de novo, refaz os preços, tira o esgotado e o segundo envio leva o preço novo', async () => {
+    const colaNova = { ...cola, promocao: null, precoCentavos: 900 };
+    const batataEsgotada = { ...batata, esgotado: true };
+    const novo: RespostaCardapio = {
+      ...cardapio,
+      cardapio: { ...cardapio.cardapio, departamentos: [
+        { nome: 'Bebidas', categorias: [{ nome: 'Refrigerantes', produtos: [colaNova, guarana] }] },
+        { nome: 'Comidas', categorias: [{ nome: 'Porções', produtos: [batataEsgotada] }] },
+      ] },
+    };
+    let cardapios = 0;
+    let envios = 0;
+    const chamadas: any[] = [];
+    const buscar = vi.fn(async (url: string, init?: RequestInit) => {
+      const caminho = new URL(url, 'http://loja').pathname;
+      if (caminho === '/api/cliente/cardapio') return json(200, cardapios++ === 0 ? cardapio : novo);
+      if (caminho === '/api/cliente/pedido') {
+        chamadas.push(JSON.parse(String(init!.body)));
+        return envios++ === 0 ? json(422, { erro: 'O preço de Coca-Cola mudou: confira a sacola' }) : json(200, { pedidoId: 'x', numero: 7 });
+      }
+      return json(200, { numero: 7, status: 'recebido', itens: [] });
+    });
+    const user = userEvent.setup();
+    render(<App buscar={buscar} token={null} />);
+    await screen.findByRole('heading', { level: 1 });
     await user.click(screen.getByRole('button', { name: 'Adicionar Coca-Cola' }));
+    await user.click(screen.getByRole('button', { name: 'Adicionar Batata frita' }));
     await user.type(screen.getByLabelText('Seu nome'), 'Ana');
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('O preço de Coca-Cola mudou: confira a sacola');
+    expect((await screen.findByRole('alert')).textContent).toBe('O preço de Coca-Cola mudou: confira a sacola. Sacola atualizada: confira e envie de novo');
     expect(screen.getByText('1x Coca-Cola')).toBeTruthy();
+    expect(screen.queryByText('1x Batata frita')).toBeNull();
+    expect(screen.getAllByText('R$ 9,00').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Enviar pedido' }));
+    await screen.findByText('Pedido 7 recebido');
+    expect(chamadas[0].itens.map((i: any) => i.precoVistoCentavos)).toEqual([600, 2000]);
+    expect(chamadas[1].itens).toHaveLength(1);
+    expect(chamadas[1].itens[0].precoVistoCentavos).toBe(900);
+    expect(chamadas[1].totalVistoCentavos).toBe(900);
   });
 
   it('depois de enviar no balcão consulta o status a cada 5 s até Retirado e lembra o pedido por 12 h', async () => {

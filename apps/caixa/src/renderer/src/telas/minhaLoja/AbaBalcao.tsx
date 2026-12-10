@@ -90,7 +90,7 @@ export function AbaBalcao({ dados, recarregar }: { dados: MinhaLojaDados; recarr
 
       <QrMesas dados={dados} imprimir={cartaz.imprimirMesas} ocupado={cartaz.ocupado} aoMudar={recarregar} />
       <DesempenhoBalcao />
-      <CatalogoBalcao />
+      <CatalogoBalcao mostrarEsgotados={dados.config.balcao.mostrarEsgotados} />
 
       {janela === 'horario' && <HorarioBalcao config={dados.config} aoSalvar={salvou} aoFechar={() => setJanela(null)} />}
       {janela === 'personalizar' && <Personalizar config={dados.config} aoSalvar={salvou} aoFechar={() => setJanela(null)} />}

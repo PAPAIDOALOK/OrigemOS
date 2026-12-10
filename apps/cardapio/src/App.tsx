@@ -11,6 +11,24 @@ const semAcento = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '
 /** O produto como a sequência de escolhas precisa, com o preço de balcão (a promoção só vale para o item, não para um sabor). */
 const paraEscolhas = (p: ProdutoCardapio): Produto => ({ ...produtoDoCardapio(p), precoCentavos: p.precoCentavos });
 
+/** o preço de uma unidade como o cardápio mostra: promoção valendo e acréscimos, sem Leve N nem atacado */
+function unitarioCom(p: ProdutoCardapio, item: ItemLancadoEntrada, porId: Map<string, Produto>): number {
+  const base = { ...paraEscolhas(p), precoCentavos: p.promocao?.precoCentavos ?? p.precoCentavos };
+  const partes = base.ficha.combinacao?.partes ?? 0;
+  const r = retratoDe(base, item.escolhas, item.escolhasCombo ?? null, porId, '', item.sabores ? item.sabores.slice(0, partes) : null);
+  return (r.precosBasePorUnidadeCentavos?.[0] ?? r.precoBaseCentavos) + r.acrescimoCentavos + (r.acrescimosPorUnidadeCentavos?.[0] ?? 0);
+}
+
+/** o cardápio novo aplicado à sacola: preço de cada linha refeito; some a linha cujo produto saiu ou esgotou */
+function sacolaAtualizada(sacola: LinhaSacola[], d: RespostaCardapio): LinhaSacola[] {
+  const lista = d.cardapio.departamentos.flatMap((x) => x.categorias.flatMap((c) => c.produtos));
+  const porId = new Map<string, Produto>([...lista, ...d.cardapio.componentes].map((p) => [p.id, paraEscolhas(p)]));
+  return sacola.flatMap((l) => {
+    const p = lista.find((x) => x.id === l.item.produtoId);
+    return p && !p.esgotado ? [{ ...l, unitCentavos: unitarioCom(p, l.item, porId) }] : [];
+  });
+}
+
 function Cartao({ p, todos, podePedir, aoAdicionar }: {
   p: ProdutoCardapio; todos: Produto[]; podePedir: boolean; aoAdicionar: (p: ProdutoCardapio) => void;
 }) {
@@ -103,10 +121,7 @@ export function App({ buscar, token }: { buscar?: Buscar; token?: string | null 
 
   /** o preço de uma unidade como o cardápio mostra: promoção valendo e acréscimos, sem Leve N nem atacado */
   function unitario(p: ProdutoCardapio, item: ItemLancadoEntrada): number {
-    const base = { ...paraEscolhas(p), precoCentavos: p.promocao?.precoCentavos ?? p.precoCentavos };
-    const partes = base.ficha.combinacao?.partes ?? 0;
-    const r = retratoDe(base, item.escolhas, item.escolhasCombo ?? null, porId, '', item.sabores ? item.sabores.slice(0, partes) : null);
-    return (r.precosBasePorUnidadeCentavos?.[0] ?? r.precoBaseCentavos) + r.acrescimoCentavos + (r.acrescimosPorUnidadeCentavos?.[0] ?? 0);
+    return unitarioCom(p, item, porId);
   }
 
   function detalheDe(p: ProdutoCardapio, i: ItemLancadoEntrada): string {
@@ -161,7 +176,17 @@ export function App({ buscar, token }: { buscar?: Buscar; token?: string | null 
         setLembrado(p);
       } else setMesaEnviada(true);
     } catch (e) {
-      setErroEnvio(e instanceof ErroApi || e instanceof Error ? e.message : 'Não foi possível enviar o pedido');
+      let msg = e instanceof ErroApi || e instanceof Error ? e.message : 'Não foi possível enviar o pedido';
+      if (e instanceof ErroApi && e.status === 422) {
+        // o cardápio mudou desde que a página abriu: busca de novo, refaz os preços e tira o que acabou
+        try {
+          const novo = await api.cardapio();
+          setDados(novo);
+          setSacola((atual) => sacolaAtualizada(atual, novo));
+          msg = `${msg}. Sacola atualizada: confira e envie de novo`;
+        } catch { /* sem rede: fica a mensagem do servidor */ }
+      }
+      setErroEnvio(msg);
     } finally {
       setEnviando(false);
     }

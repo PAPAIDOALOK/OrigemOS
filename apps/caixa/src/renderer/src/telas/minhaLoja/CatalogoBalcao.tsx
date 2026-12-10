@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalize } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { ItemCatalogoBalcao } from '../../../../shared/api';
@@ -26,22 +26,41 @@ export function marcarGrupos(itens: ItemCatalogoBalcao[], agrupar: boolean): { i
 }
 
 /** O catálogo do balcão: o mesmo da loja online, gravando a visibilidade do balcão. */
-export const CatalogoBalcao = () => <CatalogoDaLoja modo="balcao" />;
+export const CatalogoBalcao = ({ mostrarEsgotados = true }: { mostrarEsgotados?: boolean }) => (
+  <CatalogoDaLoja modo="balcao" mostrarEsgotados={mostrarEsgotados} />
+);
 
 /**
  * O catálogo da loja: os produtos ativos, com a busca (nome ou código de barras) e o filtro de categoria. O interruptor
- * grava a visibilidade do balcão ("no cardápio", padrão ligado, com `Mostrar esgotados`) ou da loja online ("no ar", sem
+ * grava a visibilidade do balcão ("no cardápio", padrão ligado, com `Mostrar esgotados`, que é a configuração do cardápio do celular) ou da loja online ("no ar", sem
  * mexer no balcão, com `Agrupar unidade e pacote` e `Criar promoção`). O produto por peso nunca vai ao cardápio. A foto
  * vem da Galeria de imagens (sem foto, a inicial).
  */
-export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'online'; aoCriarPromocao?: () => void }) {
+export function CatalogoDaLoja({ modo, aoCriarPromocao, mostrarEsgotados = true }: {
+  modo: 'balcao' | 'online'; aoCriarPromocao?: () => void; mostrarEsgotados?: boolean;
+}) {
   const online = modo === 'online';
   const [agrupar, setAgrupar] = useState(false);
   const [itens, setItens] = useState<ItemCatalogoBalcao[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState(TODAS);
-  const [esgotados, setEsgotados] = useState(true);
+  const [esgotados, setEsgotados] = useState(mostrarEsgotados);
+  useEffect(() => { setEsgotados(mostrarEsgotados); }, [mostrarEsgotados]);
+  const esgotadosId = useRef(crypto.randomUUID());
+
+  async function gravarEsgotados(valor: boolean) {
+    setEsgotados(valor);
+    try {
+      await window.api.configurarMinhaLoja({ configId: esgotadosId.current, parcial: { balcao: { mostrarEsgotados: valor } } });
+      setErro(null);
+    } catch (e) {
+      setEsgotados(!valor);
+      setErro(msgErro(e));
+    } finally {
+      esgotadosId.current = crypto.randomUUID();
+    }
+  }
 
   const carregar = useCallback(async () => {
     try {
@@ -105,7 +124,7 @@ export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'on
             <button type="button" className="primario mloja-criar-promocao" onClick={aoCriarPromocao}><Traco d={ICONE_PROMOCAO} />Criar promoção</button>
           </>
         ) : (
-          <button type="button" role="switch" aria-checked={esgotados} className={`mloja-chip${esgotados ? ' ativa' : ''}`} onClick={() => setEsgotados((v) => !v)}>
+          <button type="button" role="switch" aria-checked={esgotados} className={`mloja-chip${esgotados ? ' ativa' : ''}`} onClick={() => void gravarEsgotados(!esgotados)}>
             <Traco d={TRACOS.filtro} />Mostrar esgotados
           </button>
         )}
