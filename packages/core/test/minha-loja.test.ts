@@ -108,6 +108,17 @@ describe('configMinhaLoja', () => {
     expect(() => validarParcial({ online: { pedidoMinimoCentavos: -1 } })).toThrow('Confira os dados da loja');
     expect(() => validarParcial({ balcao: { wifi: { rede: '', senha: 'x' } } })).toThrow('Confira os dados da loja');
   });
+
+  it('a entrega: faixas, fixa + km, raio e pino (o pino fora do mapa é recusado, null tira o pino)', () => {
+    const ok = validarParcial({ online: { entrega: { modo: 'fixa_km', fixaCentavos: 500, porKmCentavos: 100, raioKm: 3.5, pino: { lat: -23.5, lng: -46.6 }, faixas: [{ ateKm: 2, taxaCentavos: 300 }] } } });
+    expect(ok.online?.entrega?.pino).toEqual({ lat: -23.5, lng: -46.6 });
+    expect(validarParcial({ online: { entrega: { pino: null } } }).online?.entrega?.pino).toBeNull();
+    expect(() => validarParcial({ online: { entrega: { pino: { lat: 95, lng: 0 } } } })).toThrow('Confira os dados da loja');
+    expect(() => validarParcial({ online: { entrega: { pino: { lat: 'x', lng: 0 } as never } } })).toThrow('Confira os dados da loja');
+    expect(() => validarParcial({ online: { entrega: { raioKm: 0 } } })).toThrow('Confira os dados da loja');
+    const c = configMinhaLoja([ev({ online: { entrega: { modo: 'fixa_km', raioKm: 4, taxaDefinida: true } } }, 1)]);
+    expect(c.online.entrega).toMatchObject({ modo: 'fixa_km', raioKm: 4, taxaDefinida: true, faixas: [], pino: null });
+  });
 });
 
 describe('listarCategorias', () => {

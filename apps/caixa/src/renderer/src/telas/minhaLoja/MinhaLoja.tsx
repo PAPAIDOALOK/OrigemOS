@@ -6,6 +6,8 @@ import { Traco, useRecarregar } from '../financeiro/pecas';
 import { AbaBalcao } from './AbaBalcao';
 import { AbaCategorias } from './AbaCategorias';
 import { AbaGaleria } from './AbaGaleria';
+import { AbaLojaOnline } from './AbaLojaOnline';
+import { TaxaEArea } from './TaxaEArea';
 import { Aviso, Interruptor } from './pecas';
 import '../telas.css';
 import '../relatorios/relatorios.css';
@@ -26,10 +28,11 @@ const ICONE_ABA: Record<Aba, string> = {
 /**
  * Minha loja (print `Minha Loja.PNG`, na paleta do Origem): as pílulas Balcão · Loja online · Categorias · Galeria de
  * imagens e o interruptor `Ativar loja online` no canto. O interruptor abre o aviso e a escolha fica gravada; a aba Loja
- * online só aparece ligado. Abas prontas: Balcão, Categorias e Galeria de imagens; a Loja online entra na próxima etapa.
+ * online só aparece ligado (e ainda não vai ao ar). Taxa e área de entrega abre como página, sem as pílulas.
  */
-export function MinhaLoja() {
+export function MinhaLoja({ aoAbrirModulo = () => {} }: { aoAbrirModulo?: (id: 'equipe' | 'promocoes') => void }) {
   const [aba, setAba] = useState<Aba>('Balcão');
+  const [taxa, setTaxa] = useState(false);
   const [dados, setDados] = useState<MinhaLojaDados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [avisando, setAvisando] = useState(false);
@@ -50,13 +53,22 @@ export function MinhaLoja() {
     try {
       await window.api.configurarMinhaLoja({ configId: configId.current, parcial: { lojaOnlineLigada: valor } });
       configId.current = crypto.randomUUID();
-      if (!valor && aba === 'Loja online') setAba('Balcão');
+      if (!valor && aba === 'Loja online') { setAba('Balcão'); setTaxa(false); }
       await recarregar();
     } catch (e) {
       setErro(msgErro(e));
     }
   }
   const abas = ABAS.filter((a) => a !== 'Loja online' || ligada);
+
+  // Taxa e área de entrega é uma página inteira (sem as pílulas), como no print; o "‹" do topo e o Voltar saem dela
+  if (taxa && dados) {
+    return (
+      <div className="tela relatorios minha-loja">
+        <TaxaEArea config={dados.config} aoVoltar={() => setTaxa(false)} aoSalvar={recarregar} />
+      </div>
+    );
+  }
 
   return (
     <div className="tela relatorios minha-loja">
@@ -80,12 +92,7 @@ export function MinhaLoja() {
         : aba === 'Balcão' ? <AbaBalcao dados={dados} recarregar={recarregar} />
         : aba === 'Categorias' ? <AbaCategorias />
         : aba === 'Galeria de imagens' ? <AbaGaleria />
-        : (
-          <section className="em-construcao" aria-label={aba}>
-            <h2>{aba}</h2>
-            <p>Esta aba está sendo construída. Em breve ela aparece aqui.</p>
-          </section>
-        )}
+        : <AbaLojaOnline dados={dados} recarregar={recarregar} aoAbrirTaxa={() => setTaxa(true)} aoAbrirModulo={aoAbrirModulo} />}
       {avisando && (
         <Aviso titulo="Ativar loja online" botao="Entendi" aoFechar={() => { setAvisando(false); void gravarLigada(true); }}>{MSG_LOJA_ONLINE}</Aviso>
       )}

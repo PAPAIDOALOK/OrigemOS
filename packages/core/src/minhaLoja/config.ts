@@ -129,6 +129,10 @@ export function validarParcial(p: ParcialMinhaLoja): ParcialMinhaLoja {
     if (e.faixas !== undefined) {
       if (!Array.isArray(e.faixas) || e.faixas.some((f) => typeof f?.ateKm !== 'number' || !(f.ateKm > 0) || inteiro(f.taxaCentavos) < 0)) throw new ErroComando(MSG);
     }
+    if (e.pino !== undefined && e.pino !== null) {
+      const { lat, lng } = e.pino as { lat?: unknown; lng?: unknown };
+      if (typeof lat !== 'number' || typeof lng !== 'number' || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) throw new ErroComando(MSG);
+    }
     for (const k of ['mostrarNaLojaOnline', 'taxaDefinida'] as const) if (e[k] !== undefined) booleano(e[k]);
   }
   return c;

@@ -18,12 +18,8 @@ const notaDoPeriodo = (p: PeriodoEscolhido): string => {
   return nome.startsWith('Últimos') ? `nos ${nome.toLowerCase()}` : nome;
 };
 
-/**
- * Desempenho do balcão ("quem escaneou o cartaz e pediu"): o seletor de período dos Relatórios (padrão Últimos 7 dias),
- * os cards (PEDIDOS, FATURAMENTO, TICKET MÉDIO e PEDIDOS NAS MESAS), as barras por dia e o rodapé do print.
- */
-export function DesempenhoBalcao() {
-  const [escolhido, setEscolhido] = useState<PeriodoEscolhido>(PERIODO_PADRAO_BALCAO);
+/** O período do relatório (datas resolvidas no dia da loja) para o `SeletorPeriodo`; null enquanto carrega. */
+export function usePeriodoDoRelatorio(escolhido: PeriodoEscolhido): PeriodoRelatorio | null {
   const [periodo, setPeriodo] = useState<PeriodoRelatorio | null>(null);
   const chave = JSON.stringify(escolhido);
   useEffect(() => {
@@ -33,6 +29,16 @@ export function DesempenhoBalcao() {
       .then((p) => { if (vivo) setPeriodo(p); }, () => {});
     return () => { vivo = false; };
   }, [chave]);
+  return periodo;
+}
+
+/**
+ * Desempenho do balcão ("quem escaneou o cartaz e pediu"): o seletor de período dos Relatórios (padrão Últimos 7 dias),
+ * os cards (PEDIDOS, FATURAMENTO, TICKET MÉDIO e PEDIDOS NAS MESAS), as barras por dia e o rodapé do print.
+ */
+export function DesempenhoBalcao() {
+  const [escolhido, setEscolhido] = useState<PeriodoEscolhido>(PERIODO_PADRAO_BALCAO);
+  const periodo = usePeriodoDoRelatorio(escolhido);
   const { dados, erro } = useRelatorio((p) => window.api.desempenhoBalcao(p), escolhido);
   const maximo = Math.max(1, ...(dados?.porDia.map((d) => d.pedidos) ?? []));
   const passo = dados && dados.porDia.length > 14 ? Math.ceil(dados.porDia.length / 7) : 1;

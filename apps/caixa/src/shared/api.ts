@@ -243,6 +243,8 @@ export interface ApiCaixa {
   devedores(): Promise<{ clienteId: string; devidoCentavos: number }[]>;
   /** ViaCEP, 5 s de limite; só o CEP vai na consulta */
   buscarCep(cep: string): Promise<Endereco>;
+  /** o endereço (ou CEP) da loja como ponto no mapa (ViaCEP + Nominatim); null se não achou */
+  localizarEndereco(texto: string): Promise<{ lat: number; lng: number; rotulo: string } | null>;
   /** abre o WhatsApp Web/app do navegador padrão com a cobrança pronta; nada é enviado sozinho */
   abrirWhatsApp(clienteId: string): Promise<void>;
   /** põe o comprovante do fiado do cliente na fila do papel do caixa */
@@ -417,7 +419,7 @@ export const NOMES_API = [
   'revogarAparelho', 'enderecoServidor', 'filaImpressao', 'reimprimir', 'marcarVisto', 'abrirGaveta', 'listarPessoas',
   'salvarPessoa', 'listarMesas', 'salvarMesa', 'listarImpressoras', 'salvarImpressora', 'removerImpressora', 'imprimirTeste',
   'categoriasCozinha', 'definirCategoriasCozinha', 'lerConfigLoja', 'salvarConfigLoja', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
-  'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'abrirWhatsApp', 'imprimirComprovanteFiado',
+  'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'localizarEndereco', 'abrirWhatsApp', 'imprimirComprovanteFiado',
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',

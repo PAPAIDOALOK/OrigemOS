@@ -264,7 +264,7 @@ function Casca() {
                   aoAbrirMetricas={() => abrir('estoque', undefined, undefined, 'Métricas')} />
               )
               : tela === 'Relatórios' ? <Relatorios />
-              : tela === 'Minha loja' ? <MinhaLoja />
+              : tela === 'Minha loja' ? <MinhaLoja aoAbrirModulo={(id) => abrir(id)} />
               : tela === 'Promoções' ? <Promocoes />
               : tela === 'Pedidos & Delivery' ? <Pedidos />
               : <Fornecedores />)}

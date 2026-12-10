@@ -10,12 +10,25 @@ import { QuadroFoto } from './useFoto';
 export const MSG_POR_PESO = 'Vendido por peso: só no caixa';
 const TODAS = '';
 
+export const MSG_SEM_PRODUTO_ONLINE = 'Nenhum produto nessa categoria.';
+const ICONE_CAIXA = 'M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8';
+const ICONE_PROMOCAO = 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM9 9h.01M15 15h.01M15 9l-6 6';
+
+/** "Batata (1kg)" e "Batata (caixa)" têm a mesma base: "Batata". */
+const baseDoNome = (nome: string): string => normalize(nome.replace(/\s*[([].*$/, '').trim());
+
+/** O catálogo do balcão: o mesmo da loja online, gravando a visibilidade do balcão. */
+export const CatalogoBalcao = () => <CatalogoDaLoja modo="balcao" />;
+
 /**
- * Catálogo do balcão: os produtos ativos, com a busca (nome ou código de barras), o filtro de categoria, `Ativos (N)` e
- * `Mostrar esgotados`. O interruptor "no cardápio" grava a visibilidade do balcão (padrão ligado); o produto por peso
- * nunca vai ao cardápio. A foto vem da Galeria de imagens (sem foto, a inicial).
+ * O catálogo da loja: os produtos ativos, com a busca (nome ou código de barras) e o filtro de categoria. O interruptor
+ * grava a visibilidade do balcão ("no cardápio", padrão ligado, com `Mostrar esgotados`) ou da loja online ("no ar", sem
+ * mexer no balcão, com `Agrupar unidade e pacote` e `Criar promoção`). O produto por peso nunca vai ao cardápio. A foto
+ * vem da Galeria de imagens (sem foto, a inicial).
  */
-export function CatalogoBalcao() {
+export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'online'; aoCriarPromocao?: () => void }) {
+  const online = modo === 'online';
+  const [agrupar, setAgrupar] = useState(true);
   const [itens, setItens] = useState<ItemCatalogoBalcao[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
@@ -33,9 +46,10 @@ export function CatalogoBalcao() {
   const recarregar = useRecarregar(carregar, null);
 
   async function ligar(item: ItemCatalogoBalcao, valor: boolean) {
-    setItens((l) => l && l.map((x) => (x.produtoId === item.produtoId ? { ...x, noBalcao: valor } : x)));
+    const campo = online ? 'noOnline' : 'noBalcao';
+    setItens((l) => l && l.map((x) => (x.produtoId === item.produtoId ? { ...x, [campo]: valor } : x)));
     try {
-      await window.api.definirVisibilidade({ visId: crypto.randomUUID(), produtoId: item.produtoId, balcao: valor });
+      await window.api.definirVisibilidade({ visId: crypto.randomUUID(), produtoId: item.produtoId, ...(online ? { online: valor } : { balcao: valor }) });
       setErro(null);
     } catch (e) {
       setErro(msgErro(e));
@@ -44,19 +58,24 @@ export function CatalogoBalcao() {
   }
 
   const categorias = useMemo(() => [...new Set((itens ?? []).map((i) => i.categoria))], [itens]);
-  const visiveis = (itens ?? []).filter((i) => {
-    if (!esgotados && i.esgotado) return false;
+  const noAr = (i: ItemCatalogoBalcao) => (online ? i.noOnline : i.noBalcao) && !i.porPeso;
+  const filtrados = (itens ?? []).filter((i) => {
+    if (!online && !esgotados && i.esgotado) return false;
     if (categoria !== TODAS && i.categoria !== categoria) return false;
     const q = normalize(busca.trim());
     return q === '' || normalize(i.nome).includes(q) || (i.codigo ?? '').includes(busca.trim());
   });
+  // agrupar unidade e pacote: as variações do mesmo produto ficam juntas (a ordem de dentro do grupo não muda)
+  const visiveis = online && agrupar ? filtrados.map((i, k) => ({ i, k, base: baseDoNome(i.nome) })).sort((a, b) => a.base.localeCompare(b.base, 'pt-BR') || a.k - b.k).map((x) => x.i) : filtrados;
 
   return (
     <section className="mloja-bloco" aria-labelledby="mloja-catalogo-titulo">
       <div className="mloja-bloco-topo">
         <div>
-          <h2 id="mloja-catalogo-titulo" className="mloja-bloco-titulo">Catálogo do balcão</h2>
-          <p className="mloja-bloco-sub">{itens ? `${itens.filter((i) => i.noBalcao && !i.porPeso).length} de ${itens.length} produto(s) no cardápio · tire do ar o que não quer mostrar` : ''}</p>
+          <h2 id="mloja-catalogo-titulo" className="mloja-bloco-titulo">{online ? 'Catálogo da loja online' : 'Catálogo do balcão'}</h2>
+          <p className="mloja-bloco-sub">{itens ? (online
+            ? `${itens.filter(noAr).length} de ${itens.length} produto(s) · espelho do balcão: tire do ar o que não quer mostrar`
+            : `${itens.filter(noAr).length} de ${itens.length} produto(s) no cardápio · tire do ar o que não quer mostrar`) : ''}</p>
         </div>
       </div>
       <div className="mloja-filtros">
@@ -69,13 +88,24 @@ export function CatalogoBalcao() {
           {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <span className="mloja-chip ativa">{`Ativos (${itens?.length ?? 0})`}</span>
-        <button type="button" role="switch" aria-checked={esgotados} className={`mloja-chip${esgotados ? ' ativa' : ''}`} onClick={() => setEsgotados((v) => !v)}>
-          <Traco d={TRACOS.filtro} />Mostrar esgotados
-        </button>
+        {online ? (
+          <>
+            <button type="button" role="switch" aria-checked={agrupar} className={`mloja-chip${agrupar ? ' ativa' : ''}`} onClick={() => setAgrupar((v) => !v)}>
+              <Traco d={TRACOS.filtro} />Agrupar unidade e pacote
+            </button>
+            <button type="button" className="primario mloja-criar-promocao" onClick={aoCriarPromocao}><Traco d={ICONE_PROMOCAO} />Criar promoção</button>
+          </>
+        ) : (
+          <button type="button" role="switch" aria-checked={esgotados} className={`mloja-chip${esgotados ? ' ativa' : ''}`} onClick={() => setEsgotados((v) => !v)}>
+            <Traco d={TRACOS.filtro} />Mostrar esgotados
+          </button>
+        )}
       </div>
       <ErroTela erro={erro} />
       {itens === null && !erro && <p className="mloja-apagado">Carregando…</p>}
-      {itens !== null && visiveis.length === 0 && <p className="mloja-apagado">Nenhum produto encontrado.</p>}
+      {itens !== null && visiveis.length === 0 && (online
+        ? <div className="mloja-vazio-caixa"><Traco d={ICONE_CAIXA} /><p>{MSG_SEM_PRODUTO_ONLINE}</p></div>
+        : <p className="mloja-apagado">Nenhum produto encontrado.</p>)}
       {visiveis.length > 0 && (
         <ul className="mloja-produtos">
           {visiveis.map((i) => (
@@ -90,8 +120,8 @@ export function CatalogoBalcao() {
                 ? <span className="mloja-apagado mloja-por-peso">{MSG_POR_PESO}</span>
                 : (
                   <span className="mloja-produto-no-cardapio">
-                    <span className="mloja-apagado">no cardápio</span>
-                    <Interruptor ligado={i.noBalcao} nome={`No cardápio: ${i.nome}`} aoMudar={(v) => void ligar(i, v)} />
+                    <span className="mloja-apagado">{online ? 'no ar' : 'no cardápio'}</span>
+                    <Interruptor ligado={online ? i.noOnline : i.noBalcao} nome={`${online ? 'No ar' : 'No cardápio'}: ${i.nome}`} aoMudar={(v) => void ligar(i, v)} />
                   </span>
                 )}
             </li>

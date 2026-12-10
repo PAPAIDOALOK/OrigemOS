@@ -27,7 +27,7 @@ import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
-import { buscarCep } from './cep';
+import { buscarCep, localizarEndereco } from './cep';
 import { htmlCartaz, htmlQrsMesas, nomeDoPdfCartaz, nomeDoPdfQrsMesas, nomeDoPngCartaz, textoWifi } from './cartaz';
 import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
@@ -409,6 +409,7 @@ export function criarApi(
     },
     async devedores() { exigirOperador(); return devedores(db, lojaId); },
     async buscarCep(cep) { return buscarCep(cep, opcoes.fetch); },
+    async localizarEndereco(texto) { exigirOperador(); return localizarEndereco(texto, opcoes.fetch); },
     async abrirWhatsApp(clienteId) {
       exigirOperador();
       const { cliente, fiado } = exportarCliente(db, lojaId, clienteId);

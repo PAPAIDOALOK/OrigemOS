@@ -127,7 +127,7 @@
   .mloja-produto { grid-template-columns: 44px minmax(0, 1fr) 90px; }
   .mloja-produto-no-cardapio, .mloja-por-peso { grid-column: 2 / -1; justify-content: flex-start; text-align: left; }
 }
-.tela.relatorios.minha-loja .mloja-filtros .rel-busca { width: min(380px, 100%); }
+.tela.relatorios.minha-loja .mloja-filtros .rel-busca { width: min(320px, 100%); }
 
 /* fotos: a imagem no lugar da inicial */
 img.mloja-foto { object-fit: cover; background: var(--superficie-2); }
@@ -177,3 +177,91 @@ img.mloja-foto { object-fit: cover; background: var(--superficie-2); }
 .mloja-galeria-acoes button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 8px; font-size: 13px; font-weight: 700; }
 .tela.minha-loja .mloja-cat-acoes button { min-height: 32px; padding: 0 14px; font-size: 13px; font-weight: 700; }
 .mloja-cat-busca input { text-overflow: ellipsis; }
+
+/* Loja online (print do 360giro): cartões de configuração, desempenho, quadros e catálogo */
+.mloja-cartoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 6px; }
+.tela.minha-loja .mloja-cartao {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; text-align: left; font: inherit; color: var(--texto);
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px; box-shadow: none;
+}
+.mloja-cartao-icone { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--cor-suave); color: var(--tinta); }
+.mloja-cartao-texto { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+.mloja-cartao-texto .mloja-apagado { font-size: 12.5px; }
+.mloja-cartao-seta { display: inline-flex; color: var(--apagado); }
+.mloja-folha-online { align-self: stretch; justify-content: center; width: 214px; min-height: 214px; }
+.mloja-cards-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.mloja-grafico-vazio { height: 150px; }
+.mloja-quadros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.mloja-quadro { display: flex; flex-direction: column; background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; }
+.mloja-quadro > header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 14px 18px; border-bottom: 1px solid var(--borda); }
+.mloja-quadro > header h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.mloja-quadro > header .icone { color: var(--tinta); }
+.mloja-quadro-vazio { margin: 0; padding: 36px 18px; text-align: center; font-size: 15px; }
+.mloja-quadro-filtros { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.mloja-quadro-filtros .rel-busca { width: 220px; }
+.mloja-vazio-caixa { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 18px; border: 1px solid var(--borda); border-radius: 12px; color: var(--apagado); }
+.mloja-vazio-caixa .icone { width: 38px; height: 38px; }
+.mloja-vazio-caixa p { margin: 0; color: var(--texto); }
+.tela.minha-loja button.mloja-criar-promocao { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; font-weight: 700; }
+
+/* o modal do pedido mínimo */
+.cli-dialogo { position: relative; }
+.tela.minha-loja button.mloja-x { position: absolute; top: 14px; right: 14px; width: 30px; min-width: 30px; min-height: 30px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 22px; line-height: 1; color: var(--apagado); cursor: pointer; }
+.mloja-campo-reais { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); font-weight: 700; }
+.mloja-campo-reais input, .tela.clientes .mloja-campo-reais input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; color: var(--texto); }
+
+/* Taxa e área de entrega */
+.mloja-taxa { display: flex; flex-direction: column; gap: 16px; padding-bottom: 84px; }
+.mloja-taxa-cabecalho h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.mloja-taxa-cabecalho p { margin: 4px 0 0; color: var(--apagado); font-size: 13.5px; }
+.mloja-taxa-aviso { margin: 0; }
+.mloja-taxa-colunas { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.mloja-taxa-esquerda { display: flex; flex-direction: column; gap: 16px; }
+.mloja-taxa-direita { position: sticky; top: 12px; }
+.mloja-taxa-h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.mloja-segmentos { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.tela.minha-loja .mloja-segmentos button { min-height: 42px; border: 0; border-radius: 0; background: var(--controle); box-shadow: none; font-weight: 700; color: var(--texto); }
+.tela.minha-loja .mloja-segmentos button.ativa { background: var(--cor); color: var(--cor-texto); }
+.mloja-taxa-duas, .mloja-faixa { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.mloja-faixa { grid-template-columns: 1fr 1.4fr auto; }
+.mloja-faixas { display: flex; flex-direction: column; gap: 10px; }
+.mloja-faixa-nova { align-self: flex-start; }
+.mloja-taxa-campo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--apagado); }
+.mloja-taxa-campo > input { min-height: 44px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); color: var(--texto); font-size: 15px; font-weight: 700; }
+.mloja-linha-caixa { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie-2); }
+.mloja-linha-caixa > div { display: flex; flex-direction: column; gap: 2px; }
+.mloja-raio-linha { display: flex; justify-content: space-between; align-items: baseline; }
+.mloja-raio-valor { color: var(--tinta); font-weight: 800; }
+.mloja-raio-controles { display: grid; grid-template-columns: 1fr 88px; gap: 14px; align-items: center; }
+.mloja-raio-controles input[type='range'] { width: 100%; accent-color: var(--cor); }
+.tela.minha-loja .mloja-raio-numero { min-height: 44px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); color: var(--texto); font-weight: 700; }
+.mloja-pino-linha { display: flex; flex-wrap: wrap; gap: 10px; }
+.mloja-pino-linha input { flex: 1 1 200px; min-height: 42px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--controle); color: var(--texto); }
+.tela.minha-loja .mloja-pino-linha button.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); }
+.mloja-taxa-rodape {
+  position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 -8px; padding: 14px 20px;
+  background: var(--superficie); border-top: 1px solid var(--borda-forte);
+}
+.mloja-taxa-estado { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.mloja-taxa-estado .erro { margin: 0; }
+.mloja-taxa-rodape .mloja-botoes button { min-width: 110px; justify-content: center; }
+
+/* o mapa */
+.mloja-mapa-quadro { position: relative; height: min(640px, 70vh); min-height: 380px; border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; background: var(--superficie-2); }
+.mloja-mapa { position: absolute; inset: 0; }
+.mloja-mapa.mover { cursor: crosshair; }
+.mloja-mapa-sem {
+  position: absolute; inset: 0; z-index: 800; display: flex; align-items: center; justify-content: center; margin: 0; padding: 20px; text-align: center; pointer-events: none;
+  background: var(--superficie-2); color: var(--texto); font-weight: 700; font-size: 16px;
+}
+.mloja-pino span { display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--perigo-forte); border: 3px solid var(--papel); box-shadow: var(--sombra); }
+.leaflet-container .mloja-raio { stroke: var(--cor-forte); fill: var(--cor); fill-opacity: 0.15; }
+
+@media (max-width: 1100px) {
+  .mloja-cards-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mloja-quadros { grid-template-columns: 1fr; }
+  .mloja-taxa-colunas { grid-template-columns: 1fr; }
+  .mloja-taxa-direita { position: static; }
+}
+/* no tema escuro os mapas claros do OpenStreetMap ficam escuros (como no print) */
+:root:not([data-theme='light']) .mloja-mapa .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
