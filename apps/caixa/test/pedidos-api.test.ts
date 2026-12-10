@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Comando, Produto } from '@origem/core';
+import { FLUXO_PADRAO, type Comando, type Produto } from '@origem/core';
 import { definirCategoriasCozinha, driverNodeSqlite, lerConfigLoja, migrar, repo, salvarMesa, type SqlDriver } from '@origem/db';
 import { criarApi, type ApiCaixa } from '../src/main/api';
 import { MSG_GERENTE } from '../src/main/acesso';
@@ -70,7 +70,7 @@ describe('pedidos pela ponte', () => {
   });
 
   it('mudarStatusPedido recusa um status fora do caminho do tipo', async () => {
-    await api.salvarFluxoPedidos({ mesa: { preparo: true, entrega: false }, comanda: { preparo: true, entrega: true }, balcao: { preparo: true, entrega: false } });
+    await api.salvarFluxoPedidos({ ...FLUXO_PADRAO, mesa: { preparo: true, entrega: false }, comanda: { preparo: true, entrega: true }, balcao: { preparo: true, entrega: false } });
     await expect(api.mudarStatusPedido({ comandaId: 'c1', loteId: 'lote1', status: 'em_entrega', comandoId: 'x' }))
       .rejects.toThrow('Este pedido não passa por Em entrega');
   });
@@ -109,7 +109,7 @@ describe('pedidos pela ponte', () => {
   });
 
   it('salvarFluxoPedidos: só o gerente; inválido é recusado', async () => {
-    const fluxo = { mesa: { preparo: false, entrega: false }, comanda: { preparo: true, entrega: true }, balcao: { preparo: true, entrega: true } };
+    const fluxo = { ...FLUXO_PADRAO, mesa: { preparo: false, entrega: false }, comanda: { preparo: true, entrega: true }, balcao: { preparo: true, entrega: true } };
     await api.salvarFluxoPedidos(fluxo);
     expect(lerConfigLoja(db, 'origem').fluxoPedidos).toEqual(fluxo);
     await expect(api.salvarFluxoPedidos({ mesa: { preparo: 1 } } as never)).rejects.toThrow('Caminho dos pedidos inválido');

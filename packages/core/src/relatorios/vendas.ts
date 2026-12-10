@@ -1,5 +1,6 @@
 import { descontosDaComanda, estadoComanda, type EstadoComanda, type ItemComanda } from '../comanda/estado';
 import type { Devedor, Evento, FormaPagamento } from '../comanda/tipos';
+import { tipoDeVenda, type TipoVenda } from '../comanda/pedidos';
 
 /** Quem paga o consumo interno: a casa (devedor `loja`) ou a equipe (devedor `equipe`). */
 export type DevedorConsumo = Exclude<Devedor['tipo'], 'cliente'>;
@@ -104,7 +105,7 @@ export interface VendaRelatorio {
   comandaId: string; abertaEm: string; fechadaEm: string; fechadaPor: string;
   /** a sessão de caixa em que fechou */
   sessaoId: string | null;
-  tipo: 'mesa' | 'comanda' | 'balcao';
+  tipo: TipoVenda;
   mesaId: string | null; cartao: number | null; nome: string | null; numeroNome: number | null; clienteId: string | null;
   /** aberta pelo cliente no celular (QR do balcão ou da mesa); ausente nas outras */
   qr?: 'balcao' | 'mesa';
@@ -129,8 +130,9 @@ export interface RelatorioVendas {
 }
 
 function tipoDa(c: EstadoComanda): VendaRelatorio['tipo'] {
-  if (c.balcao) return 'balcao';
-  return c.mesaId !== null ? 'mesa' : 'comanda';
+  // a ordem de `tipoDeVenda` põe a mesa antes do balcão; aqui o balcão sempre veio primeiro
+  if (c.balcao && !c.online) return 'balcao';
+  return tipoDeVenda(c);
 }
 
 /** Uma comanda como venda do relatório, ou null se não é venda (não fechada, sem itens ou tudo consumo interno). */

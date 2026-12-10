@@ -1,6 +1,6 @@
 import {
   balcaoAberto, calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, FUSO_DA_LOJA, MSG_BALCAO_FECHADO, daParaMontar, derivarPedidos, ErroComando, estadoComanda, ID_CLIENTE_QR, MSG_NOME_COMANDA,
-  type Autor, type Comando, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo,
+  type Autor, type Comando, type ItemPedidoCliente, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo,
 } from '@origem/core';
 import {
   comandasAbertas, contaComanda, eventosDaComanda, executarComando, jaExecutado, lerComanda, sessaoAberta,
@@ -14,15 +14,8 @@ export const MSG_CAIXA_FECHADO = 'O caixa está fechado agora';
 export { MSG_BALCAO_FECHADO };
 const MSG_PEDIDO_INVALIDO = 'Confira o pedido e tente de novo';
 
-/** O que o celular do cliente manda: nunca o preço (só o total que ele viu, para o caixa conferir). */
-export type ItemPedidoCliente = {
-  produtoId: string; quantidade: number; observacao?: string;
-  /** as escolhas que o `LancarItem` produz, passadas sem mexer ao `lancar` (o core confere cada uma) */
-  escolhas?: ItemLancadoEntrada['escolhas']; escolhasCombo?: ItemLancadoEntrada['escolhasCombo'];
-  sabores?: ItemLancadoEntrada['sabores']; removidos?: ItemLancadoEntrada['removidos'];
-  /** o preço de uma unidade que o celular mostrou (só para dizer qual item mudou de preço) */
-  precoVistoCentavos?: number;
-};
+/** O que o celular do cliente manda: definido no core (a loja online usa o mesmo formato). */
+export type { ItemPedidoCliente };
 export type PedidoCliente = {
   pedidoId: string;
   itens: ItemPedidoCliente[];

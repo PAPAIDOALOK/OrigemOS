@@ -75,3 +75,18 @@ export function balcaoAberto(h: HorarioBalcao, agora: string, fuso: string): { a
   const dentro = inicio < fim ? minutos >= inicio && minutos < fim : minutos >= inicio;
   return dentro ? aberto(hoje) : fechado;
 }
+
+/**
+ * Quantos minutos faltam para o balcão fechar, contados do minuto de `agora` no fuso da loja, pelo horário de hoje (ou
+ * da janela de ontem que virou a noite). `null` quando está fechado agora ou quando é `dia_todo` (não fecha).
+ */
+export function minutosAteFechar(h: HorarioBalcao, agora: string, fuso: string): number | null {
+  if (!balcaoAberto(h, agora, fuso).aberto) return null;
+  const { dia, minutos } = relogio(agora, fuso);
+  const ontem = h[((dia + 6) % 7) as DiaDaSemana];
+  if (ontem && viraANoite(ontem) && minutos < (minutosDe(ontem.fim) ?? 0)) return (minutosDe(ontem.fim) ?? 0) - minutos;
+  const hoje = h[dia];
+  if (!hoje || hoje.modo !== 'horario') return null;
+  const fim = minutosDe(hoje.fim) ?? 0;
+  return fim > minutos ? fim - minutos : 24 * 60 - minutos + fim;
+}

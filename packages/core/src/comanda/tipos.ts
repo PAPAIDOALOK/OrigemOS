@@ -1,5 +1,6 @@
 import type { Combo, PromocaoProduto } from '../tipos';
 import type { FormaPagamentoCompra, ItemCompra, NotaDaCompra, Parcela } from '../compra';
+import type { DadosOnline } from '../lojaOnline/pedidoOnline';
 import type { ParcialMinhaLoja } from '../minhaLoja/config';
 import type { ParcialTema } from '../tema/tema';
 import type { ComprovanteLancamento, ItemFinanceiro, NaturezaLancamento } from '../financeiro';
@@ -79,7 +80,8 @@ export type Evento = {
 } & (
   /** `nome`/`numero`: só na comanda aberta por nome (número sequencial da loja, o "C: 24"); ausentes em eventos antigos */
   /** `qr`: aberta pelo cliente no celular (balcão ou mesa); `telefone`: o celular que ele deixou (só com `qr`) */
-  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string; numero?: number; qr?: 'balcao' | 'mesa'; telefone?: string }
+  /** `online`: aberta por um pedido da loja online (Entrega ou Retirada) */
+  | { tipo: 'comanda_aberta'; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string; numero?: number; qr?: 'balcao' | 'mesa'; telefone?: string; online?: DadosOnline }
   | { tipo: 'comanda_renomeada'; nome: string }
   /** a conferência da comanda foi pedida (o cliente pediu a conta) */
   | { tipo: 'conta_pedida' }

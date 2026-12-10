@@ -1,5 +1,6 @@
 import type { Produto } from '../tipos';
-import { ID_CLIENTE_QR } from './cliente';
+import type { DadosOnline } from '../lojaOnline/pedidoOnline';
+import { ID_CLIENTE_ONLINE, ID_CLIENTE_QR } from './cliente';
 import { estadoComanda } from './estado';
 import type { EscolhaComponente, Evento, ItemLancado, Mesa } from './tipos';
 
@@ -10,7 +11,7 @@ import type { EscolhaComponente, Evento, ItemLancado, Mesa } from './tipos';
  */
 export type StatusGravado = 'novo' | 'em_preparo' | 'em_entrega' | 'finalizado';
 export type StatusPedido = StatusGravado | 'cancelado';
-export type TipoVenda = 'mesa' | 'comanda' | 'balcao';
+export type TipoVenda = 'mesa' | 'comanda' | 'balcao' | 'entrega' | 'retirada';
 
 export const STATUS_GRAVAVEIS: readonly StatusGravado[] = ['novo', 'em_preparo', 'em_entrega', 'finalizado'];
 
@@ -34,13 +35,25 @@ export function numeroDoCodigo(texto: string): number | null {
 
 /** Cada tipo de venda diz se usa `Em preparo` e `Em entrega`; `Finalizado` é sempre o último. */
 export interface FluxoTipo { preparo: boolean; entrega: boolean }
-export interface FluxoPedidos { mesa: FluxoTipo; comanda: FluxoTipo; balcao: FluxoTipo }
+export interface FluxoPedidos { mesa: FluxoTipo; comanda: FluxoTipo; balcao: FluxoTipo; entrega: FluxoTipo; retirada: FluxoTipo }
 
-/** Padrão: Mesa e Comanda passam por Em preparo e Em entrega; Balcão só por Em preparo. */
+/** O nome do status na tela de cada tipo: `em_entrega` é "Saiu para entrega" na Entrega e "Pronto: retire na loja" na Retirada. */
+export function rotuloDoStatus(tipo: TipoVenda, s: StatusPedido): string {
+  if (s === 'em_entrega' && tipo === 'entrega') return 'Saiu para entrega';
+  if (s === 'em_entrega' && tipo === 'retirada') return 'Pronto: retire na loja';
+  return NOME_STATUS[s];
+}
+
+/**
+ * Padrão: Mesa, Comanda, Entrega e Retirada passam por Em preparo e Em entrega; Balcão só por Em preparo. Na Retirada o
+ * `Em entrega` é o "Pronto: retire na loja".
+ */
 export const FLUXO_PADRAO: FluxoPedidos = {
   mesa: { preparo: true, entrega: true },
   comanda: { preparo: true, entrega: true },
   balcao: { preparo: true, entrega: false },
+  entrega: { preparo: true, entrega: true },
+  retirada: { preparo: true, entrega: true },
 };
 
 /** Fluxo como veio (do banco ou da nuvem): o que faltar ou não for booleano vale o padrão. */
@@ -53,17 +66,20 @@ export function normalizarFluxo(f: unknown): FluxoPedidos {
       entrega: typeof v.entrega === 'boolean' ? v.entrega : FLUXO_PADRAO[t].entrega,
     };
   };
-  return { mesa: tipo('mesa'), comanda: tipo('comanda'), balcao: tipo('balcao') };
+  return { mesa: tipo('mesa'), comanda: tipo('comanda'), balcao: tipo('balcao'), entrega: tipo('entrega'), retirada: tipo('retirada') };
 }
 
-/** Fluxo vindo de uma tela: cada tipo com as duas chaves booleanas, senão erro. */
+/**
+ * Fluxo vindo de uma tela: Mesa, Comanda e Balcão com as duas chaves booleanas, senão erro. Entrega e Retirada podem faltar
+ * (telas antigas; `normalizarFluxo` completa), mas, se vierem, também têm de estar certas.
+ */
 export function fluxoValido(f: unknown): boolean {
   if (typeof f !== 'object' || f === null) return false;
-  return (['mesa', 'comanda', 'balcao'] as const).every((t) => {
-    const v = (f as Record<string, unknown>)[t];
-    return typeof v === 'object' && v !== null
-      && typeof (v as FluxoTipo).preparo === 'boolean' && typeof (v as FluxoTipo).entrega === 'boolean';
-  });
+  const certo = (v: unknown): boolean => typeof v === 'object' && v !== null
+    && typeof (v as FluxoTipo).preparo === 'boolean' && typeof (v as FluxoTipo).entrega === 'boolean';
+  const o = f as Record<string, unknown>;
+  return (['mesa', 'comanda', 'balcao'] as const).every((t) => certo(o[t]))
+    && (['entrega', 'retirada'] as const).every((t) => o[t] === undefined || certo(o[t]));
 }
 
 /** O caminho do tipo: Novo → (Em preparo) → (Em entrega) → Finalizado. */
@@ -107,6 +123,8 @@ export interface PedidoDerivado {
   criadoEm: string;
   /** feito pelo cliente no celular (QR): o quadro mostra a etiqueta `QR` */
   qr?: 'balcao' | 'mesa';
+  /** feito pelo cliente na loja online (Entrega ou Retirada): o quadro mostra a etiqueta `Online` */
+  online?: true;
   /** só os itens da cozinha do lançamento, como foram lançados */
   itens: ItemLancado[];
   status: StatusPedido;
@@ -114,13 +132,15 @@ export interface PedidoDerivado {
   statusEm: string;
 }
 
-/** Mesa → `mesa`; balcão → `balcao`; aberta por cartão ou por nome → `comanda`. */
-function tipoDe(c: { mesaId: string | null; balcao: boolean }): TipoVenda {
+/** Pedido online → `entrega` ou `retirada`; mesa → `mesa`; balcão → `balcao`; aberta por cartão ou por nome → `comanda`. */
+export function tipoDeVenda(c: { mesaId: string | null; balcao: boolean; online?: Pick<DadosOnline, 'tipo'> }): TipoVenda {
+  if (c.online) return c.online.tipo;
   if (c.mesaId !== null) return 'mesa';
   return c.balcao ? 'balcao' : 'comanda';
 }
 
-function labelDe(c: { mesaId: string | null; balcao: boolean; cartao: number | null; nome: string | null; numeroNome: number | null; qr?: 'balcao' | 'mesa' }, mesas: Mesa[]): string {
+function labelDe(c: { mesaId: string | null; balcao: boolean; cartao: number | null; nome: string | null; numeroNome: number | null; qr?: 'balcao' | 'mesa'; online?: Pick<DadosOnline, 'tipo'> }, mesas: Mesa[]): string {
+  if (c.online) return `${c.online.tipo === 'entrega' ? 'Entrega' : 'Retirada'} · ${c.nome ?? 'Cliente'}`;
   if (c.mesaId !== null) {
     const m = mesas.find((x) => x.id === c.mesaId);
     return m ? `Mesa ${m.numero}` : 'Mesa';
@@ -161,7 +181,7 @@ export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDer
         for (const i of estado.itens) if (!canceladoEm.has(i.id)) canceladoEm.set(i.id, e.criadoEm);
       }
     }
-    const tipo = tipoDe(estado);
+    const tipo = tipoDeVenda(estado);
     const label = labelDe(estado, mesas);
     for (const l of lotes) {
       const ids = new Set(l.itensPedido);
@@ -175,7 +195,7 @@ export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDer
       });
       const cancelado = itens.length > 0 && cancelados.every((c) => c !== null);
       pedidos.push({
-        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(l.pessoaId === ID_CLIENTE_QR ? { qr: estado.qr ?? (estado.mesaId !== null ? 'mesa' as const : 'balcao' as const) } : {}), itens: structuredClone(itens),
+        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(l.pessoaId === ID_CLIENTE_ONLINE ? { online: true as const } : {}), ...(l.pessoaId === ID_CLIENTE_QR ? { qr: estado.qr ?? (estado.mesaId !== null ? 'mesa' as const : 'balcao' as const) } : {}), itens: structuredClone(itens),
         status: cancelado ? 'cancelado' : ultimo?.status ?? 'novo',
         statusEm: cancelado ? cancelados.reduce<string>((m, c) => (c! > m ? c! : m), l.criadoEm) : ultimo?.criadoEm ?? l.criadoEm,
       });

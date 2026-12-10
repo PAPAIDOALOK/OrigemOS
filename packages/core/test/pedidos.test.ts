@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  caminhoDoTipo, decidir, derivarPedidos, FLUXO_PADRAO, fluxoValido, normalizarFluxo, numeroDoCodigo, proximoStatus, vaiParaCozinha,
+  caminhoDoTipo, decidir, derivarPedidos, FLUXO_PADRAO, fluxoValido, normalizarFluxo, numeroDoCodigo, proximoStatus, rotuloDoStatus, tipoDeVenda, vaiParaCozinha,
 } from '../src';
 import type { Autor, Comando, EstadoComanda, Evento, ItemLancado, Pessoa, Situacao } from '../src';
 import type { Contexto, Produto } from '../src/tipos';
@@ -137,6 +137,20 @@ describe('derivarPedidos', () => {
     ({ ...base, id, comandaId, criadoEm, ...corpo }) as Evento;
   const mesas = [{ id: 'M4', lojaId: 'L1', numero: 4, nome: 'Varanda', ativo: true, atualizadoEm: '' }];
 
+  it('comanda online: tipo entrega/retirada, rótulo "Entrega · nome" e etiqueta online', () => {
+    const online = (tipo: 'entrega' | 'retirada') => ({
+      tipo, pedidoNuvemId: 'n1', numero: 1, telefone: '11987654321', endereco: null,
+      pagamento: { forma: 'pix', trocoParaCentavos: null }, taxaCentavos: 0, de: '',
+    });
+    const eventos = (id: string, tipo: 'entrega' | 'retirada', nome: string): Evento[] => [
+      ev(`${id}a`, id, '2026-12-03T20:00:00Z', { tipo: 'comanda_aberta', mesaId: null, cartao: null, nome, online: online(tipo) }),
+      ev(`${id}b`, id, '2026-12-03T20:00:01Z', { tipo: 'itens_lancados', loteId: `${id}L`, pessoaId: 'cliente-online', itens: [item('i1', 'batata')], numeroCozinha: 1, itensPedido: ['i1'] }),
+    ];
+    const [e, r] = derivarPedidos([...eventos('C1', 'entrega', 'Ana'), ...eventos('C2', 'retirada', 'Beto')]);
+    expect(e).toMatchObject({ tipo: 'entrega', label: 'Entrega · Ana', online: true });
+    expect(r).toMatchObject({ tipo: 'retirada', label: 'Retirada · Beto', online: true });
+  });
+
   it('só os itens da cozinha; status pelo último evento; sem evento é Novo; antigo sem número fica de fora', () => {
     const evs = [
       ev('a', 'C1', 't0', { tipo: 'comanda_aberta', mesaId: 'M4', cartao: null }),
@@ -230,5 +244,35 @@ describe('derivarPedidos', () => {
       ev('l1', 'B1', 't1', { tipo: 'itens_lancados', loteId: 'L1', itens: [item('i1', 'batata')], numeroCozinha: 9, itensPedido: ['i1'] }),
     ];
     expect(derivarPedidos(evs)[0]).toMatchObject({ tipo: 'balcao', label: 'Balcão' });
+  });
+});
+
+describe('Entrega e Retirada', () => {
+  it('o fluxo padrão traz entrega e retirada com preparo e entrega', () => {
+    expect(FLUXO_PADRAO.entrega).toEqual({ preparo: true, entrega: true });
+    expect(FLUXO_PADRAO.retirada).toEqual({ preparo: true, entrega: true });
+  });
+  it('um fluxo antigo, sem as chaves novas, ganha o padrão', () => {
+    const antigo = { mesa: { preparo: false, entrega: false }, comanda: { preparo: true, entrega: true }, balcao: { preparo: true, entrega: false } };
+    const f = normalizarFluxo(antigo);
+    expect(f.mesa).toEqual({ preparo: false, entrega: false });
+    expect(f.entrega).toEqual({ preparo: true, entrega: true });
+    expect(f.retirada).toEqual({ preparo: true, entrega: true });
+    expect(fluxoValido(antigo)).toBe(true);
+    expect(fluxoValido({ ...antigo, entrega: { preparo: 1 } })).toBe(false);
+  });
+  it('o rótulo do status em_entrega muda por tipo', () => {
+    expect(rotuloDoStatus('retirada', 'em_entrega')).toBe('Pronto: retire na loja');
+    expect(rotuloDoStatus('entrega', 'em_entrega')).toBe('Saiu para entrega');
+    expect(rotuloDoStatus('mesa', 'em_entrega')).toBe('Em entrega');
+    expect(rotuloDoStatus('retirada', 'em_preparo')).toBe('Em preparo');
+  });
+  it('tipoDeVenda olha o online antes do resto', () => {
+    const online = (tipo: 'entrega' | 'retirada') => ({ mesaId: null, balcao: false, online: { tipo } as never });
+    expect(tipoDeVenda(online('entrega'))).toBe('entrega');
+    expect(tipoDeVenda(online('retirada'))).toBe('retirada');
+    expect(tipoDeVenda({ mesaId: 'm', balcao: false })).toBe('mesa');
+    expect(tipoDeVenda({ mesaId: null, balcao: true })).toBe('balcao');
+    expect(tipoDeVenda({ mesaId: null, balcao: false })).toBe('comanda');
   });
 });

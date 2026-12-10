@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaveNomeComanda, CLIENTE_QR, decidir, estadoComanda } from '../src';
+import { chaveNomeComanda, CLIENTE_ONLINE, CLIENTE_QR, decidir, estadoComanda } from '../src';
 import type { Autor, Comando, EstadoComanda, Evento, Situacao } from '../src';
 import type { Contexto, Produto } from '../src/tipos';
 
@@ -119,5 +119,11 @@ describe('origem cliente: o resto é do caixa', () => {
     const comGerente: Autor = { ...cliente, gerente: { ...CLIENTE_QR, id: 'g1', gerente: true } };
     expect(erro(cmd, situacao(), cliente)).toBe(SO_CAIXA);
     expect(erro(cmd, situacao(), comGerente)).toBe(SO_CAIXA);
+  });
+});
+
+describe('CLIENTE_ONLINE', () => {
+  it('é uma pessoa fixa do código, sem gerente, com o nome do quadro', () => {
+    expect(CLIENTE_ONLINE).toMatchObject({ id: 'cliente-online', nome: 'Cliente (online)', gerente: false, ativo: true });
   });
 });

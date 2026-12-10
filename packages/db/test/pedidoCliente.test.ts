@@ -337,6 +337,15 @@ describe('Cliente (QR) recusado no login', () => {
   });
 });
 
+describe('Cliente (online) é tratado como o Cliente (QR)', () => {
+  it('não dá para cadastrar uma pessoa com o id dele, e o login recusa uma linha com esse id', () => {
+    expect(() => salvarPessoa(db, pessoa({ id: 'cliente-online', nome: 'Cliente (online)' }), '1234')).toThrow('Esse cadastro é reservado');
+    salvarPessoa(db, pessoa({ id: 'x2', nome: 'Falso' }), '4322');
+    db.run("UPDATE pessoas SET id = 'cliente-online' WHERE id = 'x2'");
+    expect(conferirPin(db, 'L1', '4322')).toBeNull();
+  });
+});
+
 describe('ajustes: esgotado só com insumo controlado, preço por item e combos pelo QR', () => {
   it('insumo nunca controlado não esgota o produto; controlado com saldo 0 esgota', () => {
     repo.salvarInsumo(db, insumo({ id: 'novo', nome: 'Novo' }));
