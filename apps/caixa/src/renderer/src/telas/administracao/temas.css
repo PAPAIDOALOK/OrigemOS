@@ -46,3 +46,62 @@
 .previa-cartao { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); color: var(--texto); }
 .previa-apagado { color: var(--apagado); font-size: 13px; }
 .previa-pilula { align-self: flex-start; padding: 2px 10px; border-radius: 999px; background: var(--cor-suave); color: var(--tinta); font-size: 12px; font-weight: 700; }
+
+/* Sub-abas Logos e Login. Só variáveis do tema; o papel do cupom usa --papel e --papel-texto. */
+.logos, .login { display: flex; flex-direction: column; gap: 16px; }
+.logos-bloco { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie); }
+.logos-cabeca { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.logos-texto { margin: 0; color: var(--apagado); font-size: 13px; }
+.logos-rotulo { margin: 0; font-weight: 700; color: var(--texto); }
+.logos-vazio { margin: 0; padding: 14px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); color: var(--texto); font-size: 14px; }
+.logos-quadros { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.logos-quadro { display: flex; flex-direction: column; gap: 8px; }
+.logos-moldura { position: relative; display: flex; align-items: center; justify-content: center; min-height: 120px; padding: 16px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); background: var(--fundo); }
+.logos-moldura .logo { width: 220px; height: auto; }
+.logos-moldura .logo-imagem { width: auto; max-width: 100%; height: 80px; }
+.logos-x { position: absolute; top: 8px; right: 8px; width: 32px; min-height: 32px; padding: 0; border-radius: 50%; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto); font-size: 18px; line-height: 1; }
+.logos-arquivo { display: none; }
+
+.logos-cupom { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.logos-cupom-controles { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 10px; }
+.logos-papel { width: 240px; padding: 16px 12px; background: var(--papel); color: var(--papel-texto); font: 11px monospace; border-radius: 2px; }
+.logos-papel p { margin: 2px 0; text-align: center; }
+.logos-papel-logo { margin: 0 auto 8px; }
+.logos-papel-logo img, .logos-papel-logo svg { display: block; width: 100%; height: auto; }
+.logos-papel-marca { fill: var(--papel-texto); }
+.logos-papel-furo { fill: none; stroke: var(--papel); stroke-width: 6; }
+.logos-papel-texto { fill: var(--papel-texto); font: 800 34px var(--fonte-titulo); }
+.logos-papel-tracejado { margin: 6px 0 !important; padding: 4px 0; border-top: 1px dashed var(--papel-texto); border-bottom: 1px dashed var(--papel-texto); font-weight: 700; }
+.logos-papel .logos-papel-linha { display: flex; justify-content: space-between; text-align: left; }
+.logos-papel-total { margin-top: 6px !important; padding-top: 4px; border-top: 1px dashed var(--papel-texto); font-weight: 700; }
+
+.logos-regua { display: flex; flex-direction: column; gap: 6px; }
+.logos-regua-cab { display: flex; gap: 10px; align-items: center; }
+.logos-regua-cab .logos-rotulo { flex: 1; }
+.logos-valor { padding: 2px 8px; border-radius: 6px; background: var(--controle); color: var(--texto); font-size: 12px; font-weight: 700; }
+.logos-restaurar { min-height: 28px; padding: 0 8px; border: 0; background: none; color: var(--apagado); font-size: 13px; }
+.logos-regua input[type='range'] { width: 100%; accent-color: var(--cor); }
+.logos-trocou { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--borda); border-radius: var(--raio); }
+.logos-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.logos-grade { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.logos-item { position: relative; }
+.logos-miniatura { display: flex; align-items: center; justify-content: center; width: 140px; height: 90px; padding: 8px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--fundo); }
+.logos-miniatura img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.logos-escolha { position: absolute; top: 96px; left: 0; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--superficie); box-shadow: var(--sombra); white-space: nowrap; }
+
+.logos-menu-cartao { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--borda); border-radius: var(--raio); }
+.logos-menu-cab { display: flex; justify-content: space-between; align-items: center; }
+.logos-menu-caixa { width: 256px; max-width: 100%; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--fundo); color: var(--texto); overflow: hidden; }
+.logos-menu-logo { height: 56px; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-bottom: 1px solid var(--borda); overflow: hidden; }
+.logos-menu-grupo { margin: 10px 16px 4px; color: var(--apagado); font-size: 11px; letter-spacing: 0.1em; }
+.logos-menu-itens { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.logos-menu-itens li { padding: 8px; border-radius: var(--raio); color: var(--texto); }
+.logos-menu-itens li.ativo { background: var(--superficie); font-weight: 700; }
+
+.login-interruptor { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--texto); }
+.login-interruptor input { width: 40px; height: 22px; accent-color: var(--cor); }
+.login-mensagem { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+.login-mensagem label { display: flex; flex-direction: column; gap: 4px; color: var(--texto); font-weight: 600; }
+.login-mensagem .logos-texto { align-self: flex-end; }
+.login-previa { max-width: 360px; padding: 24px; border: 1px solid var(--borda-forte); border-radius: var(--raio); background: var(--fundo); color: var(--texto); }

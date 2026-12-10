@@ -92,6 +92,11 @@ h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.2px; }
 .aba.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tela-titulo { margin: 0 0 16px; font-size: 22px; font-weight: 800; }
+/* logo e mensagem de boas-vindas da tela de PIN (também na prévia da aba Temas › Login) */
+.entrar-logo { display: flex; justify-content: center; margin: 0 0 8px; }
+.entrar-logo .logo { width: 180px; height: auto; }
+.entrar-logo .logo-imagem { width: auto; max-width: 100%; height: 64px; }
+.entrar-mensagem { margin: 0 0 8px; text-align: center; color: var(--apagado); font-size: 16px; }
 
 /* aviso da fila de impressão, no topo de todas as telas */
 .aviso-impressao {

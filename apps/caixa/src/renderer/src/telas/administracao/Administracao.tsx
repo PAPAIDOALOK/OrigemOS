@@ -4,6 +4,8 @@ import { EmConstrucao } from '../../casca/EmConstrucao';
 import { Icone, type NomeIcone } from '../../casca/Menu';
 import { Temas, type SubAba } from './Temas';
 import { AbaPaletas } from './AbaPaletas';
+import { AbaLogos } from './AbaLogos';
+import { AbaLogin } from './AbaLogin';
 import './administracao.css';
 
 const ABAS: { nome: string; icone: NomeIcone }[] = [
@@ -13,12 +15,11 @@ const ABAS: { nome: string; icone: NomeIcone }[] = [
   { nome: 'Segurança', icone: 'escudo' },
 ];
 
-const EM_BREVE = <p className="admin-subtitulo">Em construção.</p>;
-/** As sub-abas de Temas: só Paletas tem conteúdo; Logos e Login são preenchidas na Tarefa 7. */
+/** As sub-abas de Temas. */
 const ABAS_TEMAS: SubAba[] = [
   { id: 'paletas', rotulo: 'Paletas', conteudo: <AbaPaletas /> },
-  { id: 'logos', rotulo: 'Logos', conteudo: EM_BREVE },
-  { id: 'login', rotulo: 'Login', conteudo: EM_BREVE },
+  { id: 'logos', rotulo: 'Logos', conteudo: <AbaLogos /> },
+  { id: 'login', rotulo: 'Login', conteudo: <AbaLogin /> },
 ];
 
 /** Administração: cabeçalho e abas. A aba Geral é a tela de cadastros de sempre; Temas tem Paletas, Logos e Login. */

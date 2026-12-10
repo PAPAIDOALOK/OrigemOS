@@ -10,10 +10,13 @@ export function Icone({ nome }: { nome: NomeIcone }) {
   return <svg className="icone" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONES[nome]} /></svg>;
 }
 
-/** O logo da loja (do modo de agora) quando ela enviou um; senão a marca Origem. `escala` (%) é só do menu. */
-export function Logo({ escala }: { escala?: number }) {
+/**
+ * O logo da loja (do modo de agora) quando ela enviou um; senão a marca Origem. `escala` (%) é só do menu.
+ * `imagem` força a imagem (ou null: a marca Origem), para as prévias do tema.
+ */
+export function Logo({ escala, imagem: forcada }: { escala?: number; imagem?: string | null }) {
   const { tema, escuro } = useCasca();
-  const imagem = tema?.logos[escuro ? 'escuro' : 'claro'] ?? null;
+  const imagem = forcada !== undefined ? forcada : (tema?.logos[escuro ? 'escuro' : 'claro'] ?? null);
   if (imagem) return <LogoImagem imagem={imagem} escala={escala} />;
   return (
     <svg className="logo" viewBox="0 0 220 64" role="img" aria-label="Origem">

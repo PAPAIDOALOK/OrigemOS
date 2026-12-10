@@ -22,23 +22,51 @@ export function tamanhoReduzido(largura: number, altura: number, max = LADO_MAXI
   return { largura: Math.max(1, Math.round(largura * f)), altura: Math.max(1, Math.round(altura * f)) };
 }
 
-/** Reduz a foto num canvas e devolve os bytes do JPG. */
-export async function reduzirFoto(arquivo: File): Promise<Uint8Array> {
+export interface OpcoesReducao {
+  formato: 'jpeg' | 'png';
+  /** o limite em pontos: do lado maior (foto) ou da largura (logo) */
+  max: number;
+  medida: 'maior-lado' | 'largura';
+}
+
+const OPCOES_FOTO: OpcoesReducao = { formato: 'jpeg', max: LADO_MAXIMO, medida: 'maior-lado' };
+
+/** O tamanho depois de reduzir só pela largura (nunca aumenta), mantendo a proporção. */
+export function tamanhoPorLargura(largura: number, altura: number, max: number): { largura: number; altura: number } {
+  if (largura <= max) return { largura, altura };
+  return { largura: max, altura: Math.max(1, Math.round((altura * max) / largura)) };
+}
+
+/**
+ * Reduz a imagem num canvas e devolve os bytes. JPG fica sobre o branco (qualidade 0,85); PNG mantém a transparência.
+ * Sem opções, é a foto do produto: JPG de no máximo 800 px no lado maior.
+ */
+export async function reduzirImagem(arquivo: File, opcoes: OpcoesReducao): Promise<Uint8Array> {
   const imagem = await createImageBitmap(arquivo);
   try {
-    const { largura, altura } = tamanhoReduzido(imagem.width, imagem.height);
+    const { largura, altura } = opcoes.medida === 'largura'
+      ? tamanhoPorLargura(imagem.width, imagem.height, opcoes.max)
+      : tamanhoReduzido(imagem.width, imagem.height, opcoes.max);
     const canvas = document.createElement('canvas');
     canvas.width = largura;
     canvas.height = altura;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Não foi possível ler a foto');
-    ctx.fillStyle = '#fff'; // PNG e WEBP transparentes ficam sobre o branco no JPG
-    ctx.fillRect(0, 0, largura, altura);
+    if (opcoes.formato === 'jpeg') {
+      ctx.fillStyle = '#fff'; // PNG e WEBP transparentes ficam sobre o branco no JPG
+      ctx.fillRect(0, 0, largura, altura);
+    }
     ctx.drawImage(imagem, 0, 0, largura, altura);
-    const jpg = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', QUALIDADE_JPG));
-    if (!jpg) throw new Error('Não foi possível ler a foto');
-    return new Uint8Array(await jpg.arrayBuffer());
+    const tipo = opcoes.formato === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, tipo, opcoes.formato === 'jpeg' ? QUALIDADE_JPG : undefined));
+    if (!blob) throw new Error('Não foi possível ler a foto');
+    return new Uint8Array(await blob.arrayBuffer());
   } finally {
     imagem.close();
   }
+}
+
+/** Reduz a foto num canvas e devolve os bytes do JPG. */
+export function reduzirFoto(arquivo: File): Promise<Uint8Array> {
+  return reduzirImagem(arquivo, OPCOES_FOTO);
 }

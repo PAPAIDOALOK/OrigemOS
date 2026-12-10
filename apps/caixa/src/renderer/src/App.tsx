@@ -19,10 +19,10 @@ import { MinhaLoja } from './telas/minhaLoja/MinhaLoja';
 import type { AbaEstoque } from './telas/estoque/Estoque';
 import { EVENTO_OPERADOR } from './telas/comum';
 import { itemDo, type IdModulo, type Situacao, type Tela } from './casca/modulos';
-import { Menu } from './casca/Menu';
+import { Logo, Menu } from './casca/Menu';
 import { EmConstrucao } from './casca/EmConstrucao';
 import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
-import { CascaContexto, type DadosCasca } from './casca/contexto';
+import { CascaContexto, useCasca, type DadosCasca } from './casca/contexto';
 import { Topo } from './casca/Topo';
 import { FaixaLeitor } from './casca/FaixaLeitor';
 import { AvisoPedidoQr } from './casca/AvisoPedidoQr';
@@ -129,6 +129,8 @@ function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => voi
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const { tema } = useCasca();
+  const { mostrarLogo, mensagem } = tema?.escolha.login ?? { mostrarLogo: false, mensagem: '' };
   async function enviar(e: FormEvent) {
     e.preventDefault();
     if (enviando || pin.trim() === '') return;
@@ -144,6 +146,8 @@ function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => voi
   }
   return (
     <form className="tela form" onSubmit={(e) => void enviar(e)}>
+      {mostrarLogo && <div className="entrar-logo"><Logo /></div>}
+      {mensagem.trim() !== '' && <p className="entrar-mensagem">{mensagem}</p>}
       <p><strong>Entre com seu PIN</strong></p>
       <label>PIN
         <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} />

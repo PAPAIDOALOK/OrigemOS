@@ -62,7 +62,7 @@ export function AbaPaletas() {
       <div className="temas-cartoes">
         {PALETAS.map((x) => (
           <Cartao key={x.id} nome={x.nome} amostra={x.amostra} ativo={rascunho.paleta === x.id}
-            aoEscolher={() => mudar({ paleta: x.id, personalizada: null })}
+            aoEscolher={() => mudar({ paleta: x.id })}
             menu={[{ rotulo: 'Usar como base', aoClicar: () => mudar({ paleta: 'personalizada', personalizada: coresDaPaleta(x.id) }) }]} />
         ))}
         {minha && (
