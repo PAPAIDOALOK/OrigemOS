@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../src/App';
 import { criarCliente, type ResumoPainel } from '../src/cliente';
@@ -91,5 +91,37 @@ describe('painel do dono', () => {
     await u.click(screen.getByRole('button', { name: 'Entrar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Precisa do PIN de um gerente');
     expect(localStorage.getItem('origem.painel.sessao')).toBeNull();
+  });
+
+  describe('tema da loja', () => {
+    const temaBandana = {
+      versao: 'v1', versaoModo: 'm1', modo: 'claro', logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 },
+      login: { mostrarLogo: false, mensagem: '' },
+      variaveis: { claro: { '--cor': '#2f5fd0' }, escuro: { '--cor': '#2f5fd0' } },
+    };
+    const abrir = async (buscar: ReturnType<typeof vi.fn>) => {
+      render(<App cliente={criarCliente('http://loja', localStorage, buscar as unknown as typeof fetch)} />);
+      await screen.findByLabelText('Nome do aparelho');
+    };
+
+    it('aplica as variáveis do tema da loja ao abrir', async () => {
+      document.documentElement.style.removeProperty('--cor');
+      const buscar = vi.fn(async (url: string) => (new URL(url).pathname === '/api/tema' ? resposta(200, temaBandana) : resposta(403, { erro: 'Aparelho não cadastrado: peça acesso de novo' })));
+      await abrir(buscar);
+      await waitFor(() => expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#2f5fd0'));
+      expect(document.documentElement.dataset['theme']).toBe('light');
+    });
+
+    it('com o caixa fora do ar não aplica nada e não dá erro', async () => {
+      document.documentElement.style.removeProperty('--cor');
+      const buscar = vi.fn(async (url: string) => {
+        if (new URL(url).pathname === '/api/tema') throw new TypeError('Failed to fetch');
+        return resposta(403, { erro: 'Aparelho não cadastrado: peça acesso de novo' });
+      });
+      await abrir(buscar);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(document.documentElement.style.getPropertyValue('--cor')).toBe('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 });

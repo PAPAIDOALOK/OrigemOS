@@ -1,16 +1,81 @@
+/* Cores pelas variáveis do tema da loja (GET /api/tema). Estes valores são os da paleta Origem e valem sem tema salvo
+   ou com o caixa fora do ar. O data-theme vem do main.tsx. */
+:root {
+  --fundo: #f5f5f5;
+  --superficie: #ffffff;
+  --superficie-2: #f0f0f0;
+  --controle: #ffffff;
+  --borda: #e2e2e2;
+  --borda-forte: #cfcfcf;
+  --texto: #0a0a0a;
+  --apagado: #555555;
+  --cor: #ffc400;
+  --cor-forte: #f2a900;
+  --cor-suave: #ffc40033;
+  --cor-texto: #0a0a0a;
+  --tinta: #c8102e;
+  --vermelho: #d81f2a;
+  --perigo: #c8102e;
+  --perigo-forte: #d81f2a;
+  --perigo-suave: #d81f2a14;
+  --perigo-texto: #ffffff;
+  --aviso: #8a5a00;
+  --aviso-suave: #ffc40033;
+  --logo-escuro: #0a0a0a;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --fundo: #0a0a0a;
+  --superficie: #151515;
+  --superficie-2: #1e1e1e;
+  --controle: #111111;
+  --borda: #2a2a2a;
+  --borda-forte: #3a3a3a;
+  --texto: #ffffff;
+  --apagado: #a3a3a3;
+  --cor: #ffc400;
+  --cor-forte: #f2a900;
+  --cor-suave: #ffc40022;
+  --cor-texto: #0a0a0a;
+  --tinta: #ffc400;
+  --vermelho: #e3262f;
+  --perigo: #ff5a5f;
+  --perigo-forte: #e3262f;
+  --perigo-suave: #e3262f26;
+  --perigo-texto: #ffffff;
+  --aviso: #ffc400;
+  --aviso-suave: #ffc40022;
+  --logo-escuro: #ffffff;
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; font-size: 16px; background: #fff; color: #111; }
+body { margin: 0; font-family: system-ui, sans-serif; font-size: 16px; background: var(--fundo); color: var(--texto); }
 main { padding: 12px; }
 button, input, select { font-size: 16px; }
+button { background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: 6px; padding: 4px 10px; }
 label { display: block; margin: 8px 0; }
-input, select { display: block; width: 100%; padding: 8px; }
-.primario { background: #1f6f3f; color: #fff; border: 0; }
-.erro, [role='alert'] { color: #a00; }
+input, select { display: block; width: 100%; padding: 8px; background: var(--controle); color: var(--texto); border: 1px solid var(--borda-forte); border-radius: 6px; }
+.primario { background: var(--cor); color: var(--cor-texto); border: 0; }
+.erro, [role='alert'] { color: var(--perigo); }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .mesas { display: flex; flex-wrap: wrap; gap: 8px; }
-.cancelado { color: #888; }
+.cancelado { color: var(--apagado); }
 ul { padding-left: 0; list-style: none; }
 li { margin: 6px 0; }
+
+/* marca (o logo da Origem, ou a imagem da loja) */
+.logo text { font: 800 34px system-ui, sans-serif; letter-spacing: -1px; }
+.logo-marca { fill: var(--cor); }
+.logo-furo { stroke: var(--cor-texto); }
+.logo-escuro { fill: var(--logo-escuro); }
+.logo-cor { fill: var(--vermelho); }
+.entrar-logo { margin: 8px 0; }
+.entrar-logo .logo { width: 160px; height: auto; }
+.entrar-logo .logo-imagem { width: auto; max-width: 100%; height: 64px; }
+.entrar-mensagem { margin: 4px 0 12px; color: var(--apagado); }
+.botao-tema { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; }
+.botao-tema svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* mapa: cor de cada mesa/comanda pela classe status-* (verde, azul, laranja e vermelho) */
 .mapa-mesas .status-disponivel { --status: #2e7d32; --status-suave: #e8f5e9; }
@@ -31,6 +96,6 @@ li { margin: 6px 0; }
 .comanda-nome .titulo small { font-size: 11px; font-weight: 600; }
 .comanda-nome .tempo, .comanda-nome .total { font-size: 13px; }
 .removiveis { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.removiveis button[aria-pressed='true'] { background: #1f6f3f; color: #fff; border: 0; }
+.removiveis button[aria-pressed='true'] { background: var(--cor); color: var(--cor-texto); border: 0; }
 /* "Quanto pesou?": a unidade escolhida (g ou kg) acesa, como o "Sem" ligado */
-.quanto-pesou button[aria-pressed='true'] { background: #1f6f3f; color: #fff; border: 0; }
+.quanto-pesou button[aria-pressed='true'] { background: var(--cor); color: var(--cor-texto); border: 0; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { formatarReais, type Pessoa } from '@origem/core';
 import { Logo } from '@origem/ui';
+import { useTema } from './tema';
 import { ErroHttp, type Acesso, type Cliente, type FormaPagamento, type FormaRecebimento, type ResumoPainel } from './cliente';
 
 export const INTERVALO_MS = 10_000;
@@ -14,14 +15,9 @@ const FORMAS: [FormaPagamento, string][] = [
 
 // ---------- marca e tema ----------
 
-function BotaoTema() {
-  const [escuro, setEscuro] = useState(() => document.documentElement.dataset['theme'] === 'dark');
-  useEffect(() => {
-    document.documentElement.dataset['theme'] = escuro ? 'dark' : 'light';
-    try { localStorage.setItem('origem.painel.tema', escuro ? 'dark' : 'light'); } catch { /* sem Storage */ }
-  }, [escuro]);
+function BotaoTema({ escuro, aoTrocar }: { escuro: boolean; aoTrocar: () => void }) {
   return (
-    <button type="button" className="botao-tema" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} onClick={() => setEscuro(!escuro)}>
+    <button type="button" className="botao-tema" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} onClick={aoTrocar}>
       {escuro
         ? <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
         : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>}
@@ -31,8 +27,8 @@ function BotaoTema() {
 
 // ---------- entrada (pedir acesso → aguardar aprovação → PIN de gerente) ----------
 
-function Entrada({ cliente, acesso, aoMudar, aoEntrar }: {
-  cliente: Cliente; acesso: Exclude<Acesso, 'logado'>; aoMudar: () => void; aoEntrar: (p: Pessoa) => void;
+function Entrada({ cliente, acesso, imagem, aoMudar, aoEntrar }: {
+  cliente: Cliente; imagem: string | null; acesso: Exclude<Acesso, 'logado'>; aoMudar: () => void; aoEntrar: (p: Pessoa) => void;
 }) {
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -99,7 +95,7 @@ function Entrada({ cliente, acesso, aoMudar, aoEntrar }: {
         <img className="vitrine-arte" src="./vitrine.svg" alt="" />
         <div className="vitrine-veu" aria-hidden="true" />
         <div className="vitrine-corpo">
-          <Logo className="vitrine-logo" />
+          <Logo className="vitrine-logo" imagem={imagem} />
           <div>
             <p className="chamada">Painel do dono</p>
             <span className="chamada-traco" />
@@ -110,7 +106,7 @@ function Entrada({ cliente, acesso, aoMudar, aoEntrar }: {
       </aside>
       <section className="lado-form">
         <div className="coluna">
-          <Logo className="logo-compacto" />
+          <Logo className="logo-compacto" imagem={imagem} />
           {corpo}
         </div>
       </section>
@@ -262,6 +258,9 @@ function Painel({ resumo }: { resumo: ResumoPainel }) {
 }
 
 export function App({ cliente }: { cliente: Cliente }) {
+  const { escuro, tema, trocarTema } = useTema(cliente);
+  const modo = escuro ? 'escuro' : 'claro';
+  const imagem = tema?.logos[modo] ?? null;
   const [acesso, setAcesso] = useState<Acesso | null>(null);
   const [resumo, setResumo] = useState<ResumoPainel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -291,7 +290,7 @@ export function App({ cliente }: { cliente: Cliente }) {
   if (acesso === null) {
     return (
       <div className="carregando">
-        <BotaoTema />
+        <BotaoTema escuro={escuro} aoTrocar={trocarTema} />
         {erro ? <><p role="alert">{erro}</p><button type="button" className="enviar" onClick={conferir}>Tentar de novo</button></> : <p>Carregando…</p>}
       </div>
     );
@@ -299,8 +298,8 @@ export function App({ cliente }: { cliente: Cliente }) {
   if (acesso !== 'logado') {
     return (
       <>
-        <div className="tema-fixo"><BotaoTema /></div>
-        <Entrada cliente={cliente} acesso={acesso} aoMudar={conferir} aoEntrar={() => setAcesso('logado')} />
+        <div className="tema-fixo"><BotaoTema escuro={escuro} aoTrocar={trocarTema} /></div>
+        <Entrada cliente={cliente} imagem={imagem} acesso={acesso} aoMudar={conferir} aoEntrar={() => setAcesso('logado')} />
       </>
     );
   }
@@ -308,11 +307,11 @@ export function App({ cliente }: { cliente: Cliente }) {
   return (
     <div className="app">
       <header className="topo">
-        <Logo className="logo-topo" />
+        <Logo className="logo-topo" imagem={imagem} />
         <div className="topo-acoes">
           {resumo && <span className="atualizado">Atualizado às {hora(resumo.geradoEm)}</span>}
           {pessoa && <span className="quem">{pessoa.nome}</span>}
-          <BotaoTema />
+          <BotaoTema escuro={escuro} aoTrocar={trocarTema} />
           <button type="button" className="sair" onClick={() => { cliente.sair(); setResumo(null); setAcesso('aprovado'); }}>Sair</button>
         </div>
       </header>

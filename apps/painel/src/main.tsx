@@ -6,13 +6,14 @@ import '@fontsource/inter/600.css';
 import '@fontsource/montserrat/700.css';
 import '@fontsource/montserrat/800.css';
 import { App } from './App';
+import { modoInicial } from '@origem/ui';
 import { criarCliente } from './cliente';
+import { CHAVE_TEMA, migrarEscolhaAntiga } from './tema';
 import './estilo.css';
 
-try {
-  const tema = localStorage.getItem('origem.painel.tema');
-  document.documentElement.dataset['theme'] = tema === 'dark' || (tema === null && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-} catch { /* sem Storage */ }
+// primeiro desenho no modo local ou do sistema; o tema da loja chega logo depois (useTema)
+migrarEscolhaAntiga();
+document.documentElement.dataset['theme'] = modoInicial(CHAVE_TEMA, 'sistema') === 'escuro' ? 'dark' : 'light';
 
 const cliente = criarCliente(location.origin, localStorage);
 

@@ -93,4 +93,30 @@ describe('cliente do servidor da loja', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(WsFalso.abertos).toHaveLength(3);
   });
+
+  it('tema(): com o caixa fora do ar devolve null, sem lançar', async () => {
+    const falha = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    const c = criarCliente('http://loja:5000', memoria(), { fetch: falha as unknown as typeof fetch });
+    await expect(c.tema()).resolves.toBeNull();
+    const erro = vi.fn(async () => new Response('{}', { status: 500 }));
+    await expect(criarCliente('http://loja:5000', memoria(), { fetch: erro as unknown as typeof fetch }).tema()).resolves.toBeNull();
+  });
+
+  it('tema(): lê GET /api/tema sem credenciais', async () => {
+    const t = { versao: 'v1', versaoModo: null, modo: null, variaveis: { claro: {}, escuro: {} }, logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 } };
+    const buscar = vi.fn(async () => new Response(JSON.stringify(t), { status: 200 }));
+    const c = criarCliente('http://loja:5000/', memoria(), { fetch: buscar as unknown as typeof fetch });
+    await expect(c.tema()).resolves.toEqual(t);
+    expect((buscar.mock.calls as unknown as [string][])[0]![0]).toBe('http://loja:5000/api/tema');
+  });
+
+  it('WebSocket: o aviso `tema` chama o aoTema', () => {
+    const c = criarCliente('http://loja:5000', logado(), { WebSocket: WsFalso as unknown as typeof WebSocket });
+    const aoTema = vi.fn();
+    const parar = c.aoMudar(() => {}, undefined, aoTema);
+    const ws = WsFalso.abertos[0]!;
+    ws.onmessage!({ data: JSON.stringify({ tipo: 'tema' }) });
+    expect(aoTema).toHaveBeenCalledTimes(1);
+    parar();
+  });
 });

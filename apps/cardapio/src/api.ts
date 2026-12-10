@@ -1,6 +1,7 @@
 // A conversa do celular com as rotas /api/cliente/* do caixa. `m` é o token do QR da mesa (sem ele, é o balcão):
 // vem da própria página e é repassado sem mexer.
 import type { CardapioPublico } from '@origem/core';
+import type { TemaPublico } from '@origem/ui';
 
 export type Alvo = { tipo: 'balcao' } | { tipo: 'mesa'; numero: number };
 
@@ -50,8 +51,28 @@ async function chamar<T>(buscar: Buscar, url: string, init?: RequestInit): Promi
   return corpo as T;
 }
 
+const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+/** só aceita o que tem o formato de `TemaPublico` (um servidor antigo ou outra resposta vira `null`) */
+export function temaValido(t: unknown): t is TemaPublico {
+  return ehObjeto(t) && ehObjeto(t['variaveis']) && ehObjeto(t['variaveis']['claro']) && ehObjeto(t['variaveis']['escuro'])
+    && ehObjeto(t['logos']) && ehObjeto(t['logoMenu']);
+}
+
+/** o tema da loja (público); `null` se o caixa não responde: fica o estilo.css, sem erro na tela */
+export async function buscarTema(buscar: Buscar): Promise<TemaPublico | null> {
+  try {
+    const r = await buscar('/api/tema', { cache: 'no-store' });
+    if (!r.ok) return null;
+    const t: unknown = await r.json();
+    return temaValido(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 export function criarApi(buscar: Buscar, m: string | null) {
   return {
+    tema: () => buscarTema(buscar),
     cardapio: () => chamar<RespostaCardapio>(buscar, comToken('/api/cliente/cardapio', m)),
     enviar: (p: PedidoEnviado) => chamar<{ pedidoId: string; numero: number | null }>(buscar, comToken('/api/cliente/pedido', m), {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p),

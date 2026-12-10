@@ -3,8 +3,9 @@
 // Receber, estornar, fechar, juntar, reabrir e cancelar comanda ficam só no caixa.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { chaveNomeComanda, type Comando, type EstadoComanda, type ItemLancadoEntrada, type Mesa, type Pessoa, type Produto } from '@origem/core';
-import { ComandaView, LancarItem, MapaMesas, msgErro, textoPeso, textoRemovidos, textoSabores } from '@origem/ui';
+import { ComandaView, LancarItem, Logo, MapaMesas, msgErro, textoPeso, textoRemovidos, textoSabores } from '@origem/ui';
 import { ErroHttp, MSG_GERENTE, type Acesso, type Cliente, type ComandaComConta, type Dados } from './cliente';
+import { BotaoTema, useTema, type TemaGarcom } from './tema';
 import { FALHAS_PARA_DESCARTAR, type EstadoFila, type FalhaFila, type Fila } from './fila';
 
 const BOTAO = { minHeight: 44 } as const;
@@ -12,7 +13,7 @@ const BOTAO = { minHeight: 44 } as const;
 const TOPO = { position: 'sticky', top: 0, zIndex: 10 } as const;
 const BARRA = {
   display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between',
-  padding: '8px 12px', background: '#222', color: '#fff',
+  padding: '8px 12px', background: 'var(--superficie)', color: 'var(--texto)', borderBottom: '1px solid var(--borda)',
 } as const;
 const AVISO_FILA = { padding: '6px 12px', background: '#fff3cd', color: '#5c4400' } as const;
 
@@ -22,6 +23,7 @@ export function App({ cliente, fila }: { cliente: Cliente; fila: Fila }) {
   const [acesso, setAcesso] = useState<Acesso | 'carregando' | 'erro'>('carregando');
   const [erro, setErro] = useState<string | null>(null);
   const [pessoa, setPessoa] = useState<Pessoa | null>(() => cliente.pessoa());
+  const tema = useTema(cliente);
 
   const verificar = useCallback(async () => {
     try {
@@ -69,9 +71,9 @@ export function App({ cliente, fila }: { cliente: Cliente; fila: Fila }) {
     );
   }
   if (acesso === 'aprovado' || !pessoa) {
-    return <Pin cliente={cliente} aoEntrar={(p) => { setPessoa(p); setAcesso('logado'); void fila.tentarAgora(); }} />;
+    return <Pin cliente={cliente} tema={tema} aoEntrar={(p) => { setPessoa(p); setAcesso('logado'); void fila.tentarAgora(); }} />;
   }
-  return <Loja cliente={cliente} fila={fila} pessoa={pessoa} />;
+  return <Loja cliente={cliente} fila={fila} pessoa={pessoa} tema={tema} />;
 }
 
 // ---------- acesso ----------
@@ -107,7 +109,7 @@ function PedirAcesso({ cliente, aoPedir }: { cliente: Cliente; aoPedir: () => vo
   );
 }
 
-function Pin({ cliente, aoEntrar }: { cliente: Cliente; aoEntrar: (p: Pessoa) => void }) {
+function Pin({ cliente, tema, aoEntrar }: { cliente: Cliente; tema: TemaGarcom; aoEntrar: (p: Pessoa) => void }) {
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -125,8 +127,13 @@ function Pin({ cliente, aoEntrar }: { cliente: Cliente; aoEntrar: (p: Pessoa) =>
       setEnviando(false);
     }
   }
+  const login = tema.tema?.login;
+  const logo = tema.tema?.logos[tema.escuro ? 'escuro' : 'claro'] ?? null;
   return (
     <main>
+      <div className="acoes"><BotaoTema escuro={tema.escuro} aoTrocar={tema.trocarTema} /></div>
+      {login?.mostrarLogo && <div className="entrar-logo"><Logo imagem={logo} /></div>}
+      {login && login.mensagem.trim() !== '' && <p className="entrar-mensagem">{login.mensagem}</p>}
       <h1>Origem Garçom</h1>
       <form onSubmit={(e) => void entrar(e)}>
         <label>PIN
@@ -175,7 +182,7 @@ interface Recusa { texto: string; itens?: string }
 /** itens que não chegaram ao caixa; `comandaId` quando o lançamento recusado era de uma comanda que existe */
 interface Recuperado { comandaId?: string; mesaId: string | null; cartao: number | null; nome?: string | null; itens: ItemLancadoEntrada[] }
 
-function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa: Pessoa }) {
+function Loja({ cliente, fila, pessoa, tema }: { cliente: Cliente; fila: Fila; pessoa: Pessoa; tema: TemaGarcom }) {
   const [tela, setTela] = useState<Tela>({ nome: 'mapa' });
   const [dados, setDados] = useState<Dados | null>(null);
   const [comandas, setComandas] = useState<ComandaComConta[]>([]);
@@ -222,7 +229,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
     setAvisoQr(`Pedido do QR na Mesa ${mesa}`);
     clearTimeout(timerQr.current);
     timerQr.current = setTimeout(() => setAvisoQr(null), 10_000);
-  }), [cliente]);
+  }, tema.recarregarTema), [cliente, tema.recarregarTema]);
   useEffect(() => () => clearTimeout(timerQr.current), []);
   useEffect(() => {
     // acabou de entrar: as falhas de antes (sessão expirada, por exemplo) não contam mais
@@ -361,6 +368,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
         <header style={BARRA}>
           <button type="button" style={BOTAO} onClick={() => setTela({ nome: 'mapa' })}>Mapa</button>
           <span>{pessoa.nome}</span>
+          <BotaoTema escuro={tema.escuro} aoTrocar={tema.trocarTema} />
           <button type="button" style={BOTAO} onClick={() => cliente.sair()}>Sair</button>
         </header>
         {avisoQr && <div style={AVISO_FILA}><span role="status">{avisoQr}</span></div>}

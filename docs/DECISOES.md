@@ -610,3 +610,56 @@ Conferências manuais que faltam (nenhuma roda em teste automático):
 - O envio de foto de verdade (a redução no canvas) no Electron.
 - Os mapas do OpenStreetMap no app empacotado (os cabeçalhos do pedido de mapa).
 - Um teste num celular de verdade, no Wi-Fi da loja: abrir o QR, pedir no balcão e na mesa e ver o aviso no caixa e no garçom.
+
+## Temas
+
+Desenho: `docs/specs/2026-12-10-temas-design.md`. Plano: `docs/plans/2026-12-10-temas.md`.
+
+O dono pediu os Temas em 29/11 e escolheu fazer em 10/12, depois da Minha loja. A aba Temas fica em Administração, igual ao print do 360giro (Claro, Escuro e Sistema, Logos, Login), mais um bloco novo de Paletas. O tema vale no caixa, no garçom, no painel e no cardápio do celular. Sem migração: o SQLite continua na v9; tudo fica em eventos e em arquivos na pasta `marca/`.
+
+Escolhas do dono:
+- **"360giro + paletas":** a aba igual ao print, com um bloco novo de Paletas (as prontas e o Personalizar).
+- **Paletas prontas:** a **Origem** (a de hoje, que continua sendo o padrão) e a **Bandana Azul**, no clima da bandana azul que ele mandou de referência. O nome é só "Bandana Azul": nenhum nome, foto ou logotipo de artista.
+- **Garçom: "Passar para a paleta":** o `estilo.css` do garçom, que era branco e verde fixos, passa a usar as variáveis do tema, com claro, escuro e sol/lua no topo. Por padrão fica com a Origem, então a cara do garçom muda já nesta etapa. Os textos e o lugar de cada coisa não mudam.
+
+Como funciona:
+- **Servidor:** `GET /api/tema` é público (como `/cardapio/`) e devolve o modo, as variáveis calculadas do claro e do escuro, os endereços dos logos, o tamanho do logo no menu e o Login. Os logos ficam em `/tema/logo-claro.png` e `/tema/logo-escuro.png`, com `?v=`. Nunca leva PIN nem dado da loja.
+- **Caixa:** o sol/lua do topo vale só naquele aparelho, por cima do modo da loja. O caixa abre no escuro quando a loja não salvou tema.
+- **Garçom:** aplica o tema ao abrir e de novo quando chega o aviso `tema` pelo WebSocket (só para aparelho já com sessão). Sol/lua no topo e na tela do PIN; chave local `origem.garcom.tema`, padrão `sistema`. Se o caixa não responde, fica o `estilo.css`, sem erro na tela.
+- **Painel:** aplica ao abrir e de novo quando a janela volta a ter foco (não tem WebSocket). Chave `origem.painel.tema`, padrão `sistema`. A escolha antiga (`dark`/`light`) é lida e passada para o formato novo.
+- **Cardápio:** aplica ao abrir, sem sol/lua. Usa o modo salvo da loja; `sistema` ou sem modo seguem o celular, como hoje.
+- **Logo:** o `Logo` do `packages/ui` usa a imagem do tema e, sem imagem para o modo atual, o Origem. A escala de 50% a 150% vale só para o menu do caixa.
+- **Cupom:** o logo sai na conferência, no comprovante de fiado e no de a receber; nunca no pedido da cozinha nem no cancelamento. Sem logo de cupom, o papel sai como hoje. O cartaz e os PDFs (`cartaz.ts`, `relatorioPdf.ts`) continuam com a paleta e o logo Origem.
+- **Permissões:** qualquer operador vê a aba; Salvar alterações pede o PIN do gerente. A prévia é só local: nada é gravado nem avisado antes de salvar.
+
+Decisões de quem escreveu a especificação:
+- **Loja sem tema salvo:** cada app fica como hoje (o caixa no escuro; painel e cardápio seguem o sistema). Depois que o dono salva um modo, ele vale em todos os apps.
+- **Cores de status fixas:** livre, ocupada, pediu conta, ociosa, atrasado e pronto, o papel do cupom, as fontes, o raio e as sombras não mudam com a paleta, porque têm significado. No garçom as 4 cores do mapa continuam as de antes; só o texto do botão do mapa ficou `#111` fixo, porque o fundo dele é sempre claro.
+- **Versão do tema:** o aparelho só esquece a escolha local de sol/lua quando o **modo** salvo muda; trocar só a paleta não apaga nada.
+- **Contraste:** todo par de texto (texto, apagado, tinta e cor-texto sobre o destaque) passa de 4,5:1, nas paletas prontas e no Personalizar. As bordas ficam livres. Destaque e alerta com matiz a menos de 30° mostram o aviso "Destaque e alerta muito parecidos: os avisos de erro podem passar despercebidos"; o aviso não bloqueia.
+- **Personalizar:** só 3 cores (destaque, alerta, tom do fundo) e só uma paleta personalizada, "Minha paleta". O resto é calculado.
+- **Logo enviado:** PNG ou JPG de até 2 MB, reduzido a no máximo 600 px de largura; o histórico guarda os últimos 12. Logo do cupom de 20% a 100% da largura do papel (padrão 55%). Mensagem de boas-vindas de até 60 letras.
+- **Em outro caixa:** só o evento sincroniza; os arquivos de logo e o histórico ficam neste caixa. No outro aparece o logo Origem.
+- **Imagem no papel é novidade:** o `packages/impressao` ganhou a rotina de imagem em 1 bit (`GS v 0`), com a largura sempre em múltiplo de 8 pontos e no máximo 384 (58 mm).
+
+Decisões de quem construiu:
+- Ruling: o garçom abre em `sistema` (acompanha o aparelho) em vez de só claro — cost: num celular no escuro, o garçom abre escuro sem o dono ter salvo modo.
+- Ruling: `--brilho-cor` acompanha o destaque — cost: nenhum visível.
+- Ruling: ao escolher Origem ou Bandana, as últimas cores do Personalizar ficam no rascunho — cost: nenhum.
+- Ruling: a tela de PIN do caixa mostra o logo Origem mesmo sem tema salvo, porque "Logo na entrada" nasce ligado — cost: muda um pouco a tela de PIN de hoje.
+- Ruling: sair da aba sem salvar volta ao tema salvo — cost: nenhum.
+- Ruling: a barra do topo do garçom usa `--superficie` e `--texto`, não mais o cinza escuro fixo — cost: a barra do garçom fica clara no tema claro.
+- Ruling: o garçom, o painel e o cardápio só aceitam como tema uma resposta com `variaveis`, `logos` e `logoMenu`; qualquer outra coisa (caixa antigo, erro) vale como "sem tema" — cost: nenhum.
+
+Aceito como está:
+- Se outro aparelho salvar um tema enquanto o dono mexe na prévia, o rascunho dele zera.
+- O Bandana Azul usa azul no `--aviso`, em vez de amarelo.
+- Se o arquivo de logo for apagado da pasta `marca/` com o tema ainda apontando para ele, o app mostra o logo Origem e `/tema/logo-*.png` dá 404.
+- O garçom só reaplica o tema quando chega o aviso `tema` (ou ao abrir); se o WebSocket estiver caído, a troca espera a reconexão. O painel só vê a troca quando a janela volta a ter foco.
+
+Em breve (aparecem desligados, com o aviso na tela): "Gerar tema com IA", "Criar logo com IA", a Pré-visualização no WhatsApp (depende da loja online no ar), Auditoria e Segurança.
+
+Falta testar de verdade (nenhum roda em teste automático):
+- O logo na impressora térmica de 58 e de 80 mm: o tamanho e o pontilhado no papel.
+- A troca de tema ao vivo no celular do garçom, com o aviso `tema` chegando pelo WebSocket.
+- O envio de logo de verdade no Electron (a redução no canvas e o arquivo em `marca/`).

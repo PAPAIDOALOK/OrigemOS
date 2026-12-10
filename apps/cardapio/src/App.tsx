@@ -3,6 +3,7 @@ import { produtoDoCardapio, retratoDe, type ProdutoCardapio, type Produto } from
 import type { ItemLancadoEntrada } from '@origem/core';
 import { itemSemEscolhas, LancarItem, Logo, reais, temEscolhas, textoEscolhasCombo, textoPreco, textoRemovidos, textoSabores } from '@origem/ui';
 import { Acompanhar, esquecerPedido, lembrarPedido, pedidoLembrado, type PedidoLembrado } from './Acompanhar';
+import { useTema } from './tema';
 import { criarApi, ErroApi, type Buscar, type RespostaCardapio } from './api';
 import { Sacola, totalDaSacola, unidadesDaSacola, MAX_UNIDADES, type LinhaSacola } from './Sacola';
 
@@ -59,6 +60,7 @@ function Cartao({ p, todos, podePedir, aoAdicionar }: {
 export function App({ buscar, token }: { buscar?: Buscar; token?: string | null } = {}) {
   const m = token !== undefined ? token : new URLSearchParams(location.search).get('m');
   const api = useMemo(() => criarApi(buscar ?? ((u, i) => fetch(u, i)), m), [buscar, m]);
+  const marca = useTema(api);
   const [dados, setDados] = useState<RespostaCardapio | null>(null);
   const [recusa, setRecusa] = useState<string | null>(null);
   const [consulta, setConsulta] = useState('');
@@ -101,12 +103,12 @@ export function App({ buscar, token }: { buscar?: Buscar; token?: string | null 
   if (recusa) {
     return (
       <main className="app">
-        <header className="topo"><Logo className="logo-topo" /></header>
+        <header className="topo"><Logo className="logo-topo" imagem={marca.imagem} /></header>
         <p className="recusa" role="alert">{recusa}</p>
       </main>
     );
   }
-  if (!dados) return <main className="app"><header className="topo"><Logo className="logo-topo" /></header><p className="carregando">Carregando o cardápio…</p></main>;
+  if (!dados) return <main className="app"><header className="topo"><Logo className="logo-topo" imagem={marca.imagem} /></header><p className="carregando">Carregando o cardápio…</p></main>;
 
   const { alvo } = dados;
   const podePedir = dados.aberto && dados.aceitaPedidos;
@@ -195,7 +197,7 @@ export function App({ buscar, token }: { buscar?: Buscar; token?: string | null 
   const titulo = alvo.tipo === 'balcao' ? 'Balcão' : `Mesa ${alvo.numero}`;
   const cabeca = (
     <header className="topo">
-      <Logo className="logo-topo" />
+      <Logo className="logo-topo" imagem={marca.imagem} />
       <div className="topo-info">
         <h1>{titulo}</h1>
         <p className={`situacao ${dados.aberto ? 'aberto' : 'fechado'}`}>{dados.textoStatus}</p>

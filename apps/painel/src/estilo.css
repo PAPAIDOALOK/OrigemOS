@@ -173,3 +173,9 @@ h1, h2 { font-family: var(--fonte-titulo); }
   .atualizado { display: none; }
   .conteudo { padding: 16px; }
 }
+
+/* logo enviado pela loja: a altura segue o espaço do logo da Origem (a escala de 50% a 150% vale só para o menu do caixa) */
+.logo-imagem { width: auto; max-width: 100%; object-fit: contain; }
+.vitrine-logo.logo-imagem { height: 64px; opacity: 1; }
+.logo-compacto.logo-imagem { height: 46px; }
+.logo-topo.logo-imagem { height: 35px; }

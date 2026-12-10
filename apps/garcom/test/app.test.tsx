@@ -286,8 +286,9 @@ describe('app do garçom', () => {
     await userEvent.type(await screen.findByLabelText('Nome deste celular'), 'Celular da Ana');
     await userEvent.click(screen.getByRole('button', { name: 'Pedir acesso' }));
     expect(await screen.findByText('Peça para o caixa aprovar este celular')).toBeTruthy();
-    expect(srv.fetch.mock.calls[0]![0]).toBe('http://loja.test:5000/api/aparelho');
-    expect(JSON.parse(String(srv.fetch.mock.calls[0]![1]!.body))).toEqual({ nome: 'Celular da Ana' });
+    const pedido = srv.fetch.mock.calls.find((c) => String(c[0]).endsWith('/api/aparelho'))!;
+    expect(pedido[0]).toBe('http://loja.test:5000/api/aparelho');
+    expect(JSON.parse(String(pedido[1]!.body))).toEqual({ nome: 'Celular da Ana' });
 
     cleanup();
     montar(); // recarregou: continua aguardando
@@ -600,3 +601,42 @@ describe('app do garçom', () => {
     await waitFor(() => expect(screen.queryByText(/O caixa recusou/)).toBeNull());
   });
 });
+
+describe('app do garçom: tema da loja', () => {
+  const tema = (cor: string) => ({
+    versao: 'v1', versaoModo: 'm1', modo: 'claro', logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 },
+    login: { mostrarLogo: false, mensagem: '' }, variaveis: { claro: { '--cor': cor }, escuro: { '--cor': cor } },
+  });
+  /** o caixa de mentira devolve `atual.tema` em GET /api/tema */
+  function servirTema(atual: { tema: unknown }) {
+    const real = srv.fetch.getMockImplementation()!;
+    srv.fetch.mockImplementation(async (url, init) => (String(url).endsWith('/api/tema')
+      ? new Response(JSON.stringify(atual.tema), { status: 200 }) : real(url, init)));
+  }
+
+  it('aplica o tema da loja, o aviso `tema` do WebSocket aplica de novo e o sol/lua troca o modo', async () => {
+    document.documentElement.style.removeProperty('--cor');
+    const atual = { tema: tema('#2f5fd0') };
+    servirTema(atual);
+    await entrar();
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#2f5fd0'));
+
+    atual.tema = tema('#aa3300');
+    WsMudo.ultimo!.receber({ tipo: 'tema' });
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#aa3300'));
+
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    await userEvent.click(screen.getByRole('button', { name: 'Usar tema escuro' }));
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Usar tema claro' })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('origem.garcom.tema')!)).toEqual({ escolha: 'escuro', versaoModo: 'm1' });
+  });
+
+  it('com o caixa sem tema salvo, não aplica variáveis por cima do estilo.css', async () => {
+    document.documentElement.style.removeProperty('--cor');
+    servirTema({ tema: { ...tema('#2f5fd0'), versao: null, modo: null, versaoModo: null } });
+    await entrar();
+    expect(document.documentElement.style.getPropertyValue('--cor')).toBe('');
+  });
+});
+

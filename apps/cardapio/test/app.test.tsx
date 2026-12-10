@@ -144,7 +144,7 @@ describe('cardápio no celular', () => {
     expect(screen.queryByLabelText('Seu nome')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }));
     await screen.findByText('Pedido enviado para a cozinha. Mesa 4');
-    expect(chamadas[0]!.url).toContain('m=tok_mesa');
+    expect(chamadas.find((c) => c.url.includes('/api/cliente/cardapio'))!.url).toContain('m=tok_mesa');
     expect(chamadas.find((c) => c.metodo === 'POST')!.url).toContain('m=tok_mesa');
     expect(chamadas.find((c) => c.metodo === 'POST')!.corpo.nome).toBeUndefined();
   });
@@ -245,5 +245,35 @@ describe('cardápio no celular', () => {
     render(<App buscar={f.buscar} token="velho" />);
     expect((await screen.findByRole('alert')).textContent).toBe('Este QR não vale mais. Chame o garçom');
     await waitFor(() => expect(screen.queryByText('Coca-Cola')).toBeNull());
+  });
+
+  describe('tema da loja', () => {
+    const tema = {
+      versao: 'v1', versaoModo: 'm1', modo: 'escuro', logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 },
+      login: { mostrarLogo: false, mensagem: '' },
+      variaveis: { claro: { '--cor': '#2f5fd0' }, escuro: { '--cor': '#2f5fd0' } },
+    };
+    const comTema = (resposta: () => Response | Promise<Response>) => vi.fn(async (url: string, init?: RequestInit) => {
+      if (new URL(url, 'http://loja').pathname === '/api/tema') return resposta();
+      return montarFetch().buscar(url, init);
+    });
+
+    it('aplica as variáveis do tema da loja ao abrir e segue o modo salvo', async () => {
+      document.documentElement.style.removeProperty('--cor');
+      const buscar = comTema(() => json(200, tema));
+      render(<App buscar={buscar} token={null} />);
+      await screen.findByRole('heading', { name: 'Balcão' });
+      await waitFor(() => expect(document.documentElement.style.getPropertyValue('--cor')).toBe('#2f5fd0'));
+      expect(document.documentElement.dataset['theme']).toBe('dark');
+    });
+
+    it('com o caixa fora do ar não aplica nada e não dá erro', async () => {
+      document.documentElement.style.removeProperty('--cor');
+      const buscar = comTema(() => { throw new TypeError('Failed to fetch'); });
+      render(<App buscar={buscar} token={null} />);
+      await screen.findByRole('heading', { name: 'Balcão' });
+      expect(document.documentElement.style.getPropertyValue('--cor')).toBe('');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 });

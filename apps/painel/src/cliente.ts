@@ -1,6 +1,7 @@
 // Conversa com o servidor da loja (apps/caixa/src/main/servidor.ts). O aparelho é o mesmo do app do garçom neste
 // navegador (mesma chave no Storage); a sessão do painel é à parte, porque só gerente entra aqui. O PIN nunca é guardado.
 import type { Pessoa } from '@origem/core';
+import type { TemaPublico } from '@origem/ui';
 
 export const MSG_SEM_CONEXAO = 'Sem conexão com o caixa';
 /** mesmas mensagens de apps/caixa/src/main/acesso.ts */
@@ -54,10 +55,15 @@ export interface Cliente {
   sair(): void;
   pessoa(): Pessoa | null;
   resumo(): Promise<ResumoPainel>;
+  /** o tema da loja (público); `null` se o caixa não responde */
+  tema(): Promise<TemaPublico | null>;
 }
 
 interface Aparelho { aparelhoId: string; token: string }
 const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+/** só aceita o que tem o formato de `TemaPublico` (um servidor antigo ou outra resposta vira `null`) */
+const temaValido = (t: unknown): t is TemaPublico => ehObjeto(t) && ehObjeto(t['variaveis']) && ehObjeto(t['variaveis']['claro'])
+  && ehObjeto(t['variaveis']['escuro']) && ehObjeto(t['logos']) && ehObjeto(t['logoMenu']);
 
 export function criarCliente(base: string, armazenamento: Storage, buscar: typeof fetch = (...a) => fetch(...a)): Cliente {
   const raiz = base.replace(/\/+$/, '');
@@ -140,5 +146,15 @@ export function criarCliente(base: string, armazenamento: Storage, buscar: typeo
     sair: esquecerSessao,
     pessoa: () => ler<Pessoa>(CHAVE_PESSOA),
     resumo: () => pedir<ResumoPainel>('GET', '/api/painel'),
+    async tema() {
+      try {
+        const r = await buscar(`${raiz}/api/tema`, { cache: 'no-store' });
+        if (!r.ok) return null;
+        const t: unknown = await r.json();
+        return temaValido(t) ? t : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
