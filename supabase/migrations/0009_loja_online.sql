@@ -126,7 +126,7 @@ begin
   end if;
   s := v #>> '{}';
   if _lo_tam_js(s) > max
-     or (not vazio_ok and s ~ '^[\s   -     　﻿]*$') then
+     or (not vazio_ok and s ~ '^[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$') then
     raise exception 'Pedido inválido';
   end if;
   return s;
@@ -165,7 +165,7 @@ declare
   dlng double precision := ((lng2 - lng1) * pi()) / 180;
   s1 double precision := sin(dlat / 2);
   s2 double precision := sin(dlng / 2);
-  h double precision := s1 * s1 + cos((lat1 * pi()) / 180) * cos((lat2 * pi()) / 180) * s2 * s2;
+  h double precision := s1 * s1 + cos((lat1 * pi()) / 180) * cos((lat2 * pi()) / 180) * (s2 * s2);
 begin
   return 2 * 6371 * asin(least(1, sqrt(h)));
 end;
@@ -233,6 +233,8 @@ create or replace function _lo_endereco(v jsonb) returns jsonb
 language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   cep text;
+  lat numeric;
+  lng numeric;
 begin
   if jsonb_typeof(v) is distinct from 'object' then
     raise exception 'Pedido inválido';
@@ -241,10 +243,16 @@ begin
   if cep !~ '^[0-9]{8}$' then
     raise exception 'Pedido inválido';
   end if;
-  if _lo_num(v -> 'lat') is null or abs(_lo_num(v -> 'lat')) > 90
-     or _lo_num(v -> 'lng') is null or abs(_lo_num(v -> 'lng')) > 180 then
+  -- confere em numeric antes de virar double (1e400 ou 1e-400 dariam "out of range" no double)
+  if jsonb_typeof(v -> 'lat') is distinct from 'number' or abs((v ->> 'lat')::numeric) > 90
+     or jsonb_typeof(v -> 'lng') is distinct from 'number' or abs((v ->> 'lng')::numeric) > 180 then
     raise exception 'Pedido inválido';
   end if;
+  lat := (v ->> 'lat')::numeric;
+  lng := (v ->> 'lng')::numeric;
+  -- pequeno demais para o double: é zero
+  if abs(lat) < 1e-300 then lat := 0; end if;
+  if abs(lng) < 1e-300 then lng := 0; end if;
   return jsonb_build_object(
     'cep', cep,
     'rua', _lo_texto(v -> 'rua', 80, false),
@@ -253,8 +261,8 @@ begin
     'bairro', _lo_texto(v -> 'bairro', 80, false),
     'cidade', _lo_texto(v -> 'cidade', 80, false),
     'referencia', _lo_texto(coalesce(nullif(v -> 'referencia', 'null'::jsonb), '""'::jsonb), 100, true),
-    'lat', v -> 'lat',
-    'lng', v -> 'lng');
+    'lat', lat,
+    'lng', lng);
 end;
 $$;
 
@@ -329,8 +337,8 @@ declare
   v_numero int;
   v_codigo text;
 begin
-  -- 1. o tamanho do que veio (no máximo 64 KB)
-  if p is null or jsonb_typeof(p) <> 'object' or pg_column_size(p) > 65536 then
+  -- 1. o tamanho do que veio (no máximo 64 KB de texto)
+  if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 65536 then
     raise exception 'Pedido inválido';
   end if;
 
@@ -379,11 +387,14 @@ begin
   end if;
   v_total_visto := _lo_inteiro(p -> 'totalVistoCentavos', 0, 2147483647);
 
-  -- a retirada não leva endereço e precisa estar ligada; a entrega precisa do endereço
+  -- a retirada não leva endereço e precisa estar ligada
   if v_tipo = 'retirada' and (v_endereco is not null or (v_dados -> 'retirada') is distinct from 'true'::jsonb) then
     raise exception 'Pedido inválido';
   end if;
-  if v_tipo = 'entrega' and v_endereco is null then
+  -- a entrega precisa do endereço e de estar ligada na loja online (taxa definida e "mostrar na loja online")
+  if v_tipo = 'entrega' and (v_endereco is null
+      or (v_dados #> '{entrega,mostrarNaLojaOnline}') is distinct from 'true'::jsonb
+      or (v_dados #> '{entrega,taxaDefinida}') is distinct from 'true'::jsonb) then
     raise exception 'Pedido inválido';
   end if;
 

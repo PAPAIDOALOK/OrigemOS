@@ -210,7 +210,7 @@ describe('fazer_pedido: recusas', () => {
   it('formato e limites inválidos', async () => {
     const invalidos: Record<string, unknown>[] = [
       { tipo: 'mesa' },
-      { nome: '' }, { nome: '   ' }, { nome: 'x'.repeat(61) }, { nome: '😀'.repeat(31) }, { nome: 5 },
+      { nome: '' }, { nome: '   ' }, { nome: ' 　﻿ ' }, { nome: 'x'.repeat(61) }, { nome: '😀'.repeat(31) }, { nome: 5 },
       { telefone: '1191234567' + '89' }, { telefone: '119123456' }, { telefone: '(11)912345678' }, { telefone: 11912345678 },
       { itens: [] }, { itens: 'p1' },
       { itens: Array.from({ length: 41 }, () => ({ produtoId: 'p2', quantidade: 1, precoVistoCentavos: 1000 })) },
@@ -249,6 +249,31 @@ describe('fazer_pedido: recusas', () => {
   it('pedido maior que 64 KB', async () => {
     const enorme = pedido({ itens: [{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 2500, escolhas: { lixo: 'x'.repeat(70_000) } }] });
     await expect(fazerPedido(enorme)).rejects.toThrow('Pedido inválido');
+  });
+
+  it('entrega desligada (sem "mostrar na loja online" ou sem taxa definida), mesmo com pino e faixas', async () => {
+    const entrega = pedido({ tipo: 'entrega', endereco: endereco(a(1)) });
+    await publicar('origem', dadosBase({ entrega: { ...entregaFaixa, mostrarNaLojaOnline: false } }));
+    await expect(fazerPedido(entrega)).rejects.toThrow('Pedido inválido');
+    await publicar('origem', dadosBase({ entrega: { ...entregaFaixa, taxaDefinida: false } }));
+    await expect(fazerPedido(entrega)).rejects.toThrow('Pedido inválido');
+    await publicar('origem', dadosBase({ entrega: { ...entregaFaixa, mostrarNaLojaOnline: undefined } }));
+    await expect(fazerPedido(entrega)).rejects.toThrow('Pedido inválido');
+  });
+
+  it('coordenadas enormes ou minúsculas não estouram o double: Pedido inválido ou zero', async () => {
+    const cru = (lat: string, lng: string) =>
+      JSON.stringify(pedido({ tipo: 'entrega', endereco: endereco({ lat: 111, lng: 222 }) })).replace('111', lat).replace('222', lng);
+    for (const [lat, lng] of [['1e400', '-46.63'], ['-23.55', '-1e400'], ['1e308', '-46.63']]) {
+      await expect(rpc('fazer_pedido($1, $2::jsonb)', ['origem', cru(lat!, lng!)]), `${lat} ${lng}`).rejects.toThrow('Pedido inválido');
+    }
+    // 1e-400 vira 0: um ponto válido (aqui longe do pino, fora da área), sem erro do Postgres
+    await expect(rpc('fazer_pedido($1, $2::jsonb)', ['origem', cru('1e-400', '-46.63')])).rejects.toThrow('Fora da área de entrega');
+    await publicar('origem', dadosBase({ entrega: { ...entregaFaixa, pino: { lat: 0, lng: 0 } } }));
+    const r = await rpc<{ codigo: string }>('fazer_pedido($1, $2::jsonb)', ['origem', cru('1e-400', '-1e-400')]);
+    const { rows } = await db.query<{ endereco: { lat: number; lng: number }; taxa_centavos: number }>(
+      'select endereco, taxa_centavos from pedidos_online where codigo = $1', [r.codigo]);
+    expect(rows[0]).toMatchObject({ endereco: { lat: 0, lng: 0 }, taxa_centavos: 500 });
   });
 
   it('retirada com a retirada desligada', async () => {
