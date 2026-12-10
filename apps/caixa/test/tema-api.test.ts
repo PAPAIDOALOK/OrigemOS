@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { temaDaLojaNoBanco, driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
 import { variaveisDoTema } from '@origem/core';
 import { criarApi, type ApiCaixa } from '../src/main/api';
-import { salvarCupom } from '../src/main/marca';
 import { semearPessoas } from './fixtures/pessoas';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -87,7 +86,29 @@ describe('Tema pela ponte', () => {
     await api.salvarTema({ configId: 't1', parcial: { logos: { cupom: id } } }, '9999');
     expect((await api.tema()).cupom).toEqual(IMG);
     await expect(api.enviarLogoCupom({ largura: 10, altura: 2, bits: new Uint8Array(1) })).rejects.toThrow();
-    expect(salvarCupom).toBeTypeOf('function');
+  });
+
+  it('salvarTema recusa logo que não existe na pasta e não grava nada', async () => {
+    const real = await api.enviarLogo(PNG);
+    for (const logos of [{ claro: 'inexistente' }, { escuro: '../x' }, { cupom: 'nada' }, { claro: real, escuro: 'inexistente' }]) {
+      await expect(api.salvarTema({ configId: 'tl', parcial: { logos } as never }, '9999')).rejects.toThrow('Logo não encontrado');
+    }
+    expect(temaDaLojaNoBanco(db, 'origem').versao).toBeNull();
+    expect(avisos).toBe(0);
+    await api.salvarTema({ configId: 'ok', parcial: { logos: { claro: real, escuro: null } } as never }, '9999');
+    expect(temaDaLojaNoBanco(db, 'origem').logos.claro).toBe(real);
+  });
+
+  it('o 13º envio não apaga o logo salvo em uso nem o do cupom', async () => {
+    const claro = await api.enviarLogo(PNG);
+    const cupom = await api.enviarLogoCupom(IMG);
+    await api.salvarTema({ configId: 't1', parcial: { logos: { claro, cupom } } as never }, '9999');
+    for (let i = 0; i < 14; i++) await api.enviarLogo(PNG);
+    for (let i = 0; i < 7; i++) await api.enviarLogoCupom(IMG);
+    const t = await api.tema();
+    expect(t.logos.claro).not.toBeNull();
+    expect(t.historico).toHaveLength(12);
+    expect(t.cupom).toEqual(IMG);
   });
 
   it('variaveisDaPrevia calcula sem gravar nada', async () => {

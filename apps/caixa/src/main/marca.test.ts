@@ -45,11 +45,18 @@ describe('logos', () => {
     expect(readdirSync(join(pasta, 'historico'))).toHaveLength(12);
   });
 
+  it('o logo em uso não é apagado, mesmo sendo o mais antigo; envios não salvos entram na conta', () => {
+    const emUso = salvarLogo(pasta, PNG);
+    for (let i = 0; i < 13; i++) salvarLogo(pasta, PNG, new Set([emUso]));
+    expect(arquivoDoLogo(pasta, emUso)).not.toBeNull();
+    expect(readdirSync(join(pasta, 'historico'))).toHaveLength(12);
+  });
+
   it('id com ../ ou vazio ou nulo dá null; arquivo apagado também', () => {
     const id = salvarLogo(pasta, PNG);
     writeFileSync(join(pasta, 'fora.png'), PNG);
     expect(arquivoDoLogo(pasta, '../fora')).toBeNull();
-    expect(arquivoDoLogo(pasta, '..\fora')).toBeNull();
+    expect(arquivoDoLogo(pasta, '..\\fora')).toBeNull();
     expect(arquivoDoLogo(pasta, '')).toBeNull();
     expect(arquivoDoLogo(pasta, null)).toBeNull();
     rmSync(arquivoDoLogo(pasta, id)!);
@@ -75,6 +82,18 @@ describe('logo do cupom', () => {
     expect(lerCupom(pasta, null)).toBeNull();
     expect(lerCupom(pasta, '../x')).toBeNull();
     expect(lerCupom(pasta, 'naoexiste')).toBeNull();
+  });
+
+  it('guarda só os 5 mais novos, menos o protegido', () => {
+    const velho = salvarCupom(pasta, img);
+    for (let i = 0; i < 6; i++) salvarCupom(pasta, img, new Set([velho]));
+    expect(readdirSync(join(pasta, 'cupom'))).toHaveLength(5);
+    expect(lerCupom(pasta, velho)).toEqual(img);
+  });
+
+  it('recusa largura acima de 576', () => {
+    expect(() => salvarCupom(pasta, { largura: 577, altura: 1, bits: new Uint8Array(73) })).toThrow();
+    expect(() => salvarCupom(pasta, { largura: 576, altura: 1, bits: new Uint8Array(72) })).not.toThrow();
   });
 
   it('recusa largura ou altura 0, altura acima de 4000 e bits do tamanho errado', () => {

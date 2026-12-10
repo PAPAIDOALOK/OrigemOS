@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import {
-  avisoDoTema, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  avisoDoTema, ErroComando, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -34,7 +34,7 @@ import {
   ehLoopback, ErroLeitor, LEITURA_REPETIDA_MS, msgJaLido, MSG_SEM_OPERADOR_LEITOR, MSG_SEM_REDE, urlDoLeitor, type ChaveLeitor,
   type LeituraFeita,
 } from './leitorCelular';
-import { historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
+import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
@@ -784,20 +784,30 @@ export function criarApi(
     },
     async salvarTema(c, gerentePin) {
       liberado();
-      const r = configurarTema(db, c, autorGerente(gerentePin), ctx());
+      const quem = autorGerente(gerentePin);
+      // o tema só aponta para logo que existe na pasta (senão o app cairia no logo Origem sem aviso)
+      const l = c.parcial.logos;
+      const pasta = opcoes.pastaMarca;
+      const falta = (id: string | null | undefined, existe: (p: string, i: string) => unknown): boolean =>
+        typeof id === 'string' && (pasta === undefined || !existe(pasta, id));
+      if (falta(l?.claro, arquivoDoLogo) || falta(l?.escuro, arquivoDoLogo) || falta(l?.cupom, lerCupom)) throw new ErroComando('Logo não encontrado');
+      const r = configurarTema(db, c, quem, ctx());
       if (!r.jaExecutado) opcoes.aoTemaMudou?.();
     },
     async enviarLogo(bytes) {
       liberado();
       exigirOperador();
       if (opcoes.pastaMarca === undefined) throw new Error('Não foi possível guardar o logo');
-      return salvarLogo(opcoes.pastaMarca, Buffer.from(bytes));
+      const { logos } = temaDaLojaNoBanco(db, lojaId);
+      const emUso = [logos.claro, logos.escuro].filter((i): i is string => i !== null);
+      return salvarLogo(opcoes.pastaMarca, Buffer.from(bytes), new Set(emUso));
     },
     async enviarLogoCupom(img) {
       liberado();
       exigirOperador();
       if (opcoes.pastaMarca === undefined) throw new Error('Não foi possível guardar o logo');
-      return salvarCupom(opcoes.pastaMarca, img);
+      const emUso = temaDaLojaNoBanco(db, lojaId).logos.cupom;
+      return salvarCupom(opcoes.pastaMarca, img, new Set(emUso === null ? [] : [emUso]));
     },
     async variaveisDaPrevia(e) {
       exigirOperador();

@@ -8,6 +8,10 @@ export const LIMITE_LOGO = 2 * 1024 * 1024;
 export const MSG_LOGO_INVALIDO = 'O logo precisa ser PNG ou JPG';
 export const MSG_LOGO_GRANDE = 'O logo passa de 2 MB';
 export const MAX_HISTORICO = 12;
+/** Quantos arquivos de logo do cupom ficam na pasta. */
+export const MAX_CUPONS = 5;
+/** Maior largura aceita no logo do cupom (pontos do papel de 80 mm). */
+export const LARGURA_MAXIMA_CUPOM = 576;
 /** Altura máxima do logo do cupom, em pontos (acima disso o arquivo é recusado). */
 export const ALTURA_MAXIMA_CUPOM = 4000;
 const ID_SEGURO = /^[A-Za-z0-9_-]{1,80}$/;
@@ -31,6 +35,21 @@ function extensaoDaAssinatura(b: Buffer): 'png' | 'jpg' | null {
   return null;
 }
 
+/** Apaga os arquivos mais antigos de `dir` até sobrar `max`, pulando os ids protegidos (em uso). */
+function podar(dir: string, padrao: RegExp, max: number, protegidos: ReadonlySet<string>): void {
+  const arquivos = readdirSync(dir)
+    .map((nome) => ({ nome, id: padrao.exec(nome)?.[1] }))
+    .filter((a): a is { nome: string; id: string } => a.id !== undefined)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  let sobram = arquivos.length;
+  for (const a of arquivos) {
+    if (sobram <= max) break;
+    if (protegidos.has(a.id)) continue;
+    rmSync(join(dir, a.nome), { force: true });
+    sobram--;
+  }
+}
+
 /** Os ids do histórico (nome do arquivo sem a extensão), do mais novo ao mais antigo. */
 export function historicoDeLogos(pasta: string): string[] {
   let nomes: string[] = [];
@@ -43,8 +62,8 @@ export function historicoDeLogos(pasta: string): string[] {
     .slice(0, MAX_HISTORICO);
 }
 
-/** Grava o logo (PNG ou JPG, até 2 MB) no histórico e apaga o que passar de 12. Devolve o id. */
-export function salvarLogo(pasta: string, bytes: Buffer): string {
+/** Grava o logo (PNG ou JPG, até 2 MB) no histórico e apaga os mais antigos que passarem de 12, menos os `protegidos` (em uso). Devolve o id. */
+export function salvarLogo(pasta: string, bytes: Buffer, protegidos: ReadonlySet<string> = new Set()): string {
   if (bytes.length > LIMITE_LOGO) throw new Error(MSG_LOGO_GRANDE);
   const ext = extensaoDaAssinatura(bytes);
   if (!ext) throw new Error(MSG_LOGO_INVALIDO);
@@ -52,11 +71,7 @@ export function salvarLogo(pasta: string, bytes: Buffer): string {
   mkdirSync(dir, { recursive: true });
   const id = novoId();
   writeFileSync(join(dir, `${id}.${ext}`), bytes);
-  const manter = new Set(historicoDeLogos(pasta));
-  for (const nome of readdirSync(dir)) {
-    const m = /^(.+)\.(png|jpg)$/.exec(nome);
-    if (m && !manter.has(m[1]!)) rmSync(join(dir, nome), { force: true });
-  }
+  podar(dir, /^(.+)\.(png|jpg)$/, MAX_HISTORICO, new Set([...protegidos, id]));
   return id;
 }
 
@@ -90,9 +105,9 @@ function imagemValida(largura: number, altura: number, bits: number): boolean {
     && bits === Math.ceil(largura / 8) * altura;
 }
 
-/** Grava o logo do cupom (cabeçalho: largura e altura em 4 bytes cada, little-endian; depois os bits). Devolve o id. */
-export function salvarCupom(pasta: string, img: Imagem1Bit): string {
-  if (!imagemValida(img.largura, img.altura, img.bits.length)) throw new Error('Logo do cupom inválido');
+/** Grava o logo do cupom (cabeçalho: largura e altura em 4 bytes cada, little-endian; depois os bits), largura até 576. Guarda só os 5 mais novos, menos os `protegidos`. Devolve o id. */
+export function salvarCupom(pasta: string, img: Imagem1Bit, protegidos: ReadonlySet<string> = new Set()): string {
+  if (!imagemValida(img.largura, img.altura, img.bits.length) || img.largura > LARGURA_MAXIMA_CUPOM) throw new Error('Logo do cupom inválido');
   const dir = pastaCupom(pasta);
   mkdirSync(dir, { recursive: true });
   const id = novoId();
@@ -101,6 +116,7 @@ export function salvarCupom(pasta: string, img: Imagem1Bit): string {
   c.writeUInt32LE(img.altura, 4);
   c.set(img.bits, CABECALHO_CUPOM);
   writeFileSync(join(dir, `${id}.bin`), c);
+  podar(dir, /^(.+)\.bin$/, MAX_CUPONS, new Set([...protegidos, id]));
   return id;
 }
 

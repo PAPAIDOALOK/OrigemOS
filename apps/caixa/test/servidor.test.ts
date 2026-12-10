@@ -632,6 +632,15 @@ describe('tema da loja (público)', () => {
     expect(JSON.stringify(r.json)).not.toMatch(/pin|gerente/i);
   });
 
+  it('com logo salvo, a resposta pública continua sem pin nem gerente', async () => {
+    const api = await gerenteApi();
+    const claro = salvarLogo(pastaMarca, PNG);
+    await api.salvarTema({ configId: 't9', parcial: { logos: { claro } } }, '9999');
+    const r = await chamar('GET', '/api/tema');
+    expect(r.json.logos.claro).toBe(`/tema/logo-claro?v=${claro}`);
+    expect(JSON.stringify(r.json)).not.toMatch(/pin|gerente/i);
+  });
+
   it('depois de salvar, /api/tema traz a versão, o modo e a url do logo; o arquivo é servido com o tipo certo', async () => {
     const api = await gerenteApi();
     const claro = salvarLogo(pastaMarca, PNG);
@@ -659,11 +668,22 @@ describe('tema da loja (público)', () => {
     expect((await chamar('GET', '/api/tema')).json.logos.claro).toBeNull();
   });
 
-  it('sem logo salvo, /tema/logo-claro dá 404; sem pastaMarca também', async () => {
+  it('sem logo salvo, /tema/logo-claro dá 404', async () => {
     expect((await fetch(`${base}/tema/logo-claro`)).status).toBe(404);
     expect((await fetch(`${base}/tema/logo-escuro`)).status).toBe(404);
     mkdirSync(pastaMarca, { recursive: true });
     expect((await fetch(`${base}/tema/outro`)).status).toBe(404);
+  });
+
+  it('servidor sem pastaMarca: logos dão 404 e /api/tema não traz url', async () => {
+    const api = await gerenteApi();
+    const claro = salvarLogo(pastaMarca, PNG);
+    await api.salvarTema({ configId: 't1', parcial: { logos: { claro } } }, '9999');
+    await srv.parar();
+    srv = await iniciarServidor({ db, lojaId: 'origem', porta: 0, pastaGarcom: join(tmpdir(), 'x-inexistente'), host: '127.0.0.1', aoMudar: () => {} });
+    base = `http://127.0.0.1:${new URL(srv.endereco).port}`;
+    expect((await fetch(`${base}/tema/logo-claro`)).status).toBe(404);
+    expect((await chamar('GET', '/api/tema')).json.logos).toEqual({ claro: null, escuro: null });
   });
 
   it('salvarTema avisa quem entrou no WebSocket e não quem ficou de fora', async () => {
