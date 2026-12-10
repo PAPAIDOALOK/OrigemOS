@@ -1,5 +1,5 @@
 import {
-  ajustesDeEstoque, centralDeCustos, consumoInterno, custoMedio, definicoesDeTaxas, descontosDoPeriodo, despesasDoDre, diaDaLoja, dre,
+  ajustesDeEstoque, CLIENTE_QR, ID_CLIENTE_QR, centralDeCustos, consumoInterno, custoMedio, definicoesDeTaxas, descontosDoPeriodo, despesasDoDre, diaDaLoja, dre,
   estadoComanda, estoqueParado, exigirGerente, fluxoDeCaixa, garcons, montarEvento, operadoresDeCaixa, periodoRelatorio,
   porFormaDePagamento, salao, somarDias, taxasDoPeriodo, TIPOS_AJUSTE, validarTaxas, vendasDoPeriodo, vendasPorProduto,
   type Dre, type FluxoDeCaixa, type LinhaGarcom, type Salao,
@@ -48,7 +48,8 @@ export interface NomesRelatorio {
 /** Os nomes da loja para os relatórios (pessoas, mesas, clientes e produtos). */
 export function nomesDoRelatorio(db: SqlDriver, lojaId: string): NomesRelatorio {
   return {
-    pessoas: Object.fromEntries(listarPessoas(db, lojaId).map((p) => [p.id, p.nome])),
+    // a pessoa fixa do QR nunca está em pessoas: entra aqui para Garçons e o detalhe da venda mostrarem o nome
+    pessoas: { [ID_CLIENTE_QR]: CLIENTE_QR.nome, ...Object.fromEntries(listarPessoas(db, lojaId).map((p) => [p.id, p.nome])) },
     mesas: Object.fromEntries(listarMesas(db, lojaId).map((m) => [m.id, m.numero])),
     clientes: Object.fromEntries(listarClientes(db, lojaId, { arquivados: true }).map((c) => [c.id, c.nome])),
     produtos: Object.fromEntries(repo.listarProdutos(db, lojaId).map((p) => [p.id, p.nome])),

@@ -579,6 +579,13 @@ describe('app do garçom', () => {
     await waitFor(() => expect(chamadas('/api/dados')).toBe(dados + 1));
   });
 
+  it('pedido do QR de uma mesa: mostra o aviso "Pedido do QR na Mesa N"', async () => {
+    await entrar();
+    await waitFor(() => expect(WsMudo.ultimo).not.toBeNull());
+    WsMudo.ultimo!.receber({ tipo: 'pedido_qr', mesa: 7 });
+    expect(await screen.findByText('Pedido do QR na Mesa 7')).toBeTruthy();
+  });
+
   it('o caixa responde erro sem parar: a barra mostra a mensagem e depois de 5 vezes oferece descartar', async () => {
     await entrar();
     trocarComando(async () => new Response(JSON.stringify({ erro: 'Erro no servidor da loja' }), { status: 500 }));

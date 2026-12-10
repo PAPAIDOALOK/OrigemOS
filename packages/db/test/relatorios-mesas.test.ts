@@ -215,3 +215,12 @@ describe('relatorioAjustes', () => {
     expect(r).toMatchObject({ perdasCentavos: 3000, ajustesContagemCentavos: 0 });
   });
 });
+
+describe('Cliente (QR) nos relatórios', () => {
+  it('os nomes trazem a pessoa fixa do QR, sem ela estar em pessoas, e o cadastro real não é sobrescrito', () => {
+    const r = relatorioMesas(db, 'L1', DE, ATE);
+    expect(r.nomes.pessoas['cliente-qr']).toBe('Cliente (QR)');
+    salvarPessoa(db, pessoa({ id: 'ana', nome: 'Ana' }), '1234');
+    expect(relatorioMesas(db, 'L1', DE, ATE).nomes.pessoas['ana']).toBe('Ana');
+  });
+});

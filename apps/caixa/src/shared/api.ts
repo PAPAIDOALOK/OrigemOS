@@ -140,6 +140,8 @@ export interface CategoriasDaLoja {
 export interface ItemGaleria { produtoId: string; nome: string; categoria: string; temFoto: boolean }
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
+/** pedido de mesa feito pelo QR: main → janela, com o número da mesa */
+export const EVENTO_PEDIDO_QR = 'pedido-qr:mesa';
 
 type Venda = { produtoId: string; quantidade: number; escolhas: Record<string, string[]>; removidos?: string[] };
 

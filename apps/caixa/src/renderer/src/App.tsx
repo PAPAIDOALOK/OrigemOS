@@ -24,6 +24,7 @@ import { NavegacaoProvider, useNavegacao } from './casca/navegacao';
 import { CascaContexto, type DadosCasca } from './casca/contexto';
 import { Topo } from './casca/Topo';
 import { FaixaLeitor } from './casca/FaixaLeitor';
+import { AvisoPedidoQr } from './casca/AvisoPedidoQr';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe; nos Pedidos, quem muda o status); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
@@ -219,6 +220,7 @@ function Casca() {
       <CascaContexto.Provider value={casca}>
         <Pdv restaurando={restaurando} aoSair={() => setPdv(null)} aoAbrirModulo={(id, o) => abrir(id, undefined, o?.clienteId)}
           aoCaixaFechado={(r) => { setFechamento(r ?? null); setPdv(null); }} caixaFechado={pdv.caixaFechado} vistaInicial={pdv.vista} />
+        <AvisoPedidoQr />
       </CascaContexto.Provider>
     );
   }
@@ -271,6 +273,7 @@ function Casca() {
           </Fragment>
         )}
       </main>
+      <AvisoPedidoQr />
     </div>
     </CascaContexto.Provider>
   );

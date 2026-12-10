@@ -53,6 +53,9 @@ export function detalheDoItem(i: ItemDoPedido): string {
 
 export const resumoDosItens = (p: PedidoDoQuadro): string => p.itens.map((i) => `${i.quantidade}x ${i.produto}`).join(' · ');
 
+/** A etiqueta `QR`: o cliente fez o pedido pelo celular. */
+export const EtiquetaQr = () => <span className="ped-selo ped-qr" title="Pedido feito pelo QR">QR</span>;
+
 /** Cartão de um pedido (lista e colunas): número, mesa/comanda, há quanto tempo e os itens. */
 export function CartaoPedido({ pedido, agora, selecionado, aoEscolher, extra, arrastavel, aoArrastar }: {
   pedido: PedidoDoQuadro; agora: number; selecionado?: boolean; aoEscolher?: () => void; extra?: ReactNode;
@@ -69,7 +72,7 @@ export function CartaoPedido({ pedido, agora, selecionado, aoEscolher, extra, ar
           <strong>{`Pedido ${pedido.numero}`}</strong>
           <span className="ped-apagado">{tempoDesde(pedido.criadoEm, agora)}</span>
         </span>
-        <span className="ped-cartao-label">{pedido.label}</span>
+        <span className="ped-cartao-label">{pedido.label}{pedido.qr && <> <EtiquetaQr /></>}</span>
         <span className="ped-cartao-itens">{resumoDosItens(pedido)}</span>
       </button>
       {extra}

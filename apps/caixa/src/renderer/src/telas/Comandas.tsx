@@ -96,6 +96,7 @@ function Detalhe({ comandaId, abertas, cadastros, aoVoltar }: {
           <button type="button" onClick={() => { ex.limparErro(); setPainel({ tipo: 'renomear', nome: estado.nome ?? '' }); }}>Renomear</button>
         )}
       </div>
+      {estado.telefone && <p className="comanda-telefone">{`Celular do cliente: ${estado.telefone}`}</p>}
       {painel?.tipo === 'renomear' && (
         <form className="painel form" onSubmit={(e) => {
           e.preventDefault();

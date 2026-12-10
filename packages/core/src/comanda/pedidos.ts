@@ -104,6 +104,8 @@ export interface PedidoDerivado {
   /** "Mesa 4", "C: 24 Walter", "Cartão 12" ou "Balcão" */
   label: string;
   criadoEm: string;
+  /** feito pelo cliente no celular (QR): o quadro mostra a etiqueta `QR` */
+  qr?: 'balcao' | 'mesa';
   /** só os itens da cozinha do lançamento, como foram lançados */
   itens: ItemLancado[];
   status: StatusPedido;
@@ -117,12 +119,12 @@ function tipoDe(c: { mesaId: string | null; balcao: boolean }): TipoVenda {
   return c.balcao ? 'balcao' : 'comanda';
 }
 
-function labelDe(c: { mesaId: string | null; balcao: boolean; cartao: number | null; nome: string | null; numeroNome: number | null }, mesas: Mesa[]): string {
+function labelDe(c: { mesaId: string | null; balcao: boolean; cartao: number | null; nome: string | null; numeroNome: number | null; qr?: 'balcao' | 'mesa' }, mesas: Mesa[]): string {
   if (c.mesaId !== null) {
     const m = mesas.find((x) => x.id === c.mesaId);
     return m ? `Mesa ${m.numero}` : 'Mesa';
   }
-  if (c.balcao) return 'Balcão';
+  if (c.balcao) return c.qr === 'balcao' && c.nome ? `Balcão · ${c.nome}` : 'Balcão';
   if (c.nome) return c.numeroNome !== null ? `C: ${c.numeroNome} ${c.nome}` : c.nome;
   if (c.cartao !== null) return `Cartão ${c.cartao}`;
   return 'Comanda';
@@ -172,7 +174,7 @@ export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDer
       });
       const cancelado = itens.length > 0 && cancelados.every((c) => c !== null);
       pedidos.push({
-        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, itens: structuredClone(itens),
+        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(estado.qr ? { qr: estado.qr } : {}), itens: structuredClone(itens),
         status: cancelado ? 'cancelado' : ultimo?.status ?? 'novo',
         statusEm: cancelado ? cancelados.reduce<string>((m, c) => (c! > m ? c! : m), l.criadoEm) : ultimo?.criadoEm ?? l.criadoEm,
       });

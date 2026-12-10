@@ -45,7 +45,7 @@ export interface Cliente {
   conferencia(id: string): Promise<void>;
   enviar(cmd: Comando, gerentePin?: string, comandoId?: string): Promise<void>;
   /** avisos do WebSocket: ids das comandas que mudaram ([] = reconectou, recarregue tudo) */
-  aoMudar(fn: (ids: string[]) => void): () => void;
+  aoMudar(fn: (ids: string[]) => void, aoPedidoQr?: (mesa: number) => void): () => void;
   /** a sessão acabou (caixa reiniciou, expirou) ou o aparelho saiu: voltar para o PIN/pedido de acesso */
   aoSair(fn: () => void): () => void;
 }
@@ -164,7 +164,7 @@ export function criarCliente(base: string, armazenamento: Storage, opcoes: Opcoe
     async enviar(cmd, gerentePin, comandoId) {
       await pedir('POST', '/api/comando', { comando: cmd, gerentePin, comandoId });
     },
-    aoMudar(fn) {
+    aoMudar(fn, aoPedidoQr) {
       let parado = false;
       let ws: WebSocket | null = null;
       let espera = 1000;
@@ -198,6 +198,8 @@ export function criarCliente(base: string, armazenamento: Storage, opcoes: Opcoe
             fn([]); // pode ter perdido avisos enquanto estava fora
           } else if (m['tipo'] === 'mudou' && Array.isArray(m['comandaIds'])) {
             fn(m['comandaIds'].filter((x): x is string => typeof x === 'string'));
+          } else if (m['tipo'] === 'pedido_qr' && typeof m['mesa'] === 'number') {
+            aoPedidoQr?.(m['mesa']);
           }
         };
         atual.onclose = () => {

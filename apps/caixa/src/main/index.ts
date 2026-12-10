@@ -12,7 +12,7 @@ import { lerEnv } from './env';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
 import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
-import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
+import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
 import {
   certificadoCobre, certificadoLeitor, criarChaveLeitor, ehLoopback, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor,
   type ServidorLeitor,
@@ -170,6 +170,7 @@ void app.whenReady().then(() => {
       avisarJanelas(ids);
       imprimir();
     },
+    aoPedidoQr: (mesa) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_QR, mesa); },
     aoImprimir: imprimir,
     restaurando: () => sync.estado().restaurando,
   }).then((s) => { servidor = s; }, (e: unknown) => {

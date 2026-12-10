@@ -158,6 +158,17 @@ describe('Comandas: correções da revisão', () => {
     expect(screen.getByRole('list', { name: 'Carrinho' })).toBeTruthy();
   });
 
+  it('mostra o celular do cliente no detalhe quando a comanda tem telefone', async () => {
+    const user = userEvent.setup();
+    comandas = [{ ...aberta('c1', 'm1', null), telefone: '(11) 99999-8888' }, aberta('c2', 'm2', null)];
+    render(<Comandas />);
+    await user.click(await screen.findByRole('button', { name: /Mesa 1/ }));
+    expect(await screen.findByText('Celular do cliente: (11) 99999-8888')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar ao mapa' }));
+    await user.click(await screen.findByRole('button', { name: /Mesa 2/ }));
+    expect(screen.queryByText(/Celular do cliente/)).toBeNull();
+  });
+
   it('destinos de transferência não incluem balcão; quantidade usa só o não pago', async () => {
     const user = userEvent.setup();
     const paga = aberta('c1', 'm1', null, [{ ...item('c1-i', 4), pagas: [{ quantidade: 1, precoUnitarioCentavos: 500, pagamentoId: 'p' }] }]);

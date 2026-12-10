@@ -36,6 +36,22 @@ function instalar(pedidos: PedidoDoQuadro[], over: Record<string, unknown> = {},
 beforeEach(() => { try { localStorage.clear(); } catch { /* sem Storage */ } });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+describe('Pedidos & Delivery: pedido do QR', () => {
+  it('o pedido do QR leva a etiqueta QR e o balcão do QR mostra Balcão · nome; os outros não', async () => {
+    instalar([
+      pedido(1, { tipo: 'balcao', label: 'Balcão · João', qr: 'balcao' }),
+      pedido(2, { tipo: 'mesa', label: 'Mesa 7', qr: 'mesa' }),
+      pedido(3, { tipo: 'mesa', label: 'Mesa 4' }),
+    ]);
+    render(<Pedidos />);
+    const c1 = await screen.findByRole('listitem', { name: 'Pedido 1' });
+    expect(within(c1).getByText('Balcão · João')).toBeTruthy();
+    expect(within(c1).getByText('QR')).toBeTruthy();
+    expect(within(screen.getByRole('listitem', { name: 'Pedido 2' })).getByText('QR')).toBeTruthy();
+    expect(within(screen.getByRole('listitem', { name: 'Pedido 3' })).queryByText('QR')).toBeNull();
+  });
+});
+
 describe('quadro Pedidos & Delivery: textos do print', () => {
   it('sem pedidos: título, resumo, ao vivo, botões, filtro e a Lista na aba Novos', async () => {
     instalar([]);

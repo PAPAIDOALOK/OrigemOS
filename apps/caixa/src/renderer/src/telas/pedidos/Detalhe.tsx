@@ -1,6 +1,6 @@
 import { NOME_STATUS, proximoStatus, type FluxoPedidos } from '@origem/core';
 import type { PedidoDoQuadro } from '@origem/db';
-import { detalheDoItem, hora, tempoDesde } from './pecas';
+import { detalheDoItem, EtiquetaQr, hora, tempoDesde } from './pecas';
 
 /**
  * O lado direito da vista Lista: o pedido escolhido (mesa ou comanda, hora, itens, status), com `Avançar para <próximo>`
@@ -19,7 +19,7 @@ export function Detalhe({ pedido, fluxo, agora, ocupado, aoAvancar, aoReimprimir
         <span className={`ped-selo status-${pedido.status}`}>{NOME_STATUS[pedido.status]}</span>
       </header>
       <p className="ped-detalhe-linha">
-        <strong>{pedido.label}</strong>
+        <strong>{pedido.label}</strong>{pedido.qr && <EtiquetaQr />}
         <span className="ped-apagado">{`${hora(pedido.criadoEm)} · ${tempoDesde(pedido.criadoEm, agora)}`}</span>
       </p>
       <ul className="ped-itens" aria-label="Itens do pedido">

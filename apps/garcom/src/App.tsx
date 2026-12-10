@@ -211,11 +211,19 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
   }, [cliente]);
 
   useEffect(() => { void carregar(); }, [carregar, versao]);
+  // "Pedido do QR na Mesa N": o cliente pediu pelo QR da mesa; o aviso some sozinho
+  const [avisoQr, setAvisoQr] = useState<string | null>(null);
+  const timerQr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => cliente.aoMudar((ids) => {
     // lista vazia = (re)conectou e pode ter perdido avisos: lê o cardápio também
     if (ids.length === 0) lerCardapio.current = true;
     setVersao((v) => v + 1);
+  }, (mesa) => {
+    setAvisoQr(`Pedido do QR na Mesa ${mesa}`);
+    clearTimeout(timerQr.current);
+    timerQr.current = setTimeout(() => setAvisoQr(null), 10_000);
   }), [cliente]);
+  useEffect(() => () => clearTimeout(timerQr.current), []);
   useEffect(() => {
     // acabou de entrar: as falhas de antes (sessão expirada, por exemplo) não contam mais
     fila.esquecerFalha();
@@ -355,6 +363,7 @@ function Loja({ cliente, fila, pessoa }: { cliente: Cliente; fila: Fila; pessoa:
           <span>{pessoa.nome}</span>
           <button type="button" style={BOTAO} onClick={() => cliente.sair()}>Sair</button>
         </header>
+        {avisoQr && <div style={AVISO_FILA}><span role="status">{avisoQr}</span></div>}
         {aviso && (
           <div style={AVISO_FILA}>
             <span role="status">{aviso}</span>

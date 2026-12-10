@@ -293,6 +293,8 @@ export interface OpcoesServidor {
   pastaFotos?: string;
   /** comandas alteradas por um comando vindo do celular (o caixa avisa a janela e roda a fila de impressão) */
   aoMudar: (comandaIds: string[]) => void;
+  /** pedido de mesa feito pelo QR (o caixa mostra o aviso "Pedido do QR na Mesa N" na janela) */
+  aoPedidoQr?: (mesa: number) => void;
   /** algo entrou na fila de impressão sem mudar comanda (conferência) */
   aoImprimir?: () => void;
   /** padrão 0.0.0.0 (toda a rede local); os testes usam 127.0.0.1 */
@@ -406,7 +408,7 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     db, lojaId, agora, lerCorpo, ...(o.restaurando ? { restaurando: o.restaurando } : {}),
     aoPedido: (comandaId, mesa) => {
       avisar([comandaId]);
-      if (mesa !== null) avisar({ tipo: 'pedido_qr', mesa });
+      if (mesa !== null) { avisar({ tipo: 'pedido_qr', mesa }); o.aoPedidoQr?.(mesa); }
       o.aoMudar([comandaId]);
     },
   });

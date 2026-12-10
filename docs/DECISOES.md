@@ -555,3 +555,46 @@ Limites conhecidos (aceitos, sem código):
 - O pagamento de uma venda feito em outra data cai no período do fechamento, não no do pagamento.
 - O erro do PDF não tem teste; o PDF usa cores fixas e a tela de detalhe usa o estilo de Clientes.
 - Os prints não mostram o Electron rodando: a conferência visual foi só na prévia do navegador.
+
+## Minha loja
+
+Desenho: `docs/specs/2026-12-09-minha-loja-design.md`. Plano: `docs/plans/2026-12-09-minha-loja.md`. Prints: `docs/telas/minha-loja-*.png`.
+
+Quatro abas (Balcão, Loja online, Categorias e Galeria de imagens) e um app novo para o celular do cliente, `apps/cardapio`, servido pelo servidor da loja em `/cardapio/`. Nada vai para a internet nesta etapa: a Loja online fica pronta na tela, mas só liga quando o Origem estiver na internet. Sem migração: o SQLite continua na v9.
+
+Modelo:
+- **QR do balcão:** o cliente abre `http://<ip>:<porta>/cardapio/`, pede e informa o nome (obrigatório) e o celular (opcional). Abre uma comanda `balcao` com o nome e `qr: 'balcao'`; aparece em Pedidos & Delivery como `Balcão · <nome>` com a etiqueta `QR`. É paga no caixa, na retirada, pelo PDV como qualquer comanda. Sem pagamento no celular.
+- **QR da mesa:** cada mesa tem o próprio QR (`?m=<token>`). O pedido cai na comanda aberta da mesa (a aberta primeiro, se houver mais de uma) ou abre uma com `qr: 'mesa'`; vai para a cozinha como os outros. O caixa e o garçom recebem o aviso "Pedido do QR na Mesa N" pelo WebSocket (`pedido_qr`); o caixa mostra como toast e o garçom na barra do topo.
+- **Origem `cliente`:** o autor é a pessoa fixa "Cliente (QR)" (id `cliente-qr`), que existe só no código: nunca é gravada em pessoas, não aparece em Equipe e é recusada no login. O `aparelho` é `cardapio:<ip>`. Só pode `abrir` (balcão com nome, ou mesa) e `lancar`; o resto recusa com `Só o caixa pode fazer isso`. Os Relatórios mostram "Cliente (QR)" em Mesas › Garçons e no detalhe da venda; o detalhe da comanda mostra o celular quando houver.
+- **Status no celular:** vem do `mudar_status_pedido` de sempre (quadro de Pedidos e leitores): `Recebido` = novo, `Em preparo`, `Pronto: retire no balcão`, e `Retirado` = comanda fechada. O celular consulta a cada 5 s.
+- **Segurança (o cliente do Wi-Fi é anônimo):** só `GET /api/cliente/cardapio`, `POST /api/cliente/pedido` e `GET /api/cliente/pedido/:id`; nunca usam a sessão nem as rotas da equipe, e as respostas não trazem custos, estoques em número, pessoas nem outras comandas. O token da mesa tem 16 bytes aleatórios (base64url), é comparado com `timingSafeEqual` e `Trocar os QRs` (gerente) invalida os impressos. O preço é sempre recalculado no caixa; o preço que o celular viu só serve para recusar se subiu. Caixa fechado recusa balcão e mesa. Há um interruptor por tipo para aceitar pedidos. CSP só `'self'`.
+- **Limites:** 5 pedidos e 60 consultas por minuto por IP, 120 pedidos por minuto no total; até 30 unidades e 40 linhas por pedido; corpo até 32 KB; textos aparados e limitados (observação até 140 letras, nome de 1 a 40).
+- **Onde guarda:** tudo em eventos que sincronizam, valendo o último: `minha_loja_configurada`, `tokens_mesas_definidos`, `cardapio_visibilidade`, `categorias_organizadas` e `foto_produto_trocada`. As fotos são arquivos em `userData/fotos/<produtoId>.jpg` (reduzidas a 800 px no lado maior, JPG) e não sincronizam nesta etapa. O Wi-Fi e o horário pedem gerente; os outros campos, operador.
+- **Recomendação: fixar o IP do caixa no roteador** (reserva de DHCP). Se o IP mudar, os QRs impressos param de abrir; a aba Balcão guarda o último endereço impresso e avisa "O endereço do caixa mudou. Imprima o cartaz e os QRs das mesas de novo.", mas só o IP fixo evita reimprimir.
+
+Decisões de quem construiu (a ordem é a do registro da construção):
+- Ruling PF1: o cardápio do cliente leva só os campos que a sequência de escolhas precisa (escolhas da ficha, combo, sabores), sem custo, saldo nem custo de insumo — cost: se faltar um campo, é preciso um adaptador.
+- Ruling PF2: construído com implementadores no sonnet e a revisão final no opus — cost: nenhum no produto.
+- Ruling T1a: um item aparece esgotado quando o combo não monta a quantidade, ou quando a baixa deixaria negativo um insumo que já tem movimento de estoque (ou a garrafa sem estoque); insumo nunca lançado nunca esgota — cost: um item com estoque real zero, mas sem nenhuma entrada lançada, aparece disponível.
+- Ruling T1b: cada item do pedido pode levar o preço que o cliente viu, para a mensagem "O preço de X mudou" citar o item certo — cost: nenhum.
+- Ruling T1c: os itens do pedido do cliente carregam os mesmos campos de escolha do lançamento (combo e sabores), porque o desenho manda os combos poderem ser pedidos — cost: nenhum.
+- Ruling T1d: o preço visto é o unitário antes da quantidade (promoção e adicionais), e o pedido só é recusado se o total recalculado passar do total visto — cost: nenhum, porque Leve N e atacado só baixam o valor e o cliente nunca paga mais do que viu.
+- Ruling T1e: os limites do pedido também valem no banco, além do servidor — cost: nenhum.
+- Ruling T2a: o horário do balcão é conferido dentro de `receberPedidoCliente` (só no balcão); o interruptor de aceitar pedidos fica no servidor — cost: nenhum.
+- Ruling T2b: a parte fixa de um combo entra sempre, mesmo escondida, mas não pode ser escolhida; as opções (escolhas do combo e sabores) tiram inativos e escondidos, e o esgotado sai ou fica marcado conforme "Mostrar esgotados"; o pedido valida o que foi escolhido — cost: se o dono esconde um sabor que é parte fixa de um combo, ele continua entrando nesse combo.
+- Ruling T2c: `Trocar os QRs` troca o token de todas as mesas, inclusive as inativas — cost: nenhum, só tokens a mais.
+- Ruling T4a: a escolha de itens do garçom ganhou a propriedade `permitirTrocar`, e o Logo e o gerador de id passam para `@origem/ui`, em vez de esconder o botão com CSS e copiar código — cost: o garçom e o cardápio dependem de um componente compartilhado.
+- Ruling T7a: o main põe User-Agent e Referer nos pedidos aos mapas do OpenStreetMap (webRequest) e o `connect-src` não usado sai — cost: o mapa depende da regra de uso do OSM e de internet.
+- Ruling T7b: "Agrupar unidade e pacote" começa desligado e agrupa só produtos vizinhos na lista — cost: dois pacotes do mesmo produto separados por outro item não se agrupam.
+
+Aceito como está:
+- Dois produtos que dividem o mesmo insumo podem vender mais do que o estoque, porque a conferência de esgotado olha cada produto sozinho.
+- O agrupamento de unidade e pacote só junta vizinhos.
+- Um só campo, `enderecoImpresso`, vale para o cartaz e para as folhas das mesas: imprimir um deles marca o endereço como atualizado para os dois.
+- `loja.nome` é a constante "Origem" (título, logo e cartaz), sem campo para trocar.
+
+Conferências manuais que faltam (nenhuma roda em teste automático):
+- O PDF e o PNG do cartaz e das mesas, de verdade, no Electron.
+- O envio de foto de verdade (a redução no canvas) no Electron.
+- Os mapas do OpenStreetMap no app empacotado (os cabeçalhos do pedido de mapa).
+- Um teste num celular de verdade, no Wi-Fi da loja: abrir o QR, pedir no balcão e na mesa e ver o aviso no caixa e no garçom.
