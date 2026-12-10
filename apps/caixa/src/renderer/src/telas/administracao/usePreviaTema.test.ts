@@ -57,6 +57,21 @@ describe('usePreviaTema', () => {
     expect(cor()).toBe(salvo.variaveis.escuro['--cor']);
   });
 
+  for (const [nome, tema] of [['tema ainda não carregado (null)', null], ['loja sem tema salvo (versao null)', { ...salvo, escolha: { ...escolha, versao: null } }]] as const) {
+    it(`${nome}: desmontar ou descartar a prévia tira as variáveis do :root (volta ao estilo.css)`, async () => {
+      const a = montar(vi.fn(), tema);
+      act(() => a.result.current.mudar({ paleta: 'bandana' }));
+      await waitFor(() => expect(cor()).toBe('#222222'));
+      a.unmount();
+      expect(cor()).toBe('');
+      const b = montar(vi.fn(), tema);
+      act(() => b.result.current.mudar({ paleta: 'bandana' }));
+      await waitFor(() => expect(cor()).toBe('#222222'));
+      act(() => b.result.current.descartar());
+      expect(cor()).toBe('');
+    });
+  }
+
   it('salvar manda só o que mudou, com um configId novo, e recarrega o tema', async () => {
     const { result, recarregarTema } = montar();
     act(() => result.current.mudar({ modo: 'claro' }));

@@ -9,6 +9,8 @@ export const ATUALIZAR_MS = 60_000;
 /** O App escuta este evento para atualizar o "Operador: ..." quando alguém entra por uma tela. */
 export const EVENTO_OPERADOR = 'operador:mudou';
 export const MSG_PRECISA_GERENTE = 'Precisa do PIN de um gerente';
+/** a mesma mensagem do main (`MSG_ENTRE`) quando a ação pede um operador e ninguém entrou */
+export const MSG_ENTRE_PIN = 'Entre com seu PIN';
 const TIPOS_CAIXA: readonly ComandoCaixa['tipo'][] = [
   'abrir_caixa', 'sangria', 'suprimento', 'fechar_caixa', 'receber_fiado', 'estornar_recebimento_fiado',
 ];
@@ -213,8 +215,8 @@ export function BotaoGaveta() {
   );
 }
 
-/** Pede o PIN e entra como operador (para quem precisa de um gerente no meio de uma tela). */
-export function EntrarComoGerente() {
+/** Pede o PIN e entra como operador (para quem precisa de um gerente no meio de uma tela; `gerente={false}`: qualquer operador). */
+export function EntrarComoGerente({ gerente = true }: { gerente?: boolean } = {}) {
   const [aberto, setAberto] = useState(false);
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -223,7 +225,7 @@ export function EntrarComoGerente() {
     if (pin.trim() === '') return;
     setErro(null);
     try {
-      const p = await window.api.entrarOperador(pin.trim(), { exigirGerente: true });
+      const p = gerente ? await window.api.entrarOperador(pin.trim(), { exigirGerente: true }) : await window.api.entrarOperador(pin.trim());
       setEntrou(p);
       setPin('');
       window.dispatchEvent(new CustomEvent(EVENTO_OPERADOR, { detail: p }));
@@ -232,11 +234,11 @@ export function EntrarComoGerente() {
     }
   }
   if (entrou) return <p className="ok" role="status">{`Entrou como ${entrou.nome}. Tente de novo.`}</p>;
-  if (!aberto) return <button type="button" onClick={() => setAberto(true)}>Entrar como gerente</button>;
+  if (!aberto) return <button type="button" onClick={() => setAberto(true)}>{gerente ? 'Entrar como gerente' : 'Entrar com seu PIN'}</button>;
   return (
     // div e não form: esta caixa aparece dentro de formulários (Atacado, Cadastros) e form dentro de form é inválido
     <div className="form pedido">
-      <label>PIN do gerente
+      <label>{gerente ? 'PIN do gerente' : 'PIN'}
         <input type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin} onChange={(e) => setPin(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void enviar(); } }} />
       </label>

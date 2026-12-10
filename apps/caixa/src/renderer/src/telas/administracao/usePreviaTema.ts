@@ -51,9 +51,9 @@ export function usePreviaTema(): {
   const modo: 'claro' | 'escuro' = escuro ? 'escuro' : 'claro';
   const mudou = JSON.stringify(rascunho) !== JSON.stringify(salvo);
 
-  /** volta ao tema salvo no :root (sem tema salvo, o estilo.css vale: nada por cima) */
+  /** volta ao tema salvo no :root (sem tema salvo, ou sem tema lido ainda, o estilo.css vale: tira o que a prévia pôs) */
   const aplicarSalvo = useCallback((t: TemaDaLoja | null, m: 'claro' | 'escuro') => {
-    if (t) aplicarVariaveis(t.escolha.versao !== null ? t.variaveis[m] : {});
+    aplicarVariaveis(t && t.escolha.versao !== null ? t.variaveis[m] : {});
   }, []);
   const vivo = useRef<{ tema: TemaDaLoja | null; modo: 'claro' | 'escuro' }>({ tema, modo });
   vivo.current = { tema, modo };

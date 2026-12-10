@@ -103,7 +103,7 @@ describe('cliente do servidor da loja', () => {
   });
 
   it('tema(): lê GET /api/tema sem credenciais', async () => {
-    const t = { versao: 'v1', versaoModo: null, modo: null, variaveis: { claro: {}, escuro: {} }, logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 } };
+    const t = { versao: 'v1', versaoModo: null, modo: null, variaveis: { claro: {}, escuro: {} }, logos: { claro: null, escuro: null }, logoMenu: { claro: 100, escuro: 100 }, login: { mostrarLogo: true, mensagem: '' } };
     const buscar = vi.fn(async () => new Response(JSON.stringify(t), { status: 200 }));
     const c = criarCliente('http://loja:5000/', memoria(), { fetch: buscar as unknown as typeof fetch });
     await expect(c.tema()).resolves.toEqual(t);

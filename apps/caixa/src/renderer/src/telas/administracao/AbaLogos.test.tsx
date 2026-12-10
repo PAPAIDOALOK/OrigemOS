@@ -9,6 +9,7 @@ import { Temas } from './Temas';
 import { pontosDe } from './canvasLogo';
 import { AbaLogos } from './AbaLogos';
 import { AbaLogin } from './AbaLogin';
+import { EVENTO_OPERADOR } from '../comum';
 
 vi.mock('../minhaLoja/reduzirFoto', async (original) => ({
   ...(await original<typeof import('../minhaLoja/reduzirFoto')>()),
@@ -34,6 +35,7 @@ describe('abas Logos e Login', () => {
     enviarLogo: vi.fn().mockResolvedValue('logo-novo'),
     enviarLogoCupom: vi.fn(),
     salvarTema: vi.fn().mockResolvedValue(undefined),
+    entrarOperador: vi.fn(),
   };
   beforeEach(() => { Object.values(api).forEach((f) => f.mockClear()); (window as unknown as { api: unknown }).api = api; });
   afterEach(() => cleanup());
@@ -125,6 +127,25 @@ describe('abas Logos e Login', () => {
     expect(pontosDe).toHaveBeenCalledWith(URL_A);
     expect(api.enviarLogoCupom.mock.calls[0]![0]).toMatchObject({ largura: 576 });
     await waitFor(() => expect((screen.getByRole('button', { name: 'Salvar alterações' }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('sem operador, o envio do cupom mostra o erro no próprio bloco e oferece entrar com o PIN', async () => {
+    const u = userEvent.setup();
+    api.enviarLogoCupom.mockRejectedValueOnce(new Error('Entre com seu PIN'));
+    api.entrarOperador.mockResolvedValue({ id: 'p1', nome: 'Ana' });
+    const ouvir = vi.fn();
+    window.addEventListener(EVENTO_OPERADOR, ouvir);
+    await montar(criarTema());
+    await u.click(screen.getByRole('button', { name: 'Regenerar logo do cupom' }));
+    const cupom = screen.getByRole('region', { name: 'Cupom impresso' });
+    expect((await within(cupom).findByRole('alert')).textContent).toBe('Entre com seu PIN');
+    expect(within(screen.getByRole('region', { name: 'Logos do sistema' })).queryByRole('alert')).toBeNull();
+    await u.click(within(cupom).getByRole('button', { name: 'Entrar com seu PIN' }));
+    await u.type(within(cupom).getByLabelText('PIN'), '1234');
+    await u.click(within(cupom).getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(api.entrarOperador).toHaveBeenCalledWith('1234'));
+    expect(ouvir).toHaveBeenCalledTimes(1);
+    window.removeEventListener(EVENTO_OPERADOR, ouvir);
   });
 
   it('o logo enviado continua na prévia depois de trocar de sub-aba', async () => {

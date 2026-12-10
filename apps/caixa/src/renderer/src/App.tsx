@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Pessoa } from '@origem/core';
-import { aplicarVariaveis, guardarEscolhaLocal, modoAoChegarTema, modoInicial, msgErro, reais } from '@origem/ui';
+import { guardarEscolhaLocal, msgErro, reais, useTemaDaLoja, type DadosDoTema, type TemaDaLoja as TemaDoHook } from '@origem/ui';
 import type { EstadoSync, TemaDaLoja } from '../../shared/api';
 import { Estoque } from './telas/estoque/Estoque';
 import { Cadastros } from './telas/Cadastros';
@@ -83,46 +83,30 @@ function migrarEscolhaAntiga(): void {
   } catch { /* sem Storage */ }
 }
 
+/** O que o hook compartilhado usa do tema do caixa (que traz a escolha inteira e os logos em data URL). */
+const lerTemaDoCaixa = (t: TemaDaLoja): DadosDoTema => ({
+  versao: t.escolha.versao, versaoModo: t.escolha.versaoModo, modo: t.escolha.modo, variaveis: t.variaveis,
+});
+/** o tema pela ponte (lê mesmo sem operador); falhou, fica o do estilo.css */
+const buscarTemaDoCaixa = (): Promise<TemaDaLoja | null> => Promise.resolve().then(() => window.api.tema()).catch(() => null);
+
 /**
- * O tema do caixa: lê o tema da loja ao abrir e aplica as variáveis do modo que vale neste aparelho. Escuro por padrão
- * (como o 360giro); o sol/lua guarda a escolha local, que vale até o modo salvo da loja mudar. Sem tema (ou sem a API),
- * ficam as variáveis do `estilo.css`.
+ * O tema do caixa: o mesmo hook do garçom e do painel (`useTemaDaLoja`), com a escolha local em `origem.caixa.tema`.
+ * Escuro por padrão (como o 360giro); o sol/lua guarda a escolha local, que vale até o modo salvo da loja mudar. Sem
+ * tema (ou sem a API), ficam as variáveis do `estilo.css`. `chaveOperador`: muda quando alguém entra ou troca, e o
+ * tema é lido de novo.
  */
-function useTema(): { escuro: boolean; trocarTema: () => void; tema: TemaDaLoja | null; recarregarTema: () => void } {
-  const [tema, setTema] = useState<TemaDaLoja | null>(null);
-  const [escuro, setEscuro] = useState(() => {
-    migrarEscolhaAntiga();
-    return modoInicial(CHAVE_TEMA, 'escuro') === 'escuro'; // sem apagar a escolha local: o tema da loja ainda não chegou
-  });
-  /** o que o operador escolheu no sol/lua antes de o tema chegar: grava com o versaoModo de verdade quando ele vier */
-  const pendente = useRef<'claro' | 'escuro' | null>(null);
-  const vivo = useRef(true);
-  useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
-  const recarregarTema = useCallback(() => {
-    void (async () => {
-      try {
-        const t = await window.api.tema();
-        if (!vivo.current) return;
-        setTema(t);
-        const modo = modoAoChegarTema({ modo: t.escolha.modo, versaoModo: t.escolha.versaoModo }, CHAVE_TEMA, 'escuro', pendente.current);
-        pendente.current = null;
-        setEscuro(modo === 'escuro');
-      } catch { /* sem tema: fica o do estilo.css */ }
-    })();
-  }, []);
-  useEffect(() => { recarregarTema(); }, [recarregarTema]);
+function useTema(chaveOperador: unknown): TemaDoHook<TemaDaLoja> {
+  // antes do primeiro desenho do hook: a escolha antiga ('light'/'dark') passa para o formato de hoje
+  useState(migrarEscolhaAntiga);
+  const t = useTemaDaLoja<TemaDaLoja>({ chave: CHAVE_TEMA, padrao: 'escuro', buscar: buscarTemaDoCaixa, ler: lerTemaDoCaixa });
+  const { recarregarTema } = t;
+  const primeira = useRef(true);
   useEffect(() => {
-    document.documentElement.dataset['theme'] = escuro ? 'dark' : 'light';
-    // sem tema salvo, as variáveis da Origem são as do estilo.css: nada a aplicar por cima
-    aplicarVariaveis(tema && tema.escolha.versao !== null ? tema.variaveis[escuro ? 'escuro' : 'claro'] : {});
-  }, [escuro, tema]);
-  const trocarTema = () => {
-    const novo = !escuro;
-    if (tema) guardarEscolhaLocal(CHAVE_TEMA, novo ? 'escuro' : 'claro', tema.escolha.versaoModo);
-    else pendente.current = novo ? 'escuro' : 'claro';
-    setEscuro(novo);
-  };
-  return { escuro, trocarTema, tema, recarregarTema };
+    if (primeira.current) { primeira.current = false; return; } // a primeira leitura o hook já faz
+    recarregarTema();
+  }, [chaveOperador, recarregarTema]);
+  return t;
 }
 
 function EntrarOperador({ aoEntrar, aoCancelar }: { aoEntrar: (p: Pessoa) => void; aoCancelar: (() => void) | null }) {
@@ -214,7 +198,7 @@ function Casca() {
   }, [restaurando]);
 
   const situacao = useSituacao(operador?.id);
-  const { escuro, trocarTema, tema, recarregarTema } = useTema();
+  const { escuro, trocarTema, tema, recarregarTema } = useTema(operador?.id);
   const casca: DadosCasca = { operador: operador ?? null, sync, escuro, trocarTema, tema, recarregarTema };
   const { id: ativo, tela } = aberto;
   const setTela = (t: Tela) => setAberto((a) => ({ ...a, tela: t }));

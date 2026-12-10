@@ -26,12 +26,21 @@ describe('Tema pela ponte', () => {
   });
   afterEach(() => { rmSync(join(pasta, '..'), { recursive: true, force: true }); });
 
-  it('sem operador, nada abre', async () => {
+  it('sem operador, enviar logo e salvar pedem o PIN', async () => {
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { pastaMarca: pasta });
-    for (const c of [sem.tema(), sem.enviarLogo(PNG), sem.enviarLogoCupom(IMG), sem.variaveisDaPrevia({} as never),
-      sem.salvarTema({ configId: 'x', parcial: {} }, '9999')]) {
+    for (const c of [sem.enviarLogo(PNG), sem.enviarLogoCupom(IMG), sem.salvarTema({ configId: 'x', parcial: {} }, '9999')]) {
       await expect(c).rejects.toThrow(/PIN|entre/i);
     }
+  });
+
+  it('sem operador, o tema e a prévia abrem (o caixa pinta a tela antes do PIN)', async () => {
+    await api.salvarTema({ configId: 't1', parcial: { paleta: 'bandana', modo: 'claro' } }, '9999');
+    const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { pastaMarca: pasta });
+    const t = await sem.tema();
+    expect(t.escolha).toMatchObject({ paleta: 'bandana', modo: 'claro', versao: 't1' });
+    expect(t.variaveis.claro).toEqual(variaveisDoTema(t.escolha, 'claro'));
+    const p = await sem.variaveisDaPrevia({ ...t.escolha, paleta: 'origem' });
+    expect(p.escuro).toEqual(variaveisDoTema({ ...t.escolha, paleta: 'origem' }, 'escuro'));
   });
 
   it('salvarTema com PIN errado ou de quem não é gerente não grava nem avisa', async () => {

@@ -414,7 +414,7 @@ export interface ApiCaixa {
   enviarFoto(f: { fotoId: string; produtoId: string; bytes: Uint8Array }): Promise<void>;
   /** apaga a foto do produto e registra a remoção */
   removerFoto(f: { fotoId: string; produtoId: string }): Promise<void>;
-  /** o tema da loja (qualquer operador vê) */
+  /** o tema da loja (lê mesmo sem operador: o caixa pinta a tela antes do PIN) */
   tema(): Promise<TemaDaLoja>;
   /** salva o tema (só o PIN de um gerente); `configId` é a chave de idempotência */
   salvarTema(c: { configId: string; parcial: ParcialTema }, gerentePin: string): Promise<void>;
@@ -422,7 +422,7 @@ export interface ApiCaixa {
   enviarLogo(bytes: Uint8Array): Promise<string>;
   /** guarda o logo do cupom já em 1 bit; devolve o id */
   enviarLogoCupom(img: Imagem1Bit): Promise<string>;
-  /** as variáveis de cor de uma escolha, só para a prévia (nada é gravado nem avisado) */
+  /** as variáveis de cor de uma escolha, só para a prévia (nada é gravado nem avisado; não pede operador) */
   variaveisDaPrevia(e: EscolhaTema): Promise<{ claro: VariaveisTema; escuro: VariaveisTema; aviso: string | null }>;
   /** abre o cardápio do balcão no navegador padrão */
   abrirCardapioBalcao(): Promise<void>;

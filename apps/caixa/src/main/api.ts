@@ -766,7 +766,8 @@ export function criarApi(
       registrarFotoTrocada(db, { fotoId: f.fotoId, produtoId: f.produtoId, removida: true }, quem, ctx());
     },
     async tema() {
-      exigirOperador();
+      // sem operador: o caixa pinta a tela (e a do PIN) antes de alguém entrar; é o que a rede já serve em /api/tema,
+      // mais os logos em data URL, o histórico e o logo do cupom, só para a tela deste caixa
       const escolha = temaDaLojaNoBanco(db, lojaId);
       const pasta = opcoes.pastaMarca;
       const logo = (id: string | null): string | null => (pasta === undefined ? null : logoComoDataUrl(pasta, id));
@@ -810,7 +811,7 @@ export function criarApi(
       return salvarCupom(opcoes.pastaMarca, img, new Set(emUso === null ? [] : [emUso]));
     },
     async variaveisDaPrevia(e) {
-      exigirOperador();
+      // só um cálculo de cores, sem dado da loja: não pede operador
       return { claro: variaveisDoTema(e, 'claro'), escuro: variaveisDoTema(e, 'escuro'), aviso: avisoDoTema(e) };
     },
     async pedidosBalcaoAbertos() { exigirOperador(); return pedidosBalcaoAbertosNoBanco(db, lojaId); },

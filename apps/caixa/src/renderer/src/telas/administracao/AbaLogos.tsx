@@ -5,6 +5,7 @@ import { msgErro } from '../formato';
 import { reduzirImagem } from '../minhaLoja/reduzirFoto';
 import { pontosDaOrigem, pontosDe, type PontosRgba } from './canvasLogo';
 import { bytesParaUrl, LARGURA_CUPOM, paraBmpUrl, paraUmBit } from './cupom1bit';
+import { EntrarComoGerente, MSG_ENTRE_PIN } from '../comum';
 import { usePrevia } from './Temas';
 
 const LIMITE_LOGO = 2 * 1024 * 1024;
@@ -71,11 +72,22 @@ function Regua({ rotulo, min, max, valor, padrao, rotuloRestaurar, aoMudar, most
   );
 }
 
+/** O erro de um envio; sem operador (o envio grava um arquivo e pede quem fez), oferece entrar com o PIN ali mesmo. */
+function ErroEnvio({ texto }: { texto: string }) {
+  return (
+    <>
+      <p className="erro" role="alert">{texto}</p>
+      {texto.includes(MSG_ENTRE_PIN) && <EntrarComoGerente gerente={false} />}
+    </>
+  );
+}
+
 /** Sub-aba Logos: logos do sistema, cupom impresso, histórico, prévia no menu lateral e (em breve) no WhatsApp. */
 export function AbaLogos() {
   const { rascunho, mudar, variaveis, imagemDoLogo, cupomDo, guardarEnviado, historico } = usePrevia();
   const [escolhendo, setEscolhendo] = useState<string | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  /** o erro do último envio, mostrado no bloco onde ele aconteceu (logos do sistema ou cupom) */
+  const [erro, setErro] = useState<{ onde: 'sistema' | 'cupom'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const entradaCupom = useRef<HTMLInputElement>(null);
 
@@ -84,14 +96,14 @@ export function AbaLogos() {
   const estilo: Record<ModoLogo, CSSProperties | undefined> = { claro: variaveis?.claro as CSSProperties | undefined, escuro: variaveis?.escuro as CSSProperties | undefined };
 
   /** roda uma ação de envio: um por vez, com a mensagem de erro no lugar */
-  async function fazer(acao: () => Promise<void>) {
+  async function fazer(onde: 'sistema' | 'cupom', acao: () => Promise<void>) {
     if (ocupado) return;
     setOcupado(true);
     setErro(null);
-    try { await acao(); } catch (e) { setErro(msgErro(e)); } finally { setOcupado(false); }
+    try { await acao(); } catch (e) { setErro({ onde, texto: msgErro(e) }); } finally { setOcupado(false); }
   }
 
-  const enviarLogo = (modo: ModoLogo, f: File) => fazer(async () => {
+  const enviarLogo = (modo: ModoLogo, f: File) => fazer('sistema', async () => {
     if (f.type !== 'image/png' && f.type !== 'image/jpeg') throw new Error('O logo precisa ser PNG ou JPG');
     if (f.size > LIMITE_LOGO) throw new Error('O logo passa de 2 MB');
     const bytes = await reduzirImagem(f, { formato: 'png', max: LARGURA_LOGO, medida: 'largura' });
@@ -101,7 +113,7 @@ export function AbaLogos() {
   });
 
   /** o logo do cupom em 1 bit: grava o arquivo na hora e põe o id no rascunho */
-  const enviarCupom = (pontos: () => Promise<PontosRgba> | PontosRgba) => fazer(async () => {
+  const enviarCupom = (pontos: () => Promise<PontosRgba> | PontosRgba) => fazer('cupom', async () => {
     const { rgba, largura, altura } = await pontos();
     const img = paraUmBit(rgba, largura, altura, LARGURA_CUPOM);
     const id = await window.api.enviarLogoCupom(img);
@@ -109,8 +121,8 @@ export function AbaLogos() {
     mudar({ logos: { cupom: id } });
   });
   const subirCupom = (f: File) => {
-    if (f.type !== 'image/png' && f.type !== 'image/jpeg') { setErro('A imagem do cupom precisa ser PNG ou JPG'); return; }
-    if (f.size > LIMITE_LOGO) { setErro('A imagem do cupom passa de 2 MB'); return; }
+    if (f.type !== 'image/png' && f.type !== 'image/jpeg') { setErro({ onde: 'cupom', texto: 'A imagem do cupom precisa ser PNG ou JPG' }); return; }
+    if (f.size > LIMITE_LOGO) { setErro({ onde: 'cupom', texto: 'A imagem do cupom passa de 2 MB' }); return; }
     enviarCupom(() => pontosDe(f));
   };
   // regenerar: do logo claro atual, ou do Origem desenhado quando a loja ainda não tem logo
@@ -132,7 +144,7 @@ export function AbaLogos() {
               aoRemover={() => mudar({ logos: { [m]: null } })} aoEnviar={(f) => void enviarLogo(m, f)} />
           ))}
         </div>
-        {erro && <p className="erro" role="alert">{erro}</p>}
+        {erro?.onde === 'sistema' && <ErroEnvio texto={erro.texto} />}
       </section>
 
       <section className="logos-bloco" aria-label="Cupom impresso">
@@ -153,6 +165,7 @@ export function AbaLogos() {
               </div>
               <input ref={entradaCupom} type="file" className="logos-arquivo" accept="image/png,image/jpeg" aria-label="Arquivo da imagem do cupom"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void subirCupom(f); }} />
+              {erro?.onde === 'cupom' && <ErroEnvio texto={erro.texto} />}
             </div>
           </div>
         </div>
