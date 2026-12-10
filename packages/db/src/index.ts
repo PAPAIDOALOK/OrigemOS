@@ -16,3 +16,4 @@ export * from './relatorios';
 export * from './pedidoCliente';
 export * from './minhaLojaLeitura';
 export * from './minhaLoja';
+export * from './tema';
