@@ -195,6 +195,33 @@ describe('Loja online: catálogo "no ar"', () => {
   });
 });
 
+describe('Loja online: Agrupar unidade e pacote', () => {
+  const lista = [
+    item({ produtoId: 'a', nome: 'Batata (1kg)' }), item({ produtoId: 'b', nome: 'Cerveja Lata' }), item({ produtoId: 'c', nome: 'Batata (caixa)' }),
+    item({ produtoId: 'd', nome: 'Suco (copo)' }), item({ produtoId: 'e', nome: 'Suco (jarra)' }), item({ produtoId: 'f', nome: 'Água' }),
+  ];
+  const linhas = () => screen.getAllByRole('listitem').filter((l) => l.className.includes('mloja-produto'));
+  const nomes = () => linhas().map((l) => l.querySelector('strong')!.textContent);
+
+  it('desligado (o padrão) mantém a ordem do balcão e não marca grupos', async () => {
+    instalar({ catalogoBalcao: vi.fn(async () => lista) });
+    await abrirOnline();
+    await screen.findByText('Batata (1kg)');
+    expect(screen.getByRole('switch', { name: 'Agrupar unidade e pacote' }).getAttribute('aria-checked')).toBe('false');
+    expect(nomes()).toEqual(['Batata (1kg)', 'Cerveja Lata', 'Batata (caixa)', 'Suco (copo)', 'Suco (jarra)', 'Água']);
+    expect(linhas().some((l) => l.hasAttribute('data-variacao'))).toBe(false);
+  });
+
+  it('ligado agrupa só os vizinhos de mesmo nome-base e não muda a ordem', async () => {
+    instalar({ catalogoBalcao: vi.fn(async () => lista) });
+    const { user } = await abrirOnline();
+    await screen.findByText('Batata (1kg)');
+    await user.click(screen.getByRole('switch', { name: 'Agrupar unidade e pacote' }));
+    expect(nomes()).toEqual(['Batata (1kg)', 'Cerveja Lata', 'Batata (caixa)', 'Suco (copo)', 'Suco (jarra)', 'Água']);
+    expect(linhas().map((l) => l.hasAttribute('data-variacao'))).toEqual([false, false, false, false, true, false]);
+  });
+});
+
 describe('Taxa e área de entrega', () => {
   it('abre como página (sem as pílulas), com os textos do print e o aviso amarelo', async () => {
     instalar();

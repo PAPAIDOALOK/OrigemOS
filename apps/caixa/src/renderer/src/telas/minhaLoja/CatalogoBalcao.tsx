@@ -17,6 +17,14 @@ const ICONE_PROMOCAO = 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM9 9h.01M15 15h.01M
 /** "Batata (1kg)" e "Batata (caixa)" têm a mesma base: "Batata". */
 const baseDoNome = (nome: string): string => normalize(nome.replace(/\s*[([].*$/, '').trim());
 
+/**
+ * Agrupar unidade e pacote: a ordem do balcão não muda; só os vizinhos com o mesmo nome-base ("Batata (1kg)" e "Batata
+ * (caixa)") ficam no mesmo grupo. Devolve, para cada item, se ele é variação de quem vem antes.
+ */
+export function marcarGrupos(itens: ItemCatalogoBalcao[], agrupar: boolean): { item: ItemCatalogoBalcao; variacao: boolean }[] {
+  return itens.map((item, k) => ({ item, variacao: agrupar && k > 0 && baseDoNome(item.nome) !== '' && baseDoNome(item.nome) === baseDoNome(itens[k - 1]!.nome) }));
+}
+
 /** O catálogo do balcão: o mesmo da loja online, gravando a visibilidade do balcão. */
 export const CatalogoBalcao = () => <CatalogoDaLoja modo="balcao" />;
 
@@ -28,7 +36,7 @@ export const CatalogoBalcao = () => <CatalogoDaLoja modo="balcao" />;
  */
 export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'online'; aoCriarPromocao?: () => void }) {
   const online = modo === 'online';
-  const [agrupar, setAgrupar] = useState(true);
+  const [agrupar, setAgrupar] = useState(false);
   const [itens, setItens] = useState<ItemCatalogoBalcao[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
@@ -65,8 +73,9 @@ export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'on
     const q = normalize(busca.trim());
     return q === '' || normalize(i.nome).includes(q) || (i.codigo ?? '').includes(busca.trim());
   });
-  // agrupar unidade e pacote: as variações do mesmo produto ficam juntas (a ordem de dentro do grupo não muda)
-  const visiveis = online && agrupar ? filtrados.map((i, k) => ({ i, k, base: baseDoNome(i.nome) })).sort((a, b) => a.base.localeCompare(b.base, 'pt-BR') || a.k - b.k).map((x) => x.i) : filtrados;
+  // agrupar unidade e pacote: só os vizinhos com o mesmo nome-base entram no mesmo grupo; a ordem do balcão não muda
+  const visiveis = filtrados;
+  const linhas = marcarGrupos(visiveis, online && agrupar);
 
   return (
     <section className="mloja-bloco" aria-labelledby="mloja-catalogo-titulo">
@@ -108,8 +117,8 @@ export function CatalogoDaLoja({ modo, aoCriarPromocao }: { modo: 'balcao' | 'on
         : <p className="mloja-apagado">Nenhum produto encontrado.</p>)}
       {visiveis.length > 0 && (
         <ul className="mloja-produtos">
-          {visiveis.map((i) => (
-            <li key={i.produtoId} className="mloja-produto">
+          {linhas.map(({ item: i, variacao }) => (
+            <li key={i.produtoId} className={`mloja-produto${variacao ? ' variacao' : ''}`} data-variacao={variacao ? 'sim' : undefined}>
               <QuadroFoto produtoId={i.produtoId} nome={i.nome} quando={i.temFoto} />
               <div className="mloja-produto-nome">
                 <strong>{i.nome}</strong>

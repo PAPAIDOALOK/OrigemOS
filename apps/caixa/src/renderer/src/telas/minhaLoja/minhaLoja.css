@@ -265,3 +265,7 @@ img.mloja-foto { object-fit: cover; background: var(--superficie-2); }
 }
 /* no tema escuro os mapas claros do OpenStreetMap ficam escuros (como no print) */
 :root:not([data-theme='light']) .mloja-mapa .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+
+/* agrupar unidade e pacote: a variação fica colada na de cima, recuada */
+.mloja-produto.variacao { padding-top: 4px; margin-top: -1px; border-top: 1px dashed var(--borda); background: var(--superficie-2); }
+.mloja-produto.variacao .mloja-produto-nome { padding-left: 14px; }

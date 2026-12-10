@@ -46,7 +46,7 @@ export async function buscarCep(cep: string, fetchFn: typeof fetch = globalThis.
 /** O que o Nominatim devolveu para o endereço: o ponto no mapa e o nome do lugar. */
 export interface Localizacao { lat: number; lng: number; rotulo: string }
 
-const USER_AGENT = 'OrigemCaixa/1.0';
+export const USER_AGENT = 'OrigemCaixa/1.0';
 
 /**
  * Procura o endereço no Nominatim (OpenStreetMap) e devolve o primeiro resultado, ou null se não achar. Só o texto do

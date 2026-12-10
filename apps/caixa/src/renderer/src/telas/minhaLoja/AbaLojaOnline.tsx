@@ -4,9 +4,9 @@ import { msgErro, reais } from '@origem/ui';
 import type { MinhaLojaDados } from '../../../../shared/api';
 import { ErroTela } from '../comum';
 import { Traco } from '../financeiro/pecas';
-import { nomeDoPeriodo, SeletorPeriodo } from '../relatorios/SeletorPeriodo';
+import { SeletorPeriodo } from '../relatorios/SeletorPeriodo';
 import { CatalogoDaLoja } from './CatalogoBalcao';
-import { PERIODO_PADRAO_BALCAO, usePeriodoDoRelatorio } from './DesempenhoBalcao';
+import { notaDoPeriodo, PERIODO_PADRAO_BALCAO, usePeriodoDoRelatorio } from './DesempenhoBalcao';
 import { PedidoMinimo } from './PedidoMinimo';
 import { Interruptor } from './pecas';
 
@@ -32,11 +32,6 @@ const ICONES = {
   seta: 'M9 18l6-6-6-6',
   busca: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
 } as const;
-
-const notaDoPeriodo = (p: PeriodoEscolhido): string => {
-  const nome = nomeDoPeriodo(p);
-  return nome.startsWith('Últimos') ? `nos ${nome.toLowerCase()}` : nome;
-};
 
 /** Um cartão de configuração (o do print): ícone, título, a linha de baixo e a seta (ou o interruptor). */
 function CartaoConfig({ icone, titulo, nota, aoAbrir, interruptor }: {

@@ -13,7 +13,7 @@ const ICONE_QR = 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v7M14 
 export const RODAPE_DESEMPENHO = 'Quantas pessoas escanearam o cartaz sem pedir ainda não é contado. Pedido com entrega aparece em Pedidos & Delivery › Loja online.';
 
 /** "nos últimos 7 dias"; os outros períodos, pelo nome ("Este mês"). */
-const notaDoPeriodo = (p: PeriodoEscolhido): string => {
+export const notaDoPeriodo = (p: PeriodoEscolhido): string => {
   const nome = nomeDoPeriodo(p);
   return nome.startsWith('Últimos') ? `nos ${nome.toLowerCase()}` : nome;
 };

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
 import { processarFila } from '@origem/impressao';
@@ -9,6 +9,7 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { lerEnv } from './env';
+import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
 import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
 import { EVENTO_COMANDAS_MUDOU, NOMES_API } from '../shared/api';
@@ -87,6 +88,7 @@ async function fotografarHtml(html: string): Promise<Buffer> {
 void app.whenReady().then(() => {
   // sem o menu padrão (e os atalhos dele, como o F11 de tela cheia): o PDV cuida das teclas
   Menu.setApplicationMenu(null);
+  identificarPedidosDosMapas(session.defaultSession);
   const db = driverNodeSqlite(join(app.getPath('userData'), 'origem.db'));
   migrar(db);
   semearCardapio(db, (cardapio as unknown as Omit<Produto, 'combo' | 'promocao'>[]).map((p) => ({ ...p, combo: null, promocao: null })), LOJA_ID);
