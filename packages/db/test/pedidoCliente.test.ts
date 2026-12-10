@@ -328,6 +328,15 @@ describe('Cliente (QR) nunca entra como pessoa', () => {
   });
 });
 
+describe('Cliente (QR) recusado no login', () => {
+  it('mesmo com uma linha de id cliente-qr e PIN válido na tabela, o PIN não entra', () => {
+    salvarPessoa(db, pessoa({ id: 'x1', nome: 'Falso' }), '4321');
+    expect(conferirPin(db, 'L1', '4321')?.id).toBe('x1');
+    db.run("UPDATE pessoas SET id = 'cliente-qr' WHERE id = 'x1'");
+    expect(conferirPin(db, 'L1', '4321')).toBeNull();
+  });
+});
+
 describe('ajustes: esgotado só com insumo controlado, preço por item e combos pelo QR', () => {
   it('insumo nunca controlado não esgota o produto; controlado com saldo 0 esgota', () => {
     repo.salvarInsumo(db, insumo({ id: 'novo', nome: 'Novo' }));

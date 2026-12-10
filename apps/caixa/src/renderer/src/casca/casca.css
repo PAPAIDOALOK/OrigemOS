@@ -147,3 +147,9 @@ button.faixa-leitor-texto { cursor: pointer; text-decoration: underline; text-un
   background: var(--sucesso); color: var(--fundo); font-weight: 700; box-shadow: 0 8px 24px color-mix(in srgb, var(--texto) 22%, transparent);
 }
 .aviso-leitura.erro { background: var(--perigo-forte); color: var(--perigo-texto); }
+
+.aviso-qr { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: grid; gap: 6px; }
+.aviso-qr-item {
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borda); border-radius: var(--raio);
+  box-shadow: var(--sombra); padding: 10px 14px; font-weight: 600;
+}

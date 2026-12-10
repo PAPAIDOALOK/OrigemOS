@@ -1,4 +1,5 @@
 import type { Produto } from '../tipos';
+import { ID_CLIENTE_QR } from './cliente';
 import { estadoComanda } from './estado';
 import type { EscolhaComponente, Evento, ItemLancado, Mesa } from './tipos';
 
@@ -174,7 +175,7 @@ export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDer
       });
       const cancelado = itens.length > 0 && cancelados.every((c) => c !== null);
       pedidos.push({
-        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(estado.qr ? { qr: estado.qr } : {}), itens: structuredClone(itens),
+        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(l.pessoaId === ID_CLIENTE_QR ? { qr: estado.qr ?? (estado.mesaId !== null ? 'mesa' as const : 'balcao' as const) } : {}), itens: structuredClone(itens),
         status: cancelado ? 'cancelado' : ultimo?.status ?? 'novo',
         statusEm: cancelado ? cancelados.reduce<string>((m, c) => (c! > m ? c! : m), l.criadoEm) : ultimo?.criadoEm ?? l.criadoEm,
       });

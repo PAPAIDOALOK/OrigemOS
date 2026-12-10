@@ -154,7 +154,7 @@ describe('derivarPedidos', () => {
   });
 
   it('pedido do QR: balcão mostra "Balcão · nome" e leva qr; a mesa leva qr; o resto não', () => {
-    const lote = (c: string) => ev(`l${c}`, c, 't1', { tipo: 'itens_lancados', loteId: `L${c}`, itens: [item(`i${c}`, 'batata')], numeroCozinha: 1, itensPedido: [`i${c}`] });
+    const lote = (c: string) => ev(`l${c}`, c, 't1', { pessoaId: c === 'B2' ? 'u1' : 'cliente-qr', tipo: 'itens_lancados', loteId: `L${c}`, itens: [item(`i${c}`, 'batata')], numeroCozinha: 1, itensPedido: [`i${c}`] });
     const evs = [
       ev('a1', 'B1', 't0', { tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true, nome: 'João', numero: 12, qr: 'balcao', telefone: '11999998888' }), lote('B1'),
       ev('a2', 'M1', 't0', { tipo: 'comanda_aberta', mesaId: 'M4', cartao: null, qr: 'mesa' }), lote('M1'),
@@ -165,6 +165,20 @@ describe('derivarPedidos', () => {
     expect(por['M1']).toMatchObject({ tipo: 'mesa', label: 'Mesa 4', qr: 'mesa' });
     expect(por['B2']).toMatchObject({ label: 'Balcão' });
     expect(por['B2']).not.toHaveProperty('qr');
+  });
+
+  it('a etiqueta QR é do lote: lote do cliente em comanda do garçom leva; lote do garçom em comanda do QR não', () => {
+    const lote = (c: string, pessoaId: string) => ({ ...ev(`l${c}${pessoaId}`, c, 't1', { tipo: 'itens_lancados', loteId: `L${c}${pessoaId}`, itens: [item(`i${c}${pessoaId}`, 'batata')], numeroCozinha: pessoaId === 'u1' ? 2 : 1, itensPedido: [`i${c}${pessoaId}`] }), pessoaId }) as Evento;
+    const evs = [
+      ev('a1', 'G1', 't0', { tipo: 'comanda_aberta', mesaId: 'M4', cartao: null }), lote('G1', 'u1'), lote('G1', 'cliente-qr'),
+      ev('a2', 'Q1', 't0', { pessoaId: 'cliente-qr', tipo: 'comanda_aberta', mesaId: null, cartao: null, balcao: true, nome: 'Ana', qr: 'balcao' }), lote('Q1', 'cliente-qr'), lote('Q1', 'u1'),
+    ];
+    const ps = derivarPedidos(evs, mesas);
+    const de = (c: string, lotePessoa: string) => ps.find((p) => p.comandaId === c && p.loteId === `L${c}${lotePessoa}`)!;
+    expect(de('G1', 'cliente-qr')).toMatchObject({ qr: 'mesa', label: 'Mesa 4' });
+    expect(de('G1', 'u1')).not.toHaveProperty('qr');
+    expect(de('Q1', 'cliente-qr')).toMatchObject({ qr: 'balcao', label: 'Balcão · Ana' });
+    expect(de('Q1', 'u1')).not.toHaveProperty('qr');
   });
 
   it('cancelar todos os itens da cozinha → Cancelado; só um deles, não', () => {

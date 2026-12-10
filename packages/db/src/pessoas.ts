@@ -43,7 +43,8 @@ function pinConfere(pin: string, l: LinhaPessoa): boolean {
 function donosDoPin(db: SqlDriver, lojaId: string, pin: string): LinhaPessoa[] {
   const ativas = db.all<LinhaPessoa>('SELECT * FROM pessoas WHERE loja_id = ? AND ativo = 1 ORDER BY rowid', [lojaId]);
   const donos: LinhaPessoa[] = [];
-  for (const l of ativas) if (pinConfere(pin, l)) donos.push(l);
+  // o Cliente (QR) nunca entra no caixa, nem se uma linha com o id dele chegar de fora (sincronização)
+  for (const l of ativas) if (l.id !== ID_CLIENTE_QR && pinConfere(pin, l)) donos.push(l);
   return donos;
 }
 
