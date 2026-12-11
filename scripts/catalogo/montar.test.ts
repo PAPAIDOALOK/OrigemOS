@@ -3,6 +3,7 @@ import { eanValido } from './ean';
 import type { ItemDoPrint } from './esquema';
 import {
   juntar,
+  triarOff,
   nomeLimpo,
   normalizarCodigo,
   normalizarVolume,
@@ -180,9 +181,10 @@ describe('juntar', () => {
     expect(r).toHaveLength(0);
   });
 
-  it('UPC-A do OFF entra como EAN-13 e casa com o código dos prints', () => {
-    const r = juntar([], [doOff({ codigo: '036000291452' })]);
-    expect(r[0].codigo).toBe('0036000291452');
+  it('UPC-A do OFF casa com o mesmo código dos prints escrito com EAN-13', () => {
+    const r = juntar([doPrint({ codigo: '0036000291452' })], [doOff({ codigo: '036000291452' })]);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ codigo: '0036000291452', foto: true, fonte: 'prints' });
   });
 
   it('código repetido no OFF entra uma vez só', () => {
@@ -223,5 +225,95 @@ describe('juntar', () => {
       [],
     );
     expect(r.map((p) => p.nome)).toEqual(['Brahma', 'Skol', 'Fanta', 'Marlboro']);
+  });
+});
+
+describe('filtros de qualidade do OFF (só itens do OFF)', () => {
+  const entra = (p: Partial<ProdutoOff>) => juntar([], [doOff({ codigo: ean13('789500000001'), ...p })]).length === 1;
+
+  it('nome só de palavra genérica sai, sem importar acento nem maiúscula', () => {
+    expect(entra({ nome: 'agua' })).toBe(false);
+    expect(entra({ nome: 'Chocolate' })).toBe(false);
+    expect(entra({ nome: 'ÁGUA' })).toBe(false);
+    expect(entra({ nome: 'Energético' })).toBe(false);
+    expect(entra({ nome: 'Água Mineral' })).toBe(true);
+  });
+
+  it('código que não começa com 789 ou 790 sai, inclusive o chileno 780', () => {
+    expect(entra({ codigo: ean13('780466627307'), nome: 'Prote Barra Cereal', marca: 'Prote' })).toBe(false);
+    expect(entra({ codigo: ean13('790000000001') })).toBe(true);
+  });
+
+  it('EAN-8 brasileiro (789) entra e os EAN-8 duvidosos 18974799 e 18960457 saem', () => {
+    expect(entra({ codigo: '78912939', nome: 'Coca-Cola Original', marca: 'Coca-Cola' })).toBe(true);
+    expect(entra({ codigo: '18974799', nome: 'Brahma Chopp Lata', marca: 'Brahma' })).toBe(false);
+    expect(entra({ codigo: '18960457', nome: 'Cerveja Pilsen Kaiser', marca: 'Kaiser' })).toBe(false);
+  });
+
+  it('importados da lista (Red Bull, Monster, Heineken) entram mesmo sem 789', () => {
+    expect(entra({ codigo: '90446849', nome: 'Bebida Energética Tropical Lata', marca: 'Red Bull' })).toBe(true);
+    expect(entra({ codigo: ean13('900249025882'), nome: 'Red Bull Energy Drink', marca: 'Red Bull' })).toBe(true);
+    expect(entra({ codigo: ean13('007084702230'), nome: 'Monster Energy Ultra', marca: 'Monster' })).toBe(true);
+    expect(entra({ codigo: ean13('871200000001'), nome: 'Heineken Lager Beer', marca: 'Heineken' })).toBe(true);
+  });
+
+  it('nome com marcas de espanhol sai', () => {
+    expect(entra({ nome: 'Cerveza Botella Lager', marca: 'Budweiser', volume: '660 ml' })).toBe(false);
+    expect(entra({ nome: 'Jugo de Naranja Natural', marca: 'Afe' })).toBe(false);
+    expect(entra({ nome: 'Bebida Sin Azúcar Zero', marca: 'Coca Cola' })).toBe(false);
+    expect(entra({ nome: 'Galletas de Maíz Clásicas', marca: 'Sanissimo' })).toBe(false);
+    expect(entra({ nome: 'Chocolate con Leche Bar', marca: 'Costa' })).toBe(false);
+    expect(entra({ nome: 'Biscoito com Chocolate Bar', marca: 'Costa' })).toBe(true);
+  });
+
+  it('nome só de dígitos ou igual ao código sai', () => {
+    const codigo = ean13('789500000002');
+    expect(entra({ codigo, nome: codigo, marca: 'Marca', volume: '1 L' })).toBe(false);
+    expect(entra({ nome: '123456', marca: 'Marca', volume: '1 L' })).toBe(false);
+  });
+
+  it('nome de uma palavra só entra se tiver marca e volume', () => {
+    expect(entra({ nome: 'Sprite', marca: 'Sprite', volume: '350 ml' })).toBe(true);
+    expect(entra({ nome: 'Sprite', marca: 'Sprite', volume: '' })).toBe(false);
+    expect(entra({ nome: 'Sprite', marca: '', volume: '350 ml' })).toBe(false);
+  });
+
+  it('nome igual à marca e sem volume sai', () => {
+    expect(entra({ nome: 'Brooklyn Brewery', marca: 'Brooklyn Brewery', volume: '' })).toBe(false);
+    expect(entra({ nome: 'Brooklyn Brewery', marca: 'Brooklyn Brewery', volume: '355 ml' })).toBe(true);
+  });
+
+  it('marca é obrigatória quando o nome tem menos de 3 palavras', () => {
+    expect(entra({ nome: 'Biscoito Wind', marca: '', volume: '' })).toBe(false);
+    expect(entra({ nome: 'Biscoito Wind', marca: 'Panco', volume: '' })).toBe(true);
+    expect(entra({ nome: 'Biscoito Recheado de Morango', marca: '', volume: '' })).toBe(true);
+  });
+
+  it('os filtros nunca tiram item dos prints', () => {
+    const r = juntar([doPrint({ nome: 'Água', marca: '', volume: '' })], []);
+    expect(r).toHaveLength(1);
+  });
+
+  it('o relatório diz o motivo de cada descarte', () => {
+    const { descartados } = triarOff(
+      [],
+      [
+        doOff({ codigo: ean13('780000000001'), nome: 'Prote Barra Cereal' }),
+        doOff({ codigo: ean13('789500000003'), nome: 'agua' }),
+        doOff({ codigo: ean13('789500000004'), nome: 'Cerveza Botella Lager' }),
+      ],
+    );
+    expect(descartados.map((d) => d.motivo)).toEqual([
+      'código de outro país',
+      'nome genérico',
+      'nome em espanhol',
+    ]);
+  });
+});
+
+describe('nomeLimpo: primeira letra', () => {
+  it('nome todo em minúsculas ganha só a inicial maiúscula', () => {
+    expect(nomeLimpo('bon o bon blanco', 'Arcor', '450 g')).toBe('Bon o bon blanco');
+    expect(nomeLimpo('agua', '', '')).toBe('Agua');
   });
 });

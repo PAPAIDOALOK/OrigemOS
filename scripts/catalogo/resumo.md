@@ -4,37 +4,45 @@ Gerado por `pnpm catalogo:montar` em 2026-12-11. Fonte dos dados e das fotos: Op
 
 ## Produtos
 
-- Total: 1383
+- Total: 1060
 - Dos prints: 233 (168 com foto do OFF, 65 sem foto)
-- Só do Open Food Facts: 1150 (teto 1500; todos com foto)
-- Com foto: 1318
-- Pasta de fotos: 22.3 MB em 1318 arquivos (limite 40 MB)
+- Só do Open Food Facts: 827 (todos com foto)
+- Do OFF sem marca: 45; sem volume: 115
+- Com foto: 995
+- Pasta de fotos: 16.9 MB em 995 arquivos (limite 40 MB)
 - Dos 233 códigos dos prints, 179 existem no Open Food Facts.
 
 ## Por setor e categoria
 
 | Setor | Categoria | Prints | OFF |
 | --- | --- | ---: | ---: |
-| Bebidas | Águas | 0 | 41 |
-| Bebidas | Cervejas | 135 | 49 |
-| Bebidas | Destilados | 0 | 4 |
-| Bebidas | Energéticos | 0 | 51 |
-| Bebidas | Refrigerantes | 86 | 81 |
-| Bebidas | Sucos | 0 | 25 |
-| Bebidas | Vinhos | 0 | 10 |
-| Mercearia | Balas, chicletes e pirulitos | 0 | 91 |
-| Mercearia | Biscoitos | 0 | 435 |
-| Mercearia | Chocolates | 0 | 236 |
-| Mercearia | Salgadinhos | 0 | 127 |
+| Bebidas | Águas | 0 | 29 |
+| Bebidas | Cervejas | 135 | 33 |
+| Bebidas | Destilados | 0 | 2 |
+| Bebidas | Energéticos | 0 | 43 |
+| Bebidas | Refrigerantes | 86 | 69 |
+| Bebidas | Sucos | 0 | 16 |
+| Bebidas | Vinhos | 0 | 2 |
+| Mercearia | Balas, chicletes e pirulitos | 0 | 57 |
+| Mercearia | Biscoitos | 0 | 339 |
+| Mercearia | Chocolates | 0 | 134 |
+| Mercearia | Salgadinhos | 0 | 103 |
 | Tabacaria | Cigarros | 12 | 0 |
 
 ## Descartados do Open Food Facts
 
-- sem foto: 201
-- código repetido: 142
-- sem nome: 96
+Filtros de qualidade, só para itens vindos apenas do OFF (os dos prints nunca são filtrados): código que não começa com 789 ou 790 (menos importados da lista, como Red Bull, Monster e Heineken); sem foto; nome vazio, genérico (agua, chocolate…), só número, de uma palavra sem marca e volume, igual à marca sem volume ou em espanhol; marca obrigatória quando o nome tem menos de 3 palavras. Um mesmo código achado em duas buscas conta como repetido.
+
+- código de outro país: 370
+- sem foto: 159
+- código repetido: 108
+- sem nome: 84
+- nome curto: 15
+- sem marca: 11
 - código inválido: 10
-- não usados por já haver 1500 com foto: 0
+- nome genérico: 10
+- nome em espanhol: 4
+- nome só número: 1
 
 Itens dos prints nunca foram descartados: todos os códigos já tinham passado pelo dígito verificador na leitura dos prints.
 

@@ -157,7 +157,7 @@ export function nomeLimpo(nomeOff: string, marca: string, volume: string): strin
     const escapada = marca.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     nome = nome.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapada}(?![\\p{L}\\p{N}])`, 'giu'), marca.trim());
   }
-  return nome;
+  return nome.charAt(0).toLocaleUpperCase('pt-BR') + nome.slice(1);
 }
 
 // ----- marca -----
@@ -232,7 +232,53 @@ function marcaPeloNome(nome: string, conhecidas: Map<string, string>): string {
 
 // ----- junção -----
 
-export type MotivoDescarte = 'código inválido' | 'sem nome' | 'sem foto' | 'código repetido' | 'acima do teto';
+export type MotivoDescarte =
+  | 'código inválido'
+  | 'código de outro país'
+  | 'código repetido'
+  | 'sem foto'
+  | 'sem nome'
+  | 'nome genérico'
+  | 'nome só número'
+  | 'nome curto'
+  | 'nome igual à marca'
+  | 'nome em espanhol'
+  | 'sem marca'
+  | 'acima do teto';
+
+// Filtros de qualidade: valem só para itens que vêm unicamente do OFF; os dos prints nunca são filtrados.
+
+// Prefixo GS1 do Brasil (vale para EAN-13 e para EAN-8).
+const PREFIXOS_BRASIL = ['789', '790'];
+// Importados vendidos no Brasil que não têm prefixo 789/790 (por prefixo do código):
+// Red Bull (Áustria e EUA), Monster (EUA) e Heineken (Holanda).
+// Os EAN-8 18974799 ("Brahma") e 18960457 ("Kaiser") são duvidosos e ficam de fora de propósito.
+const PREFIXOS_IMPORTADOS = ['9002490', '0611269', '0070847', '1220000250', '8712000'];
+// EAN-8 de importados conhecidos (Red Bull); EAN-8 brasileiros já passam pelo prefixo 789.
+const EAN8_IMPORTADOS = new Set(['90446849', '90424496']);
+
+function codigoAceito(codigo: string): boolean {
+  if (codigo.length === 8 && EAN8_IMPORTADOS.has(codigo)) return true;
+  return [...PREFIXOS_BRASIL, ...PREFIXOS_IMPORTADOS].some((p) => codigo.startsWith(p));
+}
+
+const NOMES_GENERICOS = new Set([
+  'agua', 'chocolate', 'cookies', 'chips', 'suco', 'refrigerante', 'energetico',
+]);
+const MARCAS_DE_ESPANHOL = /(?<![\p{L}\p{N}])(cerveza|jugo|sin azucar|botella|galletas|con)(?![\p{L}\p{N}])/u;
+
+// Devolve o motivo de descarte do nome (já limpo), ou null se o nome presta.
+function motivoDoNome(nome: string, codigo: string, marca: string, volume: string): MotivoDescarte | null {
+  const k = chave(nome);
+  const palavras = nome.split(/\s+/).filter(Boolean);
+  if (NOMES_GENERICOS.has(k)) return 'nome genérico';
+  if (/^[\d\s]+$/.test(nome) || nome === codigo) return 'nome só número';
+  if (MARCAS_DE_ESPANHOL.test(k)) return 'nome em espanhol';
+  if (palavras.length < 2 && !(marca !== '' && volume !== '')) return 'nome curto';
+  if (marca !== '' && k === chave(marca) && volume === '') return 'nome igual à marca';
+  if (palavras.length < 3 && marca === '') return 'sem marca';
+  return null;
+}
 
 export interface DescarteOff {
   codigo: string;
@@ -257,6 +303,10 @@ export function triarOff(
       continue;
     }
     if (dosPrintsCodigos.has(codigo)) continue; // serve só para completar o item dos prints
+    if (!codigoAceito(codigo)) {
+      descartados.push({ codigo, motivo: 'código de outro país' });
+      continue;
+    }
     if (vistos.has(codigo)) {
       descartados.push({ codigo, motivo: 'código repetido' });
       continue;
@@ -267,8 +317,10 @@ export function triarOff(
     }
     const marca = limparMarcaOff(p.marca);
     const volume = normalizarVolume(p.volume);
-    if (nomeLimpo(p.nome, marca, volume) === '') {
-      descartados.push({ codigo, motivo: 'sem nome' });
+    const nome = nomeLimpo(p.nome, marca, volume);
+    const motivo = nome === '' ? 'sem nome' : motivoDoNome(nome, codigo, marca, volume);
+    if (motivo !== null) {
+      descartados.push({ codigo, motivo });
       continue;
     }
     vistos.add(codigo);
@@ -415,14 +467,33 @@ async function chamar(url: string): Promise<Response> {
   }
 }
 
+// Grava num arquivo temporário e renomeia, para uma queda no meio nunca deixar arquivo pela metade.
+function gravarAtomico(destino: string, conteudo: string | Buffer, temporario: string): void {
+  fs.writeFileSync(temporario, conteudo);
+  fs.renameSync(temporario, destino);
+}
+
 async function jsonComCache(nomeCache: string, url: string): Promise<unknown> {
   const arquivo = path.join(PASTA_CACHE, `${nomeCache}.json`);
-  if (fs.existsSync(arquivo)) return JSON.parse(fs.readFileSync(arquivo, 'utf8'));
-  const r = await chamar(url);
-  const texto = await r.text();
-  const json = JSON.parse(texto) as unknown;
-  fs.writeFileSync(arquivo, texto);
-  return json;
+  if (fs.existsSync(arquivo)) {
+    try {
+      return JSON.parse(fs.readFileSync(arquivo, 'utf8')) as unknown;
+    } catch {
+      fs.rmSync(arquivo); // cache corrompido: busca de novo
+    }
+  }
+  for (let tentativa = 1; ; tentativa++) {
+    const r = await chamar(url);
+    const texto = await r.text();
+    try {
+      const json = JSON.parse(texto) as unknown;
+      gravarAtomico(arquivo, texto, `${arquivo}.tmp`);
+      return json;
+    } catch (e) {
+      if (tentativa >= 3) throw new Error(`Resposta que não é JSON em ${url}: ${String(e)}`);
+      await dormir(2000 * tentativa);
+    }
+  }
 }
 
 async function produtoDoOff(item: ItemDoPrint): Promise<ProdutoOff | null> {
@@ -451,29 +522,52 @@ async function buscaPorCategoria(categoria: string, tag: string): Promise<{ prod
   return { produtos, total };
 }
 
-// Baixa a foto da frente, reduz para 400 px e grava em fotos/<código>.jpg. Devolve se a foto existe.
-async function baixarFoto(codigo: string, url: string): Promise<boolean> {
-  const destino = path.join(PASTA_FOTOS, `${codigo}.jpg`);
-  if (fs.existsSync(destino)) return true;
-  const semFoto = path.join(PASTA_CACHE, `foto-${codigo}.falhou`);
-  if (fs.existsSync(semFoto)) return false;
-  const r = await chamar(url);
-  if (!r.ok) {
-    fs.writeFileSync(semFoto, `HTTP ${r.status}`);
-    return false;
-  }
-  const bytes = Buffer.from(await r.arrayBuffer());
+async function fotoValida(arquivo: string): Promise<boolean> {
   try {
     const { default: sharp } = await import('sharp');
-    await sharp(bytes)
-      .rotate()
-      .resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#ffffff' })
-      .jpeg({ quality: 80, mozjpeg: true })
-      .toFile(destino);
-    return true;
+    const meta = await sharp(arquivo).metadata();
+    return meta.format === 'jpeg' && (meta.width ?? 0) > 0;
   } catch {
-    fs.writeFileSync(semFoto, 'imagem ilegível');
+    return false;
+  }
+}
+
+// Baixa a foto da frente, reduz para 400 px e grava em fotos/<código>.jpg. Devolve se a foto existe.
+// Só 404 e imagem ilegível viram marca .falhou; erro de rede ou do servidor é tentado de novo na próxima rodada.
+async function baixarFoto(codigo: string, url: string): Promise<boolean> {
+  const destino = path.join(PASTA_FOTOS, `${codigo}.jpg`);
+  if (fs.existsSync(destino)) {
+    if (await fotoValida(destino)) return true;
+    fs.rmSync(destino); // arquivo quebrado de uma rodada interrompida: baixa de novo
+  }
+  const semFoto = path.join(PASTA_CACHE, `foto-${codigo}.falhou`);
+  if (fs.existsSync(semFoto)) return false;
+  try {
+    const r = await chamar(url);
+    if (r.status === 404 || r.status === 410) {
+      fs.writeFileSync(semFoto, `HTTP ${r.status}`);
+      return false;
+    }
+    if (!r.ok) return false;
+    const bytes = Buffer.from(await r.arrayBuffer());
+    const { default: sharp } = await import('sharp');
+    const temporario = path.join(PASTA_FOTOS, `${codigo}.tmp.jpg`);
+    try {
+      await sharp(bytes)
+        .rotate()
+        .resize({ width: 400, height: 400, fit: 'inside', withoutEnlargement: true })
+        .flatten({ background: '#ffffff' })
+        .jpeg({ quality: 80, mozjpeg: true })
+        .toFile(temporario);
+    } catch {
+      fs.rmSync(temporario, { force: true });
+      fs.writeFileSync(semFoto, 'imagem ilegível');
+      return false;
+    }
+    fs.renameSync(temporario, destino);
+    return true;
+  } catch (e) {
+    console.warn(`  foto ${codigo} adiada (${String(e)})`);
     return false;
   }
 }
@@ -491,6 +585,10 @@ function contar<T>(itens: T[], por: (i: T) => string): [string, number][] {
 async function principal(): Promise<void> {
   fs.mkdirSync(PASTA_CACHE, { recursive: true });
   fs.mkdirSync(PASTA_FOTOS, { recursive: true });
+  // Sobras de uma rodada que caiu no meio da gravação.
+  for (const [pasta, fim] of [[PASTA_CACHE, '.tmp'], [PASTA_FOTOS, '.tmp.jpg']] as const) {
+    for (const nome of fs.readdirSync(pasta)) if (nome.endsWith(fim)) fs.rmSync(path.join(pasta, nome));
+  }
   const dosPrints = (JSON.parse(fs.readFileSync(path.join(AQUI, 'dos-prints.json'), 'utf8')) as unknown[]).map(conferirItem);
   console.log(`Prints: ${dosPrints.length} itens`);
 
@@ -555,7 +653,6 @@ async function principal(): Promise<void> {
   const dosPrintsFinal = produtos.filter((p) => p.fonte === 'prints');
   const dosOffFinal = produtos.filter((p) => p.fonte === 'off');
   const todosDescartes = [...descartados.filter((d) => d.motivo !== 'acima do teto'), ...falhas];
-  const sobraram = aceitos.length - tentadas;
   const resumo = [
     '# Resumo do catálogo Origem',
     '',
@@ -565,7 +662,8 @@ async function principal(): Promise<void> {
     '',
     `- Total: ${produtos.length}`,
     `- Dos prints: ${dosPrintsFinal.length} (${dosPrintsFinal.filter((p) => p.foto).length} com foto do OFF, ${dosPrintsFinal.filter((p) => !p.foto).length} sem foto)`,
-    `- Só do Open Food Facts: ${dosOffFinal.length} (teto ${TETO_OFF}; todos com foto)`,
+    `- Só do Open Food Facts: ${dosOffFinal.length} (todos com foto)`,
+    `- Do OFF sem marca: ${dosOffFinal.filter((p) => p.marca === '').length}; sem volume: ${dosOffFinal.filter((p) => p.volume === '').length}`,
     `- Com foto: ${produtos.filter((p) => p.foto).length}`,
     `- Pasta de fotos: ${(bytes / 1024 / 1024).toFixed(1)} MB em ${usadas.size} arquivos (limite 40 MB)`,
     `- Dos ${dosPrints.length} códigos dos prints, ${achados} existem no Open Food Facts.`,
@@ -584,8 +682,9 @@ async function principal(): Promise<void> {
     '',
     '## Descartados do Open Food Facts',
     '',
+    'Filtros de qualidade, só para itens vindos apenas do OFF (os dos prints nunca são filtrados): código que não começa com 789 ou 790 (menos importados da lista, como Red Bull, Monster e Heineken); sem foto; nome vazio, genérico (agua, chocolate…), só número, de uma palavra sem marca e volume, igual à marca sem volume ou em espanhol; marca obrigatória quando o nome tem menos de 3 palavras. Um mesmo código achado em duas buscas conta como repetido.',
+    '',
     ...contar(todosDescartes, (d) => d.motivo).map(([m, n]) => `- ${m}: ${n}`),
-    `- não usados por já haver ${TETO_OFF} com foto: ${sobraram}`,
     '',
     'Itens dos prints nunca foram descartados: todos os códigos já tinham passado pelo dígito verificador na leitura dos prints.',
     '',
