@@ -962,7 +962,28 @@ export function criarApi(
       const desde = new Date(Date.parse(ctx().agora) - 30 * 24 * 3600_000).toISOString();
       return pedidosOnlineDaLoja(db, lojaId, desde).reverse();
     },
+    async qrDoLink(url) {
+      exigirOperador();
+      if (typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url) || url.length > 300) throw new Error('Endereço inválido');
+      return gerarQr(url);
+    },
+    async abrirLinkExterno(url) {
+      exigirOperador();
+      if (!linkExternoPermitido(url)) throw new Error('Este endereço não pode ser aberto por aqui');
+      if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir o link');
+      await opcoes.abrirExterno(url);
+    },
   };
+}
+
+/** Os endereços que o assistente da loja online abre fora do programa: WhatsApp (`wa.me`), Supabase e Cloudflare, só por https. */
+export function linkExternoPermitido(url: unknown): boolean {
+  if (typeof url !== 'string' || url.length > 2000) return false;
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username !== '' || u.password !== '') return false;
+  const h = u.hostname.toLowerCase();
+  return h === 'wa.me' || h === 'supabase.com' || h.endsWith('.supabase.com') || h === 'cloudflare.com' || h.endsWith('.cloudflare.com');
 }
 
 /** Transporte de cada impressora cadastrada: rede → `host[:porta]` (padrão 9100); windows → nome da impressora. */

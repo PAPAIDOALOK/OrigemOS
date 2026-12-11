@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  balcaoAberto, configMinhaLoja, desempenhoDoBalcao, horarioPadrao, listarCategorias, montarCardapio, pedeGerente, pedidosNasMesas, produtoCardapio,
+  balcaoAberto, configMinhaLoja, configPadrao, desempenhoDoBalcao, horarioPadrao, listarCategorias, montarCardapio, pedeGerente, pedidosNasMesas, produtoCardapio,
   produtoDoCardapio, validarParcial,
   type Evento, type HorarioBalcao, type Produto, type VendaRelatorio,
 } from '../src';
@@ -109,6 +109,12 @@ describe('configMinhaLoja', () => {
     expect(() => validarParcial({ balcao: { horario: { 1: { inicio: '25:00' } } } })).toThrow('Confira o horário');
     expect(() => validarParcial({ online: { pedidoMinimoCentavos: -1 } })).toThrow('Confira os dados da loja');
     expect(() => validarParcial({ balcao: { wifi: { rede: '', senha: 'x' } } })).toThrow('Confira os dados da loja');
+    expect(validarParcial({ online: { enderecoRetirada: '  Rua  A, 10 ' } }).online?.enderecoRetirada).toBe('Rua A, 10');
+    expect(validarParcial({ online: { enderecoRetirada: '' } }).online?.enderecoRetirada).toBe('');
+    expect(() => validarParcial({ online: { enderecoRetirada: 'x'.repeat(201) } })).toThrow('Confira os dados da loja');
+    expect(() => validarParcial({ online: { enderecoRetirada: 5 as never } })).toThrow('Confira os dados da loja');
+    expect(configPadrao().online.enderecoRetirada).toBe('');
+    expect(pedeGerente({ online: { enderecoRetirada: 'Rua A' } })).toBe(false);
   });
 
   it('a entrega: faixas, fixa + km, raio e pino (o pino fora do mapa é recusado, null tira o pino)', () => {

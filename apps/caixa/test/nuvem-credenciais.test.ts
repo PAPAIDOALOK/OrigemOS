@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
-import { criarApi, type ApiCaixa } from '../src/main/api';
+import { criarApi, linkExternoPermitido, type ApiCaixa } from '../src/main/api';
 import {
   criarConexaoNuvem, lerCredenciaisNuvem, MSG_CHAVES_NUVEM, MSG_URL_NUVEM, salvarCredenciaisNuvem, type ConexaoNuvem, type Cripto,
 } from '../src/main/nuvem/credenciais';
@@ -94,6 +94,7 @@ describe('a ponte da nuvem', () => {
   let site: string;
   let escolhida: string | null;
   const aoConectar = vi.fn();
+  const abrirExterno = vi.fn(async (_url: string) => {});
   beforeEach(async () => {
     db = driverNodeSqlite(':memory:');
     migrar(db);
@@ -106,7 +107,9 @@ describe('a ponte da nuvem', () => {
     writeFileSync(join(site, 'assets', 'app.js'), 'x');
     aoConectar.mockClear();
     escolhida = pasta;
+    abrirExterno.mockClear();
     api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, {
+      abrirExterno, qr: async (t) => `QR:${t}`,
       nuvem: {
         conexao, pastaSite: site, aoConectar, escolherPasta: async () => escolhida,
         estado: () => ({ conectado: conexao.remoto() !== null, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null }),
@@ -175,5 +178,23 @@ describe('a ponte da nuvem', () => {
     await api.conectarNuvem(CRED, '9999');
     expect((await api.visitasOnline({ de: '2026-12-01', ate: '2026-12-10' })).total).toBe(20);
     expect(remoto.visitas).toHaveBeenCalledWith('origem', '2026-12-01', '2026-12-10');
+  });
+
+  it('qrDoLink gera o QR de um endereço http(s) e recusa o resto', async () => {
+    expect(await api.qrDoLink('https://origem.pages.dev/?de=qr')).toBe('QR:https://origem.pages.dev/?de=qr');
+    for (const ruim of ['javascript:alert(1)', 'file:///c:/x', 'origem', 'https://a b', '']) await expect(api.qrDoLink(ruim)).rejects.toThrow('Endereço inválido');
+  });
+
+  it('abrirLinkExterno abre só WhatsApp, Supabase e Cloudflare por https', async () => {
+    await api.abrirLinkExterno('https://wa.me/?text=https%3A%2F%2Forigem.pages.dev');
+    await api.abrirLinkExterno('https://supabase.com/dashboard/new');
+    expect(abrirExterno).toHaveBeenCalledTimes(2);
+    for (const ruim of ['http://wa.me/?text=x', 'https://evil.com/wa.me', 'https://wa.me.evil.com/', 'https://user:senha@wa.me/', 'file:///c:/windows/system32/calc.exe', 'ftp://supabase.com']) {
+      await expect(api.abrirLinkExterno(ruim)).rejects.toThrow('Este endereço não pode ser aberto por aqui');
+    }
+    expect(abrirExterno).toHaveBeenCalledTimes(2);
+    expect(linkExternoPermitido('https://dash.cloudflare.com/sign-up')).toBe(true);
+    expect(linkExternoPermitido('https://notcloudflare.com/')).toBe(false);
+    expect(linkExternoPermitido(42)).toBe(false);
   });
 });

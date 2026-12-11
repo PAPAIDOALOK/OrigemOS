@@ -43,6 +43,14 @@ beforeEach(() => {
   repo.salvarProduto(db, produto({ id: 'p-suco', nome: 'Suco', categoria: 'Bar', precoCentavos: 900, codigo: null, ficha: { fixos: [], grupos: [] } }));
 });
 
+describe('o endereço para retirada', () => {
+  it('vai em loja.endereco: vazio sem configurar, o texto salvo depois', () => {
+    expect(montar().loja.endereco).toBe('');
+    configurarMinhaLoja(db, { configId: 'ce', parcial: { online: { enderecoRetirada: 'Rua das Flores, 10 · Centro' } } }, caixa, ctx());
+    expect(montar().loja.endereco).toBe('Rua das Flores, 10 · Centro');
+  });
+});
+
 describe('o cardápio publicado', () => {
   it('só os produtos ligados no online (o balcão não conta)', () => {
     definirVisibilidade(db, { visId: 'v1', produtoId: 'p-suco', online: false }, caixa, ctx());

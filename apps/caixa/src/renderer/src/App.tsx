@@ -152,9 +152,10 @@ export function App() {
 /**
  * Um módulo aberto: qual é, em que aba, e `vez` (muda a cada abertura, para ele montar de novo na página principal).
  * `clienteId`: o Clientes abre direto no perfil desse cliente (vem do Contas a receber do PDV e do Financeiro).
+ * `comandaId`: o pedido de Pedidos & Delivery que abre em foco (vindo dos Pedidos online da Minha loja).
  * `aba`: a aba interna ao abrir (Financeiro › A receber, vindo do perfil; Estoque › Métricas, vindo do Custo (CMV)).
  */
-interface Aberto { id: IdModulo; tela: Tela; vez: number; clienteId?: string; aba?: string }
+interface Aberto { id: IdModulo; tela: Tela; vez: number; clienteId?: string; aba?: string; comandaId?: string }
 const MAX_HISTORICO = 20;
 
 function Casca() {
@@ -214,18 +215,18 @@ function Casca() {
    * Abre um módulo do menu na página principal dele, na primeira tela (sem telas: Em construção). Ele monta de novo,
    * então a subpágina que estava aberta sai do topo. Trocar de módulo guarda o anterior no histórico do "‹".
    */
-  function abrir(id: IdModulo, t?: Tela, clienteId?: string, aba?: string) {
+  function abrir(id: IdModulo, t?: Tela, clienteId?: string, aba?: string, comandaId?: string) {
     const primeira = t ?? itemDo(id).telas[0] ?? tela;
     if (id !== aberto.id) {
       // cada módulo aparece uma vez só (o mais recente vale), para o "‹" não repetir A → B → A → B
       // o perfil aberto pelo Contas a receber (clienteId) não vai junto: voltar para o módulo mostra a lista
-      const { clienteId: _perfil, aba: _aba, ...semPerfil } = aberto;
+      const { clienteId: _perfil, aba: _aba, comandaId: _foco, ...semPerfil } = aberto;
       setHistorico((h) => [...h.filter((m) => m.id !== aberto.id && m.id !== id), semPerfil].slice(-MAX_HISTORICO));
       setTrocando(false);
     }
     setPdv(null);
     setFechamento(null);
-    setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}), ...(aba ? { aba } : {}) });
+    setAberto({ id, tela: primeira, vez: aberto.vez + 1, ...(clienteId ? { clienteId } : {}), ...(aba ? { aba } : {}), ...(comandaId ? { comandaId } : {}) });
   }
   /** O aviso de impressão fora do PDV: a página Caixa; se o caixa está fechado (e há operador), o PDV na faixa Pedidos. */
   function abrirPedidosDoAviso() {
@@ -295,9 +296,9 @@ function Casca() {
                   aoAbrirMetricas={() => abrir('estoque', undefined, undefined, 'Métricas')} />
               )
               : tela === 'Relatórios' ? <Relatorios />
-              : tela === 'Minha loja' ? <MinhaLoja aoAbrirModulo={(id) => abrir(id)} />
+              : tela === 'Minha loja' ? <MinhaLoja aoAbrirModulo={(id) => abrir(id)} aoAbrirPedido={(comandaId) => abrir('pedidos', undefined, undefined, undefined, comandaId)} />
               : tela === 'Promoções' ? <Promocoes />
-              : tela === 'Pedidos & Delivery' ? <Pedidos />
+              : tela === 'Pedidos & Delivery' ? <Pedidos comandaEmFoco={aberto.comandaId} />
               : <Fornecedores />)}
           </Fragment>
         )}

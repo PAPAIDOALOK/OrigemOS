@@ -25,7 +25,7 @@ const guardar = (chave: string, valor: string): void => { try { localStorage.set
  * Módulo Pedidos & Delivery (prints `pedidos e delivery 1` e `2` do 360giro, com a paleta da Origem): o resumo, o filtro
  * por tipo de venda e as vistas Lista e Colunas. A vista e o "Recolher resumo" ficam guardados neste computador.
  */
-export function Pedidos() {
+export function Pedidos({ comandaEmFoco }: { comandaEmFoco?: string } = {}) {
   const [pedidos, setPedidos] = useState<PedidoDoQuadro[] | null>(null);
   const [fluxo, setFluxo] = useState<FluxoPedidos>(FLUXO_PADRAO);
   const [erro, setErro] = useState<string | null>(null);
@@ -40,6 +40,8 @@ export function Pedidos() {
   // o `ocupado` do estado só chega no próximo render: o duplo clique passaria; a ref barra na hora
   const emAndamento = useRef(false);
   const [aberto, setAberto] = useState<string | null>(null);
+  // vindo dos Pedidos online (Minha loja): abre o detalhe do pedido, uma vez (a janela de detalhe é a da vista Colunas)
+  const focoFeito = useRef(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -72,6 +74,16 @@ export function Pedidos() {
     window.addEventListener(EVENTO_PEDIDO_LIDO, aoLer);
     return () => { vivo.current = false; clearInterval(t); parar?.(); window.removeEventListener(EVENTO_PEDIDO_LIDO, aoLer); };
   }, [carregar, carregarFluxo]);
+
+  useEffect(() => {
+    if (!comandaEmFoco || focoFeito.current || pedidos === null) return;
+    focoFeito.current = true;
+    const p = pedidos.find((x) => x.comandaId === comandaEmFoco);
+    if (!p) return;
+    setFiltro('todas');
+    setVista('colunas');
+    setAberto(p.loteId);
+  }, [comandaEmFoco, pedidos]);
 
   async function agir(acao: () => Promise<string | null>) {
     if (emAndamento.current) return;

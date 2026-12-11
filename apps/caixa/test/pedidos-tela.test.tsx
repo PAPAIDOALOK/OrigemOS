@@ -53,6 +53,24 @@ describe('Pedidos & Delivery: pedido do QR', () => {
   });
 });
 
+describe('Pedidos & Delivery: pedido em foco (vindo dos Pedidos online)', () => {
+  it('com a comanda em foco, abre o detalhe daquele pedido na vista Colunas, uma vez só', async () => {
+    instalar([pedido(1), pedido(2, { tipo: 'entrega', label: 'Entrega · Marina' })]);
+    const u = userEvent.setup();
+    render(<Pedidos comandaEmFoco="c2" />);
+    const janela = await screen.findByRole('dialog', { name: 'Pedido 2' });
+    await u.click(within(janela).getByRole('button', { name: /Fechar/ }));
+    expect(screen.queryByRole('dialog')).toBeNull(); // não reabre sozinho na próxima leitura
+  });
+
+  it('comanda que não está no quadro: não abre nada', async () => {
+    instalar([pedido(1)]);
+    render(<Pedidos comandaEmFoco="c99" />);
+    await screen.findByRole('listitem', { name: 'Pedido 1' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe('quadro Pedidos & Delivery: textos do print', () => {
   it('sem pedidos: título, resumo, ao vivo, botões, filtro e a Lista na aba Novos', async () => {
     instalar([]);

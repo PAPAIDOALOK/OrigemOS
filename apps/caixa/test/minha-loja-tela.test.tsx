@@ -58,10 +58,11 @@ describe('Minha loja: textos literais do print', () => {
   it('pílulas, interruptor, bloco do QR, status, botões, desempenho e rodapé', async () => {
     instalar();
     await abrir();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Balcão', 'Categorias', 'Galeria de imagens']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Balcão', 'Loja online', 'Categorias', 'Galeria de imagens']);
     expect(screen.getByRole('tab', { name: 'Balcão' }).getAttribute('aria-selected')).toBe('true');
-    const ativar = screen.getByRole('switch', { name: 'Ativar loja online' });
+    const ativar = screen.getByRole('switch', { name: 'Ligar loja online' });
     expect(ativar.getAttribute('aria-checked')).toBe('false');
+    expect((ativar as HTMLButtonElement).disabled).toBe(true); // sem nuvem conectada
     for (const t of ['SEU QR DO BALCÃO', 'Mostre este QR e o cliente pede do celular',
       'Imprima e deixe no balcão, na mesa ou na vitrine. Quem aponta a câmera vê o seu catálogo com preço de balcão e retira na hora.',
       URL, 'Balcão aberto · hoje 24 horas', 'horário do balcão ›', 'Aponte a câmera e peça aqui no balcão',
@@ -295,25 +296,17 @@ describe('catálogo do balcão', () => {
   });
 });
 
-describe('Ativar loja online', () => {
-  it('ligar abre o aviso, grava e mostra a aba Loja online; desligar grava sem aviso', async () => {
-    const api = instalar();
+describe('Ligar loja online', () => {
+  it('conectada à nuvem, liga e desliga sem aviso e grava só lojaOnlineLigada', async () => {
+    const api = instalar({ nuvemEstado: vi.fn(async () => ({ conectado: true, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null })) });
     const user = userEvent.setup();
     await abrir();
-    await user.click(screen.getByRole('switch', { name: 'Ativar loja online' }));
-    expect(within(dialogo()).getByText('A loja online precisa do Origem na internet. Deixe tudo pronto aqui; ela entra no ar na próxima etapa.')).toBeTruthy();
-    expect(api.configurarMinhaLoja).not.toHaveBeenCalled();
-    api.minhaLoja.mockImplementation(async () => dadosBase({ ...configPadrao(), lojaOnlineLigada: true }));
-    await user.click(within(dialogo()).getByRole('button', { name: 'Entendi' }));
+    const chave = await screen.findByRole('switch', { name: 'Ligar loja online' });
+    await waitFor(() => expect((chave as HTMLButtonElement).disabled).toBe(false));
+    await user.click(chave);
     await waitFor(() => expect(api.configurarMinhaLoja).toHaveBeenCalledTimes(1));
     expect(api.configurarMinhaLoja.mock.calls[0]![0].parcial).toEqual({ lojaOnlineLigada: true });
-    expect(await screen.findByRole('tab', { name: 'Loja online' })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Balcão', 'Loja online', 'Categorias', 'Galeria de imagens']);
-    api.minhaLoja.mockImplementation(async () => dadosBase());
-    await user.click(screen.getByRole('switch', { name: 'Ativar loja online' }));
-    await waitFor(() => expect(api.configurarMinhaLoja).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => expect(screen.queryByRole('tab', { name: 'Loja online' })).toBeNull());
   });
 });
 

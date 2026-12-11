@@ -28,7 +28,11 @@ export interface ConfigMinhaLoja {
   mesas: { aceitarPedidos: boolean };
   enderecoImpresso: string;
   lojaOnlineLigada: boolean;
-  online: { pedidoMinimoCentavos: number; mostrarEsgotados: boolean; entrega: EntregaConfig };
+  online: {
+    pedidoMinimoCentavos: number; mostrarEsgotados: boolean; entrega: EntregaConfig;
+    /** o endereço que o site mostra em "Retirar na loja" (o programa não guarda o endereço da loja); texto livre, até 200 letras */
+    enderecoRetirada: string;
+  };
 }
 
 /** O que um comando de configuração traz: só os campos que mudam (objetos juntam com o anterior; listas e `null` trocam). */
@@ -44,7 +48,7 @@ export function configPadrao(): ConfigMinhaLoja {
     enderecoImpresso: '',
     lojaOnlineLigada: false,
     online: {
-      pedidoMinimoCentavos: 0, mostrarEsgotados: true,
+      pedidoMinimoCentavos: 0, mostrarEsgotados: true, enderecoRetirada: '',
       entrega: {
         modo: 'faixa', faixas: [], fixaCentavos: 0, porKmCentavos: 0, mostrarNaLojaOnline: false, raioKm: 5, pino: null, taxaDefinida: false,
       },
@@ -111,6 +115,7 @@ export function validarParcial(p: ParcialMinhaLoja): ParcialMinhaLoja {
   if (c.lojaOnlineLigada !== undefined) booleano(c.lojaOnlineLigada);
   if (c.online?.pedidoMinimoCentavos !== undefined) inteiro(c.online.pedidoMinimoCentavos);
   if (c.online?.mostrarEsgotados !== undefined) booleano(c.online.mostrarEsgotados);
+  if (c.online?.enderecoRetirada !== undefined) c.online.enderecoRetirada = texto(c.online.enderecoRetirada, 200);
   const e = c.online?.entrega;
   if (e) {
     if (e.modo !== undefined && e.modo !== 'faixa' && e.modo !== 'fixa_km') throw new ErroComando(MSG);

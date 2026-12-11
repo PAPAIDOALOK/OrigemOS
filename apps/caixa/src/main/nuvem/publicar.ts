@@ -74,7 +74,7 @@ export function montarPublicacao(db: SqlDriver, lojaId: string, agora: string): 
   const esgotados = [...new Set([...produtosDoCardapio(cardapio), ...cardapio.componentes].filter((p) => p.esgotado).map((p) => p.id))].sort();
   const t = temaDaLojaNoBanco(db, lojaId);
   return {
-    loja: { nome: NOME_DA_LOJA_ONLINE, endereco: '' },
+    loja: { nome: NOME_DA_LOJA_ONLINE, endereco: config.online.enderecoRetirada },
     cardapio, precos, esgotados,
     pedidoMinimoCentavos: config.online.pedidoMinimoCentavos,
     entrega: config.online.entrega,

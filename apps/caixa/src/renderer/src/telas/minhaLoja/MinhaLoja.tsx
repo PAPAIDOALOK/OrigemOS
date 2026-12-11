@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { msgErro } from '@origem/ui';
-import type { MinhaLojaDados } from '../../../../shared/api';
+import type { EstadoDaLojaOnline, MinhaLojaDados } from '../../../../shared/api';
 import { ErroTela } from '../comum';
 import { Traco, useRecarregar } from '../financeiro/pecas';
 import { AbaBalcao } from './AbaBalcao';
@@ -8,14 +8,16 @@ import { AbaCategorias } from './AbaCategorias';
 import { AbaGaleria } from './AbaGaleria';
 import { AbaLojaOnline } from './AbaLojaOnline';
 import { TaxaEArea } from './TaxaEArea';
-import { Aviso, Interruptor } from './pecas';
+import { Interruptor } from './pecas';
 import '../telas.css';
 import '../relatorios/relatorios.css';
 import './minhaLoja.css';
 
-export const MSG_LOJA_ONLINE = 'A loja online precisa do Origem na internet. Deixe tudo pronto aqui; ela entra no ar na próxima etapa.';
+/** o estado da nuvem é relido a cada 10 s (cardápio publicado, último pedido, erro) */
+const RELER_NUVEM_MS = 10_000;
+export const MSG_LIGAR_SEM_NUVEM = 'Conecte à nuvem (aba Loja online) para poder ligar a loja online';
 
-/** As abas, na ordem do print; a Loja online só aparece com o interruptor ligado. */
+/** As abas, na ordem do print. */
 const ABAS = ['Balcão', 'Loja online', 'Categorias', 'Galeria de imagens'] as const;
 type Aba = (typeof ABAS)[number];
 const ICONE_ABA: Record<Aba, string> = {
@@ -27,15 +29,17 @@ const ICONE_ABA: Record<Aba, string> = {
 
 /**
  * Minha loja (print `Minha Loja.PNG`, na paleta do Origem): as pílulas Balcão · Loja online · Categorias · Galeria de
- * imagens e o interruptor `Ativar loja online` no canto. O interruptor abre o aviso e a escolha fica gravada; a aba Loja
- * online só aparece ligado (e ainda não vai ao ar). Taxa e área de entrega abre como página, sem as pílulas.
+ * imagens e o interruptor `Ligar loja online` no canto, que só liga depois de conectar à nuvem (o assistente fica na aba
+ * Loja online, sempre visível). Taxa e área de entrega abre como página, sem as pílulas.
  */
-export function MinhaLoja({ aoAbrirModulo = () => {} }: { aoAbrirModulo?: (id: 'equipe' | 'promocoes') => void }) {
+export function MinhaLoja({ aoAbrirModulo = () => {}, aoAbrirPedido = () => {} }: {
+  aoAbrirModulo?: (id: 'equipe' | 'promocoes') => void; aoAbrirPedido?: (comandaId: string) => void;
+}) {
   const [aba, setAba] = useState<Aba>('Balcão');
   const [taxa, setTaxa] = useState(false);
   const [dados, setDados] = useState<MinhaLojaDados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [avisando, setAvisando] = useState(false);
+  const [nuvem, setNuvem] = useState<EstadoDaLojaOnline | null>(null);
   const configId = useRef(crypto.randomUUID());
 
   const carregar = useCallback(async () => {
@@ -47,19 +51,30 @@ export function MinhaLoja({ aoAbrirModulo = () => {} }: { aoAbrirModulo?: (id: '
     }
   }, []);
   const recarregar = useRecarregar(carregar, null);
+  const carregarNuvem = useCallback(async () => {
+    try {
+      setNuvem(await window.api.nuvemEstado());
+    } catch {
+      setNuvem(null); // sem o estado da nuvem a loja online fica como "não conectada"
+    }
+  }, []);
+  useEffect(() => {
+    void carregarNuvem();
+    const t = setInterval(() => { if (!document.hidden) void carregarNuvem(); }, RELER_NUVEM_MS);
+    return () => clearInterval(t);
+  }, [carregarNuvem]);
 
   const ligada = dados?.config.lojaOnlineLigada ?? false;
   async function gravarLigada(valor: boolean) {
     try {
       await window.api.configurarMinhaLoja({ configId: configId.current, parcial: { lojaOnlineLigada: valor } });
       configId.current = crypto.randomUUID();
-      if (!valor && aba === 'Loja online') { setAba('Balcão'); setTaxa(false); }
       await recarregar();
     } catch (e) {
       setErro(msgErro(e));
     }
   }
-  const abas = ABAS.filter((a) => a !== 'Loja online' || ligada);
+  const conectada = nuvem?.conectado ?? false;
 
   // Taxa e área de entrega é uma página inteira (sem as pílulas), como no print; o "‹" do topo e o Voltar saem dela
   if (taxa && dados) {
@@ -74,17 +89,17 @@ export function MinhaLoja({ aoAbrirModulo = () => {} }: { aoAbrirModulo?: (id: '
     <div className="tela relatorios minha-loja">
       <div className="mloja-topo">
         <div className="rel-abas" role="tablist" aria-label="Minha loja">
-          {abas.map((a) => (
+          {ABAS.map((a) => (
             <button key={a} type="button" role="tab" aria-selected={a === aba} className={`rel-aba${a === aba ? ' ativa' : ''}`} onClick={() => setAba(a)}>
               <Traco d={ICONE_ABA[a]} />{a}
             </button>
           ))}
         </div>
-        <label className={`mloja-ativar${ligada ? ' ligada' : ''}`}>
+        <label className={`mloja-ativar${ligada ? ' ligada' : ''}`} title={conectada ? undefined : MSG_LIGAR_SEM_NUVEM}>
           <Traco d={ICONE_ABA['Loja online']} />
-          <span>Ativar loja online</span>
-          <Interruptor ligado={ligada} nome="Ativar loja online" desabilitado={dados === null}
-            aoMudar={(v) => { if (v) setAvisando(true); else void gravarLigada(false); }} />
+          <span>{ligada ? 'Loja online ligada' : 'Ligar loja online'}</span>
+          <Interruptor ligado={ligada} nome="Ligar loja online" desabilitado={dados === null || (!conectada && !ligada)}
+            aoMudar={(v) => void gravarLigada(v)} />
         </label>
       </div>
       <ErroTela erro={erro} />
@@ -92,10 +107,8 @@ export function MinhaLoja({ aoAbrirModulo = () => {} }: { aoAbrirModulo?: (id: '
         : aba === 'Balcão' ? <AbaBalcao dados={dados} recarregar={recarregar} />
         : aba === 'Categorias' ? <AbaCategorias />
         : aba === 'Galeria de imagens' ? <AbaGaleria />
-        : <AbaLojaOnline dados={dados} recarregar={recarregar} aoAbrirTaxa={() => setTaxa(true)} aoAbrirModulo={aoAbrirModulo} />}
-      {avisando && (
-        <Aviso titulo="Ativar loja online" botao="Entendi" aoFechar={() => { setAvisando(false); void gravarLigada(true); }}>{MSG_LOJA_ONLINE}</Aviso>
-      )}
+        : <AbaLojaOnline dados={dados} recarregar={recarregar} aoAbrirTaxa={() => setTaxa(true)} aoAbrirModulo={aoAbrirModulo}
+          aoAbrirPedido={aoAbrirPedido} nuvem={nuvem} recarregarNuvem={carregarNuvem} />}
     </div>
   );
 }

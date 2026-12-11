@@ -481,6 +481,10 @@ export interface ApiCaixa {
   desempenhoOnline(p: PeriodoEscolhido): Promise<ReturnType<typeof desempenhoOnline>>;
   /** os pedidos online dos últimos 30 dias, do mais novo ao mais velho */
   pedidosOnline(): Promise<PedidoOnlineDaLoja[]>;
+  /** o QR (PNG em data URL) de um endereço https, para o link da loja online */
+  qrDoLink(url: string): Promise<string>;
+  /** abre no navegador padrão um link do assistente (WhatsApp, Supabase, Cloudflare); outros endereços são recusados */
+  abrirLinkExterno(url: string): Promise<void>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -508,7 +512,7 @@ export const NOMES_API = [
   'pedidosBalcaoAbertos', 'abrirCardapioBalcao', 'imprimirCartaz', 'imprimirQrsDasMesas', 'baixarCartaz',
   'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
   'nuvemEstado', 'conectarNuvem', 'conferirNuvem', 'sqlDaLojaOnline', 'prepararSite', 'definirEnderecoSite', 'visitasOnline',
-  'desempenhoOnline', 'pedidosOnline',
+  'desempenhoOnline', 'pedidosOnline', 'qrDoLink', 'abrirLinkExterno',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

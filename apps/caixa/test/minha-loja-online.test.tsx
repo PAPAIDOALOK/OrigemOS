@@ -66,6 +66,10 @@ function instalar(over: Record<string, unknown> = {}, dados: MinhaLojaDados = da
     relatorioPeriodo: vi.fn(async () => ({ chave: 'ultimos_7', de: '2026-12-03T03:00:00.000Z', ate: '2026-12-10T03:00:00.000Z', diaDe: '2026-12-03', diaAte: '2026-12-09' })),
     pedidosBalcaoAbertos: vi.fn(async () => 0),
     localizarEndereco: vi.fn(async (_t: string) => ({ lat: -23.5, lng: -46.6, rotulo: 'Rua A, São Paulo' })),
+    nuvemEstado: vi.fn(async () => ({ conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null })),
+    visitasOnline: vi.fn(async () => ({ total: 0, porOrigem: [] })),
+    desempenhoOnline: vi.fn(async () => ({ pedidos: 0, faturamentoCentavos: 0, ticketMedioCentavos: 0, porDia: [], maisVendidos: [], clientesQueVoltaram: 0 })),
+    pedidosOnline: vi.fn(async () => []),
     ...over,
   };
   (window as unknown as { api: unknown }).api = api;
@@ -92,10 +96,10 @@ describe('Loja online: textos e vazios literais do print', () => {
     await abrirOnline();
     for (const t of ['LOJA ONLINE · ORIGEM PORÇÕES', 'Mande este QR e o cliente recebe em casa',
       'Na sacola, no cartão que vai junto do pedido, na porta e no story. Quem aponta a câmera vê o seu catálogo com preço online e pede com entrega.',
-      'Disponível quando a loja online entrar no ar', 'Cadastrar entregadores', 'Mostrar esgotados', 'Pedido mínimo', 'Sem mínimo · qualquer valor entra',
+      'Conecte à nuvem para pôr a loja no ar', 'Cadastrar entregadores', 'Mostrar esgotados', 'Pedido mínimo', 'Sem mínimo · qualquer valor entra',
       'Taxa e área de entrega', 'Taxa ainda não definida',
       'Desempenho online', 'quem entrou, quem comprou, quanto deixou', 'VISITAS', 'PEDIDOS', 'FATURAMENTO ONLINE', 'TICKET MÉDIO', 'CONVERSÃO', 'CLIENTES QUE VOLTARAM',
-      '0 pessoas diferentes', '0 entregues', 'por pedido online', 'pedidos por visita', 'compraram 2 vezes ou mais',
+      'sessões no período', 'sem os cancelados', 'em breve', 'por pedido online', 'pedidos por visita', 'compraram 2 vezes ou mais',
       'Pedido feito pelo cartaz do balcão não entra nestes números: ele aparece em Catálogo › Catálogo do balcão.',
       'Mais vendidos online', 'Vistos, mas não comprados', 'oportunidade de promoção', 'De onde vieram', 'sessões, sem identificar ninguém',
       'Nenhuma venda online no período.', 'Nenhum clique sem compra no período.', 'Sem visitas no período. Mande o link.',
