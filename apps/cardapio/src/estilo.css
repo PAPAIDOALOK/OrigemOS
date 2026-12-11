@@ -134,3 +134,34 @@ button.link, button.voltar { background: none; border: 0; color: var(--tinta); f
 .status-pedido { font-size: 1.3rem; font-weight: 700; color: var(--tinta); }
 .status-cancelado { color: var(--vermelho); }
 .aviso { color: var(--apagado); font-size: 0.85rem; }
+
+/* Loja online: o topo com horário, o Finalizar pedido, o mapa da casa e o acompanhamento */
+.horario { margin: 2px 0 0; font-size: 0.8rem; color: var(--apagado); }
+.finalizar { padding-top: 6px; display: grid; gap: 14px; }
+.finalizar h2 { margin: 0; }
+.finalizar .passo { border: 0; margin: 0; padding: 14px; background: var(--superficie); border-radius: var(--raio-g); box-shadow: var(--sombra-cartao); display: grid; gap: 8px; }
+.finalizar legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; font-weight: 700; font-family: var(--fonte-titulo); }
+.opcao { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio-m); background: var(--controle); cursor: pointer; }
+.opcao:has(input:checked) { border-color: var(--cor); background: var(--cor-suave); font-weight: 600; }
+.opcao input { accent-color: var(--cor-60); width: 18px; height: 18px; margin: 0; }
+.endereco-loja { margin: 2px 0 0; font-size: 0.9rem; color: var(--apagado); }
+.privacidade { margin: 4px 0 0; font-size: 0.8rem; color: var(--apagado); }
+.troco { display: grid; gap: 4px; font-size: 0.9rem; margin-top: 4px; }
+.erro-campo { color: var(--vermelho); font-size: 0.85rem; font-weight: 600; margin-top: -4px; }
+.campo[aria-invalid='true'] { border-color: var(--vermelho); }
+.resumo { padding: 14px; background: var(--superficie); border-radius: var(--raio-g); box-shadow: var(--sombra-cartao); text-align: left; }
+.resumo-itens { list-style: none; margin: 0 0 8px; padding: 0 0 8px; border-bottom: 1px solid var(--borda); display: grid; gap: 4px; }
+.resumo-itens li, .resumo-linha { display: flex; justify-content: space-between; gap: 10px; }
+.resumo-linha { margin: 4px 0; }
+.resumo-total { font-size: 1.1rem; margin-top: 8px; }
+.resumo-pagamento { margin: 10px 0 0; color: var(--apagado); }
+.acompanhar .resumo { margin: 18px 0; }
+.passos { list-style: none; margin: 14px auto 0; padding: 0; display: grid; gap: 6px; max-width: 320px; text-align: left; }
+.passos li { padding: 8px 12px; border-radius: var(--raio-m); border: 1px solid var(--borda); color: var(--apagado); }
+.passos li.feito { color: var(--texto); }
+.passos li.atual { border-color: var(--cor); background: var(--cor-suave); color: var(--texto); font-weight: 700; }
+.status-recusado { color: var(--vermelho); }
+.mapa-quadro { position: relative; height: 220px; border: 1px solid var(--borda); border-radius: var(--raio-m); overflow: hidden; background: var(--controle); }
+.mapa-casa { position: absolute; inset: 0; }
+.mapa-quadro .aviso { position: absolute; inset: 0; z-index: 800; display: flex; align-items: center; justify-content: center; margin: 0; background: var(--controle); }
+.pino-casa span { display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--vermelho); border: 3px solid var(--superficie); box-shadow: var(--sombra-botao); }

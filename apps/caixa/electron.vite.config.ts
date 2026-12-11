@@ -6,15 +6,17 @@ import react from '@vitejs/plugin-react';
 /**
  * O servidor da loja serve `out/garcom` (pastaGarcom = out/main/../garcom) , `out/painel` (em /painel/) e `out/cardapio` (em /cardapio/), em dev e no
  * app empacotado. A cada build do main copia `apps/garcom/dist`, `apps/painel/dist` e `apps/cardapio/dist`; sem o build, a pasta some e o
- * servidor mostra a página provisória.
+ * servidor mostra a página provisória. Copia também o site da loja online (`apps/cardapio/dist-online`) para `out/cardapio-online`, que o
+ * "Preparar o site" leva para a pasta do dono.
  */
 function copiarApps() {
   return {
     name: 'copiar-apps',
     closeBundle() {
-      for (const app of ['garcom', 'painel', 'cardapio']) {
-        const de = resolve(__dirname, `../${app}/dist`);
-        const para = resolve(__dirname, `out/${app}`);
+      const apps = [['garcom/dist', 'garcom'], ['painel/dist', 'painel'], ['cardapio/dist', 'cardapio'], ['cardapio/dist-online', 'cardapio-online']];
+      for (const [origem, destino] of apps) {
+        const de = resolve(__dirname, `../${origem}`);
+        const para = resolve(__dirname, `out/${destino}`);
         rmSync(para, { recursive: true, force: true });
         if (existsSync(resolve(de, 'index.html'))) cpSync(de, para, { recursive: true });
       }

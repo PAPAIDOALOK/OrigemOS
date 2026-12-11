@@ -17,10 +17,15 @@ const quantidadeLivre = (i: ItemLancadoEntrada): boolean => i.sabores === undefi
 
 const aparar = (t: string): string => t.trim().replace(/\s+/g, ' ');
 
-export function Sacola({ linhas, alvo, enviando, erro, aoMudar, aoEnviar }: {
-  linhas: LinhaSacola[]; alvo: Alvo; enviando: boolean; erro: string | null;
+/**
+ * A sacola. `alvo` é do QR (o balcão pede o nome aqui); sem ele (a loja online) o nome fica para o Finalizar. `rotulo` é o
+ * texto do botão e `bloqueio`, quando vem, desabilita o botão e diz por quê ("Loja fechada agora").
+ */
+export function Sacola({ linhas, alvo, enviando, erro, aoMudar, aoEnviar, rotulo = 'Enviar pedido', bloqueio = null }: {
+  linhas: LinhaSacola[]; alvo?: Alvo; enviando: boolean; erro: string | null;
   aoMudar: (l: LinhaSacola[]) => void;
   aoEnviar: (contato: { nome: string; telefone: string }) => void;
+  rotulo?: string; bloqueio?: string | null;
 }) {
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
@@ -32,7 +37,7 @@ export function Sacola({ linhas, alvo, enviando, erro, aoMudar, aoEnviar }: {
     aoMudar(linhas.map((l) => (l.item.id === id ? { ...l, item: f(l.item) } : l)));
 
   function enviar() {
-    if (alvo.tipo === 'balcao') {
+    if (alvo?.tipo === 'balcao') {
       const n = [...aparar(nome)].length;
       if (n < 1 || n > 40) { setErroNome(MSG_NOME_COMANDA); return; }
     }
@@ -71,7 +76,7 @@ export function Sacola({ linhas, alvo, enviando, erro, aoMudar, aoEnviar }: {
         ))}
       </ul>
       <p className="sacola-total"><span>Total</span> <strong>{reais(totalDaSacola(linhas))}</strong></p>
-      {alvo.tipo === 'balcao' && (
+      {alvo?.tipo === 'balcao' && (
         <div className="contato">
           <label>Seu nome
             <input type="text" className="campo" autoComplete="given-name" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -83,8 +88,9 @@ export function Sacola({ linhas, alvo, enviando, erro, aoMudar, aoEnviar }: {
       )}
       {erroNome && <p className="erro" role="alert">{erroNome}</p>}
       {erro && <p className="erro" role="alert">{erro}</p>}
-      <button type="button" className="primario grande" disabled={enviando} onClick={enviar}>
-        {enviando ? 'Enviando…' : 'Enviar pedido'}
+      {bloqueio && <p className="erro" role="status">{bloqueio}</p>}
+      <button type="button" className="primario grande" disabled={enviando || bloqueio !== null} onClick={enviar}>
+        {enviando ? 'Enviando…' : rotulo}
       </button>
     </section>
   );

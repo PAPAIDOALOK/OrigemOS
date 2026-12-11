@@ -2,7 +2,6 @@
 // vale; 'sistema' ou sem modo seguem o celular. Sem tema salvo (ou com o caixa fora do ar) fica o estilo.css.
 import { useEffect, useState } from 'react';
 import { aplicarVariaveis, modoEfetivo, seguirSistema, type TemaPublico } from '@origem/ui';
-import type { criarApi } from './api';
 
 const CHAVE_TEMA = 'origem.cardapio.tema';
 
@@ -11,7 +10,8 @@ export interface TemaCardapio {
   imagem: string | null;
 }
 
-export function useTema(api: ReturnType<typeof criarApi>): TemaCardapio {
+/** `api.tema()`: o do caixa (QR) ou o publicado na nuvem (loja online). */
+export function useTema(api: { tema: () => Promise<TemaPublico | null> }): TemaCardapio {
   const [tema, setTema] = useState<TemaPublico | null>(null);
   const [escuro, setEscuro] = useState(() => document.documentElement.dataset['theme'] === 'dark');
   useEffect(() => {
