@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron';
 import type { Produto } from '@origem/core';
 import { driverNodeSqlite, migrar, temaDaLojaNoBanco } from '@origem/db';
 import { processarFila, type Imagem1Bit } from '@origem/impressao';
@@ -13,13 +13,25 @@ import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
 import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
-import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
+import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
 import {
   certificadoCobre, certificadoLeitor, criarChaveLeitor, ehLoopback, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor,
   type ServidorLeitor,
 } from './leitorCelular';
+import { criarConexaoNuvem, type Cripto } from './nuvem/credenciais';
+import { iniciarLojaOnline, METODOS_QUE_MUDAM_O_CARDAPIO } from './nuvem/lojaOnline';
+import { remotoSupabase } from './nuvem/remoto';
 import { iniciarServidor, ipLocal, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
+
+/** As chaves da nuvem cifradas pelo Windows (DPAPI, pelo `safeStorage`): só este usuário deste computador decifra. */
+const criptoDoWindows: Cripto = {
+  cifrar(s) {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Não foi possível guardar as chaves com segurança neste computador');
+    return safeStorage.encryptString(s);
+  },
+  decifrar: (b) => safeStorage.decryptString(b),
+};
 
 function aparelhoId(db: ReturnType<typeof driverNodeSqlite>): string {
   const l = db.get<{ valor: string }>("SELECT valor FROM sync_estado WHERE chave = 'aparelho'");
@@ -127,16 +139,47 @@ void app.whenReady().then(() => {
   const avisarJanelas = (ids: string[]): void => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_COMANDAS_MUDOU, ids);
   };
-  const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado, {
+
+  // loja online: a ligação com a nuvem (chaves cifradas no userData) e os laços de publicar, batimento, puxar e limpar
+  const pastaFotos = join(app.getPath('userData'), 'fotos');
+  const conexaoNuvem = criarConexaoNuvem({ pasta: app.getPath('userData'), cripto: criptoDoWindows, criarRemoto: (c) => remotoSupabase(c) });
+  const lojaOnline = iniciarLojaOnline({
+    db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca,
     aoMudar: (ids) => {
       servidor?.avisar(ids);
       avisarJanelas(ids);
       imprimir();
     },
+    avisarPedido: (p) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_ONLINE, p); },
+    // a via do entregador entra com a Tarefa 5 (layout na fila de impressão); a cozinha já sai pelo `aoMudar`
+    imprimirVia: () => {},
+  });
+
+  const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado, {
+    aoMudar: (ids) => {
+      servidor?.avisar(ids);
+      avisarJanelas(ids);
+      imprimir();
+      // vendas e cancelamentos mexem no estoque (esgotados)
+      lojaOnline.publicarJa();
+    },
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
-    pastaFotos: join(app.getPath('userData'), 'fotos'),
+    pastaFotos,
     pastaMarca,
+    nuvem: {
+      conexao: conexaoNuvem,
+      estado: () => lojaOnline.estado(),
+      aoConectar: () => { lojaOnline.publicarJa(); void lojaOnline.puxarJa(); },
+      pastaSite: join(import.meta.dirname, '../cardapio-online'),
+      escolherPasta: async () => {
+        const pai = BrowserWindow.getFocusedWindow();
+        const opcoesDialogo = { defaultPath: app.getPath('desktop'), properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
+        const r = pai ? await dialog.showOpenDialog(pai, opcoesDialogo) : await dialog.showOpenDialog(opcoesDialogo);
+        return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+      },
+    },
+    aoFecharCaixa: (fechar) => lojaOnline.fecharCaixa(fechar),
     aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
@@ -175,11 +218,13 @@ void app.whenReady().then(() => {
     pastaGarcom: join(import.meta.dirname, '../garcom'),
     pastaPainel: join(import.meta.dirname, '../painel'),
     pastaCardapio: join(import.meta.dirname, '../cardapio'),
-    pastaFotos: join(app.getPath('userData'), 'fotos'),
+    pastaFotos,
     pastaMarca,
     aoMudar: (ids) => {
       avisarJanelas(ids);
       imprimir();
+      // pedido do QR mexe no estoque (esgotados do cardápio online)
+      lojaOnline.publicarJa();
     },
     aoPedidoQr: (mesa) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_QR, mesa); },
     aoImprimir: imprimir,
@@ -203,13 +248,19 @@ void app.whenReady().then(() => {
   for (const nome of NOMES_API) {
     ipcMain.handle(`api:${nome}`, async (_e, ...args: unknown[]) => {
       try {
-        return { ok: true, valor: await (api[nome] as (...a: unknown[]) => Promise<unknown>)(...args) };
+        const valor = await (api[nome] as (...a: unknown[]) => Promise<unknown>)(...args);
+        if (METODOS_QUE_MUDAM_O_CARDAPIO.has(nome)) lojaOnline.publicarJa();
+        return { ok: true, valor };
       } catch (e) {
         return { ok: false, erro: e instanceof Error ? e.message : String(e) };
       }
     });
   }
-  ipcMain.on('rede:online', () => sync.disparar());
+  ipcMain.on('rede:online', () => {
+    sync.disparar();
+    // a conexão voltou: puxa os pedidos que esperavam na nuvem
+    void lojaOnline.puxarJa();
+  });
 
   criarJanela();
   // fecha o servidor (requisições em andamento) antes do banco; depois sai de verdade
@@ -219,6 +270,7 @@ void app.whenReady().then(() => {
     saindo = true;
     e.preventDefault();
     sync.parar();
+    lojaOnline.parar();
     clearInterval(timerImpressao);
     void Promise.all([servidor?.parar(), leitor?.parar()])
       .catch(() => {})

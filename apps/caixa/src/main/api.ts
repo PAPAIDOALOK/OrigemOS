@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import QRCode from 'qrcode';
 import {
   avisoDoTema, ErroComando, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
@@ -19,11 +21,12 @@ import {
   desempenhoBalcao as desempenhoBalcaoNoBanco, categoriasDaLoja as categoriasNoBanco, organizarCategorias as organizarNoBanco,
   renomearCategoria as renomearNoBanco, apagarCategoria as apagarNoBanco, registrarFotoTrocada, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
   configurarTema, temaDaLojaNoBanco,
-  produtosDoCadastro,
+  produtosDoCadastro, desempenhoOnline as desempenhoOnlineNoBanco, pedidosOnlineDaLoja,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
   ESTADO_SYNC_DESLIGADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
+  type EstadoNuvem,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
@@ -37,8 +40,11 @@ import {
 } from './leitorCelular';
 import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
+import type { ConexaoNuvem } from './nuvem/credenciais';
+import { tipoDoErro } from './nuvem/remoto';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
+import { SQL_LOJA_ONLINE } from './sql0009';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
 
@@ -103,7 +109,32 @@ export interface OpcoesApi {
   aoTemaMudou?: () => void;
   /** o QR de um texto, como data URL (padrão: o pacote `qrcode`); os testes injetam um falso */
   qr?: (texto: string) => Promise<string>;
+  /** a loja online: a ligação com a nuvem (as chaves ficam no main) e o estado dos laços */
+  nuvem?: {
+    conexao: ConexaoNuvem;
+    estado(): EstadoNuvem;
+    /** a nuvem acabou de ser conectada (o main publica e confere logo) */
+    aoConectar?(): void;
+    /** a pasta do site montado no build (`out/cardapio-online`), que "Preparar o site" copia */
+    pastaSite?: string;
+    /** a escolha de pasta do "Preparar o site" (o main abre o diálogo); null = desistiu */
+    escolherPasta?(): Promise<string | null>;
+  };
+  /**
+   * Fechar o caixa passa por aqui: o main puxa os pedidos online e tira a loja do ar antes de rodar `fechar` (sem ele,
+   * fecha direto).
+   */
+  aoFecharCaixa?: <T>(fechar: () => T) => Promise<T>;
 }
+
+/** Nome da pasta que "Preparar o site" cria dentro da pasta escolhida. */
+export const PASTA_DO_SITE = 'site-loja-online';
+const MSG_SEM_NUVEM = 'Conecte à nuvem primeiro';
+const MSG_ERRO_NUVEM: Record<ReturnType<typeof tipoDoErro>, string> = {
+  sem_internet: 'Sem internet: os pedidos esperam na nuvem',
+  sem_tabelas: 'Falta preparar o banco (passo 3)',
+  chave_invalida: 'Chave inválida: confira o passo 2',
+};
 
 /** Nome da loja na mensagem de cobrança: a loja ainda não tem nome na configuração. */
 const NOME_LOJA = 'Origem';
@@ -282,7 +313,11 @@ export function criarApi(
     },
     async executarComandoCaixa(cmd, comandoId, gerentePin) {
       liberado();
-      return executarComandoCaixa(db, cmd, autor(gerentePin), ctx(), comandoId);
+      const a = autor(gerentePin);
+      const executar = () => executarComandoCaixa(db, cmd, a, ctx(), comandoId);
+      // fechar o caixa: antes puxa os pedidos online e tira a loja do ar
+      if (cmd.tipo === 'fechar_caixa' && opcoes.aoFecharCaixa && sessaoAberta(db, lojaId)) return opcoes.aoFecharCaixa(executar);
+      return executar();
     },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
     async comandasFechadasDaSessao() {
@@ -849,6 +884,74 @@ export function criarApi(
       const caminho = await opcoes.salvarPng(html, nomeDoPngCartaz);
       if (caminho !== null) gravarEnderecoImpresso(endereco);
       return caminho;
+    },
+
+    async nuvemEstado() {
+      const n = opcoes.nuvem;
+      if (!n) return { conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null };
+      // só os campos de estado: as chaves nunca saem do main
+      const { conectado, publicadoEm, ultimoPedidoEm, erro } = n.estado();
+      return { conectado, publicadoEm, ultimoPedidoEm, erro, site: n.conexao.site() };
+    },
+    async conectarNuvem(c, gerentePin) {
+      autorGerente(gerentePin);
+      const n = opcoes.nuvem;
+      if (!n) throw new Error('A loja online não está disponível');
+      n.conexao.conectar(c);
+      n.aoConectar?.();
+      return n.conexao.remoto()!.conferir();
+    },
+    async conferirNuvem() {
+      exigirOperador();
+      const r = opcoes.nuvem?.conexao.remoto();
+      if (!r) throw new Error(MSG_SEM_NUVEM);
+      return r.conferir();
+    },
+    async sqlDaLojaOnline() {
+      exigirOperador();
+      return SQL_LOJA_ONLINE;
+    },
+    async prepararSite(pasta, gerentePin) {
+      autorGerente(gerentePin);
+      const cred = opcoes.nuvem?.conexao.credenciais();
+      if (!cred) throw new Error(MSG_SEM_NUVEM);
+      const origem = opcoes.nuvem?.pastaSite;
+      if (!origem || !existsSync(join(origem, 'index.html'))) throw new Error('O site da loja online não veio nesta versão do programa');
+      const base = pasta ?? (await opcoes.nuvem?.escolherPasta?.()) ?? null;
+      if (!base) return null;
+      // copia por cima (nunca apaga nada da pasta do dono); o config.json leva só o que é público
+      const destino = join(base, PASTA_DO_SITE);
+      mkdirSync(destino, { recursive: true });
+      cpSync(origem, destino, { recursive: true, force: true });
+      writeFileSync(join(destino, 'config.json'), `${JSON.stringify({ url: cred.url, anon: cred.anon, loja: lojaId }, null, 2)}\n`, 'utf8');
+      return destino;
+    },
+    async definirEnderecoSite(url, gerentePin) {
+      autorGerente(gerentePin);
+      const n = opcoes.nuvem;
+      if (!n) throw new Error('A loja online não está disponível');
+      n.conexao.definirSite(url);
+    },
+    async visitasOnline(p) {
+      exigirOperador();
+      const r = opcoes.nuvem?.conexao.remoto();
+      if (!r) return { total: 0, porOrigem: [] };
+      const { diaDe, diaAte } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      try {
+        return await r.visitas(lojaId, diaDe, diaAte);
+      } catch (e) {
+        throw new Error(MSG_ERRO_NUVEM[tipoDoErro(e)]);
+      }
+    },
+    async desempenhoOnline(p) {
+      exigirOperador();
+      const { de, ate } = periodoDoRelatorio(db, lojaId, p, ctx().agora);
+      return desempenhoOnlineNoBanco(db, lojaId, { de, ate });
+    },
+    async pedidosOnline() {
+      exigirOperador();
+      const desde = new Date(Date.parse(ctx().agora) - 30 * 24 * 3600_000).toISOString();
+      return pedidosOnlineDaLoja(db, lojaId, desde).reverse();
     },
   };
 }

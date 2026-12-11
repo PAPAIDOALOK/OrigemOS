@@ -25,7 +25,7 @@ export interface PedidoOnlineDaLoja {
 export type StatusNuvem = 'em_preparo' | 'em_entrega' | 'finalizado' | 'cancelado';
 
 /** O produto pode ser pedido na loja online: ativo, vendido por unidade e ligado em `cardapio_visibilidade` (padrão: ligado). */
-function noCardapioOnline(db: SqlDriver, lojaId: string, produto: Produto, visibilidades?: ReadonlyMap<string, Visibilidade>): boolean {
+export function noCardapioOnline(db: SqlDriver, lojaId: string, produto: Produto, visibilidades?: ReadonlyMap<string, Visibilidade>): boolean {
   if (!produto.ativo || produto.ficha.porQuilo) return false;
   return visibilidades ? visibilidades.get(produto.id)?.online ?? true : visibilidadeDoProduto(db, lojaId, produto.id).online;
 }

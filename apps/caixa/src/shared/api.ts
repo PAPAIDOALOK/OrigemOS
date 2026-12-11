@@ -3,13 +3,14 @@ import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
   DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja, DepartamentoListado,
-  EscolhaTema, ParcialTema, VariaveisTema,
+  EscolhaTema, ParcialTema, VariaveisTema, TipoOnline,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
   registrarPerda, registrarVenda, repo, ResultadoComando, simularVenda, MetricasEstoque, Producao, produzir, NomesRelatorio,
   relatorioFormas, relatorioPorProduto, relatorioOperadores, relatorioMesas, relatorioCentralDeCustos, relatorioDescontos,
   relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, LinhaCatalogo, EscolhaTemaLida,
+  desempenhoOnline, PedidoOnlineDaLoja,
 } from '@origem/db';
 import type { ComprovanteAReceber, Imagem1Bit } from '@origem/impressao';
 
@@ -150,6 +151,27 @@ export interface TemaDaLoja {
   historico: { id: string; imagem: string }[];
   cupom: Imagem1Bit | null;
 }
+
+// ---- loja online (a ligação com a nuvem fica no main; as chaves nunca chegam aqui) ----
+/** o que deu errado na última conversa com a nuvem, em linguagem da aba */
+export type ErroDaNuvem = 'sem_internet' | 'sem_tabelas' | 'chave_invalida';
+/** "Conferir": a nuvem respondeu e tem as tabelas da 0009? */
+export type ResultadoConferir = 'ok' | ErroDaNuvem;
+export interface EstadoNuvem {
+  /** a nuvem está conectada (as chaves foram salvas neste computador) */
+  conectado: boolean;
+  /** quando o cardápio foi publicado pela última vez (desde que o caixa abriu) */
+  publicadoEm: string | null;
+  /** quando chegou o último pedido online */
+  ultimoPedidoEm: string | null;
+  erro: ErroDaNuvem | null;
+}
+/** o estado para a aba: o da nuvem mais o endereço do site (o link e o QR), nunca as chaves */
+export type EstadoDaLojaOnline = EstadoNuvem & { site: string | null };
+export interface VisitasOnline { total: number; porOrigem: { de: string; visitas: number }[] }
+/** pedido online aceito: main → janela, para o aviso "Pedido online N · Entrega · <bairro>" */
+export const EVENTO_PEDIDO_ONLINE = 'pedido-online:novo';
+export interface AvisoPedidoOnline { numero: number; tipo: TipoOnline; bairro: string | null }
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
 /** pedido de mesa feito pelo QR: main → janela, com o número da mesa */
@@ -432,6 +454,29 @@ export interface ApiCaixa {
   imprimirQrsDasMesas(): Promise<string | null>;
   /** o cartaz em PNG, salvo onde o dono escolher; o caminho ou null */
   baixarCartaz(): Promise<string | null>;
+
+  // ---- loja online (a service_role nunca sai do main) ----
+  /** o estado da ligação com a nuvem e o endereço do site; nunca as chaves */
+  nuvemEstado(): Promise<EstadoDaLojaOnline>;
+  /** guarda a Project URL e as chaves (criptografadas neste computador) com o PIN de um gerente; devolve a conferência */
+  conectarNuvem(c: { url: string; anon: string; servico: string }, gerentePin: string): Promise<ResultadoConferir>;
+  /** confere se a nuvem responde e já tem as tabelas da loja online (passo 3) */
+  conferirNuvem(): Promise<ResultadoConferir>;
+  /** o texto da migração `0009_loja_online.sql`, para "Copiar o SQL" */
+  sqlDaLojaOnline(): Promise<string>;
+  /**
+   * Com o PIN de um gerente: copia o site para `<pasta>/site-loja-online` com o `config.json` (endereço do projeto e chave
+   * anon). `pasta` null abre a escolha de pasta; devolve a pasta do site, ou null se o dono desistiu.
+   */
+  prepararSite(pasta: string | null, gerentePin: string): Promise<string | null>;
+  /** o endereço que o Cloudflare deu (https://), com o PIN de um gerente: vira o link e o QR */
+  definirEnderecoSite(url: string, gerentePin: string): Promise<void>;
+  /** as visitas do site no período (dias da loja); sem nuvem, zero */
+  visitasOnline(p: PeriodoEscolhido): Promise<VisitasOnline>;
+  /** o desempenho dos pedidos online no período, pelas comandas do caixa */
+  desempenhoOnline(p: PeriodoEscolhido): Promise<ReturnType<typeof desempenhoOnline>>;
+  /** os pedidos online dos últimos 30 dias, do mais novo ao mais velho */
+  pedidosOnline(): Promise<PedidoOnlineDaLoja[]>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -458,6 +503,8 @@ export const NOMES_API = [
   'categoriasDaLoja', 'organizarCategorias', 'renomearCategoria', 'apagarCategorias', 'galeria', 'fotoDoProduto', 'enviarFoto', 'removerFoto',
   'pedidosBalcaoAbertos', 'abrirCardapioBalcao', 'imprimirCartaz', 'imprimirQrsDasMesas', 'baixarCartaz',
   'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
+  'nuvemEstado', 'conectarNuvem', 'conferirNuvem', 'sqlDaLojaOnline', 'prepararSite', 'definirEnderecoSite', 'visitasOnline',
+  'desempenhoOnline', 'pedidosOnline',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

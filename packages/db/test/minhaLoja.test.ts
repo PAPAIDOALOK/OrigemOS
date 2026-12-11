@@ -269,6 +269,19 @@ describe('cardapioPublico', () => {
     expect(lista().find((p) => p.id === 'p-cerveja')?.esgotado).toBe(true);
   });
 
+  it('canal online: segue a visibilidade e o "Mostrar esgotados" do online, não os do balcão', () => {
+    const online = () => cardapioPublico(db, 'L1', 'online', AGORA).departamentos.flatMap((d) => d.categorias.flatMap((c) => c.produtos));
+    definirVisibilidade(db, { visId: 'o1', produtoId: 'p-batata', online: false }, caixa, ctx());
+    definirVisibilidade(db, { visId: 'o2', produtoId: 'p-cerveja', balcao: false }, caixa, ctx());
+    expect(online().map((p) => p.id)).toEqual(['p-cerveja']);
+    expect(lista().map((p) => p.id)).toEqual(['p-batata']);
+    repo.inserirMovimentos(db, [{ id: 'zera3', lojaId: 'L1', insumoId: 'cerveja', parte: 'principal', quantidade: -4242, tipo: 'perda', custoUnitarioCentavos: null, custoTotalCentavos: null, referencia: 't', aparelho: 'c', criadoEm: AGORA }]);
+    configurarMinhaLoja(db, { configId: 'oe', parcial: { balcao: { mostrarEsgotados: true }, online: { mostrarEsgotados: false } } }, caixa, ctx());
+    expect(online()).toEqual([]);
+    configurarMinhaLoja(db, { configId: 'oe2', parcial: { online: { mostrarEsgotados: true } } }, caixa, ctx());
+    expect(online().map((p) => [p.id, p.esgotado])).toEqual([['p-cerveja', true]]);
+  });
+
   it('combo: os produtos de dentro vêm em `componentes` quando o cardápio não os lista', () => {
     definirVisibilidade(db, { visId: 'v', produtoId: 'p-cerveja', balcao: false }, caixa, ctx());
     repo.salvarProduto(db, produto({

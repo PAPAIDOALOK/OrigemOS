@@ -1,0 +1,173 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
+import { criarApi, type ApiCaixa } from '../src/main/api';
+import {
+  criarConexaoNuvem, lerCredenciaisNuvem, MSG_CHAVES_NUVEM, MSG_URL_NUVEM, salvarCredenciaisNuvem, type ConexaoNuvem, type Cripto,
+} from '../src/main/nuvem/credenciais';
+import type { RemotoLoja } from '../src/main/nuvem/remoto';
+import { semearPessoas } from './fixtures/pessoas';
+
+// "criptografia" de teste: inverte os bytes (o arquivo nunca tem o texto puro)
+const cripto: Cripto = {
+  cifrar: (s) => Buffer.from(s, 'utf8').reverse(),
+  decifrar: (b) => Buffer.from(b).reverse().toString('utf8'),
+};
+const CRED = { url: 'https://abcdefgh.supabase.co', anon: 'anon-publica-123', servico: 'servico-secreta-456' };
+
+const remotoFalso = (): RemotoLoja => ({
+  publicar: vi.fn(async () => {}), enviarFoto: vi.fn(async () => 'https://x/f.jpg'), batimento: vi.fn(async () => {}),
+  pedidosNovos: vi.fn(async () => []), marcar: vi.fn(async () => {}), limparPessoais: vi.fn(async () => 0),
+  visitas: vi.fn(async () => ({ total: 20, porOrigem: [{ de: 'whatsapp', visitas: 15 }, { de: 'direto', visitas: 5 }] })),
+  conferir: vi.fn(async () => 'ok' as const),
+});
+
+let pasta: string;
+beforeEach(() => { pasta = mkdtempSync(join(tmpdir(), 'nuvem-')); });
+afterEach(() => rmSync(pasta, { recursive: true, force: true }));
+
+describe('credenciais da nuvem', () => {
+  it('sem arquivo: null', () => {
+    expect(lerCredenciaisNuvem(pasta, cripto)).toBeNull();
+  });
+
+  it('salva e lê de volta; o arquivo não tem as chaves em texto puro', () => {
+    salvarCredenciaisNuvem(pasta, CRED, cripto);
+    expect(lerCredenciaisNuvem(pasta, cripto)).toEqual(CRED);
+    const bruto = readFileSync(join(pasta, 'nuvem.json'), 'utf8');
+    expect(bruto).not.toContain(CRED.servico);
+    expect(bruto).not.toContain(CRED.anon);
+  });
+
+  it('recusa url que não seja https://<projeto>.supabase.co e chaves vazias', () => {
+    for (const url of ['http://abc.supabase.co', 'https://abc.supabase.com', 'https://evil.com/?x=.supabase.co', 'https://supabase.co', 'abc']) {
+      expect(() => salvarCredenciaisNuvem(pasta, { ...CRED, url }, cripto)).toThrow(MSG_URL_NUVEM);
+    }
+    expect(() => salvarCredenciaisNuvem(pasta, { ...CRED, anon: '  ' }, cripto)).toThrow(MSG_CHAVES_NUVEM);
+    expect(() => salvarCredenciaisNuvem(pasta, { ...CRED, servico: '' }, cripto)).toThrow(MSG_CHAVES_NUVEM);
+    expect(existsSync(join(pasta, 'nuvem.json'))).toBe(false);
+  });
+
+  it('aceita a url com barra no fim e apara as chaves', () => {
+    salvarCredenciaisNuvem(pasta, { url: 'https://abc-1.supabase.co/', anon: ' a ', servico: ' s ' }, cripto);
+    expect(lerCredenciaisNuvem(pasta, cripto)).toEqual({ url: 'https://abc-1.supabase.co', anon: 'a', servico: 's' });
+  });
+
+  it('arquivo corrompido ou que não decifra: null (o dono conecta de novo)', () => {
+    writeFileSync(join(pasta, 'nuvem.json'), '{nada');
+    expect(lerCredenciaisNuvem(pasta, cripto)).toBeNull();
+    salvarCredenciaisNuvem(pasta, CRED, cripto);
+    expect(lerCredenciaisNuvem(pasta, { decifrar: () => { throw new Error('outra conta do Windows'); } })).toBeNull();
+  });
+
+  it('a conexão cria o remoto com as credenciais salvas e troca ao conectar de novo', () => {
+    const criar = vi.fn(() => remotoFalso());
+    const c = criarConexaoNuvem({ pasta, cripto, criarRemoto: criar });
+    expect(c.remoto()).toBeNull();
+    c.conectar(CRED);
+    const r = c.remoto();
+    expect(r).not.toBeNull();
+    expect(c.remoto()).toBe(r);
+    expect(criar).toHaveBeenCalledWith(CRED);
+    c.conectar({ ...CRED, servico: 'outra' });
+    expect(c.remoto()).not.toBe(r);
+    // reabrir o caixa lê do arquivo
+    expect(criarConexaoNuvem({ pasta, cripto, criarRemoto: criar }).credenciais()).toEqual({ url: CRED.url, anon: CRED.anon });
+  });
+
+  it('o endereço do site: só https e guardado fora das chaves', () => {
+    const c = criarConexaoNuvem({ pasta, cripto, criarRemoto: remotoFalso });
+    expect(() => c.definirSite('http://loja.pages.dev')).toThrow('O endereço do site precisa começar com https://');
+    c.definirSite('https://origem.pages.dev/');
+    expect(c.site()).toBe('https://origem.pages.dev');
+    expect(criarConexaoNuvem({ pasta, cripto, criarRemoto: remotoFalso }).site()).toBe('https://origem.pages.dev');
+  });
+});
+
+describe('a ponte da nuvem', () => {
+  let db: SqlDriver;
+  let api: ApiCaixa;
+  let conexao: ConexaoNuvem;
+  let remoto: RemotoLoja;
+  let site: string;
+  const aoConectar = vi.fn();
+  beforeEach(async () => {
+    db = driverNodeSqlite(':memory:');
+    migrar(db);
+    semearPessoas(db);
+    remoto = remotoFalso();
+    conexao = criarConexaoNuvem({ pasta, cripto, criarRemoto: () => remoto });
+    site = join(pasta, 'site-montado');
+    mkdirSync(join(site, 'assets'), { recursive: true });
+    writeFileSync(join(site, 'index.html'), '<html></html>');
+    writeFileSync(join(site, 'assets', 'app.js'), 'x');
+    aoConectar.mockClear();
+    api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, {
+      nuvem: {
+        conexao, pastaSite: site, aoConectar,
+        estado: () => ({ conectado: conexao.remoto() !== null, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null }),
+      },
+    });
+    await api.entrarOperador('1234');
+  });
+
+  it('nuvemEstado só tem o estado, nunca as chaves', async () => {
+    await api.conectarNuvem(CRED, '9999');
+    const e = await api.nuvemEstado();
+    expect(e).toEqual({ conectado: true, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null, site: null });
+    const json = JSON.stringify(e);
+    expect(json).not.toContain(CRED.servico);
+    expect(json).not.toContain(CRED.anon);
+  });
+
+  it('conectarNuvem pede o gerente, mostra o erro da url e confere a conexão', async () => {
+    await expect(api.conectarNuvem(CRED, '1234')).rejects.toThrow(/gerente/i);
+    await expect(api.conectarNuvem({ ...CRED, url: 'https://x.com' }, '9999')).rejects.toThrow(MSG_URL_NUVEM);
+    expect(conexao.remoto()).toBeNull();
+    expect(await api.conectarNuvem(CRED, '9999')).toBe('ok');
+    expect(aoConectar).toHaveBeenCalledTimes(1);
+    expect(await api.conferirNuvem()).toBe('ok');
+  });
+
+  it('prepararSite pede o gerente, copia o site e escreve o config.json só com a chave anon', async () => {
+    await api.conectarNuvem(CRED, '9999');
+    const destino = join(pasta, 'escolhida');
+    mkdirSync(destino);
+    await expect(api.prepararSite(destino, '1234')).rejects.toThrow(/gerente/i);
+    const feito = await api.prepararSite(destino, '9999');
+    expect(feito).toBe(join(destino, 'site-loja-online'));
+    expect(readFileSync(join(feito!, 'index.html'), 'utf8')).toBe('<html></html>');
+    expect(existsSync(join(feito!, 'assets', 'app.js'))).toBe(true);
+    const config = readFileSync(join(feito!, 'config.json'), 'utf8');
+    expect(JSON.parse(config)).toEqual({ url: CRED.url, anon: CRED.anon, loja: 'origem' });
+    expect(config).not.toContain(CRED.servico);
+  });
+
+  it('prepararSite sem conectar ou sem o site montado explica o que falta', async () => {
+    await expect(api.prepararSite(pasta, '9999')).rejects.toThrow('Conecte à nuvem primeiro');
+    await api.conectarNuvem(CRED, '9999');
+    rmSync(join(site, 'index.html'));
+    await expect(api.prepararSite(pasta, '9999')).rejects.toThrow('O site da loja online não veio nesta versão do programa');
+  });
+
+  it('definirEnderecoSite pede o gerente e aparece no estado', async () => {
+    await expect(api.definirEnderecoSite('https://origem.pages.dev', '1234')).rejects.toThrow(/gerente/i);
+    await api.definirEnderecoSite('https://origem.pages.dev', '9999');
+    expect((await api.nuvemEstado()).site).toBe('https://origem.pages.dev');
+  });
+
+  it('o SQL da 0009 para copiar', async () => {
+    const sql = await api.sqlDaLojaOnline();
+    expect(sql).toContain('create table if not exists loja_online');
+    expect(sql).toContain('fotos-loja');
+  });
+
+  it('visitas pelo remoto (dias do período); sem conexão, zero', async () => {
+    expect(await api.visitasOnline({ de: '2026-12-01', ate: '2026-12-10' })).toEqual({ total: 0, porOrigem: [] });
+    await api.conectarNuvem(CRED, '9999');
+    expect((await api.visitasOnline({ de: '2026-12-01', ate: '2026-12-10' })).total).toBe(20);
+    expect(remoto.visitas).toHaveBeenCalledWith('origem', '2026-12-01', '2026-12-10');
+  });
+});

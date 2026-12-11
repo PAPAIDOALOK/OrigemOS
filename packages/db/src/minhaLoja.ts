@@ -10,6 +10,7 @@ import type { SqlDriver } from './driver';
 import { minhaLojaDaLoja, eventosDoTipo, organizacaoDaLoja, visibilidadeDaLoja } from './minhaLojaLeitura';
 import { comandasFechadasNoPeriodo } from './metricas';
 import { baseDeEstoque, esgotadoNoCardapio, noCardapioDoBalcao } from './pedidoCliente';
+import { noCardapioOnline } from './pedidoOnline';
 import { categoriasCozinha, definirCategoriasCozinha, listarMesas } from './pessoas';
 import { repo } from './repo';
 
@@ -240,21 +241,23 @@ export function apagarCategoria(
 // ---------------------------------------------------------------- cardápio
 
 /**
- * O cardápio do balcão como o celular do cliente vê, na ordem da lista de Categorias. Só o que o `noCardapioDoBalcao`
- * deixa entrar (ativo, por unidade, ligado no balcão); `esgotado` pela regra do PDV (`esgotadoNoCardapio`, com o estoque
- * lido uma vez); com "Mostrar esgotados" desligado o esgotado sai. Nunca traz custo, saldo, ficha nem receita.
+ * O cardápio do balcão (ou da loja online) como o cliente vê, na ordem da lista de Categorias. Só o que o canal deixa
+ * entrar (`noCardapioDoBalcao` ou `noCardapioOnline`: ativo, por unidade, ligado no canal); `esgotado` pela regra do PDV
+ * (`esgotadoNoCardapio`, com o estoque lido uma vez); com o "Mostrar esgotados" do canal desligado o esgotado sai. Nunca
+ * traz custo, saldo, ficha nem receita.
  */
-export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao', agora: string): CardapioPublico {
-  if (canal !== 'balcao') throw new ErroComando('Canal desconhecido');
+export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao' | 'online', agora: string): CardapioPublico {
+  if (canal !== 'balcao' && canal !== 'online') throw new ErroComando('Canal desconhecido');
   const todos = repo.listarProdutos(db, lojaId);
   const base = baseDeEstoque(db, lojaId);
   const saldos = repo.saldos(db, lojaId);
   const nomes = new Map([...base.insumos].map(([id, i]) => [id, i.nome]));
   const regras = repo.listarRegrasLeveN(db, lojaId);
   const comFoto = produtosComFoto(db, lojaId);
-  const mostrarEsgotados = minhaLojaDaLoja(db, lojaId).balcao.mostrarEsgotados;
+  const config = minhaLojaDaLoja(db, lojaId);
+  const mostrarEsgotados = canal === 'online' ? config.online.mostrarEsgotados : config.balcao.mostrarEsgotados;
   const visibilidade = visibilidadeDaLoja(db, lojaId);
-  const visivel = (p: Produto) => noCardapioDoBalcao(db, lojaId, p, visibilidade);
+  const visivel = (p: Produto) => (canal === 'online' ? noCardapioOnline : noCardapioDoBalcao)(db, lojaId, p, visibilidade);
 
   // 1) o que cada produto do cardápio tem em estoque (pela regra do PDV, com o estoque lido uma vez)
   const visiveis = todos.filter(visivel);
@@ -274,7 +277,7 @@ export function cardapioPublico(db: SqlDriver, lojaId: string, canal: 'balcao', 
     listados.push(produtoCardapio(p, nomes, regras, agora, { esgotado, temFoto: comFoto.has(p.id) }));
   }
 
-  // As partes FIXAS de um combo vêm sempre junto, mesmo desligadas no balcão ou inativas (o combo é que está no cardápio):
+  // As partes FIXAS de um combo vêm sempre junto, mesmo desligadas no canal ou inativas (o combo é que está no cardápio):
   // entram em `componentes` só para a sequência de escolhas ler as opções delas, nunca como produto à venda; sem estoque
   // de uma parte, o combo todo fica esgotado (`daParaMontar`). Os sabores de uma combinação são ESCOLHAS: só os que o
   // cliente pode pedir (já estão em `listados`, com `esgotado` marcado quando "Mostrar esgotados" está ligado).

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
+import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API, type AvisoPedidoOnline } from '../shared/api';
 
 type Resposta = { ok: true; valor: unknown } | { ok: false; erro: string };
 
@@ -27,6 +27,12 @@ contextBridge.exposeInMainWorld('eventos', {
     const ouvinte = (_e: unknown, mesa: number) => f(mesa);
     ipcRenderer.on(EVENTO_PEDIDO_QR, ouvinte);
     return () => ipcRenderer.off(EVENTO_PEDIDO_QR, ouvinte);
+  },
+  /** chama `f` quando um pedido da loja online vira comanda ("Pedido online N · Entrega · <bairro>") */
+  aoPedidoOnline(f: (p: AvisoPedidoOnline) => void): () => void {
+    const ouvinte = (_e: unknown, p: AvisoPedidoOnline) => f(p);
+    ipcRenderer.on(EVENTO_PEDIDO_ONLINE, ouvinte);
+    return () => ipcRenderer.off(EVENTO_PEDIDO_ONLINE, ouvinte);
   },
 });
 window.addEventListener('online', () => ipcRenderer.send('rede:online'));
