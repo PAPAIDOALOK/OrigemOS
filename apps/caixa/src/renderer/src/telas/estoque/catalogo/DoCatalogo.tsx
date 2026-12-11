@@ -72,7 +72,6 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
   const [aberto, setAberto] = useState<ProdutoDoCatalogo | null>(null);
   const [problema, setProblema] = useState<string | null>(null);
   const termo = useDeferredValue(busca);
-  useEffect(() => { aoMudarFiltros?.({ busca, setor, categoria }); }, [busca, setor, categoria]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let vivo = true;
@@ -124,7 +123,13 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
   if (dados === undefined) return <div className="tela catalogo"><p className="cat-vazio">Carregando o catálogo…</p></div>;
   if (dados === null) return <div className="tela catalogo"><p className="cat-vazio">Catálogo indisponível nesta instalação</p></div>;
 
-  const trocar = (f: () => void) => { f(); setLimite(BLOCO); };
+  /** muda um filtro (ou mais), volta ao primeiro bloco e avisa o Estoque, que guarda para a volta */
+  const trocar = (novo: Partial<FiltrosDoCatalogo>) => {
+    const f = { busca, setor, categoria, ...novo };
+    setBusca(f.busca); setSetor(f.setor); setCategoria(f.categoria);
+    setLimite(BLOCO);
+    aoMudarFiltros?.(f);
+  };
   const jaNaLoja = (p: ProdutoDoCatalogo): boolean => dados.naLoja.has(p.codigo) || (p.pacote?.codigo != null && dados.naLoja.has(p.pacote.codigo));
 
   /** o produto da loja que tem o código da unidade ou do pacote: pelo código do produto, ou pelo insumo da embalagem */
@@ -157,19 +162,19 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
         <label className="cat-busca">
           <svg className="icone" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input type="search" placeholder="Nome, marca ou código de barras" aria-label="Nome, marca ou código de barras" value={busca}
-            onChange={(e) => trocar(() => setBusca(e.target.value))} />
+            onChange={(e) => trocar({ busca: e.target.value })} />
         </label>
 
         <div className="cat-pilulas" role="group" aria-label="Setores">
-          <Pilula ativa={setor === null} aoClicar={() => trocar(() => { setSetor(null); setCategoria(null); })}>Todos os setores</Pilula>
+          <Pilula ativa={setor === null} aoClicar={() => trocar({ setor: null, categoria: null })}>Todos os setores</Pilula>
           {setores.map((s) => (
-            <Pilula key={s.nome} ativa={setor === s.nome} aoClicar={() => trocar(() => { setSetor(s.nome); setCategoria(null); })}>{`${s.nome} (${s.n})`}</Pilula>
+            <Pilula key={s.nome} ativa={setor === s.nome} aoClicar={() => trocar({ setor: s.nome, categoria: null })}>{`${s.nome} (${s.n})`}</Pilula>
           ))}
         </div>
         <div className="cat-pilulas cat-categorias" role="group" aria-label="Categorias">
-          <Pilula ativa={categoria === null} aoClicar={() => trocar(() => setCategoria(null))}>Todos</Pilula>
+          <Pilula ativa={categoria === null} aoClicar={() => trocar({ categoria: null })}>Todos</Pilula>
           {categorias.map((c) => (
-            <Pilula key={c.nome} ativa={categoria === c.nome} aoClicar={() => trocar(() => setCategoria(c.nome))}>{`${c.nome} (${c.n})`}</Pilula>
+            <Pilula key={c.nome} ativa={categoria === c.nome} aoClicar={() => trocar({ categoria: c.nome })}>{`${c.nome} (${c.n})`}</Pilula>
           ))}
         </div>
 

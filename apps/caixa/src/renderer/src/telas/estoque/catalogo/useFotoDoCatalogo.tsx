@@ -24,17 +24,19 @@ export function pedirFoto(codigo: string): Promise<string | null> {
   return p;
 }
 
-/** A foto do catálogo (data URL) ou null (sem foto, ainda carregando ou fora do ar). `quando` false nem pede. */
-export function useFotoDoCatalogo(codigo: string, quando: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(() => (quando ? prontas.get(codigo) ?? null : null));
+/**
+ * A foto do catálogo (data URL) ou null (sem foto, ainda carregando ou fora do ar). `quando` false nem pede.
+ * Uma foto já guardada sai direto do cache, na própria renderização (`guardada`: o produto tem foto), para a inicial não piscar.
+ */
+export function useFotoDoCatalogo(codigo: string, quando: boolean, guardada = quando): string | null {
+  const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
     if (!quando) { setUrl(null); return; }
-    setUrl(prontas.get(codigo) ?? null);
     void pedirFoto(codigo).then((u) => { if (vivo) setUrl(u); });
     return () => { vivo = false; };
   }, [codigo, quando]);
-  return url;
+  return url ?? (guardada ? prontas.get(codigo) ?? null : null);
 }
 
 /** Vira true na primeira vez que o elemento aparece na tela e fica true. Sem IntersectionObserver, é true de saída. */
@@ -56,7 +58,7 @@ export function useApareceu(ref: RefObject<Element | null>): boolean {
 export function QuadroFotoDoCatalogo({ codigo, nome, temFoto, classe = 'cat-foto' }: { codigo: string; nome: string; temFoto: boolean; classe?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const apareceu = useApareceu(ref);
-  const url = useFotoDoCatalogo(codigo, temFoto && apareceu);
+  const url = useFotoDoCatalogo(codigo, temFoto && apareceu, temFoto);
   return (
     <div ref={ref} className="cat-quadro">
       {url ? <img className={classe} src={url} alt="" /> : <span className={classe} aria-hidden="true">{nome.trim().charAt(0).toUpperCase()}</span>}

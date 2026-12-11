@@ -184,10 +184,10 @@ describe('página Do catálogo Origem', () => {
     });
     const api = fakeApi({ catalogo: vi.fn(async () => ({ produtos: [bombom, guarana], naLoja: [] })) });
     pagina();
-    await screen.findByText('Bombom Sonho de Valsa');
+    await screen.findByText('Bombom Sonho de Valsa', {}, { timeout: 10_000 });
     expect(api.fotoDoCatalogo).not.toHaveBeenCalled();
     visiveis.forEach((v) => v());
-    await waitFor(() => expect(api.fotoDoCatalogo).toHaveBeenCalledWith(bombom.codigo));
+    await waitFor(() => expect(api.fotoDoCatalogo).toHaveBeenCalledWith(bombom.codigo), { timeout: 10_000 }); // folga para a suíte inteira em paralelo
     // o Guaraná não tem foto no catálogo: nem pede, e aparece a inicial
     expect(api.fotoDoCatalogo).not.toHaveBeenCalledWith(guarana.codigo);
     expect(screen.getByText('G', { selector: '.cat-foto' })).toBeTruthy();
@@ -202,6 +202,21 @@ describe('página Do catálogo Origem', () => {
     expect(api.fotoDoCatalogo).toHaveBeenCalledTimes(301); // a última ainda está no cache
     await pedirFoto('c0');
     expect(api.fotoDoCatalogo.mock.calls.filter(([c]) => c === 'c0')).toHaveLength(2); // a primeira saiu e foi pedida de novo
+  });
+
+  it('com IntersectionObserver (como no Electron), a foto guardada já sai na primeira renderização, antes de o cartão aparecer', async () => {
+    vi.stubGlobal('IntersectionObserver', class {
+      observe() { /* nunca dispara: o cartão ainda não "apareceu" */ }
+      unobserve() { /* nada */ }
+      disconnect() { /* nada */ }
+    });
+    const api = fakeApi({ catalogo: vi.fn(async () => ({ produtos: [bombom], naLoja: [] })) });
+    await pedirFoto(bombom.codigo);
+    const { container } = pagina();
+    await screen.findByText('Bombom Sonho de Valsa');
+    expect(container.querySelector('img.cat-foto')).toBeTruthy();
+    expect(container.querySelector('span.cat-foto')).toBeNull();
+    expect(api.fotoDoCatalogo).toHaveBeenCalledTimes(1);
   });
 
   it('uma foto já guardada aparece na hora, sem passar pela inicial', async () => {
@@ -403,5 +418,27 @@ describe('Estoque: Do catálogo Origem', () => {
     expect((screen.getByPlaceholderText('Nome, marca ou código de barras') as HTMLInputElement).value).toBe('amstel');
     expect(screen.getByRole('button', { name: /^Bebidas \(/ }).getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelectorAll('.cat-cartao').length).toBe(1);
+  });
+
+  it('a busca e as pílulas continuam ao voltar de "Ver"', async () => {
+    fakeApi({
+      catalogo: vi.fn(async () => ({ produtos: [amstel, guarana], naLoja: [amstel.codigo] })),
+      listarProdutos: vi.fn(async () => [produtoDaLoja({ id: 'p-amstel', codigo: amstel.codigo })]),
+      listarInsumos: vi.fn(async () => []),
+      saldos: vi.fn(async () => []),
+      custosBase: vi.fn(async () => ({})),
+    });
+    const user = userEvent.setup();
+    render(comTopo(<Estoque restaurando={false} />));
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' }));
+    await user.click(botao('Do catálogo Origem'));
+    await user.click(await screen.findByRole('button', { name: /^Bebidas \(/ }));
+    await user.type(screen.getByPlaceholderText('Nome, marca ou código de barras'), 'amstel');
+    await user.click(botao('Ver'));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Produto'));
+    await user.click(screen.getAllByRole('button', { name: 'Voltar' })[0]!); // o "‹" do topo (a ficha tem o seu)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Do catálogo Origem');
+    expect((screen.getByPlaceholderText('Nome, marca ou código de barras') as HTMLInputElement).value).toBe('amstel');
+    expect(screen.getByRole('button', { name: /^Bebidas \(/ }).getAttribute('aria-pressed')).toBe('true');
   });
 });
