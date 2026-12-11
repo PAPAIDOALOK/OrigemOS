@@ -21,6 +21,13 @@ const insumosDaFicha = (p: Produto): string[] => [
   ...p.ficha.grupos.flatMap((g) => g.opcoes.flatMap((o) => o.componentes.map((c) => c.insumoId))),
 ];
 
+/**
+ * O código já gravado é o mesmo que o novo? Igual, ou o mesmo GTIN quando o gravado também é código de barras válido
+ * (um código interno como "00" ou de 7 dígitos não pega um EAN-8 que começa com 0).
+ */
+const mesmoCodigo = (gravado: string, novo: string): boolean =>
+  gravado === novo || (eanValido(gravado) && mesmoGtin(gravado, novo));
+
 /** Os códigos que a loja já tem: o de produto ATIVO e os de embalagem de um insumo usado na ficha de produto ATIVO. */
 export function codigosNaLoja(db: SqlDriver, lojaId: string, codigosEan: { codigo: string; insumoId: string | null }[]): string[] {
   const ativos = repo.listarProdutos(db, lojaId).filter((p) => p.ativo);
@@ -47,9 +54,9 @@ export function cadastrarDoCatalogo(db: SqlDriver, lojaId: string, c: CadastroDo
     const daLoja = listarCodigosEan(db, lojaId);
     for (const codigo of new Set([...(produto.codigo ? [produto.codigo] : []), ...ligados])) {
       if (!eanValido(codigo)) throw new ErroComando(MSG_CODIGO_INVALIDO);
-      const insumosDoCodigo = daLoja.filter((x) => x.insumoId !== null && mesmoGtin(x.codigo, codigo)).map((x) => x.insumoId as string);
+      const insumosDoCodigo = daLoja.filter((x) => x.insumoId !== null && mesmoCodigo(x.codigo, codigo)).map((x) => x.insumoId as string);
       const dono = produtos.find((p) => p.id !== produto.id && p.ativo
-        && ((p.codigo !== null && mesmoGtin(p.codigo, codigo)) || insumosDaFicha(p).some((i) => insumosDoCodigo.includes(i))));
+        && ((p.codigo !== null && mesmoCodigo(p.codigo, codigo)) || insumosDaFicha(p).some((i) => insumosDoCodigo.includes(i))));
       if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
       const outroInsumo = insumosDoCodigo.find((i) => i !== insumo.id);
       if (outroInsumo !== undefined) {

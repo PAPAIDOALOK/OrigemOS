@@ -1124,4 +1124,12 @@ describe('produtoDoCodigo: UPC-A com e sem o 0 na frente', () => {
     expect(produtoDoCodigo([monster13], '070847022306')).toBeNull();
     expect(produtoDoCodigo([{ ...monster13, ativo: false }], '070847022305')).toBeNull();
   });
+
+  it('código interno que não é código de barras válido só vale exato', () => {
+    // "00000000" é um EAN-8 válido, mas o "00" interno não é código de barras
+    expect(produtoDoCodigo([produto('i2', 'Interno', 100, { codigo: '00' })], '00000000')).toBeNull();
+    // EAN-8 que começa com 0 não pega o código interno de 7 dígitos
+    expect(produtoDoCodigo([produto('i7', 'Interno 7', 100, { codigo: '1234565' })], '01234565')).toBeNull();
+    expect(produtoDoCodigo([produto('i7', 'Interno 7', 100, { codigo: '1234565' })], '1234565')?.id).toBe('i7');
+  });
 });

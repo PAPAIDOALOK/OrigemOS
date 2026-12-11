@@ -8,7 +8,7 @@ export type ModoVenda = 'bipe' | 'catalogo';
 
 /**
  * O produto ativo cujo código é exatamente o texto (bipado ou digitado). Sem o exato, um código de barras válido
- * acha o mesmo GTIN: o leitor manda o UPC-A com 12 dígitos e o produto pode ter sido gravado com 0 na frente (ou o contrário).
+ * acha o produto de código de barras válido com o mesmo GTIN: o leitor manda o UPC-A com 12 dígitos e o produto pode ter sido gravado com 0 na frente (ou o contrário).
  */
 export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Produto | null {
   const codigo = texto.trim();
@@ -17,7 +17,8 @@ export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Pro
   const exato = ativos.find((p) => p.codigo!.trim() === codigo);
   if (exato) return exato;
   if (!eanValido(codigo)) return null;
-  return ativos.find((p) => mesmoGtin(p.codigo!, codigo)) ?? null;
+  // o código do produto também precisa ser código de barras válido: um código interno ("00", 7 dígitos) só vale exato
+  return ativos.find((p) => eanValido(p.codigo!) && mesmoGtin(p.codigo!, codigo)) ?? null;
 }
 
 /**

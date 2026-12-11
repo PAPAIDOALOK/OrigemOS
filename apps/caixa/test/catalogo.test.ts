@@ -196,6 +196,19 @@ describe('catálogo pela ponte', () => {
     expect(contagens()).toEqual(antes);
   });
 
+  it('código interno que não é código de barras válido não conta como o mesmo GTIN ("00" e "00000000"; 7 dígitos e EAN-8 com 0)', async () => {
+    repo.salvarProduto(db, produto('interno-2', '00', { nome: 'Interno 2' }));
+    repo.salvarProduto(db, produto('interno-7', '1234565', { nome: 'Interno 7' }));
+    repo.salvarInsumo(db, insumo('i-int', 'Insumo interno'));
+    salvarCodigo(db, { id: 'c-int', lojaId: 'origem', tipo: 'ean', codigo: '1234565', insumoId: 'i-int', embalagem: null, atualizadoEm: T });
+    await api.cadastrarDoCatalogo(cadastro({ produto: produto('novo', '00000000'), codigos: [{ codigo: '00000000', embalagem: null }], entrada: null }), null);
+    await api.cadastrarDoCatalogo(cadastro({
+      produto: produto('novo7', '01234565'), insumo: insumo('i-novo7', 'Novo 7'), codigos: [{ codigo: '01234565', embalagem: null }], entrada: null,
+    }), null);
+    expect(repo.buscarProduto(db, 'origem', 'novo')?.codigo).toBe('00000000');
+    expect(repo.buscarProduto(db, 'origem', 'novo7')?.codigo).toBe('01234565');
+  });
+
   it('o mesmo UPC-A com 12 e com 13 dígitos, na unidade e no pacote, conta como repetido', async () => {
     const antes = contagens();
     const c = cadastro({
