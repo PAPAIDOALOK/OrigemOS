@@ -1,0 +1,1866 @@
+[
+  {
+    "codigo": "7896045505319",
+    "nome": "Amstel",
+    "marca": "amstel",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896045506316",
+    "nome": "Amstel 269 ml - Caixa com 12",
+    "marca": "amstel",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7896045507054",
+    "nome": "Amstel 355ml",
+    "marca": "Amstel",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7896045504541",
+    "nome": "Amstel 600ml",
+    "marca": "Amstel",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7896045506415",
+    "nome": "Amstel Lager Ultra",
+    "marca": "Amstel",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896045506439",
+    "nome": "Amstel Long Ultra",
+    "marca": "Amstel",
+    "volume": "275 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045507788",
+    "nome": "Amstel Ultra",
+    "marca": "Amstel",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045507610",
+    "nome": "Amstel Ultra Lata 350ml",
+    "marca": "Amstel",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991009164",
+    "nome": "Antarctica",
+    "marca": "AMBEV",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991010061",
+    "nome": "Antarctica 269",
+    "marca": "antactica",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149000005",
+    "nome": "Antarctica Original",
+    "marca": "Original",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": 24
+  },
+  {
+    "codigo": "7891991009584",
+    "nome": "Antarctica Original Profissa 300ml",
+    "marca": "Original",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "78905276",
+    "nome": "Antarctica Pilsen",
+    "marca": "Antarctica",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": 24
+  },
+  {
+    "codigo": "7891991009737",
+    "nome": "Antarctica Pilsen 1L",
+    "marca": "",
+    "volume": "1 L",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991000178",
+    "nome": "Antarctica Profissa 300ml",
+    "marca": "AMBEV",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": 23
+  },
+  {
+    "codigo": "7898230716616",
+    "nome": "Baden Baden Cristal 350ml",
+    "marca": "BADEN BADEN",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898230716784",
+    "nome": "Baden Baden Golden 350ml",
+    "marca": "BADEN BADEN",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898230716654",
+    "nome": "Baden Baden Ipa 350ml",
+    "marca": "BADEN BADEN",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898230716630",
+    "nome": "Baden Baden Witbier 350ml",
+    "marca": "BADEN BADEN",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898942055683",
+    "nome": "Bella Roma Chopp de Vinho",
+    "marca": "Bella Roma",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149104932",
+    "nome": "Brahma 0,0% Zero Álcool",
+    "marca": "Brahma",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149103041",
+    "nome": "Brahma 1L",
+    "marca": "Brahma",
+    "volume": "1 L",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149103270",
+    "nome": "Brahma 269 ml",
+    "marca": "Brahma",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7891149010103",
+    "nome": "Brahma 300ml",
+    "marca": "AMBEV",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": 23
+  },
+  {
+    "codigo": "7891149011001",
+    "nome": "Brahma 473ml",
+    "marca": "AMBEV",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149103010",
+    "nome": "Brahma Chopp",
+    "marca": "",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7891149010509",
+    "nome": "Brahma Chopp 350ml",
+    "marca": "Brahma",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149010400",
+    "nome": "Brahma Chopp 600ml",
+    "marca": "Brahma",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991295277",
+    "nome": "Brahma Duplo Malte",
+    "marca": "",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7891991294942",
+    "nome": "Brahma Duplo Malte 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149100019",
+    "nome": "Brahma Lata 350ml",
+    "marca": "",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149101528",
+    "nome": "Brahma Malzbier 350ml",
+    "marca": "Brahma",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149104956",
+    "nome": "Brahma Zero Alcool Ln 355 ml",
+    "marca": "",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991011877",
+    "nome": "Bud 269ml",
+    "marca": "AMBEV",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7891991307802",
+    "nome": "Budweiser",
+    "marca": "Budweiser",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991012096",
+    "nome": "Budweiser 269ml 8un",
+    "marca": "",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991014762",
+    "nome": "Budweiser 330ml",
+    "marca": "Budweiser",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991304986",
+    "nome": "Budweiser King Of Beers",
+    "marca": "Budweiser",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": 24
+  },
+  {
+    "codigo": "7891991307437",
+    "nome": "Budweiser Lata 269 Un",
+    "marca": "Budweiser",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991014779",
+    "nome": "Budweiser Long Neck Descartável 330ml",
+    "marca": "Budweiser",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991010481",
+    "nome": "Budweiser World Cup 2026",
+    "marca": "Budweiser",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991298421",
+    "nome": "Budweiser Zero",
+    "marca": "Budweiser",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991298407",
+    "nome": "Budweiser Zero 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891149210503",
+    "nome": "Caracu 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898367983813",
+    "nome": "Cerv Eisenbahn Ipa Long 355ml",
+    "marca": "Eisenbahn",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898738660107",
+    "nome": "Cerv Imperio Lager Gfa 330ml",
+    "marca": "",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898738660053",
+    "nome": "Cerv Imperio Lager Gfa 355ml",
+    "marca": "Império",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898915949209",
+    "nome": "Cerv Imperio Pilsen Lt 350ml C/15 Un",
+    "marca": "Império",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7897395099367",
+    "nome": "Cerv Petra Pm Grf Ret 600ml",
+    "marca": "Petra Puro Malte",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991308281",
+    "nome": "Cerv Skol Zero Lata 350ml",
+    "marca": "Skol",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896045506934",
+    "nome": "Cerveja Amstel Lager Lata 350ml",
+    "marca": "Amstel",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991000796",
+    "nome": "Cerveja Antarctica Pilsen Lata 350ml",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896657764128",
+    "nome": "Cerveja Ecobier Chopp Lata 473ml",
+    "marca": "",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898367980041",
+    "nome": "Cerveja Eisenbahn Weizenbier Long Neck",
+    "marca": "Eisenbahn",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991307833",
+    "nome": "Cerveja Flying Fish Long Neck 330ml",
+    "marca": "",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7896045507696",
+    "nome": "Cerveja Heineken Ultimate Long Neck 330ml",
+    "marca": "Heineken",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045506910",
+    "nome": "Cerveja Heineken Zero Lata 350ml",
+    "marca": "Heineken",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898915949216",
+    "nome": "Cerveja Imperio",
+    "marca": "imperio",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7898915949162",
+    "nome": "Cerveja Imperio Long Neck 210 ml",
+    "marca": "Cerveja",
+    "volume": "210 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898915949957",
+    "nome": "Cerveja Império Ultra Long Neck 275ml",
+    "marca": "Império",
+    "volume": "275 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896045512317",
+    "nome": "Cerveja Kaiser Pilsen Lata 350ml",
+    "marca": "",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991307048",
+    "nome": "Cerveja Original 269 ml",
+    "marca": "Original",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149107490",
+    "nome": "Cerveja Patagonia Amber Lager Long Neck 355ml",
+    "marca": "PATAGONIA",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149107476",
+    "nome": "Cerveja Patagonia Bohemian Pilsener Long",
+    "marca": "PATAGONIA",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991300957",
+    "nome": "Cerveja Patagonia Ipa Long Neck 355ml",
+    "marca": "PATAGONIA",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149107513",
+    "nome": "Cerveja Patagonia Weisse Long Neck 355ml",
+    "marca": "PATAGONIA",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149103102",
+    "nome": "Cerveja Skol",
+    "marca": "Skol",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 15
+  },
+  {
+    "codigo": "7896045507368",
+    "nome": "Cerveja Sol Premium 0.0% Long Neck 330ml",
+    "marca": "SOL",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "78934115",
+    "nome": "Cerveja Sol Premium Long Neck 330ml",
+    "marca": "BALY",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991297424",
+    "nome": "Cerveja Spaten Lata Sleek 350ml",
+    "marca": "Spaten",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896741650429",
+    "nome": "Chopp de Vinho",
+    "marca": "",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898605254132",
+    "nome": "Colorado Appia 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7898605253272",
+    "nome": "Colorado Lager 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991304184",
+    "nome": "Corona Cero",
+    "marca": "Corona",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891149108718",
+    "nome": "Corona Extra",
+    "marca": "Corona",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991306577",
+    "nome": "Corona Extra 600ml",
+    "marca": "Corona",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991306324",
+    "nome": "Corona Lata",
+    "marca": "Corona",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991295055",
+    "nome": "Corona Lata 350ml",
+    "marca": "Corona",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991307505",
+    "nome": "Corona Zero Lata 350ml",
+    "marca": "Corona",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891149108749",
+    "nome": "Coronita 210ml",
+    "marca": "Corona",
+    "volume": "210 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7897395060107",
+    "nome": "Crystal Pilsen 350ml",
+    "marca": "Crystal",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898367984285",
+    "nome": "Eisenbahn 269ml",
+    "marca": "Eisenbahn",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898367983790",
+    "nome": "Eisenbahn Pilsen 350ml",
+    "marca": "Eisenbahn",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898367980010",
+    "nome": "Eisenbahn Pilsen Ln",
+    "marca": "Eisenbahn",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891149109043",
+    "nome": "Fardo Skol Lata 269 ml C/15",
+    "marca": "Skol",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "78936683",
+    "nome": "Heinek. Long 330ml",
+    "marca": "Heineken",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045506590",
+    "nome": "Heineken",
+    "marca": "Heineken",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7896045506859",
+    "nome": "Heineken 0.0",
+    "marca": "Heineken",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7896045506873",
+    "nome": "Heineken Cerveja Puro Malte",
+    "marca": "Heineken",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "78905498",
+    "nome": "Heineken Lager Beer",
+    "marca": "Heineken",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": 24
+  },
+  {
+    "codigo": "7896045506248",
+    "nome": "Heineken Lager Puro Malte",
+    "marca": "Heineken",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7896045506880",
+    "nome": "Heineken Lata 350 ml",
+    "marca": "",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7896045506040",
+    "nome": "Heineken Long Neck",
+    "marca": "Heineken",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045505371",
+    "nome": "Heineken Long Neck 330ml",
+    "marca": "Heineken",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "78935495",
+    "nome": "Heineken Long Neck Und",
+    "marca": "HEINEKEN",
+    "volume": "250 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896045507726",
+    "nome": "Heineken Ultimate 350ml",
+    "marca": "Heineken",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7898738660091",
+    "nome": "Imperio Gold",
+    "marca": "Império",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898738660244",
+    "nome": "Imperio Ultra 210ml",
+    "marca": "Halls",
+    "volume": "210 ml",
+    "categoria": "Cervejas",
+    "pacote": 18
+  },
+  {
+    "codigo": "7898915949940",
+    "nome": "Imperio Ultra 269 ml Lata",
+    "marca": "Corona",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898738661180",
+    "nome": "Imperio Ultra Lata 350ml",
+    "marca": "Império",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7897395040307",
+    "nome": "Itaipava 269 ml",
+    "marca": "Itaipava",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7897395040741",
+    "nome": "Itaipava 300 ml",
+    "marca": "Itaipava",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7897395020217",
+    "nome": "Itaipava 473ml",
+    "marca": "Itaipava",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7897395000943",
+    "nome": "Itaipava Malzbier Long Neck",
+    "marca": "Itaipava",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7897395040222",
+    "nome": "Itaipava Pilsen",
+    "marca": "",
+    "volume": "1 L",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7897395020101",
+    "nome": "Itaipava Pilsen 350ml",
+    "marca": "Itaipava",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991302029",
+    "nome": "Michelob Lata 350ml",
+    "marca": "Michelob",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991302647",
+    "nome": "Michelob Ultra",
+    "marca": "Michelob",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991299619",
+    "nome": "Michelob Ultra Long",
+    "marca": "Michelob",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991295086",
+    "nome": "Original",
+    "marca": "original",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991015493",
+    "nome": "Original 350ml",
+    "marca": "Original",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "78905351",
+    "nome": "Original 600ml",
+    "marca": "Antartica",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7897395099329",
+    "nome": "Petra Premium 350ml",
+    "marca": "Petra Puro Malte",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7897395099299",
+    "nome": "Petra Puro Malte",
+    "marca": "",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898377663071",
+    "nome": "Petra Ultra S Gluten Ln 275ml",
+    "marca": "Petra",
+    "volume": "275 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7898694491562",
+    "nome": "Praya Raya Lager Premium sem Glúten",
+    "marca": "Praya",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891149201006",
+    "nome": "Skol 473ml",
+    "marca": "Skol",
+    "volume": "473 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149200405",
+    "nome": "Skol 600ml",
+    "marca": "Skol",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991308410",
+    "nome": "Skol Lata sem Alcool 269ml",
+    "marca": "Skol",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891149102853",
+    "nome": "Skol Litrão",
+    "marca": "",
+    "volume": "1 L",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149200504",
+    "nome": "Skol Pilsen",
+    "marca": "Skol",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149103300",
+    "nome": "Skol Profissa 300ml",
+    "marca": "Skol",
+    "volume": "300 ml",
+    "categoria": "Cervejas",
+    "pacote": 23
+  },
+  {
+    "codigo": "7891991308243",
+    "nome": "Skol sem Alcool Ln 330ml",
+    "marca": "Skol",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991308274",
+    "nome": "Skol Zero Álcool",
+    "marca": "Skol",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991297547",
+    "nome": "Spaten 600ml",
+    "marca": "Spaten",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": 24
+  },
+  {
+    "codigo": "7891991297479",
+    "nome": "Spaten Long Neck 355ml",
+    "marca": "Spaten",
+    "volume": "355 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991303347",
+    "nome": "Spaten Munich Puro Malte",
+    "marca": "Spaten",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991015462",
+    "nome": "Stella Artois",
+    "marca": "Stella Artois",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891149103065",
+    "nome": "Stella Artois 269ml",
+    "marca": "Stella Artois",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991016223",
+    "nome": "Stella Artois 350ml",
+    "marca": "AMBEV",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991295109",
+    "nome": "Stella Artois 600ml",
+    "marca": "Stella Artois",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991307390",
+    "nome": "Stella Artois Pure Gold",
+    "marca": "Stella Artois",
+    "volume": "600 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991306461",
+    "nome": "Stella Artois Pure Gold Lata 269ml",
+    "marca": "Stella Artois",
+    "volume": "269 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "7891991304870",
+    "nome": "Stella Artois Pure Gold sem Glúen",
+    "marca": "Stella Artois",
+    "volume": "330 ml",
+    "categoria": "Cervejas",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991306485",
+    "nome": "Stella Pure Gold 350ml",
+    "marca": "Stella Artois",
+    "volume": "350 ml",
+    "categoria": "Cervejas",
+    "pacote": 8
+  },
+  {
+    "codigo": "78939929",
+    "nome": "Black Cravo",
+    "marca": "DJARUM",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78939912",
+    "nome": "Black Menta",
+    "marca": "DJARUM",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": 20
+  },
+  {
+    "codigo": "78947795",
+    "nome": "Camel Berry",
+    "marca": "Camel",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78938922",
+    "nome": "Camel Blue",
+    "marca": "Camel",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78948044",
+    "nome": "Camel Double Mint Red",
+    "marca": "Camel",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78938939",
+    "nome": "Camel Yellow",
+    "marca": "Camel",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78937680",
+    "nome": "Chesterfield Azul",
+    "marca": "Original",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78939424",
+    "nome": "Chesterfield Original Label",
+    "marca": "Original",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78942660",
+    "nome": "Chesterfield Remix Beats",
+    "marca": "Beats",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78947214",
+    "nome": "Chesterfield Tb Azul",
+    "marca": "",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78900134",
+    "nome": "Cig Marlboro Gold Box",
+    "marca": "MARLBORO",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "78948136",
+    "nome": "Cigarro Camel Menthol",
+    "marca": "Camel",
+    "volume": "",
+    "categoria": "Cigarros",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991298513",
+    "nome": "Agua Tonica Antarctica 1L",
+    "marca": "Antarctica",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991000888",
+    "nome": "Agua Tonica Diet Antarctica Lata 350 ml",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7894900300017",
+    "nome": "Agua Tônica Schweppes 350 ml",
+    "marca": "Schweppes",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991001359",
+    "nome": "Antarctica Soda Limonada",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991001380",
+    "nome": "Antarctica Soda Limonada Zero Açúcar",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900701715",
+    "nome": "Coca - Cola Zero",
+    "marca": "Coca cola",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900011753",
+    "nome": "Coca Cola 1,5L",
+    "marca": "Coca cola",
+    "volume": "1,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900027044",
+    "nome": "Coca Cola 1L",
+    "marca": "Coca cola",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900011715",
+    "nome": "Coca Cola 1L Descartavel",
+    "marca": "Coca Cola",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900027020",
+    "nome": "Coca Cola 2,5L",
+    "marca": "",
+    "volume": "2,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": 4
+  },
+  {
+    "codigo": "7894900010398",
+    "nome": "Coca Cola 220 ml",
+    "marca": "Coca cola",
+    "volume": "220 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "78912908",
+    "nome": "Coca Cola 250ml",
+    "marca": "Coca cola",
+    "volume": "250 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900027013",
+    "nome": "Coca Cola 2L",
+    "marca": "Coca cola",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900025019",
+    "nome": "Coca Cola Café 220ml",
+    "marca": "Coca cola",
+    "volume": "220 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "78908901",
+    "nome": "Coca Cola Pet",
+    "marca": "Coca cola",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "78933873",
+    "nome": "Coca Cola Zero 200ml",
+    "marca": "Coca Cola",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900700398",
+    "nome": "Coca Cola Zero 220 ml",
+    "marca": "Coca cola",
+    "volume": "220 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900701517",
+    "nome": "Coca Cola Zero 2L",
+    "marca": "Coca cola",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900029628",
+    "nome": "Coca Cola Zzz Lata Preta 350 ml",
+    "marca": "Coca cola",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900705034",
+    "nome": "Coca-Cola Ks Zero Açucar",
+    "marca": "Coca Cola",
+    "volume": "290 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 24
+  },
+  {
+    "codigo": "7894900010015",
+    "nome": "Coca-Cola Lata",
+    "marca": "Coca cola",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7894900014211",
+    "nome": "Coca-Cola Sabor Original Retornável",
+    "marca": "Coca cola",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 9
+  },
+  {
+    "codigo": "7894900015119",
+    "nome": "Coca-Cola Vidro Ret",
+    "marca": "coca cola",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7894900700015",
+    "nome": "Coca-Cola Zero Lata",
+    "marca": "Coca cola",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7896025992009",
+    "nome": "Convenção Guaraná",
+    "marca": "Convenção",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900097023",
+    "nome": "Fanta Carmesim 350 ml",
+    "marca": "Fanta",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900093056",
+    "nome": "Fanta Guarana 2L",
+    "marca": "Fanta",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900093001",
+    "nome": "Fanta Guarana 350 ml",
+    "marca": "",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900030396",
+    "nome": "Fanta Lar Lt 220ml",
+    "marca": "",
+    "volume": "220 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900054217",
+    "nome": "Fanta Laranja 2 L Retornavel",
+    "marca": "Fanta",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900031607",
+    "nome": "Fanta Laranja 600ml",
+    "marca": "Fanta",
+    "volume": "600 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900034219",
+    "nome": "Fanta Laranja Retornavel",
+    "marca": "Fanta",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900150018",
+    "nome": "Fanta Laranja Zero Lata 350ml",
+    "marca": "Fanta",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900091007",
+    "nome": "Fanta Maracuja 350ml",
+    "marca": "Fanta",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900051513",
+    "nome": "Fanta Uva 2L",
+    "marca": "Fanta",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900050011",
+    "nome": "Fanta Uva Lata 350ml",
+    "marca": "Fanta",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7896052607044",
+    "nome": "Fys Guaraná da Amazônia",
+    "marca": "HEINEKEN",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7896052607167",
+    "nome": "Fys Limão Siciliano",
+    "marca": "FYS",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991014908",
+    "nome": "Guaraná Antarctica",
+    "marca": "Antarctica",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991008761",
+    "nome": "Guaraná Antarctica 1,5L",
+    "marca": "",
+    "volume": "1,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991002561",
+    "nome": "Guaraná Antarctica 1L Descartavel",
+    "marca": "Antarctica",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991008655",
+    "nome": "Guarana Antarctica 2,5L",
+    "marca": "",
+    "volume": "2,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991001342",
+    "nome": "Guaraná Antarctica 2L",
+    "marca": "Antarctica",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991002646",
+    "nome": "Guaraná Antarctica 600ml",
+    "marca": "Antarctica",
+    "volume": "600 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991020411",
+    "nome": "Guaraná Antarctica Lata 350ml",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991000727",
+    "nome": "Guaraná Antarctica Zero",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7894900941517",
+    "nome": "Guaraná Jesus 2L",
+    "marca": "Coca cola",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7897184000017",
+    "nome": "Guaraná Mineiro 2L",
+    "marca": "Mineiro",
+    "volume": "2.000 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991001373",
+    "nome": "Guarana Zero",
+    "marca": "Antartica",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7891991002684",
+    "nome": "Guarana Zero 600ml",
+    "marca": "Antarctica",
+    "volume": "600 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840823986",
+    "nome": "H2o Lata",
+    "marca": "H2OH",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7892840812416",
+    "nome": "H2o Limão 1,5L",
+    "marca": "AMBEV",
+    "volume": "1,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840812423",
+    "nome": "H2o Limão 500ml",
+    "marca": "H2o",
+    "volume": "500 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840812874",
+    "nome": "H2o Limoneto 1,5L",
+    "marca": "H2o",
+    "volume": "1,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840812850",
+    "nome": "H2o Limoneto 500ml",
+    "marca": "H2o",
+    "volume": "500 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7898377662487",
+    "nome": "It Laranja 2L",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7898377662425",
+    "nome": "Iti Guarana 2L",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7898377662449",
+    "nome": "Iti Limao 2L",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7898996349400",
+    "nome": "Itubaina",
+    "marca": "",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7896052603497",
+    "nome": "Itubaina 355ml Long - Promoção 2 Por 5 Reais",
+    "marca": "Itubaina",
+    "volume": "355 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7896052604975",
+    "nome": "Itubaina Lata 350ml",
+    "marca": "Itubaina",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840800567",
+    "nome": "Pepsi",
+    "marca": "Pepsi",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840800000",
+    "nome": "Pepsi 2L",
+    "marca": "Pepsi",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840800079",
+    "nome": "Pepsi 350ml",
+    "marca": "Pepsi",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840819323",
+    "nome": "Pepsi Blac 200ml",
+    "marca": "Pepsi",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840813444",
+    "nome": "Pepsi Black 2L",
+    "marca": "Pepsi",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7892840813505",
+    "nome": "Pepsi Black 350ml",
+    "marca": "Pepsi",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840800406",
+    "nome": "Pepsi Cola 1L",
+    "marca": "PEPSI",
+    "volume": "1 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840800604",
+    "nome": "Pepsi Cola 3L",
+    "marca": "",
+    "volume": "3 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7892840802714",
+    "nome": "Pepsi Twist 2L",
+    "marca": "Pepsi",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7896052607129",
+    "nome": "Refr Fys Laranja 0,350L",
+    "marca": "FYS",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900180541",
+    "nome": "Schweppes 1,5L",
+    "marca": "Coca-cola",
+    "volume": "1,5 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900180503",
+    "nome": "Schweppes Citrus 350ml",
+    "marca": "Schweppes",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900320015",
+    "nome": "Schweppes Citrus Lata 350ml",
+    "marca": "Schweppes",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991000833",
+    "nome": "Soda Limonada",
+    "marca": "",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891991020725",
+    "nome": "Soda Limonada Lata 350ml",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900681000",
+    "nome": "Sprite",
+    "marca": "Sprite",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "78939745",
+    "nome": "Sprite 200ml",
+    "marca": "Sprite",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900681246",
+    "nome": "Sprite 600ml",
+    "marca": "Sprite",
+    "volume": "600 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900680508",
+    "nome": "Sprite Fresh Lemon 510ml",
+    "marca": "REFRESCO BANEIRANTE",
+    "volume": "510 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900681017",
+    "nome": "Sprite Lata 350ml",
+    "marca": "Original",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 6
+  },
+  {
+    "codigo": "7894900061512",
+    "nome": "Sprite Zero 2L",
+    "marca": "Sprite",
+    "volume": "2 L",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7894900060010",
+    "nome": "Sprite Zero 350ml",
+    "marca": "Sprite",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991298674",
+    "nome": "Sukita Uva",
+    "marca": "Sukita",
+    "volume": "200 ml",
+    "categoria": "Refrigerantes",
+    "pacote": 12
+  },
+  {
+    "codigo": "7891149102785",
+    "nome": "Sukita Uva Lata 350ml",
+    "marca": "Sukita",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  },
+  {
+    "codigo": "7891991000840",
+    "nome": "Tônica Antarctica",
+    "marca": "Antarctica",
+    "volume": "350 ml",
+    "categoria": "Refrigerantes",
+    "pacote": null
+  }
+]
