@@ -31,3 +31,4 @@ export * from './minhaLoja/cardapio';
 export * from './minhaLoja/desempenho';
 export * from './tema';
 export { juntarParcial, type Parcial } from './juntar';
+export * from './catalogo';
