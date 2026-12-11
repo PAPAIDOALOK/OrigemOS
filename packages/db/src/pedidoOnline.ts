@@ -1,5 +1,5 @@
 import {
-  CLIENTE_ONLINE, derivarPedidos, diaDaLoja, ErroComando, estadoComanda, MSG_PEDIDO_ONLINE_INVALIDO, validarPedidoOnline,
+  CLIENTE_ONLINE, derivarPedidos, ID_PRODUTO_TAXA_ENTREGA, diaDaLoja, ErroComando, estadoComanda, MSG_PEDIDO_ONLINE_INVALIDO, validarPedidoOnline,
   type Autor, type Contexto, type DadosOnline, type EstadoComanda, type Evento, type ItemLancadoEntrada, type PedidoOnlineNuvem, type Produto,
   type StatusPedido, type TipoOnline,
 } from '@origem/core';
@@ -11,7 +11,7 @@ import { repo } from './repo';
 
 export const MSG_LOJA_FECHOU = 'A loja fechou antes de aceitar o pedido';
 /** O item da taxa de entrega: um produto fixo da loja, inativo (fora de todo cardápio), sem ficha e fora da cozinha. */
-export const ID_PRODUTO_TAXA_ENTREGA = 'taxa-entrega';
+export { ID_PRODUTO_TAXA_ENTREGA };
 export const NOME_TAXA_ENTREGA = 'Taxa de entrega';
 
 export type ResultadoPuxado =
@@ -36,7 +36,10 @@ function noCardapioOnline(db: SqlDriver, lojaId: string, produto: Produto, visib
  */
 function garantirProdutoDaTaxa(db: SqlDriver, lojaId: string, taxaCentavos: number, agora: string): Produto {
   const atual = repo.buscarProduto(db, lojaId, ID_PRODUTO_TAXA_ENTREGA);
-  if (atual && atual.precoCentavos === taxaCentavos) return atual;
+  // os campos fixos valem sempre (alguém pode ter mexido no cadastro): inativo, sem ficha, sem promoção e na categoria dele
+  if (atual && atual.precoCentavos === taxaCentavos && !atual.ativo && atual.categoria === NOME_TAXA_ENTREGA && atual.nome === NOME_TAXA_ENTREGA
+    && atual.ficha.fixos.length === 0 && atual.ficha.grupos.length === 0 && atual.combo === null && atual.promocao === null
+    && atual.faixasPreco.length === 0 && atual.codigo === null) return atual;
   const p: Produto = {
     id: ID_PRODUTO_TAXA_ENTREGA, lojaId, nome: NOME_TAXA_ENTREGA, categoria: NOME_TAXA_ENTREGA, precoCentavos: taxaCentavos, codigo: null,
     faixasPreco: [], ficha: { fixos: [], grupos: [] }, combo: null, promocao: null, ativo: false, atualizadoEm: agora,
@@ -91,8 +94,8 @@ export function receberPedidoOnline(db: SqlDriver, entrada: PedidoOnlineNuvem, c
         pagamento: p.pagamento, taxaCentavos: p.taxaCentavos, de: p.de,
       };
       const comandaId = c.novoId();
-      // o nome da comanda cabe em 40 letras; o nome inteiro do cliente continua no pedido da nuvem
-      const nome = [...p.nome.trim().replace(/\s+/g, ' ')].slice(0, 40).join('');
+      // o nome do cliente fica inteiro (até 60 letras) na comanda online
+      const nome = p.nome.trim().replace(/\s+/g, ' ');
       executarComando(db, { tipo: 'abrir', comandaId, mesaId: null, cartao: null, nome, online }, autor, c);
 
       const extras: ItemLancadoEntrada[] = [];
@@ -150,12 +153,11 @@ export function pedidosOnlineDaLoja(db: SqlDriver, lojaId: string, desde: string
   }));
 }
 
-/** O status atual de cada pedido online para a nuvem: `novo` já é `em_preparo` (o caixa aceitou). */
+/** O status atual de cada pedido online para a nuvem. Fica de fora o que ainda é `novo`: a nuvem segue em `recebido` até um status de verdade. */
 export function statusParaNuvem(db: SqlDriver, lojaId: string, desde: string): { pedidoNuvemId: string; status: StatusNuvem }[] {
   return comandasOnline(db, lojaId, desde).map(({ estado, eventos }) => {
-    const s = statusDaComanda(estado, eventos);
-    return { pedidoNuvemId: estado.online!.pedidoNuvemId, status: s === 'novo' ? 'em_preparo' : s };
-  });
+    return { pedidoNuvemId: estado.online!.pedidoNuvemId, status: statusDaComanda(estado, eventos) };
+  }).flatMap((x) => (x.status === 'novo' ? [] : [{ pedidoNuvemId: x.pedidoNuvemId, status: x.status as StatusNuvem }]));
 }
 
 /**

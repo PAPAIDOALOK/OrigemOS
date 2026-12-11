@@ -5,6 +5,7 @@ import { driverNodeSqlite, migrar, relatorioVendas, repo, type SqlDriver } from 
 import { eventosDaComanda, executarComando, executarComandoCaixa, lerComanda } from '../src/comandas';
 import { desempenhoOnline, pedidosOnlineDaLoja, receberPedidoOnline, statusParaNuvem } from '../src/pedidoOnline';
 import { definirCategoriasCozinha } from '../src/pessoas';
+import { catalogoDoDono, categoriasDaLoja } from '../src/minhaLoja';
 
 const AGORA = '2026-12-09T20:00:00.000Z';
 const DE = '2026-12-01T03:00:00.000Z';
@@ -153,6 +154,40 @@ describe('receberPedidoOnline', () => {
   });
 });
 
+describe('nome e taxa de entrega', () => {
+  it('a comanda guarda o nome inteiro, até 60 letras', () => {
+    const nome = 'Maria Aparecida de Souza e Silva Albuquerque Pereira Cavalcante';
+    expect(nome.length).toBeGreaterThan(60);
+    const n60 = nome.slice(0, 60).trim();
+    const r = receber(pedido({ nome: `${n60}`.padEnd(60, 'x') }));
+    if (!r.aceito) throw new Error(r.motivo);
+    expect(lerComanda(db, 'L1', r.comandaId)!.nome).toHaveLength(60);
+  });
+
+  it('a taxa nunca vai para a cozinha, mesmo com a categoria dela marcada como da cozinha', () => {
+    definirCategoriasCozinha(db, 'L1', ['Porções', 'Taxa de entrega']);
+    const r = receber(pedido({ itens: [{ produtoId: 'p-cerveja', quantidade: 1 }], totalVistoCentavos: 800 }));
+    if (!r.aceito) throw new Error(r.motivo);
+    expect(r.numeroCozinha).toBeNull();
+    expect(contar('fila_impressao')).toBe(0);
+  });
+
+  it('o cadastro da taxa volta ao fixo (inativo, sem ficha) antes de cada pedido', () => {
+    receber(pedido());
+    repo.salvarProduto(db, { ...repo.buscarProduto(db, 'L1', 'taxa-entrega')!, ativo: true, categoria: 'Porções', ficha: { fixos: [{ insumoId: 'batata', quantidade: 5 }], grupos: [] } });
+    receber(pedido());
+    expect(repo.buscarProduto(db, 'L1', 'taxa-entrega')).toMatchObject({ ativo: false, categoria: 'Taxa de entrega', ficha: { fixos: [], grupos: [] }, precoCentavos: 900 });
+    // a segunda taxa não baixou estoque da batata
+    expect(contar('movimentos', "tipo = 'venda' AND insumo_id = 'batata'")).toBe(2);
+  });
+
+  it('a taxa não aparece no catálogo do dono nem nas categorias da Minha loja', () => {
+    receber(pedido());
+    expect(catalogoDoDono(db, 'L1').map((x) => x.produtoId)).not.toContain('taxa-entrega');
+    expect(JSON.stringify(categoriasDaLoja(db, 'L1'))).not.toContain('Taxa de entrega');
+  });
+});
+
 describe('status para a nuvem', () => {
   it('reflete mudar_status_pedido e a comanda cancelada sai cancelado', () => {
     const a = receber(pedido());
@@ -161,9 +196,10 @@ describe('status para a nuvem', () => {
     const pa = pedidosOnlineDaLoja(db, 'L1', DE);
     const idA = pa[0]!.pedidoNuvemId;
     const idB = pa[1]!.pedidoNuvemId;
-    expect(statusParaNuvem(db, 'L1', DE)).toEqual([
-      { pedidoNuvemId: idA, status: 'em_preparo' }, { pedidoNuvemId: idB, status: 'em_preparo' },
-    ]);
+    // `novo` ainda não vai à nuvem: ela segue em `recebido`
+    expect(statusParaNuvem(db, 'L1', DE)).toEqual([]);
+    exec({ tipo: 'mudar_status_pedido', comandaId: b.comandaId, loteId: idB, status: 'em_preparo' });
+    expect(statusParaNuvem(db, 'L1', DE)).toEqual([{ pedidoNuvemId: idB, status: 'em_preparo' }]);
     exec({ tipo: 'mudar_status_pedido', comandaId: a.comandaId, loteId: idA, status: 'em_entrega' });
     exec({ tipo: 'cancelar_comanda', comandaId: b.comandaId, motivo: 'Cliente desistiu' }, gerente);
     expect(statusParaNuvem(db, 'L1', DE)).toEqual([

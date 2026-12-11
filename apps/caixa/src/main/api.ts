@@ -19,6 +19,7 @@ import {
   desempenhoBalcao as desempenhoBalcaoNoBanco, categoriasDaLoja as categoriasNoBanco, organizarCategorias as organizarNoBanco,
   renomearCategoria as renomearNoBanco, apagarCategoria as apagarNoBanco, registrarFotoTrocada, pedidosBalcaoAbertos as pedidosBalcaoAbertosNoBanco, tokensDasMesas, trocarTokensMesas,
   configurarTema, temaDaLojaNoBanco,
+  produtosDoCadastro,
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
@@ -720,7 +721,7 @@ export function criarApi(
     async categoriasDaLoja() {
       exigirOperador();
       const { departamentos, vazias } = categoriasNoBanco(db, lojaId);
-      const produtos = repo.listarProdutos(db, lojaId).map((p) => ({ nome: p.nome, categoria: nomeDaCategoria(p.categoria) }));
+      const produtos = produtosDoCadastro(db, lojaId).map((p) => ({ nome: p.nome, categoria: nomeDaCategoria(p.categoria) }));
       return { departamentos, vazias, produtos };
     },
     async organizarCategorias(o) {

@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  desempenhoDoBalcao, ErroComando, exigirCaixa, exigirGerente, listarCategorias, montarCardapio, montarEvento, nomeDaCategoria, pedeGerente, pedidosNasMesas,
+  desempenhoDoBalcao, ErroComando, exigirCaixa, ID_PRODUTO_TAXA_ENTREGA, exigirGerente, listarCategorias, montarCardapio, montarEvento, nomeDaCategoria, pedeGerente, pedidosNasMesas,
   produtoCardapio, renomearNaOrganizacao, SEM_CATEGORIA, tirarDaOrganizacao, validarOrganizacao, validarParcial, vendasDoPeriodo,
   type Autor, type CardapioPublico, type ConfigMinhaLoja, type Contexto, type DepartamentoListado, type DesempenhoBalcao, type Evento,
   type ParcialMinhaLoja, type Produto, type ProdutoCardapio,
@@ -160,9 +160,14 @@ export function organizarCategorias(
   });
 }
 
+/** Os produtos que o dono vê e organiza: sem a taxa de entrega, que é interna e não entra em categoria nenhuma. */
+export function produtosDoCadastro(db: SqlDriver, lojaId: string): Produto[] {
+  return repo.listarProdutos(db, lojaId).filter((p) => p.id !== ID_PRODUTO_TAXA_ENTREGA);
+}
+
 /** As categorias da loja em departamentos; as dos produtos entram sozinhas em "Outros departamentos". */
 export function categoriasDaLoja(db: SqlDriver, lojaId: string): { departamentos: DepartamentoListado[]; vazias: number } {
-  return listarCategorias(repo.listarProdutos(db, lojaId).map((p) => p.categoria), organizacaoDaLoja(db, lojaId));
+  return listarCategorias(produtosDoCadastro(db, lojaId).map((p) => p.categoria), organizacaoDaLoja(db, lojaId));
 }
 
 /**
@@ -183,11 +188,11 @@ export function renomearCategoria(
     const de = r.de === SEM_CATEGORIA ? '' : r.de;
     if (de === para) throw new ErroComando('Escolha outro nome');
     const org = organizacaoDaLoja(db, lojaId);
-    const existe = repo.listarProdutos(db, lojaId).some((p) => p.categoria === de) || (org?.vazias.includes(r.de) ?? false);
+    const existe = produtosDoCadastro(db, lojaId).some((p) => p.categoria === de) || (org?.vazias.includes(r.de) ?? false);
     if (!existe) throw new ErroComando('Categoria não encontrada');
 
     let produtos = 0;
-    for (const p of repo.listarProdutos(db, lojaId)) {
+    for (const p of produtosDoCadastro(db, lojaId)) {
       const combinacao = p.ficha.combinacao;
       const mudaCombinacao = combinacao?.categorias.includes(r.de) === true;
       if (p.categoria !== de && !mudaCombinacao) continue;
@@ -220,7 +225,7 @@ export function apagarCategoria(
   return db.transaction(() => {
     if (jaExecutado(db, ctx, `apagar_categoria:${a.comandoId}`)) return { jaExecutado: true };
     const lojaId = ctx.lojaId;
-    if (repo.listarProdutos(db, lojaId).some((p) => nomeDaCategoria(p.categoria) === a.categoria)) {
+    if (produtosDoCadastro(db, lojaId).some((p) => nomeDaCategoria(p.categoria) === a.categoria)) {
       throw new ErroComando('Só dá para apagar a categoria vazia');
     }
     const org = organizacaoDaLoja(db, lojaId);

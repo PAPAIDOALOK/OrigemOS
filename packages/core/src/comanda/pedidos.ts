@@ -107,11 +107,15 @@ export function componentesDaCozinha(
   return (i.escolhasCombo ?? []).filter((e) => cozinha.has(produtos.get(e.produtoId)?.categoria ?? ''));
 }
 
+/** O produto fixo da taxa de entrega da loja online: nunca vai para a cozinha, qualquer que seja a categoria dele. */
+export const ID_PRODUTO_TAXA_ENTREGA = 'taxa-entrega';
+
 /** O item vai para a cozinha: o produto é de categoria da cozinha ou é um combo com algum componente dela. */
 export function vaiParaCozinha(
   i: { produtoId: string; escolhasCombo?: EscolhaComponente[] | null; retrato?: ItemLancado['retrato'] },
   produtos: Map<string, Produto>, cozinha: Set<string>,
 ): boolean {
+  if (i.produtoId === ID_PRODUTO_TAXA_ENTREGA) return false;
   return cozinha.has(produtos.get(i.produtoId)?.categoria ?? '') || componentesDaCozinha(i, produtos, cozinha).length > 0;
 }
 

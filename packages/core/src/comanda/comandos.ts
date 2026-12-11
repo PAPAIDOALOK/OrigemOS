@@ -7,7 +7,7 @@ import { retratoDe } from '../promocao';
 import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
 import { pesoPorValor } from '../balanca';
 import { MSG_PEDIDO_CANCELADO, NOME_STATUS, STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
-import type { DadosOnline } from '../lojaOnline/pedidoOnline';
+import { LIMITES_ONLINE, type DadosOnline } from '../lojaOnline/pedidoOnline';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancado, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 /** `cliente`: o celular do cliente pelo QR (só `abrir` e `lancar`; o resto é do caixa) */
@@ -144,9 +144,10 @@ export function exigirDevedor(d: Devedor | undefined | null): Devedor {
 export const MSG_NOME_COMANDA = 'O nome deve ter de 1 a 40 letras';
 
 /** Nome de comanda vindo do aparelho: aparado, de 1 a 40 letras e diferente do de outra comanda aberta. */
-function nomeValido(s: Situacao, nome: unknown, comandaId: string, repetidoVale = false): string {
+/** `max`: 40 letras; a comanda da loja online guarda o nome inteiro do pedido (60, contadas como `validarPedidoOnline`). */
+function nomeValido(s: Situacao, nome: unknown, comandaId: string, repetidoVale = false, online = false): string {
   const limpo = typeof nome === 'string' ? nome.trim().replace(/\s+/g, ' ') : '';
-  if (limpo.length < 1 || [...limpo].length > 40) throw new ErroComando(MSG_NOME_COMANDA);
+  if (limpo.length < 1 || (online ? limpo.length > LIMITES_ONLINE.nome : [...limpo].length > 40)) throw new ErroComando(MSG_NOME_COMANDA);
   const dono = s.nomesAbertos?.get(chaveNomeComanda(limpo));
   if (!repetidoVale && dono !== undefined && dono !== comandaId) throw new ErroComando('Já existe uma comanda aberta com esse nome');
   return limpo;
@@ -353,7 +354,7 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       }
       // a mesa do cliente não leva nome: quem pede é a mesa
       const nome = doCliente && cmd.mesaId != null ? null
-        : temNome || (doCliente && cmd.balcao) ? nomeValido(s, cmd.nome, cmd.comandaId, doCliente) : null;
+        : temNome || (doCliente && cmd.balcao) ? nomeValido(s, cmd.nome, cmd.comandaId, doCliente, cmd.online !== undefined) : null;
       const telefone = doCliente ? telefoneValido(cmd.telefone) : null;
       return [evento(cmd.comandaId, {
         tipo: 'comanda_aberta', mesaId: cmd.mesaId, cartao: cmd.cartao, ...(cmd.balcao ? { balcao: true } : {}),
