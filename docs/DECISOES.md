@@ -682,10 +682,11 @@ Como funciona:
 - **Publicar:** o caixa grava o cardápio da loja online no Supabase ao ligar, a cada mudança (espera 5 s para juntar) e a cada 5 min. As fotos vão para o bucket público `fotos-loja`.
 - **Batimento:** a cada 60 s o caixa grava "estou no ar". O site só aceita pedido se o batimento tem menos de 3 min, o caixa está aberto, o horário permite e "Ligar loja online" está ligado. Fora disso mostra o cardápio com "Loja fechada agora".
 - **Pedido:** o site chama `fazer_pedido`, que confere tudo no banco (item no ar, não esgotado, quantidades, pedido mínimo, endereço no raio, taxa) e devolve o número curto e um código secreto para acompanhar.
-- **Caixa puxa:** a cada 10 s (ou quando a internet volta). Cada pedido novo abre uma comanda de Entrega ou Retirada, vai para a cozinha e para o quadro de Pedidos & Delivery, e sai a via do entregador na impressora. Se o caixa recusar, o site mostra o motivo.
+- **Caixa puxa:** a cada 10 s (ou quando a internet volta). Cada pedido novo abre uma comanda de Entrega ou Retirada, vai para a cozinha e para o quadro de Pedidos & Delivery, e sai a via do entregador na impressora. Se o caixa recusar, o site mostra o motivo. O caixa recusa também com a loja online desligada ("A loja online foi desligada") e o pedido feito há mais de 30 min ("O pedido demorou demais para chegar à loja").
+- **Batimento na hora:** ligar ou desligar a loja, mudar a Minha loja e abrir ou fechar o caixa mandam o batimento na hora, sem esperar os 60 s. Fechar o caixa manda `aceita_ate = null` primeiro e depois puxa uma vez (no máximo 15 s).
 - **Status de volta:** o caixa grava o andamento na nuvem; o site consulta a cada 10 s com o código secreto.
 - **Segurança:** o público só chama 4 funções do banco (`cardapio_online`, `fazer_pedido`, `status_pedido`, `contar_visita`); as tabelas negam tudo ao público. A `service_role` fica só no processo principal do caixa, criptografada pelo Windows.
-- **Dados pessoais:** 30 dias depois de finalizado ou cancelado, o caixa apaga nome, celular, endereço e IP na nuvem e deixa só os números do pedido.
+- **Dados pessoais:** 30 dias depois de finalizado, cancelado ou recusado (ou parado em recebido, em preparo ou saiu para entrega), o caixa apaga nome, celular, endereço, troco, IP e as observações dos itens na nuvem e deixa só os números do pedido.
 - **Aba Loja online:** link, QR, "Copiar link", "Mandar no WhatsApp", desempenho real, pedidos online e o assistente "Conectar à nuvem" (4 passos).
 
 Decisões de quem escreveu a especificação:
@@ -721,7 +722,7 @@ Decisões durante a construção:
 - Ruling: o QR e o WhatsApp levam `?de=qr` e `?de=whatsapp`; "Copiar link" é limpo — custo: nenhum.
 - Ruling: `abrirLinkExterno` só abre `wa.me`, `supabase.com` e `cloudflare.com` (https) — custo: outro link precisa entrar na lista.
 - Ruling: clicar num pedido online que já saiu do quadro de hoje mostra "Este pedido já saiu do quadro de hoje", e as linhas antigas são apagadas — custo: não dá para abrir pedido antigo pela lista.
-- Ruling: a nuvem só confere que o item está publicado, não esgotado e com quantidade inteira maior ou igual a zero; o pedido mínimo vale pelo preço base, e o caixa é a autoridade do preço (itens com acréscimo, combos e sabores não podem ser barrados pela nuvem) — custo: o total visto pela nuvem pode ser alto, e isso só afeta troco e registro.
+- Ruling: a nuvem só confere que o item está publicado, não esgotado, com o preço visto inteiro maior ou igual a zero e a quantidade de 1 a 30; o pedido mínimo vale pelo preço base (preço publicado × quantidade, e o site soma igual), e o caixa é a autoridade do preço (itens com acréscimo, combos e sabores não podem ser barrados pela nuvem) — custo: o total visto pela nuvem pode ser alto, e isso só afeta troco e registro.
 - Ruling: `fechaAs` e `abreEm` são calculados no caixa e publicados ("fecha às HH:MM") — custo: nenhum.
 - Ruling: `fazer_pedido` é idempotente por uma chave do cliente (uuid), com coluna nova na 0009 — custo: nenhum.
 - Ruling: os mapas do OpenStreetMap mostram a região aproximada do cliente ao OSM — custo: o OSM sabe a área de quem pede entrega.
