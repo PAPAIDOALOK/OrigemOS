@@ -195,14 +195,14 @@ describe('Cadastrar / Lançar produto', () => {
     expect(titulo()).toBe('Cadastrar / Lançar produto');
   });
 
-  it('Do catálogo Origem fica em construção', async () => {
-    fakeApi();
+  it('Do catálogo Origem abre a página do catálogo e o Voltar leva de volta', async () => {
+    fakeApi({ catalogo: vi.fn(async () => null) });
     const user = userEvent.setup();
     render(comTopo(<Estoque restaurando={false} />));
     await abrirCadastrar(user);
     await user.click(botao('Do catálogo Origem'));
     expect(titulo()).toBe('Do catálogo Origem');
-    expect(screen.getByText(/está sendo construído/)).toBeTruthy();
+    expect(await screen.findByText('Catálogo indisponível nesta instalação')).toBeTruthy();
     await user.click(botao('Voltar'));
     expect(titulo()).toBe('Cadastrar / Lançar produto');
   });

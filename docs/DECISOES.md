@@ -764,3 +764,51 @@ Falta testar de verdade (nenhum roda em teste automático):
 - Um teste de concorrência com duas conexões num Postgres de verdade (os limites por hora e a chave de idempotência).
 
 Antes de usar: colar o `supabase/migrations/0009_loja_online.sql` no SQL Editor do Supabase e clicar em Run (o botão "Copiar o SQL" do assistente "Conectar à nuvem" entrega o texto pronto).
+
+## Do catálogo Origem
+
+Desenho: `docs/specs/2026-12-11-catalogo-design.md`. Plano: `docs/plans/2026-12-11-catalogo.md`. Créditos das fotos e dos dados: `docs/ATRIBUICOES.md`.
+
+O dono pediu, em Estoque › Cadastrar / Lançar produto, a opção "Do catálogo Origem": produtos que o Origem já conhece, com nome, volume, foto e código de barras, e o dono só diz quanto pagou, por quanto vende e quantos entraram. Sem migração no SQLite (continua na v9): os arquivos do catálogo vão no instalador (`extraResources`) e não são dados da loja.
+
+Como a lista foi montada:
+- **1.060 produtos:** 233 vindos dos prints (conferidos, com o dígito verificador do código) e 827 do Open Food Facts (OFF), com 995 fotos e 16,9 MB no total.
+- **Prints:** só Cervejas, Refrigerantes e o começo de Cigarros. De lá saem só os fatos (nome, marca, volume, código, categoria, tamanho do pacote); nenhuma foto do 360giro foi copiada.
+- **OFF:** só categorias de comida e bebida, teto de 1.500, e cada item precisa de código válido, nome e foto. Prefixo 789/790 (Brasil) com uma lista de importados, nome limpo (sem caixa alta, sem volume repetido) e marca acrescentada quando o nome é curto. Pedidos com o User-Agent genérico `OrigemCaixa/1.0`.
+- **Fotos:** JPG de no máximo 400 px, qualidade 80; produto sem foto continua e aparece com a inicial.
+
+Como funciona:
+- **Página:** busca por nome, marca ou código (sem diferenciar acento e maiúscula), pílulas de setor e de categoria com as contagens, cartões agrupados por categoria ("Cervejas 137") em blocos de 60 com "Mostrar mais". A foto só é pedida quando o cartão aparece na tela (IntersectionObserver), com cache de no máximo 300 fotos, as mais antigas saindo primeiro.
+- **Janela do produto:** duas colunas, UNIDADE e PACOTE DE N. "Levar a unidade" e "Levar o pacote" (pelo menos uma marcada). Pacote sem código no catálogo pede "Bipe o código do pacote" (com dígito verificador). Item do OFF mostra "Confira o código com a embalagem".
+- **Cadastrar na loja:** abre o cadastro de produto já preenchido; o dono diz preço, quanto pagou e quantos entraram. O produto é sempre a unidade, e o código da unidade é o código do produto. "Levar o pacote" cria a embalagem de compra "Pacote de N". A categoria é a da loja com o mesmo nome (sem diferenciar acento e maiúscula) ou uma nova com o nome do catálogo. Salvar manda tudo numa chamada só ao main (uma transação); cancelar não grava nada nem copia foto.
+- **Depois de salvar:** volta para a página do catálogo com "<nome> cadastrado na loja" e o cartão marcado "Já na loja".
+- **"Já na loja" e "Ver":** vale quando o código da unidade ou do pacote está num produto ativo ou numa embalagem. "Ver" abre o produto pelo código; se só a embalagem bate, abre o produto cuja ficha usa o insumo; se nada serve, avisa na página.
+- **Catálogo ausente ou corrompido:** a página mostra "Catálogo indisponível nesta instalação", sem quebrar o Estoque.
+
+Decisões durante a construção:
+- Ruling: o tipo `ProdutoDoCatalogo` mora em `packages/core/src/catalogo.ts` e o roteiro importa de lá — custo: nenhum.
+- Ruling: o código do pacote da Amstel no print (7896045505311) tem dígito errado e foi descartado; a regra do dígito vence o plano — custo: nenhum.
+- Ruling: só 233 itens vieram dos prints (Cervejas, Refrigerantes, começo de Cigarros), e o resto vem do OFF — custo: menos itens conferidos à mão.
+- Ruling: UPC-A de 12 dígitos vira EAN-13 com 0 na frente (o caixa bipa igual) — custo: nenhum.
+- Ruling: a busca do OFF usa o `search.openfoodfacts.org`, porque a `/api/v2/search` pede conta — custo: só 827 itens do OFF (o índice tem pouco do Brasil), bem abaixo do teto de 1.500.
+- Ruling: o OFF só entra com prefixo 789/790 (menos uma lista de importados), com filtro de qualidade de nome e marca quando o nome é curto; catálogo menor aceito (cerca de 1.000) — custo: menos produtos prontos.
+- Ruling: o cadastro pelo catálogo grava o insumo (un), o produto ligado a ele, os códigos e a entrada opcional (`registrarEntrada`, sem conta a pagar) — custo: a entrada não vira conta no Financeiro.
+- Ruling: o cadastro é uma chamada só no main, numa transação, que confere os códigos (dígito e dono) e o gerente antes de gravar; "Já na loja" só conta produto ativo — custo: um código repetido é recusado em vez de ser reaproveitado.
+- Ruling: depois de cadastrar, volta para a página do catálogo e não segue para a ficha — custo: ficha e preço de atacado ficam para abrir pelo "Ver" ou pela lista de Produtos.
+- Ruling: o "Ver" de um item que só bate com a embalagem usa o código achado e o primeiro produto ativo cuja ficha fixa usa aquele insumo — custo: se vários produtos usam o mesmo insumo, abre o primeiro.
+- Ruling: o cartão de um item "Já na loja" não abre a janela do produto, só o "Ver" — custo: não dá para cadastrar de novo o mesmo código por engano.
+- Ruling: a foto do pacote usa a mesma foto do produto, porque o catálogo só tem uma por código — custo: a coluna do pacote não mostra a embalagem de verdade.
+- Ruling: "Cadastrada por uma loja em… N lojas têm", do print, não existe no Origem — custo: nenhum (não há rede de lojas).
+
+Aceito como está (anotado nas revisões, não corrigido):
+- Sem teste de EAN-8 inválido nos prints.
+- O Xeque Mate (UPC-A) foi descartado.
+- Marcas e volumes estranhos ficam fiéis ao print (a tela limpa só a exibição).
+- O marcador espanhol "con" pode derrubar um nome raro do OFF.
+- `scripts/` fica fora do typecheck.
+- `shared/api.ts` importa um tipo de `main/cadastroDoCatalogo`.
+- O cadastro manual (sem catálogo) continua sem conferir código repetido.
+
+Falta testar de verdade (nenhum roda em teste automático):
+- O catálogo no app instalado: os arquivos em `extraResources` chegam ao lado do executável e a página lê catálogo e fotos.
+- Cadastrar um produto real pelo catálogo e bipar o código dele no PDV.

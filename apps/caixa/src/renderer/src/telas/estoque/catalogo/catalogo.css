@@ -1,0 +1,116 @@
+/* "Do catálogo Origem" e a janela do produto (prints inventory_novo?caminho=catalogo): painel com busca, pílulas e cartões
+   agrupados por categoria. Só variáveis do tema; o destaque é o amarelo do Origem com texto preto. */
+
+.tela.catalogo button { font-size: 14px; min-height: 0; }
+.cat-painel { padding: 20px 22px 26px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; }
+.cat-titulo { margin: 0 0 4px; font-size: 22px; font-weight: 800; }
+.cat-sub { margin: 0 0 16px; color: var(--apagado); font-size: 13.5px; }
+.cat-recado {
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--raio); background: var(--sucesso-suave); color: var(--sucesso); font-weight: 700;
+}
+.cat-erro { margin: 6px 0; color: var(--perigo-texto); font-size: 13px; font-weight: 600; }
+.cat-vazio {
+  margin: 24px 0; padding: 40px 16px; text-align: center; color: var(--texto); font-size: 14.5px;
+  border: 1px dashed var(--borda-forte); border-radius: var(--raio);
+}
+
+.cat-busca {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; margin-bottom: 14px;
+  background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.cat-busca:focus-within { border-color: var(--cor); box-shadow: 0 0 0 3px var(--cor-suave); }
+.cat-busca .icone { color: var(--apagado); flex-shrink: 0; }
+.cat-busca input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15px; outline: none; }
+
+.cat-pilulas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.tela.catalogo .cat-pilula {
+  height: 36px; padding: 0 14px; border: 1px solid var(--borda-forte); border-radius: 999px; background: var(--superficie-2);
+  color: var(--texto); font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.tela.catalogo .cat-pilula:hover { border-color: var(--cor); }
+.tela.catalogo .cat-pilula.ativa { background: var(--cor); border-color: var(--cor); color: var(--cor-texto); box-shadow: var(--brilho-cor); }
+.tela.catalogo .cat-categorias .cat-pilula { height: 32px; font-size: 13px; font-weight: 600; border-color: var(--borda); }
+
+.cat-grupo { margin-top: 20px; }
+.cat-grupo h3 { margin: 0 0 12px; font-size: 16px; font-weight: 800; }
+.cat-grupo h3 span { margin-left: 4px; font-size: 12px; font-weight: 600; color: var(--apagado); }
+.cat-grade { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; align-items: start; }
+
+.cat-cartao { position: relative; display: flex; flex-direction: column; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; }
+.cat-cartao:hover { border-color: var(--borda-forte); }
+.tela.catalogo .cat-corpo {
+  display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: transparent; color: var(--texto);
+  text-align: left; font-weight: 400; cursor: pointer;
+}
+.cat-cartao.na-loja .cat-corpo { cursor: default; }
+.cat-imagem { position: relative; aspect-ratio: 1 / 0.95; background: var(--papel); }
+.cat-cartao.na-loja .cat-imagem { opacity: 0.55; }
+.cat-quadro { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.cat-foto { max-width: 100%; max-height: 100%; object-fit: contain; }
+span.cat-foto { font-size: 56px; font-weight: 800; color: var(--papel-texto); opacity: 0.35; }
+.cat-etiqueta {
+  position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: var(--fundo); color: var(--texto);
+  font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+}
+.cat-pacote {
+  position: absolute; right: 8px; bottom: 8px; padding: 3px 10px; border-radius: 999px; background: var(--cor); color: var(--cor-texto);
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.4px;
+}
+.cat-texto { padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 3px; min-height: 92px; }
+.cat-nome { font-weight: 700; font-size: 14.5px; line-height: 1.25; padding-right: 30px; }
+.cat-marca { font-size: 12.5px; color: var(--apagado); }
+.cat-codigo { margin-top: auto; padding-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--apagado); }
+.cat-mais {
+  position: absolute; right: 10px; bottom: 10px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--cor); color: var(--cor-texto); font-size: 20px; font-weight: 700; line-height: 1;
+}
+.cat-rodape-cartao { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 12px; }
+.cat-ja { font-size: 12px; font-weight: 800; color: var(--sucesso); }
+.tela.catalogo .cat-ver {
+  height: 30px; padding: 0 14px; border: 1px solid var(--borda-forte); border-radius: 999px; background: var(--superficie); font-weight: 700; cursor: pointer;
+}
+.tela.catalogo .cat-ver:hover { border-color: var(--cor); }
+
+.cat-mais-linha { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 22px 0 4px; color: var(--apagado); font-size: 13px; }
+.cat-creditos { margin: 24px 0 0; padding-top: 14px; border-top: 1px solid var(--borda); color: var(--apagado); font-size: 12px; text-align: center; }
+
+/* janela do produto */
+.cat-fundo { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--fundo-dialogo); }
+.cat-janela {
+  width: min(680px, 100%); max-height: 100%; overflow: auto; background: var(--superficie); border: 1px solid var(--borda-forte);
+  border-radius: 14px; box-shadow: var(--sombra);
+}
+.cat-janela-topo { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 12px; }
+.cat-janela-topo > div { flex: 1; min-width: 0; }
+.cat-janela-topo h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.cat-janela-topo p { margin: 2px 0 0; color: var(--apagado); font-size: 13px; }
+.cat-janela-topo .cat-etiqueta { position: static; border: 1px solid var(--borda-forte); background: var(--superficie-2); }
+.tela.catalogo .cat-fechar, .cat-fechar { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--texto); font-size: 24px; line-height: 1; cursor: pointer; }
+.cat-colunas { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--borda); }
+.cat-colunas.cat-uma { grid-template-columns: 1fr; }
+.cat-coluna { display: flex; flex-direction: column; gap: 10px; padding: 0 0 16px; }
+.cat-coluna + .cat-coluna { border-left: 1px solid var(--borda); }
+.cat-coluna .cat-quadro { height: 200px; background: var(--papel); }
+.cat-foto-grande { max-width: 90%; max-height: 90%; object-fit: contain; }
+span.cat-foto-grande { font-size: 72px; font-weight: 800; color: var(--papel-texto); opacity: 0.35; }
+.cat-coluna h3 { margin: 4px 16px 0; font-size: 12px; font-weight: 800; letter-spacing: 0.8px; color: var(--apagado); }
+.cat-codigo-caixa {
+  margin: 0 16px; padding: 12px 14px; border: 2px dashed var(--cor); border-radius: 10px; background: var(--superficie-2);
+  font-family: ui-monospace, Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: 1px;
+}
+.cat-bipar { padding: 0; }
+.cat-bipar input { width: 100%; height: 100%; padding: 12px 14px; border: 0; background: transparent; font-family: inherit; font-size: 15px; font-weight: 700; outline: none; }
+.cat-coluna .cat-erro { margin: 0 16px; }
+.cat-levar {
+  display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 16px; height: 44px; border: 1px solid var(--borda-forte);
+  border-radius: 10px; background: var(--superficie-2); font-weight: 700; cursor: pointer;
+}
+.cat-levar input { width: 18px; height: 18px; accent-color: var(--cor); }
+.cat-dados { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; padding: 14px 20px; border-top: 1px solid var(--borda); font-size: 14px; }
+.cat-dados dt { color: var(--apagado); }
+.cat-dados dd { margin: 0; font-weight: 700; }
+.cat-confira { margin: 0 20px 12px; padding: 8px 12px; border-radius: var(--raio); background: var(--aviso-suave); color: var(--aviso); font-weight: 700; font-size: 13px; }
+.cat-janela-rodape { padding: 14px 20px 18px; border-top: 1px solid var(--borda); }
+.cat-janela-rodape p { margin: 10px 0 0; color: var(--apagado); font-size: 12px; }
+.tela.catalogo .cat-janela-rodape .primario, .cat-janela-rodape .primario { height: 44px; padding: 0 22px; font-weight: 800; }
+.cat-janela-rodape .primario:disabled { opacity: 0.5; cursor: not-allowed; }

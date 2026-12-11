@@ -18,6 +18,7 @@ import { AbaInsumos } from './AbaInsumos';
 import { AbaMetricas } from './AbaMetricas';
 import { AbaProdutos } from './AbaProdutos';
 import { AbaTrocas } from './AbaTrocas';
+import { DoCatalogo } from './catalogo/DoCatalogo';
 import { AbaBalanca } from './balanca/AbaBalanca';
 import { CadastrarPorPeso } from './balanca/CadastrarPorPeso';
 import { IconeEst, type Vista } from './BarraEstoque';
@@ -39,9 +40,9 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 ];
 
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
-export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null; preenchido?: PreenchimentoDoCatalogo } | { tipo: 'insumo'; id: string | null }
+export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null; preenchido?: PreenchimentoDoCatalogo; deCatalogo?: boolean } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
-  | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string }
+  | { tipo: 'catalogo'; recado?: string } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string }
   /** um "Montado na hora" da aba Fabricação própria, aberto no assistente */
   | { tipo: 'montado'; id: string }
   /** Nova combinação (id nulo) ou editar uma, da vista Combinar */
@@ -60,8 +61,8 @@ function TituloDaAba({ titulo }: { titulo: string }) {
 }
 
 /** O produto aberto da lista: o por quilo abre Cadastrar por peso (editar); os outros, o editor de sempre. */
-function SubProduto({ id, preenchido, voltar, restaurando, aoConcluir, aoMinhasBalancas }: {
-  id: string | null; preenchido?: PreenchimentoDoCatalogo; voltar: () => void; restaurando: boolean; aoConcluir: (recado: string) => void; aoMinhasBalancas: () => void;
+function SubProduto({ id, preenchido, voltar, restaurando, aoConcluir, aoMinhasBalancas, aoCadastradoDoCatalogo }: {
+  id: string | null; preenchido?: PreenchimentoDoCatalogo; voltar: () => void; aoCadastradoDoCatalogo: (p: Produto) => void; restaurando: boolean; aoConcluir: (recado: string) => void; aoMinhasBalancas: () => void;
 }) {
   const [produto, setProduto] = useState<Produto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -75,8 +76,9 @@ function SubProduto({ id, preenchido, voltar, restaurando, aoConcluir, aoMinhasB
     );
     return () => { vivo = false; };
   }, [id]);
-  // Cadastro manual: o produto em branco; depois de cadastrado, segue no editor de hoje (ficha e atacado)
-  if (id === null && !produto) return <NovoProduto aoCriar={setProduto} aoCancelar={voltar} preenchido={preenchido} />;
+  // Cadastro manual: o produto em branco; depois de cadastrado, segue no editor de hoje (ficha e atacado).
+  // Aberto pelo catálogo: depois de cadastrado, volta para a página do catálogo.
+  if (id === null && !produto) return <NovoProduto aoCriar={preenchido ? aoCadastradoDoCatalogo : setProduto} aoCancelar={voltar} preenchido={preenchido} />;
   if (erro) return <p className="erro" role="alert">{erro}</p>;
   if (produto && id !== null && produto.ficha.porQuilo) {
     return <CadastrarPorPeso produto={produto} restaurando={restaurando} aoVoltar={voltar} aoConcluir={aoConcluir} aoMinhasBalancas={aoMinhasBalancas} />;
@@ -123,8 +125,8 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
   const [combinar, setCombinar] = useState(false);
 
   const abrir = (s: SubEstoque) => { setAviso(null); setSub(s); };
-  // o cadastro aberto pelo catálogo volta para a página do catálogo; os outros, como sempre
-  const voltar = () => setSub((s) => (s && s.tipo === 'produto' && s.preenchido ? { tipo: 'catalogo' } : s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
+  // o cadastro (ou o produto) aberto pelo catálogo volta para a página do catálogo; os outros, como sempre
+  const voltar = () => setSub((s) => (s && s.tipo === 'produto' && (s.preenchido || s.deCatalogo) ? { tipo: 'catalogo' } : s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
   const emConstrucao = (nome: string) => setAviso(`${nome}: em construção.`);
   // depois de fabricar ou produzir: de volta à aba, com o recado (e os avisos de estoque)
   const concluir = (recado: string) => { setSub(null); setAviso(recado); };
@@ -137,7 +139,8 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
     return (
       <div className="tela estoque-sub">
         {sub.tipo === 'produto' ? (
-          <SubProduto key={sub.id} id={sub.id} preenchido={sub.preenchido} voltar={voltar} restaurando={restaurando} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas} />
+          <SubProduto key={sub.id} id={sub.id} preenchido={sub.preenchido} voltar={voltar} restaurando={restaurando} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas}
+            aoCadastradoDoCatalogo={(p) => setSub({ tipo: 'catalogo', recado: `${p.nome} cadastrado na loja` })} />
         )
           : sub.tipo === 'insumo' ? <SubInsumo key={sub.id} id={sub.id} voltar={voltar} />
           : sub.tipo === 'fabricar-insumo' ? (
@@ -165,7 +168,10 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
           ) : sub.tipo === 'por-peso' ? (
             <CadastrarPorPeso restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas} />
           ) : sub.tipo === 'catalogo' ? (
-            <Pagina titulo="Do catálogo Origem" voltar={voltar}><EmConstrucao nome="Do catálogo Origem" icone="estoque" /></Pagina>
+            <Pagina titulo="Do catálogo Origem" voltar={voltar}>
+              <DoCatalogo recado={sub.recado ?? null} aoCadastrar={(preenchido) => abrir({ tipo: 'produto', id: null, preenchido })}
+                aoVer={(id) => abrir({ tipo: 'produto', id, deCatalogo: true })} />
+            </Pagina>
           ) : sub.tipo === 'nota' ? (
             // Lançar nota registra o próprio título (e a conferência entra por cima dela)
             pin ? <Pagina titulo="Lançar nota" voltar={voltar}>{pin}</Pagina>
