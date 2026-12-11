@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { createMenuSearch, lerEtiqueta, pesoPorValor, type Balanca, type ItemLancadoEntrada, type Produto } from '@origem/core';
+import { createMenuSearch, eanValido, lerEtiqueta, mesmoGtin, pesoPorValor, type Balanca, type ItemLancadoEntrada, type Produto } from '@origem/core';
 import { LancarItem, itemSemEscolhas, msgErro, temEscolhas } from '@origem/ui';
 import { Icone, Logo } from '../../casca/Menu';
 import { emCampo } from './Atalhos';
 
 export type ModoVenda = 'bipe' | 'catalogo';
 
-/** O produto ativo cujo código é exatamente o texto (bipado ou digitado). */
+/**
+ * O produto ativo cujo código é exatamente o texto (bipado ou digitado). Sem o exato, um código de barras válido
+ * acha o mesmo GTIN: o leitor manda o UPC-A com 12 dígitos e o produto pode ter sido gravado com 0 na frente (ou o contrário).
+ */
 export function produtoDoCodigo(produtos: Iterable<Produto>, texto: string): Produto | null {
   const codigo = texto.trim();
   if (codigo === '') return null;
-  for (const p of produtos) if (p.ativo && p.codigo !== null && p.codigo.trim() === codigo) return p;
-  return null;
+  const ativos = [...produtos].filter((p) => p.ativo && p.codigo !== null);
+  const exato = ativos.find((p) => p.codigo!.trim() === codigo);
+  if (exato) return exato;
+  if (!eanValido(codigo)) return null;
+  return ativos.find((p) => mesmoGtin(p.codigo!, codigo)) ?? null;
 }
 
 /**

@@ -1,7 +1,7 @@
 // Cadastrar um produto do catálogo Origem: tudo numa transação só (insumo, produto, códigos de barras e entrada de estoque).
 // Qualquer erro desfaz tudo. A foto é copiada depois do commit, e falhar nela não desfaz o cadastro.
-import { ErroComando, eanValido, type Contexto, type Insumo, type Produto } from '@origem/core';
-import { acharCodigo, registrarEntrada, repo, salvarCodigo, type SqlDriver } from '@origem/db';
+import { ErroComando, eanValido, gtinNormal, mesmoGtin, type Contexto, type Insumo, type Produto } from '@origem/core';
+import { acharCodigo, listarCodigosEan, registrarEntrada, repo, salvarCodigo, type SqlDriver } from '@origem/db';
 
 export const MSG_CODIGO_INVALIDO = 'Código de barras inválido (confira os números)';
 export const MSG_FOTO_NAO_COPIADA = 'Produto cadastrado, mas a foto não foi copiada';
@@ -31,7 +31,10 @@ export function codigosNaLoja(db: SqlDriver, lojaId: string, codigosEan: { codig
   return [...codigos];
 }
 
-/** Grava o cadastro numa transação; lança `ErroComando` (nada gravado) com código inválido ou já de outro produto. */
+/**
+ * Grava o cadastro numa transação; lança `ErroComando` (nada gravado) com código inválido ou já de outro produto.
+ * A conferência compara GTIN (`mesmoGtin`): um UPC-A de 12 dígitos e o mesmo com 0 na frente são o mesmo código.
+ */
 export function cadastrarDoCatalogo(db: SqlDriver, lojaId: string, c: CadastroDoCatalogo, ctx: Contexto): void {
   db.transaction(() => {
     const insumo: Insumo = { ...c.insumo, lojaId };
@@ -40,15 +43,17 @@ export function cadastrarDoCatalogo(db: SqlDriver, lojaId: string, c: CadastroDo
     const jaExistia = produtos.some((p) => p.id === produto.id);
     // o código do produto e os dos códigos de barras: todos EAN certo, sem repetir entre si
     const ligados = c.codigos.map((x) => x.codigo);
-    if (new Set(ligados).size < ligados.length) throw new ErroComando(MSG_CODIGO_INVALIDO);
+    if (new Set(ligados.map(gtinNormal)).size < ligados.length) throw new ErroComando(MSG_CODIGO_INVALIDO);
+    const daLoja = listarCodigosEan(db, lojaId);
     for (const codigo of new Set([...(produto.codigo ? [produto.codigo] : []), ...ligados])) {
       if (!eanValido(codigo)) throw new ErroComando(MSG_CODIGO_INVALIDO);
-      const ligado = acharCodigo(db, lojaId, 'ean', codigo);
+      const insumosDoCodigo = daLoja.filter((x) => x.insumoId !== null && mesmoGtin(x.codigo, codigo)).map((x) => x.insumoId as string);
       const dono = produtos.find((p) => p.id !== produto.id && p.ativo
-        && (p.codigo === codigo || (ligado?.insumoId != null && insumosDaFicha(p).includes(ligado.insumoId))));
+        && ((p.codigo !== null && mesmoGtin(p.codigo, codigo)) || insumosDaFicha(p).some((i) => insumosDoCodigo.includes(i))));
       if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
-      if (ligado?.insumoId != null && ligado.insumoId !== insumo.id) {
-        const outro = repo.listarInsumos(db, lojaId).find((i) => i.id === ligado.insumoId);
+      const outroInsumo = insumosDoCodigo.find((i) => i !== insumo.id);
+      if (outroInsumo !== undefined) {
+        const outro = repo.listarInsumos(db, lojaId).find((i) => i.id === outroInsumo);
         throw new ErroComando(`Esse código já é de ${outro?.nome ?? 'outro produto'}`);
       }
     }

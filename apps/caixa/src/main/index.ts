@@ -8,6 +8,7 @@ import { processarFila, type Imagem1Bit } from '@origem/impressao';
 import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
+import { pastaDoCatalogo } from './catalogo';
 import { lerEnv } from './env';
 import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
@@ -174,8 +175,8 @@ void app.whenReady().then(() => {
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
     pastaFotos,
-    // o catálogo Origem vai junto do app (dev: a raiz de apps/caixa; instalado: ainda sem instalador, ver DECISOES)
-    pastaCatalogo: join(app.getAppPath(), 'resources/catalogo'),
+    // o catálogo Origem vai junto do app (dev: apps/caixa/resources/catalogo; instalado: recursos/catalogo)
+    pastaCatalogo: pastaDoCatalogo({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
     pastaMarca,
     nuvem: {
       conexao: conexaoNuvem,

@@ -6,6 +6,7 @@ import { montarEtiqueta, type Balanca, type ConfigAtacado, type Conta, type Esta
 import { App } from '../src/renderer/src/App';
 import { Pdv } from '../src/renderer/src/telas/pdv/Pdv';
 import { paraCancelar, seloAtacado } from '../src/renderer/src/telas/pdv/Carrinho';
+import { produtoDoCodigo } from '../src/renderer/src/telas/pdv/AreaVenda';
 
 const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana Paula', gerente: true, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
 const base = { lojaId: 'origem', ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
@@ -1105,5 +1106,22 @@ describe('venda no PDV: por quilo', () => {
     await user.click(within(janela).getByRole('button', { name: 'Confirmar 60 kg?' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(lancamentos(api).at(-1)).toMatchObject({ itens: [{ pesoGramas: 60000 }] });
+  });
+});
+
+describe('produtoDoCodigo: UPC-A com e sem o 0 na frente', () => {
+  const monster12 = produto('m12', 'Monster 12', 1000, { codigo: '070847022305' });
+  const monster13 = produto('m13', 'Monster 13', 1000, { codigo: '0070847022305' });
+
+  it('o leitor manda 12 dígitos e o produto tem 13 com 0 na frente (e o contrário): acha o produto', () => {
+    expect(produtoDoCodigo([monster13], '070847022305')?.id).toBe('m13');
+    expect(produtoDoCodigo([monster12], '0070847022305')?.id).toBe('m12');
+  });
+
+  it('o código exato ganha; texto que não é código de barras válido só vale exato', () => {
+    expect(produtoDoCodigo([monster13, monster12], '070847022305')?.id).toBe('m12');
+    expect(produtoDoCodigo([produto('x', 'X', 100, { codigo: '0789' })], '789')).toBeNull();
+    expect(produtoDoCodigo([monster13], '070847022306')).toBeNull();
+    expect(produtoDoCodigo([{ ...monster13, ativo: false }], '070847022305')).toBeNull();
   });
 });

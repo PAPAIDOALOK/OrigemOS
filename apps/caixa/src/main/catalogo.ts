@@ -6,6 +6,14 @@ import type { ArquivoCatalogo, ProdutoDoCatalogo } from '@origem/core';
 import { fotoComoDataUrl } from './fotos';
 
 const VERSAO = 1;
+
+/**
+ * Onde fica a pasta do catálogo: no dev, `resources/catalogo` dentro de apps/caixa; instalado, a pasta `catalogo` dos
+ * recursos do executável (o instalador, quando existir, leva `resources/catalogo` como extraResource para `catalogo`).
+ */
+export function pastaDoCatalogo(app: { isPackaged: boolean; appPath: string; resourcesPath: string }): string {
+  return app.isPackaged ? join(app.resourcesPath, 'catalogo') : join(app.appPath, 'resources', 'catalogo');
+}
 /** O código serve de nome de arquivo: só dígitos (EAN-8 a 14), nunca sai da pasta. */
 const CODIGO = /^\d{8,14}$/;
 

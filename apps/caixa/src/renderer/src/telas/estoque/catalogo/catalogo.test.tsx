@@ -89,7 +89,7 @@ describe('página Do catálogo Origem', () => {
     expect(botao('Todos')).toBeTruthy();
   });
 
-  it('agrupa os cartões por categoria, com o título "Cervejas 137" (nome e contagem) e mostra aos poucos, de 60 em 60', async () => {
+  it('agrupa os cartões por categoria, com o título "Cervejas N" (nome e contagem) e mostra aos poucos, de 60 em 60', async () => {
     fakeApi();
     const user = userEvent.setup();
     pagina();
@@ -99,6 +99,68 @@ describe('página Do catálogo Origem', () => {
     expect(document.querySelectorAll('.cat-cartao').length).toBe(60);
     await user.click(botao('Mostrar mais'));
     expect(document.querySelectorAll('.cat-cartao').length).toBe(120);
+  });
+
+  it('com "Todos os setores", setores e categorias seguem a ordem do bar (cerveja primeiro), não a contagem nem o alfabeto', async () => {
+    const muitos = (categoria: string, setor: string, n: number, base: number) => Array.from({ length: n }, (_, k) =>
+      item({ codigo: `78911${String(base + k).padStart(8, '0')}`, nome: `${categoria} ${k}`, setor, categoria, foto: false }));
+    fakeApi({
+      catalogo: vi.fn(async () => ({
+        produtos: [
+          ...muitos('Biscoitos', 'Mercearia', 9, 0), ...muitos('Chocolates', 'Mercearia', 2, 100), ...muitos('Limpeza', 'Limpeza', 3, 200),
+          ...muitos('Águas', 'Bebidas', 5, 300), ...muitos('Energéticos', 'Bebidas', 4, 400), ...muitos('Cervejas', 'Bebidas', 1, 500),
+          ...muitos('Refrigerantes', 'Bebidas', 2, 600), ...muitos('Cigarros', 'Tabacaria', 1, 700),
+        ],
+        naLoja: [] as string[],
+      })),
+    });
+    pagina();
+    await screen.findByRole('heading', { name: 'Do catálogo Origem' });
+    const nomes = (grupo: string) => within(screen.getByRole('group', { name: grupo })).getAllByRole('button')
+      .map((b) => (b.textContent ?? '').replace(/ \(\d+\)$/, ''));
+    expect(nomes('Setores')).toEqual(['Todos os setores', 'Bebidas', 'Tabacaria', 'Mercearia', 'Limpeza']);
+    const ordem = ['Cervejas', 'Refrigerantes', 'Energéticos', 'Águas', 'Cigarros', 'Chocolates', 'Biscoitos', 'Limpeza'];
+    expect(nomes('Categorias')).toEqual(['Todos', ...ordem]);
+    const titulos = screen.getAllByRole('heading', { level: 3 }).map((h) => (h.textContent ?? '').replace(/ \d+$/, ''));
+    expect(titulos).toEqual(ordem);
+  });
+
+  it('o cartão de um item do Open Food Facts avisa para conferir o código; o dos prints não', async () => {
+    fakeApi({ catalogo: vi.fn(async () => ({ produtos: [amstel, guarana], naLoja: [] as string[] })) });
+    pagina();
+    const cartaoOff = (await screen.findByText('Guaraná Antárctica')).closest('.cat-cartao') as HTMLElement;
+    const cartaoPrints = screen.getByText('Amstel').closest('.cat-cartao') as HTMLElement;
+    expect(within(cartaoOff).getByText('Confira o código com a embalagem')).toBeTruthy();
+    expect(within(cartaoPrints).queryByText('Confira o código com a embalagem')).toBeNull();
+  });
+
+  it('UPC-A: o código de 12 dígitos do catálogo bate com o mesmo gravado na loja com 0 na frente ("Já na loja" e "Ver")', async () => {
+    const monster = item({ codigo: '070847022305', nome: 'Monster Ultra', categoria: 'Energéticos', fonte: 'off' });
+    const aoVer = vi.fn();
+    fakeApi({
+      catalogo: vi.fn(async () => ({ produtos: [monster], naLoja: ['0070847022305'] })),
+      listarProdutos: vi.fn(async () => [produtoDaLoja({ id: 'p-monster', codigo: '0070847022305' })]),
+    });
+    const user = userEvent.setup();
+    pagina({ aoVer });
+    expect(await screen.findByText('Já na loja')).toBeTruthy();
+    await user.click(botao('Ver'));
+    await waitFor(() => expect(aoVer).toHaveBeenCalledWith('p-monster'));
+  });
+
+  it('UPC-A: o "Ver" acha a embalagem gravada com 13 dígitos pelo código de 12 do catálogo', async () => {
+    const monster = item({ codigo: '070847022305', nome: 'Monster Ultra', categoria: 'Energéticos', fonte: 'off' });
+    const aoVer = vi.fn();
+    const api = fakeApi({
+      catalogo: vi.fn(async () => ({ produtos: [monster], naLoja: ['0070847022305'] })),
+      listarProdutos: vi.fn(async () => [produtoDaLoja({ id: 'p-monster', ficha: { fixos: [{ insumoId: 'i-m', quantidade: 1 }], grupos: [] } })]),
+      acharCodigoBarras: vi.fn(async (c: string) => (c === '0070847022305' ? { insumoId: 'i-m' } : null)),
+    });
+    const user = userEvent.setup();
+    pagina({ aoVer });
+    await user.click(await screen.findByRole('button', { name: 'Ver' }));
+    await waitFor(() => expect(aoVer).toHaveBeenCalledWith('p-monster'));
+    expect(api.acharCodigoBarras).toHaveBeenCalledWith('0070847022305');
   });
 
   it('buscar "amstel" e buscar o código acham o produto, sem diferenciar acento nem maiúscula', async () => {
@@ -259,13 +321,13 @@ describe('janela do produto', () => {
     expect(screen.getByText('7891149000012')).toBeTruthy();
   });
 
-  it('sem nenhuma caixa marcada, "Cadastrar na loja" fica desabilitado', async () => {
+  it('"Levar a unidade" já vem marcada; sem nenhuma caixa marcada, "Cadastrar na loja" fica desabilitado', async () => {
     const user = userEvent.setup();
     abrir(amstel);
-    expect(botao('Cadastrar na loja').disabled).toBe(true);
-    await user.click(screen.getByLabelText('Levar a unidade'));
+    expect((screen.getByLabelText('Levar a unidade') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Levar o pacote') as HTMLInputElement).checked).toBe(false);
     expect(botao('Cadastrar na loja').disabled).toBe(false);
-    await user.click(screen.getByLabelText('Levar a unidade'));
+    await user.click(screen.getByLabelText('Levar a unidade')); // o dono desmarca
     expect(botao('Cadastrar na loja').disabled).toBe(true);
     await user.click(screen.getByLabelText('Levar o pacote'));
     expect(botao('Cadastrar na loja').disabled).toBe(false);
@@ -275,7 +337,6 @@ describe('janela do produto', () => {
     const aoCadastrar = vi.fn();
     const user = userEvent.setup();
     abrir(amstel, aoCadastrar);
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     expect(aoCadastrar).toHaveBeenCalledWith({
       nome: 'Amstel', categoria: 'Cervejas', codigo: '7896045505319', conferirCodigo: false, pacote: null, levarUnidade: true, codigoFoto: '7896045505319',
@@ -286,6 +347,7 @@ describe('janela do produto', () => {
     const aoCadastrar = vi.fn();
     const user = userEvent.setup();
     abrir(amstel, aoCadastrar);
+    await user.click(screen.getByLabelText('Levar a unidade')); // desmarca: só o pacote
     await user.click(screen.getByLabelText('Levar o pacote'));
     await user.type(screen.getByLabelText('Bipe o código do pacote'), '7896045505310');
     expect(screen.getByText('Código inválido (confira os números)')).toBeTruthy();
@@ -313,7 +375,6 @@ describe('janela do produto', () => {
     a.unmount();
     abrir(brahma, aoCadastrar);
     await user.click(screen.getByLabelText('Levar o pacote'));
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     expect(aoCadastrar).toHaveBeenLastCalledWith(expect.objectContaining({ levarUnidade: true, pacote: { quantidade: 12, codigo: '7891149000012' } }));
   });
@@ -323,7 +384,6 @@ describe('janela do produto', () => {
     const user = userEvent.setup();
     abrir(amstel, aoCadastrar);
     await user.type(screen.getByLabelText('Bipe o código do pacote'), '123');
-    await user.click(screen.getByLabelText('Levar a unidade'));
     expect(screen.queryByText('Código inválido (confira os números)')).toBeNull();
     expect(botao('Cadastrar na loja').disabled).toBe(false);
     await user.click(botao('Cadastrar na loja'));
@@ -349,7 +409,6 @@ describe('janela do produto', () => {
     const a = abrir(guarana, aoCadastrar);
     expect(screen.getByText('Confira o código com a embalagem')).toBeTruthy();
     expect(screen.queryByText('PACOTE DE 12')).toBeNull();
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     expect(aoCadastrar).toHaveBeenCalledWith(expect.objectContaining({ conferirCodigo: true, codigoFoto: null }));
     a.unmount();
@@ -375,7 +434,6 @@ describe('Estoque: Do catálogo Origem', () => {
     await user.click(botao('Do catálogo Origem'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Do catálogo Origem');
     await user.click(await screen.findByRole('button', { name: 'Abrir Amstel' }));
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     expect((screen.getByLabelText('Nome') as HTMLInputElement).value).toBe('Amstel');
     await user.type(screen.getByLabelText(/Preço/), '6');
@@ -396,7 +454,6 @@ describe('Estoque: Do catálogo Origem', () => {
     await user.click(await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' }));
     await user.click(botao('Do catálogo Origem'));
     await user.click(await screen.findByRole('button', { name: 'Abrir Amstel' }));
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     await user.click(botao('Cancelar'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Do catálogo Origem');
@@ -412,7 +469,6 @@ describe('Estoque: Do catálogo Origem', () => {
     await user.click(await screen.findByRole('button', { name: /^Bebidas \(/ }));
     await user.type(screen.getByPlaceholderText('Nome, marca ou código de barras'), 'amstel');
     await user.click(screen.getByRole('button', { name: 'Abrir Amstel' }));
-    await user.click(screen.getByLabelText('Levar a unidade'));
     await user.click(botao('Cadastrar na loja'));
     await user.click(botao('Cancelar'));
     expect((screen.getByPlaceholderText('Nome, marca ou código de barras') as HTMLInputElement).value).toBe('amstel');

@@ -6,7 +6,7 @@ import type { ArquivoCatalogo, Insumo, Produto, ProdutoDoCatalogo } from '@orige
 import { driverNodeSqlite, listarCodigosEan, migrar, repo, salvarCodigo, type SqlDriver } from '@origem/db';
 import type { CadastroDoCatalogo } from '../src/main/cadastroDoCatalogo';
 import { criarApi, type ApiCaixa } from '../src/main/api';
-import { fotoDoCatalogo, lerCatalogo } from '../src/main/catalogo';
+import { fotoDoCatalogo, lerCatalogo, pastaDoCatalogo } from '../src/main/catalogo';
 import { semearPessoas } from './fixtures/pessoas';
 
 const T = '2026-01-01T00:00:00Z';
@@ -62,6 +62,15 @@ describe('catálogo: leitura da pasta', () => {
     expect(fotoDoCatalogo(pasta, '..\\..\\catalogo')).toBeNull();
     expect(fotoDoCatalogo(pasta, '1234567')).toBeNull();
     expect(fotoDoCatalogo(pasta, '7891991010023')).toBeNull();
+  });
+});
+
+describe('catálogo: onde fica a pasta', () => {
+  it('no dev, resources/catalogo do app; instalado, a pasta catalogo dos recursos do executável', () => {
+    expect(pastaDoCatalogo({ isPackaged: false, appPath: join('x', 'caixa'), resourcesPath: join('y', 'resources') }))
+      .toBe(join('x', 'caixa', 'resources', 'catalogo'));
+    expect(pastaDoCatalogo({ isPackaged: true, appPath: join('y', 'resources', 'app.asar'), resourcesPath: join('y', 'resources') }))
+      .toBe(join('y', 'resources', 'catalogo'));
   });
 });
 
@@ -168,6 +177,39 @@ describe('catálogo pela ponte', () => {
     await expect(api.cadastrarDoCatalogo(cadastro({ codigos: [{ codigo: '7894900011517', embalagem: null }, { codigo: '7894900011517', embalagem: 'Pacote de 12' }] }), null))
       .rejects.toThrow(/inválido/);
     expect(contagens()).toEqual(antes);
+  });
+
+  it('UPC-A de 12 dígitos e o mesmo com 0 na frente são o mesmo código: recusa o que já é de outro produto', async () => {
+    repo.salvarProduto(db, produto('monster', '0070847022305', { nome: 'Monster antigo' }));
+    const antes = contagens();
+    const monster = cadastro({ produto: produto('novo', '070847022305'), codigos: [{ codigo: '070847022305', embalagem: null }], entrada: null });
+    await expect(api.cadastrarDoCatalogo(monster, null)).rejects.toThrow('Esse código já é de Monster antigo');
+    expect(contagens()).toEqual(antes);
+  });
+
+  it('código de embalagem gravado com 13 dígitos (0 na frente) e ligado a outro insumo: recusa o de 12', async () => {
+    repo.salvarInsumo(db, insumo('i-outro', 'Red Bull'));
+    salvarCodigo(db, { id: 'c9', lojaId: 'origem', tipo: 'ean', codigo: '0611269991000', insumoId: 'i-outro', embalagem: null, atualizadoEm: T });
+    const antes = contagens();
+    const c = cadastro({ codigos: [{ codigo: '7894900011517', embalagem: null }, { codigo: '611269991000', embalagem: 'Pacote de 12' }] });
+    await expect(api.cadastrarDoCatalogo(c, null)).rejects.toThrow('Esse código já é de Red Bull');
+    expect(contagens()).toEqual(antes);
+  });
+
+  it('o mesmo UPC-A com 12 e com 13 dígitos, na unidade e no pacote, conta como repetido', async () => {
+    const antes = contagens();
+    const c = cadastro({
+      produto: produto('novo', '070847022305'),
+      codigos: [{ codigo: '070847022305', embalagem: null }, { codigo: '0070847022305', embalagem: 'Pacote de 12' }],
+    });
+    await expect(api.cadastrarDoCatalogo(c, null)).rejects.toThrow(/inválido/);
+    expect(contagens()).toEqual(antes);
+  });
+
+  it('UPC-A de 12 dígitos é cadastrado como está e entra em naLoja', async () => {
+    await api.cadastrarDoCatalogo(cadastro({ produto: produto('novo', '070847022305'), codigos: [{ codigo: '070847022305', embalagem: null }], entrada: null }), null);
+    expect(repo.buscarProduto(db, 'origem', 'novo')?.codigo).toBe('070847022305');
+    expect((await api.catalogo())!.naLoja).toEqual(['070847022305']);
   });
 
   it('operador sem gerente (havendo gerente na loja): nada é gravado', async () => {

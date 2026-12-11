@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { normalize, type ProdutoDoCatalogo } from '@origem/core';
+import { gtinNormal, mesmoGtin, normalize, type ProdutoDoCatalogo } from '@origem/core';
 import type { PreenchimentoDoCatalogo } from '../../preenchimentoDoCatalogo';
 import { JanelaDoProduto } from './JanelaDoProduto';
 import { QuadroFotoDoCatalogo } from './useFotoDoCatalogo';
@@ -8,12 +8,34 @@ import './catalogo.css';
 /** Quantos cartões aparecem de cada vez; "Mostrar mais" traz o próximo bloco (o catálogo tem cerca de mil itens). */
 const BLOCO = 60;
 const ORDEM_DOS_SETORES = ['Bebidas', 'Tabacaria', 'Mercearia', 'Limpeza', 'Higiene e perfumaria', 'Utilidades e bazar'];
+/** as categorias na ordem do bar (cerveja primeiro), setor a setor; as que não estão aqui vêm depois, em ordem alfabética */
+const ORDEM_DAS_CATEGORIAS = [
+  'Cervejas', 'Refrigerantes', 'Energéticos', 'Destilados', 'Águas', 'Sucos', 'Vinhos',
+  'Cigarros', 'Cigarros e acessórios',
+  'Chocolates', 'Balas, chicletes e pirulitos', 'Salgadinhos', 'Biscoitos',
+];
+/** um Collator só para todas as ordenações da página */
+const COLLATOR = new Intl.Collator('pt-BR');
+
+/** posição na lista fixa; quem não está nela vai para o fim */
+const posicao = (lista: readonly string[], nome: string): number => {
+  const i = lista.indexOf(nome);
+  return i === -1 ? lista.length : i;
+};
+const porOrdem = (lista: readonly string[]) => (a: string, b: string): number =>
+  posicao(lista, a) - posicao(lista, b) || COLLATOR.compare(a, b);
+const ordemDoSetor = porOrdem(ORDEM_DOS_SETORES);
+const ordemDaCategoria = porOrdem(ORDEM_DAS_CATEGORIAS);
 
 /** a busca e as pílulas; o Estoque guarda para a página voltar como estava (depois de cancelar um cadastro ou de ver um produto) */
 export interface FiltrosDoCatalogo { busca: string; setor: string | null; categoria: string | null }
 export const SEM_FILTROS: FiltrosDoCatalogo = { busca: '', setor: null, categoria: null };
 
 type Dados = { produtos: ProdutoDoCatalogo[]; naLoja: Set<string> };
+
+/** o código e a outra forma do mesmo UPC-A: 12 dígitos ⇄ 13 com 0 na frente */
+const formasDoCodigo = (c: string): string[] =>
+  c.length === 12 ? [c, `0${c}`] : c.length === 13 && c.startsWith('0') ? [c, c.slice(1)] : [c];
 
 const contar = <T,>(itens: readonly T[], chave: (i: T) => string): Map<string, number> => {
   const m = new Map<string, number>();
@@ -36,6 +58,7 @@ function Cartao({ p, naLoja, aoAbrir, aoVer }: { p: ProdutoDoCatalogo; naLoja: b
       <div className="cat-texto">
         <div className="cat-nome">{p.nome}</div>
         <div className="cat-marca">{[p.marca, p.volume].filter(Boolean).join(' · ')}</div>
+        {p.fonte === 'off' && <div className="cat-confira-cartao">Confira o código com a embalagem</div>}
         <div className="cat-codigo">{p.codigo}</div>
       </div>
     </>
@@ -76,7 +99,8 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
   useEffect(() => {
     let vivo = true;
     Promise.resolve().then(() => window.api.catalogo()).then(
-      (c) => { if (vivo) setDados(c ? { produtos: c.produtos, naLoja: new Set(c.naLoja) } : null); },
+      // o código comparado sem os zeros da frente: o UPC-A de 12 e o mesmo com 0 na frente são o mesmo produto
+      (c) => { if (vivo) setDados(c ? { produtos: c.produtos, naLoja: new Set(c.naLoja.map(gtinNormal)) } : null); },
       () => { if (vivo) setDados(null); },
     );
     return () => { vivo = false; };
@@ -91,12 +115,16 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
   const produtos = dados?.produtos;
   const setores = useMemo(() => {
     const n = contar(produtos ?? [], (p) => p.setor);
-    const ordem = [...ORDEM_DOS_SETORES, ...[...n.keys()].filter((s) => !ORDEM_DOS_SETORES.includes(s)).sort((a, b) => a.localeCompare(b, 'pt-BR'))];
-    return ordem.filter((s) => n.has(s)).map((s) => ({ nome: s, n: n.get(s) ?? 0 }));
+    return [...n.keys()].sort(ordemDoSetor).map((s) => ({ nome: s, n: n.get(s) ?? 0 }));
   }, [produtos]);
+  /** as categorias na ordem dos setores (Bebidas, Tabacaria, Mercearia…) e, dentro do setor, na ordem do bar */
   const categorias = useMemo(() => {
-    const n = contar((produtos ?? []).filter((p) => setor === null || p.setor === setor), (p) => p.categoria);
-    return [...n.entries()].map(([nome, qtd]) => ({ nome, n: qtd })).sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome, 'pt-BR'));
+    const doFiltro = (produtos ?? []).filter((p) => setor === null || p.setor === setor);
+    const n = contar(doFiltro, (p) => p.categoria);
+    const setorDa = new Map(doFiltro.map((p) => [p.categoria, p.setor]));
+    return [...n.keys()]
+      .sort((a, b) => ordemDoSetor(setorDa.get(a) ?? '', setorDa.get(b) ?? '') || ordemDaCategoria(a, b))
+      .map((nome) => ({ nome, n: n.get(nome) ?? 0 }));
   }, [produtos, setor]);
 
   const filtrados = useMemo(() => {
@@ -105,7 +133,7 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
     return (produtos ?? [])
       .filter((p) => (setor === null || p.setor === setor) && (categoria === null || p.categoria === categoria)
         && palavras.every((w) => (palheiro.get(p.codigo) ?? '').includes(w)))
-      .sort((a, b) => (ordemCategoria.get(a.categoria) ?? 0) - (ordemCategoria.get(b.categoria) ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+      .sort((a, b) => (ordemCategoria.get(a.categoria) ?? 0) - (ordemCategoria.get(b.categoria) ?? 0) || COLLATOR.compare(a.nome, b.nome));
   }, [produtos, setor, categoria, termo, palheiro, categorias]);
 
   const grupos = useMemo(() => {
@@ -130,7 +158,8 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
     setLimite(BLOCO);
     aoMudarFiltros?.(f);
   };
-  const jaNaLoja = (p: ProdutoDoCatalogo): boolean => dados.naLoja.has(p.codigo) || (p.pacote?.codigo != null && dados.naLoja.has(p.pacote.codigo));
+  const jaNaLoja = (p: ProdutoDoCatalogo): boolean =>
+    dados.naLoja.has(gtinNormal(p.codigo)) || (p.pacote?.codigo != null && dados.naLoja.has(gtinNormal(p.pacote.codigo)));
 
   /** o produto da loja que tem o código da unidade ou do pacote: pelo código do produto, ou pelo insumo da embalagem */
   async function ver(p: ProdutoDoCatalogo) {
@@ -138,8 +167,9 @@ export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FI
     try {
       const lista = await window.api.listarProdutos();
       const codigos = [p.codigo, p.pacote?.codigo].filter((c): c is string => !!c);
-      let alvo = lista.find((x) => x.ativo && x.codigo !== null && codigos.includes(x.codigo));
-      for (const c of codigos) {
+      let alvo = lista.find((x) => x.ativo && x.codigo !== null && codigos.some((c) => mesmoGtin(c, x.codigo as string)));
+      // a embalagem pode ter sido gravada com 12 ou com 13 dígitos (0 na frente): procura as duas formas
+      for (const c of codigos.flatMap(formasDoCodigo)) {
         if (alvo) break;
         const achado = await window.api.acharCodigoBarras(c);
         if (achado?.insumoId) alvo = lista.find((x) => x.ativo && x.ficha.fixos.some((f) => f.insumoId === achado.insumoId));

@@ -8,14 +8,15 @@ const teor = (n: number): string => `${String(n).replace('.', ',')}%`;
 
 /**
  * A janela de um produto do catálogo: duas colunas (UNIDADE e PACOTE DE N), cada uma com o código e a caixa "Levar…".
- * Pacote sem código no catálogo pede para bipar o do pacote. "Cadastrar na loja" só vale com uma caixa marcada
+ * "Levar a unidade" começa marcada. Pacote sem código no catálogo pede para bipar o do pacote. "Cadastrar na loja" só vale com uma caixa marcada
  * e entrega o preenchimento para o cadastro (o dono diz o preço, quanto pagou e quantos entraram lá).
  */
 export function JanelaDoProduto({ produto: p, aoFechar, aoCadastrar }: {
   produto: ProdutoDoCatalogo; aoFechar: () => void; aoCadastrar: (preenchido: PreenchimentoDoCatalogo) => void;
 }) {
   const tituloId = useId();
-  const [unidade, setUnidade] = useState(false);
+  // "Levar a unidade" já vem marcada: o bar quase sempre vende a unidade; o dono desmarca se quiser só o pacote
+  const [unidade, setUnidade] = useState(true);
   const [pacote, setPacote] = useState(false);
   const [bipado, setBipado] = useState('');
   const semCodigoDoPacote = p.pacote !== null && p.pacote.codigo === null;

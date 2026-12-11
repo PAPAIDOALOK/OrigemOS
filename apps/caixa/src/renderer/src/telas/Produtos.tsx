@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { eanValido, normalize, parseReais, type Insumo, type Produto } from '@origem/core';
+import { eanValido, mesmoGtin, normalize, parseReais, type Insumo, type Produto } from '@origem/core';
 import { Atacado } from './Atacado';
 import { ErroTela } from './comum';
 import { FichaEditor } from './FichaEditor';
@@ -65,6 +65,13 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
     return () => { vivo = false; };
   }, []);
 
+  /**
+   * A foto do catálogo só vale para o código do catálogo: se o dono trocou (ou apagou) o código, pode ser outro produto,
+   * e a foto não é copiada. O mesmo UPC-A com ou sem o 0 na frente conta como o mesmo código.
+   */
+  const codigoMudou = preenchido !== undefined && !mesmoGtin(codigo, preenchido.codigo);
+  const codigoFoto = preenchido?.codigoFoto != null && !codigoMudou ? preenchido.codigoFoto : null;
+
   /** a unidade de entrada: "Pacote de N" quando só o pacote foi marcado, senão a unidade */
   const embalagemDaEntrada = preenchido?.pacote && !preenchido.levarUnidade ? nomeDoPacote(preenchido.pacote.quantidade) : null;
 
@@ -116,7 +123,7 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
         if (nomePacote && codigoDoPacote !== '') codigos.push({ codigo: codigoDoPacote, embalagem: nomePacote });
         const entrada = temEntrada && pagouCentavos !== null
           ? { embalagem: embalagemDaEntrada, quantidade: quantos, custoTotalCentavos: pagouCentavos } : null;
-        const { aviso } = await window.api.cadastrarDoCatalogo({ produto: p, insumo, codigos, entrada }, preenchido.codigoFoto);
+        const { aviso } = await window.api.cadastrarDoCatalogo({ produto: p, insumo, codigos, entrada }, codigoFoto);
         if (aviso) { setCadastrado({ produto: p, aviso }); return; }
       } else {
         await window.api.salvarProduto(p);
@@ -152,6 +159,7 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
           <input className={preenchido?.conferirCodigo ? 'conferir' : undefined} value={codigo} onChange={(e) => setCodigo(e.target.value)} />
         </label>
         {preenchido?.conferirCodigo && <p className="nota">Confira o código com a embalagem</p>}
+        {preenchido?.codigoFoto != null && codigoMudou && <p className="nota">A foto do catálogo não foi usada porque o código mudou</p>}
         {preenchido?.pacote && (
           <fieldset>
             <legend>Embalagem de compra</legend>

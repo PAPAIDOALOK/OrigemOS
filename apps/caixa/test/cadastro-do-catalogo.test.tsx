@@ -206,6 +206,44 @@ describe('cadastro de produto preenchido pelo catálogo', () => {
     expect(aoCriar).toHaveBeenCalledTimes(1);
   });
 
+  it('código trocado por outro: não copia a foto do catálogo e avisa', async () => {
+    const { api } = fakeApi();
+    const aoCriar = vi.fn();
+    const user = userEvent.setup();
+    render(<NovoProduto preenchido={amstel} aoCriar={aoCriar} aoCancelar={nenhum} />);
+    expect(screen.queryByText('A foto do catálogo não foi usada porque o código mudou')).toBeNull();
+    await user.type(campo(/Preço/), '6');
+    await user.clear(campo(/^Código/));
+    await user.type(campo(/^Código/), '7894900011517');
+    expect(screen.getByText('A foto do catálogo não foi usada porque o código mudou')).toBeTruthy();
+    await user.click(botao('Cadastrar produto'));
+    await waitFor(() => expect(aoCriar).toHaveBeenCalled());
+    expect(api.cadastrarDoCatalogo.mock.calls[0]![0].produto.codigo).toBe('7894900011517');
+    expect(api.cadastrarDoCatalogo.mock.calls[0]![1]).toBeNull();
+  });
+
+  it('código apagado também não leva a foto; o mesmo UPC-A com 0 na frente leva', async () => {
+    const { api } = fakeApi();
+    const user = userEvent.setup();
+    const { unmount } = render(<NovoProduto preenchido={amstel} aoCriar={nenhum} aoCancelar={nenhum} />);
+    await user.type(campo(/Preço/), '6');
+    await user.clear(campo(/^Código/));
+    expect(screen.getByText('A foto do catálogo não foi usada porque o código mudou')).toBeTruthy();
+    await user.click(botao('Cadastrar produto'));
+    await waitFor(() => expect(api.cadastrarDoCatalogo).toHaveBeenCalledTimes(1));
+    expect(api.cadastrarDoCatalogo.mock.calls[0]![1]).toBeNull();
+    unmount();
+    const monster = { ...amstel, codigo: '070847022305', codigoFoto: '070847022305' };
+    render(<NovoProduto preenchido={monster} aoCriar={nenhum} aoCancelar={nenhum} />);
+    await user.type(campo(/Preço/), '6');
+    await user.clear(campo(/^Código/));
+    await user.type(campo(/^Código/), '0070847022305');
+    expect(screen.queryByText('A foto do catálogo não foi usada porque o código mudou')).toBeNull();
+    await user.click(botao('Cadastrar produto'));
+    await waitFor(() => expect(api.cadastrarDoCatalogo).toHaveBeenCalledTimes(2));
+    expect(api.cadastrarDoCatalogo.mock.calls[1]![1]).toBe('070847022305');
+  });
+
   it('sem codigoFoto, manda null para a foto', async () => {
     const { api } = fakeApi();
     const aoCriar = vi.fn();
