@@ -50,6 +50,22 @@ export function eanValido(codigo: string): boolean {
   return (10 - (soma % 10)) % 10 === dv;
 }
 
+/**
+ * O código de barras para comparar: sem espaços e sem os zeros da frente. Um UPC-A de 12 dígitos e o mesmo código
+ * escrito como EAN-13 com 0 na frente (ou como GTIN-14) viram o mesmo texto.
+ */
+export function gtinNormal(codigo: string): string {
+  return codigo.trim().replace(/^0+/, '');
+}
+
+/** Os dois códigos são o mesmo GTIN? Só números comparam sem os zeros da frente; outro texto compara como está. */
+export function mesmoGtin(a: string, b: string): boolean {
+  const x = a.trim();
+  const y = b.trim();
+  if (!/^\d+$/.test(x) || !/^\d+$/.test(y)) return x === y;
+  return gtinNormal(x) === gtinNormal(y);
+}
+
 const lista = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 const obj = (v: unknown): No | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as No) : undefined);
 const texto = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');

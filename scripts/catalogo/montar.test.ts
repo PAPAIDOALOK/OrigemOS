@@ -99,13 +99,20 @@ describe('normalizarCodigo', () => {
     expect(normalizarCodigo('96385074')).toBe('96385074');
   });
 
-  it('transforma UPC-A válido em EAN-13 com zero na frente', () => {
-    expect(normalizarCodigo('036000291452')).toBe('0036000291452');
-    expect(eanValido('0036000291452')).toBe(true);
+  it('UPC-A válido fica com 12 dígitos (é o que o leitor manda no caixa)', () => {
+    expect(normalizarCodigo('036000291452')).toBe('036000291452');
+    expect(normalizarCodigo('070847022305')).toBe('070847022305');
+  });
+
+  it('EAN-13 com 0 na frente é um UPC-A e volta com 12 dígitos', () => {
+    expect(normalizarCodigo('0036000291452')).toBe('036000291452');
+    expect(normalizarCodigo('0070847022305')).toBe('070847022305');
+    expect(normalizarCodigo('0611269991000')).toBe('611269991000');
   });
 
   it('recusa UPC-A com dígito errado e códigos de tamanho estranho', () => {
     expect(normalizarCodigo('036000291453')).toBeNull();
+    expect(normalizarCodigo('0036000291453')).toBeNull();
     expect(normalizarCodigo('12345')).toBeNull();
     expect(normalizarCodigo('7896045505310')).toBeNull();
   });
@@ -181,10 +188,21 @@ describe('juntar', () => {
     expect(r).toHaveLength(0);
   });
 
-  it('UPC-A do OFF casa com o mesmo código dos prints escrito com EAN-13', () => {
+  it('UPC-A do OFF casa com o mesmo código dos prints escrito com EAN-13, e fica com 12 dígitos', () => {
     const r = juntar([doPrint({ codigo: '0036000291452' })], [doOff({ codigo: '036000291452' })]);
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ codigo: '0036000291452', foto: true, fonte: 'prints' });
+    expect(r[0]).toMatchObject({ codigo: '036000291452', foto: true, fonte: 'prints' });
+  });
+
+  it('UPC-A que o OFF manda como EAN-13 com 0 na frente entra com 12 dígitos', () => {
+    const r = juntar([], [doOff({ codigo: '0070847022305', nome: 'Monster Energy Ultra', marca: 'Monster' })]);
+    expect(r.map((p) => p.codigo)).toEqual(['070847022305']);
+  });
+
+  it('o mesmo UPC-A com 12 e com 13 dígitos no OFF entra uma vez só', () => {
+    const r = juntar([], [doOff({ codigo: '070847022305', nome: 'Monster Energy Ultra', marca: 'Monster' }),
+      doOff({ codigo: '0070847022305', nome: 'Monster Energy Ultra', marca: 'Monster' })]);
+    expect(r).toHaveLength(1);
   });
 
   it('código repetido no OFF entra uma vez só', () => {
@@ -244,6 +262,11 @@ describe('filtros de qualidade do OFF (só itens do OFF)', () => {
     expect(entra({ codigo: ean13('790000000001') })).toBe(true);
   });
 
+  it('UPC-A (12 dígitos) que começa com 789 não é do Brasil e sai', () => {
+    expect(eanValido('789000000011')).toBe(true);
+    expect(entra({ codigo: '789000000011' })).toBe(false);
+  });
+
   it('EAN-8 brasileiro (789) entra e os EAN-8 duvidosos 18974799 e 18960457 saem', () => {
     expect(entra({ codigo: '78912939', nome: 'Coca-Cola Original', marca: 'Coca-Cola' })).toBe(true);
     expect(entra({ codigo: '18974799', nome: 'Brahma Chopp Lata', marca: 'Brahma' })).toBe(false);
@@ -254,6 +277,8 @@ describe('filtros de qualidade do OFF (só itens do OFF)', () => {
     expect(entra({ codigo: '90446849', nome: 'Bebida Energética Tropical Lata', marca: 'Red Bull' })).toBe(true);
     expect(entra({ codigo: ean13('900249025882'), nome: 'Red Bull Energy Drink', marca: 'Red Bull' })).toBe(true);
     expect(entra({ codigo: ean13('007084702230'), nome: 'Monster Energy Ultra', marca: 'Monster' })).toBe(true);
+    expect(entra({ codigo: '070847022305', nome: 'Monster Energy Ultra', marca: 'Monster' })).toBe(true);
+    expect(entra({ codigo: '611269991000', nome: 'Red Bull Energy Drink', marca: 'Red Bull' })).toBe(true);
     expect(entra({ codigo: ean13('871200000001'), nome: 'Heineken Lager Beer', marca: 'Heineken' })).toBe(true);
   });
 

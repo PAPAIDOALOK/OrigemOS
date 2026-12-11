@@ -63,14 +63,12 @@ export function setorDa(categoria: string): string {
 
 // ----- código de barras -----
 
-// EAN-8 ou EAN-13 válido volta como está; UPC-A (12 dígitos) válido ganha um zero na frente.
+// EAN-8, UPC-A (12 dígitos) e EAN-13 válidos voltam como estão, menos o EAN-13 com 0 na frente: esse é um UPC-A
+// e volta com 12 dígitos, que é o que o leitor manda no caixa (o OFF guarda o UPC-A assim).
 export function normalizarCodigo(codigo: string): string | null {
   const c = codigo.trim();
-  if (/^\d{12}$/.test(c)) {
-    const ean = `0${c}`;
-    return eanValido(ean) ? ean : null;
-  }
-  return eanValido(c) ? c : null;
+  if (!eanValido(c)) return null;
+  return c.length === 13 && c.startsWith('0') ? c.slice(1) : c;
 }
 
 // ----- volume -----
@@ -253,12 +251,16 @@ const PREFIXOS_BRASIL = ['789', '790'];
 // Importados vendidos no Brasil que não têm prefixo 789/790 (por prefixo do código):
 // Red Bull (Áustria e EUA), Monster (EUA) e Heineken (Holanda).
 // Os EAN-8 18974799 ("Brahma") e 18960457 ("Kaiser") são duvidosos e ficam de fora de propósito.
-const PREFIXOS_IMPORTADOS = ['9002490', '0611269', '0070847', '1220000250', '8712000'];
+const PREFIXOS_IMPORTADOS = ['9002490', '1220000250', '8712000'];
+// Red Bull (EUA) e Monster usam UPC-A: o prefixo vale só para o código de 12 dígitos.
+const PREFIXOS_UPC_IMPORTADOS = ['611269', '070847'];
 // EAN-8 de importados conhecidos (Red Bull); EAN-8 brasileiros já passam pelo prefixo 789.
 const EAN8_IMPORTADOS = new Set(['90446849', '90424496']);
 
 function codigoAceito(codigo: string): boolean {
   if (codigo.length === 8 && EAN8_IMPORTADOS.has(codigo)) return true;
+  // UPC-A é código dos EUA e do Canadá, mesmo começando com 789: só entra o da lista
+  if (codigo.length === 12) return PREFIXOS_UPC_IMPORTADOS.some((p) => codigo.startsWith(p));
   return [...PREFIXOS_BRASIL, ...PREFIXOS_IMPORTADOS].some((p) => codigo.startsWith(p));
 }
 
@@ -333,8 +335,11 @@ export function triarOff(
   return { aceitos: ordenados.slice(0, teto), descartados };
 }
 
+// Um Collator só para a ordenação toda (localeCompare cria um a cada comparação).
+const COLLATOR = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+
 function comparar(a: string, b: string): number {
-  return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0);
+  return COLLATOR.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
 // O print vence em tudo; do OFF vêm a foto, o teor e, se faltar ou estiver errada, a marca.

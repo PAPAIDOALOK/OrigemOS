@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { lerNfe, eanValido } from '../src/nfe';
+import { lerNfe, eanValido, gtinNormal, mesmoGtin } from '../src/nfe';
 
 const ler = (nome: string) =>
   readFileSync(new URL(`./fixtures/${nome}`, import.meta.url), 'utf8');
@@ -92,5 +92,34 @@ describe('eanValido', () => {
     expect(eanValido('7894900011518')).toBe(false);
     expect(eanValido('SEM GTIN')).toBe(false);
     expect(eanValido('12345')).toBe(false);
+  });
+
+  test('UPC-A de 12 dígitos: aceita o certo e recusa o dígito errado', () => {
+    expect(eanValido('070847022305')).toBe(true);
+    expect(eanValido('611269991000')).toBe(true);
+    expect(eanValido('070847022306')).toBe(false);
+    expect(eanValido('036000291453')).toBe(false);
+  });
+});
+
+describe('gtinNormal e mesmoGtin', () => {
+  test('tira os zeros da frente para comparar', () => {
+    expect(gtinNormal('0070847022305')).toBe('70847022305');
+    expect(gtinNormal('070847022305')).toBe('70847022305');
+    expect(gtinNormal(' 7894900011517 ')).toBe('7894900011517');
+  });
+
+  test('UPC-A de 12 e o mesmo com 0 na frente (13) são o mesmo código', () => {
+    expect(mesmoGtin('070847022305', '0070847022305')).toBe(true);
+    expect(mesmoGtin('611269991000', '0611269991000')).toBe(true);
+    expect(mesmoGtin('7894900011517', '7894900011517')).toBe(true);
+    expect(mesmoGtin('070847022305', '070847022306')).toBe(false);
+    expect(mesmoGtin('7894900011517', '894900011517')).toBe(false);
+  });
+
+  test('texto que não é só número compara como está', () => {
+    expect(mesmoGtin('ABC', 'ABC')).toBe(true);
+    expect(mesmoGtin('0ABC', 'ABC')).toBe(false);
+    expect(mesmoGtin('', '0')).toBe(false);
   });
 });

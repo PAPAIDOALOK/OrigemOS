@@ -19,6 +19,13 @@ describe('eanValido', () => {
     expect(eanValido('78905276')).toBe(true);
   });
 
+  it('aceita UPC-A (12 dígitos) com dígito verificador certo e recusa o errado', () => {
+    expect(eanValido('070847022305')).toBe(true);
+    expect(eanValido('611269991000')).toBe(true);
+    expect(eanValido('036000291452')).toBe(true);
+    expect(eanValido('036000291453')).toBe(false);
+  });
+
   it('recusa tamanho errado e caracteres que não são dígitos', () => {
     expect(eanValido('123')).toBe(false);
     expect(eanValido('78960455053a9')).toBe(false);
