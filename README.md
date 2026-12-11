@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=ffffff" alt="TypeScript">
   <img src="https://img.shields.io/badge/pnpm-F69220?style=flat-square&logo=pnpm&logoColor=ffffff" alt="pnpm">
   <img src="https://img.shields.io/badge/Vitest-15c213?style=flat-square&logo=vitest&logoColor=ffffff" alt="Vitest">
-  <img src="https://img.shields.io/badge/testes-1841-2ea44f?style=flat-square" alt="1841 testes">
+  <img src="https://img.shields.io/badge/testes-2609-2ea44f?style=flat-square" alt="2609 testes">
 </p>
 
 ---
@@ -36,9 +36,53 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ---
 
+## Novidades da versão 0.2 (dezembro de 2026)
+
+Tudo o que entrou desde a versão anterior no GitHub, que tinha 1841 testes. Agora são 2609. Detalhes em [`CHANGELOG.md`](CHANGELOG.md).
+
+- **Loja online na internet**:
+  - o cardápio fica num site grátis (Cloudflare Pages) e os pedidos numa nuvem grátis (Supabase), funcionando mesmo com o caixa desligado;
+  - o cliente escolhe **Retirar na loja** ou **Receber em casa**, informa o endereço pelo CEP (a taxa é calculada pela distância) e paga na entrega;
+  - o pedido vira uma comanda de **Entrega** ou **Retirada**, vai para a cozinha e sai com a via do entregador;
+  - a aba Loja online mostra visitas, pedidos, faturamento, conversão e de onde vieram os clientes.
+- **Minha loja**:
+  - QR no balcão e em cada mesa pelo Wi-Fi da loja, com o cardápio no celular e o pedido indo direto para a conta;
+  - Categorias, Galeria de fotos, Pedido mínimo e Taxa e área de entrega com mapa.
+- **Temas e paletas**:
+  - Administração em abas;
+  - paletas Origem e Bandana Azul, mais uma cor personalizada com contraste garantido;
+  - logos claro e escuro, logo impresso no cupom e tela de entrada;
+  - o tema vale no caixa, no garçom, no painel e no cardápio.
+- **Relatórios**:
+  - 13 abas mais a DRE, com período por calendário e exportação em CSV e PDF;
+  - taxas da maquininha.
+- **Pedidos & Delivery**: tipos Entrega e Retirada, com etiqueta Online, e forma de pagamento prevista já marcada no PDV.
+
+---
+
 ## Telas
 
 <table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/telas/loja-online-aba.png" alt="Aba Loja online com QR, link e desempenho"><br>
+      <sub><b>Loja online</b> — link e QR, conexão com a nuvem e desempenho real</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/telas/loja-online-site-finalizar.png" alt="Site do cliente: finalizar pedido" width="260"><br>
+      <sub><b>Site do cliente</b> — entrega ou retirada, CEP e pagamento na entrega</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/telas/temas-paletas-bandana.png" alt="Temas: paleta Bandana Azul"><br>
+      <sub><b>Temas</b> — paletas, cor personalizada e logos</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/telas/minha-loja-balcao.png" alt="Minha loja: QR do balcão"><br>
+      <sub><b>Minha loja</b> — QR do balcão e das mesas, cardápio no celular</sub>
+    </td>
+  </tr>
   <tr>
     <td align="center" width="50%">
       <img src="docs/telas/caixa-pdv.jpg" alt="PDV do caixa com carrinho e atalhos"><br>
@@ -90,8 +134,10 @@ telas do sistema.
 | **Clientes & fiado** | Cadastro com saldo, limite, histórico e baixa de pagamentos. |
 | **Fornecedores & compras** | Fornecedores, notas de entrada, conferência e lista de compras. |
 | **Balança** | Cadastro de itens por peso, etiquetas e venda pesada no PDV. |
-| **Relatórios** | Faturamento, desempenho, DRE, vendas por período, por forma de pagamento e por canal. |
-| **Administração** | Equipe, permissões, cupom/NF, configurações da loja. |
+| **Relatórios** | 13 abas e DRE: vendas, produtos, formas de pagamento, fluxo de caixa, operadores, mesas, custos, descontos, taxas, estoque parado e por canal (balcão ou loja online), com CSV e PDF. |
+| **Minha loja** | QR do balcão e das mesas, cardápio no celular, categorias, galeria, pedido mínimo e taxa e área de entrega. |
+| **Loja online** | Site do cliente na internet (Cloudflare + Supabase), pedidos de entrega e retirada, via do entregador e desempenho online. |
+| **Administração** | Equipe, permissões, cupom/NF, configurações da loja e Temas (paletas, logos, tela de entrada). |
 
 ---
 
@@ -121,6 +167,7 @@ apps/
   caixa/       PDV em Electron (electron-vite)
   painel/      painel do dono (web)
   garcom/      aplicativo do garçom
+  cardapio/    cardápio do cliente (QR no Wi-Fi da loja e site da loja online)
 packages/
   core/        regras de negócio
   db/          camada de dados e banco local
@@ -160,7 +207,7 @@ apenas com a sincronização desligada.** Detalhes em
 ### Testes
 
 ```
-1841 testes em 128 arquivos  ·  vitest
+2609 testes em 179 arquivos  ·  vitest
 ```
 
 ---
@@ -172,6 +219,8 @@ apenas com a sincronização desligada.** Detalhes em
 | [`docs/PROJETO.md`](docs/PROJETO.md) | Escopo e módulos do sistema |
 | [`docs/DECISOES.md`](docs/DECISOES.md) | Decisões técnicas já tomadas |
 | [`docs/plans/`](docs/plans) | Planos de implementação, mês a mês |
+| [`docs/guia-loja-online.md`](docs/guia-loja-online.md) | Passo a passo para pôr a loja online no ar |
+| [`CHANGELOG.md`](CHANGELOG.md) | Novidades de cada versão |
 
 ---
 
