@@ -79,7 +79,7 @@ export function Pedidos({ comandaEmFoco }: { comandaEmFoco?: string } = {}) {
     if (!comandaEmFoco || focoFeito.current || pedidos === null) return;
     focoFeito.current = true;
     const p = pedidos.find((x) => x.comandaId === comandaEmFoco);
-    if (!p) return;
+    if (!p) { setAviso('Este pedido já saiu do quadro de hoje'); return; }
     setFiltro('todas');
     setVista('colunas');
     setAberto(p.loteId);

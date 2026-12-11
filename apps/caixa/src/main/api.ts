@@ -964,7 +964,7 @@ export function criarApi(
     },
     async qrDoLink(url) {
       exigirOperador();
-      if (typeof url !== 'string' || !/^https?:\/\/\S+$/.test(url) || url.length > 300) throw new Error('Endereço inválido');
+      if (!linkParaQrValido(url)) throw new Error('Endereço inválido');
       return gerarQr(url);
     },
     async abrirLinkExterno(url) {
@@ -974,6 +974,15 @@ export function criarApi(
       await opcoes.abrirExterno(url);
     },
   };
+}
+
+/** O que `qrDoLink` aceita: https, sem usuário e senha no endereço, até 300 letras. */
+export function linkParaQrValido(url: unknown): boolean {
+  if (typeof url !== 'string' || url.length > 300) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.username === '' && u.password === '';
+  } catch { return false; }
 }
 
 /** Os endereços que o assistente da loja online abre fora do programa: WhatsApp (`wa.me`), Supabase e Cloudflare, só por https. */

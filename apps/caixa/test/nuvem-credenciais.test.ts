@@ -180,9 +180,16 @@ describe('a ponte da nuvem', () => {
     expect(remoto.visitas).toHaveBeenCalledWith('origem', '2026-12-01', '2026-12-10');
   });
 
-  it('qrDoLink gera o QR de um endereço http(s) e recusa o resto', async () => {
+  it('definirEnderecoSite tira a barra do fim antes de salvar', async () => {
+    await api.conectarNuvem(CRED, '9999');
+    await api.definirEnderecoSite('https://origem.pages.dev//', '9999');
+    expect((await api.nuvemEstado()).site).toBe('https://origem.pages.dev');
+  });
+
+  it('qrDoLink gera o QR de um endereço https e recusa o resto', async () => {
     expect(await api.qrDoLink('https://origem.pages.dev/?de=qr')).toBe('QR:https://origem.pages.dev/?de=qr');
-    for (const ruim of ['javascript:alert(1)', 'file:///c:/x', 'origem', 'https://a b', '']) await expect(api.qrDoLink(ruim)).rejects.toThrow('Endereço inválido');
+    for (const ruim of ['javascript:alert(1)', 'file:///c:/x', 'origem', 'https://a b', '', 'http://origem.pages.dev', 'https://dono:senha@origem.pages.dev',
+      `https://origem.pages.dev/?${'x'.repeat(300)}`]) await expect(api.qrDoLink(ruim)).rejects.toThrow('Endereço inválido');
   });
 
   it('abrirLinkExterno abre só WhatsApp, Supabase e Cloudflare por https', async () => {

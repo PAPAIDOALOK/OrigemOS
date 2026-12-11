@@ -53,7 +53,7 @@ function CartaoConfig({ icone, titulo, nota, aoAbrir, interruptor }: {
 const horaDaLoja = (iso: string): string => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: FUSO_DA_LOJA, hour: '2-digit', minute: '2-digit', hour12: false });
 
 /** O link do site com a origem da visita (`?de=qr`, `?de=whatsapp`), que alimenta o "De onde vieram". */
-export const linkComOrigem = (site: string, de: string): string => `${site}/?de=${de}`;
+export const linkComOrigem = (site: string, de: string): string => `${site.replace(/\/+$/, '')}/?de=${de}`;
 export const linkDoWhatsApp = (site: string): string => `https://wa.me/?text=${encodeURIComponent(linkComOrigem(site, 'whatsapp'))}`;
 
 /** A linha de estado da conexão, em linguagem simples (ou null enquanto não há conexão). */

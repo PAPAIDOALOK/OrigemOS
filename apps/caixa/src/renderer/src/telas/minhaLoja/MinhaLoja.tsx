@@ -55,7 +55,7 @@ export function MinhaLoja({ aoAbrirModulo = () => {}, aoAbrirPedido = () => {} }
     try {
       setNuvem(await window.api.nuvemEstado());
     } catch {
-      setNuvem(null); // sem o estado da nuvem a loja online fica como "não conectada"
+      // falha passageira: fica o último estado bom (antes da primeira leitura, "não conectada")
     }
   }, []);
   useEffect(() => {

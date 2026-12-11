@@ -77,7 +77,7 @@ export function ConectarNuvem({ estado, aoMudar, aoFechar }: {
   const salvarChaves = () => rodar(async () => {
     const r = await window.api.conectarNuvem({ url: url.trim(), anon: anon.trim(), servico: servico.trim() }, pin.trim());
     setPin('');
-    setServico('');
+    setServico(''); // a chamada não lançou: as chaves foram salvas (qualquer que seja o resultado da conferência)
     await aoMudar();
     setResultado(r);
     if (r === 'chave_invalida' || r === 'sem_internet') { setErro(MSG_CONFERIR[r]); return; }

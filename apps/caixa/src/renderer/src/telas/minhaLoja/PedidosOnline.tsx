@@ -16,6 +16,11 @@ const hora = (iso: string): string => {
   const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleString('pt-BR', { timeZone: FUSO_DA_LOJA, ...o });
   return `${f({ day: '2-digit', month: '2-digit' })} ${f({ hour: '2-digit', minute: '2-digit', hour12: false })}`;
 };
+/** o dia da loja ("AAAA-MM-DD") de um instante */
+const diaDaLojaDe = (d: Date): string => d.toLocaleDateString('en-CA', { timeZone: FUSO_DA_LOJA });
+/** finalizado ou cancelado em um dia anterior: já saiu do quadro de hoje (o clique avisa) */
+export const foraDoQuadro = (p: PedidoOnlineDaLoja, agora = new Date()): boolean =>
+  (p.status === 'finalizado' || p.status === 'cancelado') && diaDaLojaDe(new Date(p.criadoEm)) < diaDaLojaDe(agora);
 export const statusDoPedidoOnline = (p: PedidoOnlineDaLoja): string => (p.status === 'cancelado' ? 'Cancelado' : rotuloDoStatus(p.tipo, p.status));
 
 /** "Pedidos online": os últimos 30 dias, do mais novo ao mais velho; clicar abre o pedido em Pedidos & Delivery. */
@@ -48,7 +53,7 @@ export function PedidosOnline({ aoAbrir }: { aoAbrir: (comandaId: string) => voi
         <span className="mloja-quadro-filtros">
           <span className="mloja-chip ativa">Todos</span>
           <label className="rel-busca"><Traco d={ICONE_BUSCA} />
-            <input type="search" aria-label="Buscar pedido online" placeholder="nome, telefone ou nº" value={busca} onChange={(e) => setBusca(e.target.value)} />
+            <input type="search" aria-label="Buscar pedido online" placeholder="nome ou nº" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </label>
         </span>
       </header>
@@ -59,7 +64,7 @@ export function PedidosOnline({ aoAbrir }: { aoAbrir: (comandaId: string) => voi
         <ul className="mloja-pedidos-online">
           {mostrados.map((p) => (
             <li key={p.comandaId}>
-              <button type="button" className="mloja-pedido-online" aria-label={`Abrir o pedido ${p.numero}`} onClick={() => aoAbrir(p.comandaId)}>
+              <button type="button" className={`mloja-pedido-online${foraDoQuadro(p) ? ' antigo' : ''}`} aria-label={`Abrir o pedido ${p.numero}`} onClick={() => aoAbrir(p.comandaId)}>
                 <strong>#{p.numero}</strong>
                 <span>{hora(p.criadoEm)}</span>
                 <span className="mloja-pedido-cliente">{p.nome}</span>

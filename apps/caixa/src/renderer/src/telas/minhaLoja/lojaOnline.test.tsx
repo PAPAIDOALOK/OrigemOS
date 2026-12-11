@@ -196,8 +196,81 @@ describe('Loja online: desempenho e pedidos reais', () => {
     const linha = await screen.findByRole('button', { name: 'Abrir o pedido 7' });
     for (const t of ['#7', 'Marina', 'Entrega', 'R$ 52,00', 'Em preparo']) expect(within(linha).getByText(t)).toBeTruthy();
     expect(within(linha).getByText('10/12 14:30')).toBeTruthy();
+    expect(linha.className).not.toContain('antigo');
     await user.click(linha);
     expect(aoAbrirPedido).toHaveBeenCalledWith('c1');
+  });
+});
+
+describe('Conectar à nuvem: a service_role key', () => {
+  async function ate2(api: ReturnType<typeof instalar>) {
+    const { user } = await abrir();
+    await user.click(screen.getByRole('button', { name: 'Conectar à nuvem' }));
+    await user.click(within(dialogo()).getByRole('button', { name: 'Próximo' }));
+    await user.type(campo('Project URL'), 'https://abc.supabase.co');
+    await user.type(campo('anon key'), 'anon');
+    await user.type(campo('service_role key'), 'servico');
+    await user.type(campo('PIN do gerente'), '1234');
+    void api;
+    return user;
+  }
+  it('as chaves foram salvas (mesmo sem internet): o campo da service_role é limpo', async () => {
+    const api = instalar({ conectarNuvem: vi.fn(async () => 'sem_internet' as const) });
+    const user = await ate2(api);
+    await user.click(within(dialogo()).getByRole('button', { name: 'Salvar chaves' }));
+    expect((await within(dialogo()).findByRole('alert')).textContent).toBe('Sem internet: os pedidos esperam na nuvem');
+    expect((campo('service_role key') as HTMLInputElement).value).toBe('');
+  });
+  it('a chamada lançou: as chaves não foram salvas e o campo fica como está', async () => {
+    const api = instalar({ conectarNuvem: vi.fn(async () => { throw new Error('PIN errado'); }) });
+    const user = await ate2(api);
+    await user.click(within(dialogo()).getByRole('button', { name: 'Salvar chaves' }));
+    await within(dialogo()).findByRole('alert');
+    expect((campo('service_role key') as HTMLInputElement).value).toBe('servico');
+  });
+});
+
+describe('Loja online: link com a barra do fim', () => {
+  it('o QR e o WhatsApp não levam barra dupla', async () => {
+    const api = instalar({ nuvemEstado: vi.fn(async () => ({ ...NO_AR, site: `${SITE}/` })) });
+    await abrir();
+    await waitFor(() => expect(api.qrDoLink).toHaveBeenCalledWith(`${SITE}/?de=qr`));
+  });
+});
+
+describe('Loja online: falha passageira ao reler o estado da nuvem', () => {
+  it('fica o último estado bom (o link e o interruptor continuam)', async () => {
+    const nuvemEstado = vi.fn(async () => NO_AR);
+    const api = instalar({ nuvemEstado });
+    const { user } = await abrir();
+    await screen.findByText(SITE);
+    nuvemEstado.mockImplementation(async () => { throw new Error('rede'); });
+    await user.click(screen.getByRole('button', { name: /ajustar a conexão/ }));
+    await user.type(campo('PIN do gerente'), '1234');
+    await user.clear(campo('Endereço do site'));
+    await user.type(campo('Endereço do site'), `${SITE}/novo`);
+    await user.click(within(dialogo()).getByRole('button', { name: 'Salvar endereço' }));
+    await waitFor(() => expect(api.definirEnderecoSite).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(nuvemEstado.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(SITE)).toBeTruthy();
+    expect((screen.getByRole('switch', { name: 'Ligar loja online' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('Loja online: pedido antigo', () => {
+  it('finalizado ou cancelado em dia anterior fica esmaecido; em preparo ou de hoje, não', async () => {
+    const antigo = { ...PEDIDO, comandaId: 'c2', numero: 8, criadoEm: '2020-01-02T15:00:00.000Z', status: 'finalizado' as const };
+    instalar({ pedidosOnline: vi.fn(async () => [PEDIDO, antigo, { ...antigo, comandaId: 'c3', numero: 9, status: 'em_preparo' as const }]) });
+    await abrir();
+    expect((await screen.findByRole('button', { name: 'Abrir o pedido 8' })).className).toContain('antigo');
+    expect(screen.getByRole('button', { name: 'Abrir o pedido 9' }).className).not.toContain('antigo');
+    expect((screen.getByRole('button', { name: 'Abrir o pedido 7' })).className).not.toContain('antigo');
+  });
+  it('a busca diz "nome ou nº"', async () => {
+    instalar();
+    await abrir();
+    expect(screen.getByPlaceholderText('nome ou nº')).toBeTruthy();
   });
 });
 

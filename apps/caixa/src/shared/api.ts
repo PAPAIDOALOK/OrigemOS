@@ -481,7 +481,7 @@ export interface ApiCaixa {
   desempenhoOnline(p: PeriodoEscolhido): Promise<ReturnType<typeof desempenhoOnline>>;
   /** os pedidos online dos últimos 30 dias, do mais novo ao mais velho */
   pedidosOnline(): Promise<PedidoOnlineDaLoja[]>;
-  /** o QR (PNG em data URL) de um endereço https, para o link da loja online */
+  /** o QR (PNG em data URL) de um endereço https (sem usuário e senha, até 300 letras), para o link da loja online */
   qrDoLink(url: string): Promise<string>;
   /** abre no navegador padrão um link do assistente (WhatsApp, Supabase, Cloudflare); outros endereços são recusados */
   abrirLinkExterno(url: string): Promise<void>;

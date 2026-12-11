@@ -63,11 +63,12 @@ describe('Pedidos & Delivery: pedido em foco (vindo dos Pedidos online)', () => 
     expect(screen.queryByRole('dialog')).toBeNull(); // não reabre sozinho na próxima leitura
   });
 
-  it('comanda que não está no quadro: não abre nada', async () => {
+  it('comanda que não está no quadro: não abre nada e avisa', async () => {
     instalar([pedido(1)]);
     render(<Pedidos comandaEmFoco="c99" />);
     await screen.findByRole('listitem', { name: 'Pedido 1' });
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect((await screen.findByRole('status')).textContent).toBe('Este pedido já saiu do quadro de hoje');
   });
 });
 
