@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ArquivoCatalogo, Produto, ProdutoDoCatalogo } from '@origem/core';
-import { driverNodeSqlite, migrar, repo, salvarCodigo, type SqlDriver } from '@origem/db';
+import type { ArquivoCatalogo, Insumo, Produto, ProdutoDoCatalogo } from '@origem/core';
+import { driverNodeSqlite, listarCodigosEan, migrar, repo, salvarCodigo, type SqlDriver } from '@origem/db';
+import type { CadastroDoCatalogo } from '../src/main/cadastroDoCatalogo';
 import { criarApi, type ApiCaixa } from '../src/main/api';
 import { fotoDoCatalogo, lerCatalogo } from '../src/main/catalogo';
 import { semearPessoas } from './fixtures/pessoas';
@@ -79,22 +80,46 @@ describe('catálogo pela ponte', () => {
     writeFileSync(join(pasta, 'catalogo', 'catalogo.json'), arquivo([item('7894900011517'), item('7891991010023'), item('7896045505311'), item('7891000100103')]));
     writeFileSync(join(pasta, 'catalogo', 'fotos', '7894900011517.jpg'), JPG);
     api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { pastaFotos: fotos, pastaCatalogo: join(pasta, 'catalogo') });
-    await api.entrarOperador('1234');
+    await api.entrarOperador('9999');
   });
   afterEach(() => rmSync(pasta, { recursive: true, force: true }));
 
-  it('naLoja traz o código de produto ativo e o de embalagem cadastrada, e não o de produto desativado', async () => {
+  const insumo = (id: string, nome = id): Insumo => ({
+    id, lojaId: 'origem', nome, unidade: 'un', tipo: 'simples', volumeMl: null, embalagens: [{ nome: 'Pacote de 12', fator: 12 }],
+    estoqueMinimo: 0, ativo: true, atualizadoEm: T,
+  });
+  const comInsumo = (p: Produto, insumoId: string): Produto => ({ ...p, ficha: { fixos: [{ insumoId, quantidade: 1 }], grupos: [] } });
+  const cadastro = (over: Partial<CadastroDoCatalogo> = {}): CadastroDoCatalogo => ({
+    produto: produto('novo', '7894900011517'), insumo: insumo('i-novo', 'Amstel'),
+    codigos: [{ codigo: '7894900011517', embalagem: null }, { codigo: '7891991010030', embalagem: 'Pacote de 12' }],
+    entrada: { embalagem: null, quantidade: 24, custoTotalCentavos: 4800 }, ...over,
+  });
+  const contagens = () => ({
+    produtos: repo.listarProdutos(db, 'origem').length, insumos: repo.listarInsumos(db, 'origem').length,
+    codigos: listarCodigosEan(db, 'origem').length, movimentos: repo.listarMovimentos(db, { lojaId: 'origem' }).length,
+  });
+
+  it('naLoja traz o código de produto ativo e o de embalagem de insumo usado por produto ativo', async () => {
     repo.salvarProduto(db, produto('ativo', '7894900011517'));
     repo.salvarProduto(db, produto('velho', '7891991010023', { ativo: false }));
-    salvarCodigo(db, { id: 'c1', lojaId: 'origem', tipo: 'ean', codigo: '7896045505311', insumoId: 'i1', embalagem: 'Pacote de 12', atualizadoEm: T });
+    repo.salvarInsumo(db, insumo('i1'));
+    repo.salvarProduto(db, comInsumo(produto('com-pacote', null), 'i1'));
+    salvarCodigo(db, { id: 'c1', lojaId: 'origem', tipo: 'ean', codigo: '7891991010030', insumoId: 'i1', embalagem: 'Pacote de 12', atualizadoEm: T });
     const c = await api.catalogo();
     expect(c?.produtos).toHaveLength(4);
-    expect([...c!.naLoja].sort()).toEqual(['7894900011517', '7896045505311']);
+    expect([...c!.naLoja].sort()).toEqual(['7891991010030', '7894900011517']);
+  });
+
+  it('um produto cadastrado pelo catálogo e depois desativado sai de naLoja (o código da unidade e o do pacote)', async () => {
+    await api.cadastrarDoCatalogo(cadastro(), null);
+    expect([...(await api.catalogo())!.naLoja].sort()).toEqual(['7891991010030', '7894900011517']);
+    repo.salvarProduto(db, { ...repo.buscarProduto(db, 'origem', 'novo')!, ativo: false });
+    expect((await api.catalogo())!.naLoja).toEqual([]);
   });
 
   it('sem pasta, ou com o arquivo quebrado, devolve null; sem operador, recusa', async () => {
     const sem = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { pastaFotos: fotos });
-    await sem.entrarOperador('1234');
+    await sem.entrarOperador('9999');
     expect(await sem.catalogo()).toBeNull();
     expect(await sem.fotoDoCatalogo('7894900011517')).toBeNull();
     writeFileSync(join(pasta, 'catalogo', 'catalogo.json'), '{ quebrado');
@@ -109,22 +134,73 @@ describe('catálogo pela ponte', () => {
     expect(await api.fotoDoCatalogo('7891991010023')).toBeNull();
   });
 
-  it('copiarFotoDoCatalogo grava fotos/<produtoId>.jpg pelo salvarFoto', async () => {
-    repo.salvarProduto(db, produto('novo', '7894900011517'));
-    await api.copiarFotoDoCatalogo('7894900011517', 'novo');
+  it('cadastrarDoCatalogo grava insumo, produto ligado, códigos e entrada, e copia a foto por último', async () => {
+    const r = await api.cadastrarDoCatalogo(cadastro(), '7894900011517');
+    expect(r).toEqual({ aviso: null });
+    expect(repo.buscarProduto(db, 'origem', 'novo')?.ficha.fixos).toEqual([{ insumoId: 'i-novo', quantidade: 1 }]);
+    expect(await api.acharCodigoBarras('7891991010030')).toMatchObject({ insumoId: 'i-novo', embalagem: 'Pacote de 12' });
+    expect(await api.acharCodigoBarras('7894900011517')).toMatchObject({ insumoId: 'i-novo', embalagem: null });
+    expect(contagens().movimentos).toBe(1);
     expect(readFileSync(join(fotos, 'novo.jpg'))).toEqual(JPG);
-    // sem foto no catálogo: nada acontece
-    repo.salvarProduto(db, produto('sem', '7891991010023'));
-    await api.copiarFotoDoCatalogo('7891991010023', 'sem');
-    expect(existsSync(join(fotos, 'sem.jpg'))).toBe(false);
-    // id fora do padrão ou produto que não existe
-    await expect(api.copiarFotoDoCatalogo('7894900011517', '../fora')).rejects.toThrow(/não encontrado|inválido/i);
-    await expect(api.copiarFotoDoCatalogo('7894900011517', 'nao-existe')).rejects.toThrow(/não encontrado/i);
   });
 
-  it('salvarCodigoBarras liga o código ao insumo e à embalagem', async () => {
-    await api.salvarCodigoBarras({ codigo: '7896045505311', insumoId: 'i1', embalagem: 'Pacote de 12' });
-    expect((await api.acharCodigoBarras('7896045505311'))).toMatchObject({ insumoId: 'i1', embalagem: 'Pacote de 12' });
-    await expect(api.salvarCodigoBarras({ codigo: 'abc', insumoId: 'i1', embalagem: null })).rejects.toThrow(/inválido/i);
+  it('código que já é de outro produto: recusa e não grava nada', async () => {
+    repo.salvarProduto(db, produto('outro', '7891991010023', { nome: 'Skol' }));
+    const antes = contagens();
+    await expect(api.cadastrarDoCatalogo(cadastro({ codigos: [{ codigo: '7891991010023', embalagem: null }] }), '7894900011517'))
+      .rejects.toThrow('Esse código já é de Skol');
+    expect(contagens()).toEqual(antes);
+    expect(existsSync(join(fotos, 'novo.jpg'))).toBe(false);
+  });
+
+  it('código de embalagem já ligado a outro insumo: recusa e não grava nada', async () => {
+    repo.salvarInsumo(db, insumo('i-outro', 'Brahma'));
+    salvarCodigo(db, { id: 'c9', lojaId: 'origem', tipo: 'ean', codigo: '7891991010030', insumoId: 'i-outro', embalagem: 'Pacote de 12', atualizadoEm: T });
+    const antes = contagens();
+    await expect(api.cadastrarDoCatalogo(cadastro(), null)).rejects.toThrow('Esse código já é de Brahma');
+    expect(contagens()).toEqual(antes);
+  });
+
+  it('dígito verificador errado ou código repetido: bloqueia e não grava nada', async () => {
+    const antes = contagens();
+    await expect(api.cadastrarDoCatalogo(cadastro({ codigos: [{ codigo: '7894900011518', embalagem: null }] }), null))
+      .rejects.toThrow('Código de barras inválido (confira os números)');
+    await expect(api.cadastrarDoCatalogo(cadastro({ codigos: [{ codigo: '7894900011517', embalagem: null }, { codigo: '7894900011517', embalagem: 'Pacote de 12' }] }), null))
+      .rejects.toThrow(/inválido/);
+    expect(contagens()).toEqual(antes);
+  });
+
+  it('operador sem gerente (havendo gerente na loja): nada é gravado', async () => {
+    // a loja tem gerente (Bia); Ana entra como operadora
+    await api.entrarOperador('1234');
+    const antes = contagens();
+    await expect(api.cadastrarDoCatalogo(cadastro(), '7894900011517')).rejects.toThrow(/gerente/i);
+    expect(contagens()).toEqual(antes);
+    expect(existsSync(join(fotos, 'novo.jpg'))).toBe(false);
+    await api.entrarOperador('9999');
+    await expect(api.cadastrarDoCatalogo(cadastro(), null)).resolves.toEqual({ aviso: null });
+  });
+
+  it('falha na entrada de estoque desfaz tudo', async () => {
+    const antes = contagens();
+    await expect(api.cadastrarDoCatalogo(cadastro({ entrada: { embalagem: 'Caixa inexistente', quantidade: 1, custoTotalCentavos: 100 } }), '7894900011517'))
+      .rejects.toThrow(/Embalagem não encontrada/);
+    expect(contagens()).toEqual(antes);
+    expect(existsSync(join(fotos, 'novo.jpg'))).toBe(false);
+  });
+
+  it('repetir com os mesmos ids é idempotente: não duplica nada nem dá a entrada de novo', async () => {
+    await api.cadastrarDoCatalogo(cadastro(), null);
+    const depois = contagens();
+    await api.cadastrarDoCatalogo(cadastro(), null);
+    expect(contagens()).toEqual(depois);
+  });
+
+  it('a foto falha depois do commit: o cadastro fica e volta o aviso', async () => {
+    // um arquivo no lugar da pasta de fotos: gravar a foto falha
+    writeFileSync(fotos, 'não é pasta');
+    const r = await api.cadastrarDoCatalogo(cadastro(), '7894900011517');
+    expect(r.aviso).toBe('Produto cadastrado, mas a foto não foi copiada');
+    expect(repo.buscarProduto(db, 'origem', 'novo')).toBeDefined();
   });
 });

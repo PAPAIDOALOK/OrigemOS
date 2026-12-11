@@ -1,0 +1,65 @@
+// Cadastrar um produto do catálogo Origem: tudo numa transação só (insumo, produto, códigos de barras e entrada de estoque).
+// Qualquer erro desfaz tudo. A foto é copiada depois do commit, e falhar nela não desfaz o cadastro.
+import { ErroComando, eanValido, type Contexto, type Insumo, type Produto } from '@origem/core';
+import { acharCodigo, registrarEntrada, repo, salvarCodigo, type SqlDriver } from '@origem/db';
+
+export const MSG_CODIGO_INVALIDO = 'Código de barras inválido (confira os números)';
+export const MSG_FOTO_NAO_COPIADA = 'Produto cadastrado, mas a foto não foi copiada';
+
+export interface CadastroDoCatalogo {
+  produto: Produto;
+  insumo: Insumo;
+  /** os códigos de barras: o da unidade (embalagem null) e o do pacote (nome da embalagem) */
+  codigos: { codigo: string; embalagem: string | null }[];
+  /** a entrada de estoque, quando o dono disse quanto pagou e quantos entraram */
+  entrada: { embalagem: string | null; quantidade: number; custoTotalCentavos: number } | null;
+}
+
+/** Os insumos que a ficha do produto usa (fixos e opções dos grupos). */
+const insumosDaFicha = (p: Produto): string[] => [
+  ...p.ficha.fixos.map((c) => c.insumoId),
+  ...p.ficha.grupos.flatMap((g) => g.opcoes.flatMap((o) => o.componentes.map((c) => c.insumoId))),
+];
+
+/** Os códigos que a loja já tem: o de produto ATIVO e os de embalagem de um insumo usado na ficha de produto ATIVO. */
+export function codigosNaLoja(db: SqlDriver, lojaId: string, codigosEan: { codigo: string; insumoId: string | null }[]): string[] {
+  const ativos = repo.listarProdutos(db, lojaId).filter((p) => p.ativo);
+  const usados = new Set(ativos.flatMap(insumosDaFicha));
+  const codigos = new Set<string>();
+  for (const p of ativos) if (p.codigo) codigos.add(p.codigo);
+  for (const c of codigosEan) if (c.insumoId !== null && usados.has(c.insumoId)) codigos.add(c.codigo);
+  return [...codigos];
+}
+
+/** Grava o cadastro numa transação; lança `ErroComando` (nada gravado) com código inválido ou já de outro produto. */
+export function cadastrarDoCatalogo(db: SqlDriver, lojaId: string, c: CadastroDoCatalogo, ctx: Contexto): void {
+  db.transaction(() => {
+    const insumo: Insumo = { ...c.insumo, lojaId };
+    const produto: Produto = { ...c.produto, lojaId, ficha: { fixos: [{ insumoId: insumo.id, quantidade: 1 }], grupos: [] } };
+    const produtos = repo.listarProdutos(db, lojaId);
+    const jaExistia = produtos.some((p) => p.id === produto.id);
+    // o código do produto e os dos códigos de barras: todos EAN certo, sem repetir entre si
+    const ligados = c.codigos.map((x) => x.codigo);
+    if (new Set(ligados).size < ligados.length) throw new ErroComando(MSG_CODIGO_INVALIDO);
+    for (const codigo of new Set([...(produto.codigo ? [produto.codigo] : []), ...ligados])) {
+      if (!eanValido(codigo)) throw new ErroComando(MSG_CODIGO_INVALIDO);
+      const ligado = acharCodigo(db, lojaId, 'ean', codigo);
+      const dono = produtos.find((p) => p.id !== produto.id && p.ativo
+        && (p.codigo === codigo || (ligado?.insumoId != null && insumosDaFicha(p).includes(ligado.insumoId))));
+      if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
+      if (ligado?.insumoId != null && ligado.insumoId !== insumo.id) {
+        const outro = repo.listarInsumos(db, lojaId).find((i) => i.id === ligado.insumoId);
+        throw new ErroComando(`Esse código já é de ${outro?.nome ?? 'outro produto'}`);
+      }
+    }
+    repo.salvarInsumo(db, insumo);
+    repo.salvarProduto(db, produto);
+    for (const { codigo, embalagem } of c.codigos) {
+      const ja = acharCodigo(db, lojaId, 'ean', codigo);
+      // repetir o mesmo cadastro mantém o id já gravado
+      salvarCodigo(db, { id: ja?.id ?? ctx.novoId(), lojaId, tipo: 'ean', codigo, insumoId: insumo.id, embalagem, atualizadoEm: ctx.agora });
+    }
+    // repetir o cadastro (mesmos ids) regrava o que já está lá, mas não dá a entrada de novo
+    if (c.entrada && !jaExistia) registrarEntrada(db, { insumoId: insumo.id, ...c.entrada }, ctx);
+  });
+}

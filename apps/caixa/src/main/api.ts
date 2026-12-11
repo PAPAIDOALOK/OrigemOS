@@ -6,7 +6,7 @@ import {
   avisoDoTema, ErroComando, VERSAO_SITE_ONLINE, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  acharCodigo, listarCodigosEan, salvarCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
+  acharCodigo, listarCodigosEan, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
@@ -39,6 +39,7 @@ import {
   type LeituraFeita,
 } from './leitorCelular';
 import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
+import { cadastrarDoCatalogo as cadastrarNoBanco, codigosNaLoja, MSG_FOTO_NAO_COPIADA } from './cadastroDoCatalogo';
 import { bytesDaFotoDoCatalogo, fotoDoCatalogo as fotoDoCatalogoEmDisco, lerCatalogo } from './catalogo';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
@@ -576,35 +577,34 @@ export function criarApi(
       return { nota, fornecedor, ligacoes, jaLancadaEm: notaJaLancadaEm(db, lojaId, nota.chave) };
     },
     async acharCodigoBarras(codigo) { exigirOperador(); return acharCodigo(db, lojaId, 'ean', codigo) ?? null; },
-    async salvarCodigoBarras(c) {
-      liberado();
-      exigirOperador();
-      if (!/^\d{8,14}$/.test(c.codigo)) throw new Error('Código de barras inválido');
-      salvarCodigo(db, { id: randomUUID(), lojaId, tipo: 'ean', codigo: c.codigo, insumoId: c.insumoId, embalagem: c.embalagem, atualizadoEm: ctx().agora });
-    },
     async catalogo() {
       exigirOperador();
       const arquivo = opcoes.pastaCatalogo === undefined ? null : lerCatalogo(opcoes.pastaCatalogo);
       if (arquivo === null) return null;
-      // "já na loja": o código do produto ativo e os de embalagem cadastrados (produto desativado não conta)
-      const naLoja = new Set<string>();
-      for (const p of repo.listarProdutos(db, lojaId)) if (p.ativo && p.codigo) naLoja.add(p.codigo);
-      for (const c of listarCodigosEan(db, lojaId)) naLoja.add(c.codigo);
-      return { produtos: arquivo.produtos, naLoja: [...naLoja] };
+      // "já na loja": o código de produto ativo e os de embalagem de insumo usado por produto ativo (desativado não conta)
+      return { produtos: arquivo.produtos, naLoja: codigosNaLoja(db, lojaId, listarCodigosEan(db, lojaId)) };
     },
     async fotoDoCatalogo(codigo) {
       exigirOperador();
       return opcoes.pastaCatalogo === undefined ? null : fotoDoCatalogoEmDisco(opcoes.pastaCatalogo, codigo);
     },
-    async copiarFotoDoCatalogo(codigo, produtoId) {
+    async cadastrarDoCatalogo(c, codigoFoto) {
       liberado();
+      gerenteNoCaixa();
       const quem = autor();
-      if (opcoes.pastaFotos === undefined) throw new Error('Não foi possível guardar a foto');
-      if (!repo.buscarProduto(db, lojaId, produtoId)) throw new Error('Produto não encontrado');
-      const bytes = opcoes.pastaCatalogo === undefined ? null : bytesDaFotoDoCatalogo(opcoes.pastaCatalogo, codigo);
-      if (bytes === null) return;
-      salvarFoto(opcoes.pastaFotos, produtoId, bytes);
-      registrarFotoTrocada(db, { fotoId: randomUUID(), produtoId, removida: false }, quem, ctx());
+      cadastrarNoBanco(db, lojaId, c, ctx());
+      // a foto vem depois do commit: se falhar, o cadastro fica
+      if (codigoFoto === null) return { aviso: null };
+      try {
+        if (opcoes.pastaFotos === undefined || opcoes.pastaCatalogo === undefined) throw new Error('sem pasta');
+        const bytes = bytesDaFotoDoCatalogo(opcoes.pastaCatalogo, codigoFoto);
+        if (bytes === null) return { aviso: null };
+        salvarFoto(opcoes.pastaFotos, c.produto.id, bytes);
+        registrarFotoTrocada(db, { fotoId: randomUUID(), produtoId: c.produto.id, removida: false }, quem, ctx());
+        return { aviso: null };
+      } catch {
+        return { aviso: MSG_FOTO_NAO_COPIADA };
+      }
     },
     async lancarCompra(l) {
       liberado();

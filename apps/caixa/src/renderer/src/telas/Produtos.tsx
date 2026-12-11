@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { normalize, parseReais, type Insumo, type Produto } from '@origem/core';
+import { eanValido, normalize, parseReais, type Insumo, type Produto } from '@origem/core';
 import { Atacado } from './Atacado';
 import { ErroTela } from './comum';
 import { FichaEditor } from './FichaEditor';
@@ -19,16 +19,14 @@ export function EditarProduto({ produto, aoFechar }: { produto: Produto; aoFecha
   );
 }
 
-const CODIGO_DE_BARRAS = /^\d{8,14}$/;
-
 /**
  * Cadastro manual (Cadastrar / Lançar produto → Um produto por vez): nome, categoria, preço e código. Salva o produto
  * com id novo e ficha vazia e devolve ele em `aoCriar`, para seguir no EditarProduto (ficha e atacado).
  *
  * Com `preenchido` (vindo do catálogo Origem) os campos chegam preenchidos e o dono confere e muda tudo antes de salvar.
- * Salvar cria, nesta ordem: o insumo (em unidades, com a embalagem "Pacote de N" quando há pacote), o produto ligado a
- * ele pela ficha, os códigos de barras, a entrada de estoque (se disse quanto pagou e quantos entraram) e, por último,
- * a foto do catálogo. Cancelar não grava nada. Os ids nascem uma vez: tentar de novo depois de um erro regrava os mesmos.
+ * Salvar manda tudo para o main numa chamada só (`cadastrarDoCatalogo`): insumo (com a embalagem "Pacote de N"), produto
+ * ligado a ele pela ficha, códigos de barras e a entrada de estoque, tudo numa transação; a foto vai depois. Cancelar não
+ * grava nada. Os ids nascem uma vez: tentar de novo depois de um erro regrava os mesmos.
  */
 export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
   aoCriar: (p: Produto) => void; aoCancelar: () => void; preenchido?: PreenchimentoDoCatalogo;
@@ -43,6 +41,8 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
   const [categorias, setCategorias] = useState<string[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  /** cadastrado, mas a foto não copiou: o dono lê o aviso e segue */
+  const [cadastrado, setCadastrado] = useState<{ produto: Produto; aviso: string } | null>(null);
   const produtoId = useRef(crypto.randomUUID());
   const insumoId = useRef(crypto.randomUUID());
   const ocupado = useRef(false);
@@ -84,9 +84,15 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
     }
     const codigoUnidade = codigo.trim();
     const codigoDoPacote = codigoPacote.trim();
-    if (preenchido?.pacote && codigoDoPacote !== '' && codigoDoPacote === codigoUnidade) {
-      setErro('O código do pacote precisa ser diferente do código da unidade');
-      return;
+    if (preenchido) {
+      if ((codigoUnidade !== '' && !eanValido(codigoUnidade)) || (preenchido.pacote && codigoDoPacote !== '' && !eanValido(codigoDoPacote))) {
+        setErro('Código de barras inválido (confira os números)');
+        return;
+      }
+      if (preenchido.pacote && codigoDoPacote !== '' && codigoDoPacote === codigoUnidade) {
+        setErro('O código do pacote precisa ser diferente do código da unidade');
+        return;
+      }
     }
     const p: Produto = {
       id: produtoId.current, lojaId: 'origem', nome: nome.trim(), categoria: categoria.trim(), precoCentavos: centavos,
@@ -105,19 +111,13 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
           estoqueMinimo: 0, ativo: true, atualizadoEm: p.atualizadoEm,
         };
         p.ficha = { fixos: [{ insumoId: insumo.id, quantidade: 1 }], grupos: [] };
-        await window.api.salvarInsumo(insumo);
-        await window.api.salvarProduto(p);
-        if (CODIGO_DE_BARRAS.test(codigoUnidade)) await window.api.salvarCodigoBarras({ codigo: codigoUnidade, insumoId: insumo.id, embalagem: null });
-        if (nomePacote && CODIGO_DE_BARRAS.test(codigoDoPacote)) {
-          await window.api.salvarCodigoBarras({ codigo: codigoDoPacote, insumoId: insumo.id, embalagem: nomePacote });
-        }
-        if (temEntrada && pagouCentavos !== null) {
-          await window.api.registrarEntrada({ insumoId: insumo.id, embalagem: embalagemDaEntrada, quantidade: quantos, custoTotalCentavos: pagouCentavos });
-        }
-        // a foto é enfeite: se não copiar, o produto já está cadastrado e o dono põe uma na Galeria
-        if (preenchido.codigoFoto !== null) {
-          try { await window.api.copiarFotoDoCatalogo(preenchido.codigoFoto, p.id); } catch { /* segue sem a foto */ }
-        }
+        const codigos: { codigo: string; embalagem: string | null }[] = [];
+        if (codigoUnidade !== '') codigos.push({ codigo: codigoUnidade, embalagem: null });
+        if (nomePacote && codigoDoPacote !== '') codigos.push({ codigo: codigoDoPacote, embalagem: nomePacote });
+        const entrada = temEntrada && pagouCentavos !== null
+          ? { embalagem: embalagemDaEntrada, quantidade: quantos, custoTotalCentavos: pagouCentavos } : null;
+        const { aviso } = await window.api.cadastrarDoCatalogo({ produto: p, insumo, codigos, entrada }, preenchido.codigoFoto);
+        if (aviso) { setCadastrado({ produto: p, aviso }); return; }
       } else {
         await window.api.salvarProduto(p);
       }
@@ -128,6 +128,15 @@ export function NovoProduto({ aoCriar, aoCancelar, preenchido }: {
     } finally {
       ocupado.current = false;
     }
+  }
+
+  if (cadastrado) {
+    return (
+      <div className="tela">
+        <p className="nota" role="status">{cadastrado.aviso}</p>
+        <div className="acoes"><button type="button" className="primario" onClick={() => aoCriar(cadastrado.produto)}>Continuar</button></div>
+      </div>
+    );
   }
 
   return (

@@ -12,6 +12,7 @@ import type {
   relatorioTaxas, relatorioEstoqueParado, relatorioAjustes, relatorioConsumoInterno, LinhaCatalogo, EscolhaTemaLida,
   desempenhoOnline, PedidoOnlineDaLoja,
 } from '@origem/db';
+import type { CadastroDoCatalogo } from '../main/cadastroDoCatalogo';
 import type { ComprovanteAReceber, Imagem1Bit } from '@origem/impressao';
 
 export interface EstadoSync {
@@ -303,14 +304,16 @@ export interface ApiCaixa {
     nota: NotaLida; fornecedor: Fornecedor | null; ligacoes: (CodigoInsumo | null)[]; jaLancadaEm: string | null;
   }>;
   acharCodigoBarras(codigo: string): Promise<CodigoInsumo | null>;
-  /** liga um código de barras a um insumo (e à embalagem de compra, ou null para a unidade); repetir o código troca a ligação */
-  salvarCodigoBarras(c: { codigo: string; insumoId: string; embalagem: string | null }): Promise<void>;
   /** o catálogo Origem embutido e os códigos que a loja já tem (produto ativo ou embalagem); null se o arquivo falta ou está corrompido */
   catalogo(): Promise<{ produtos: ProdutoDoCatalogo[]; naLoja: string[] } | null>;
   /** a foto do catálogo (data URL) do código, ou null se o produto não tem foto */
   fotoDoCatalogo(codigo: string): Promise<string | null>;
-  /** copia a foto do catálogo para a foto do produto; sem foto no catálogo, não faz nada */
-  copiarFotoDoCatalogo(codigo: string, produtoId: string): Promise<void>;
+  /**
+   * Cadastra um produto do catálogo numa transação só (insumo, produto, códigos de barras e a entrada de estoque, se houver):
+   * código inválido ou já de outro produto, ou falha na entrada, e nada é gravado. Pede gerente como `salvarProduto`.
+   * Depois do commit copia a foto do catálogo (`codigoFoto`); se falhar, o cadastro fica e volta o `aviso`.
+   */
+  cadastrarDoCatalogo(c: CadastroDoCatalogo, codigoFoto: string | null): Promise<{ aviso: string | null }>;
   lancarCompra(l: LancamentoCompra): Promise<{ compra: CompraResumo; avisos: Aviso[] }>;
   listarCompras(): Promise<CompraResumo[]>;
   pagarConta(p: Parameters<typeof pagarConta>[1]): Promise<void>;
@@ -507,7 +510,7 @@ export const NOMES_API = [
   'categoriasCozinha', 'definirCategoriasCozinha', 'lerConfigLoja', 'salvarConfigLoja', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'localizarEndereco', 'abrirWhatsApp', 'imprimirComprovanteFiado',
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
-  'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'salvarCodigoBarras', 'catalogo', 'fotoDoCatalogo', 'copiarFotoDoCatalogo', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
+  'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'catalogo', 'fotoDoCatalogo', 'cadastrarDoCatalogo', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'reimprimirVia', 'salvarFluxoPedidos',
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
