@@ -9,8 +9,8 @@ export const MSG_SO_ENTREGA_TEM_VIA = 'Só a entrega tem via do entregador';
 
 /**
  * Põe a via da entrega da comanda na fila do papel `caixa` (sem impressora, ela aparece na fila da tela do caixa).
- * `numero` é o do pedido da cozinha, o mesmo do quadro e do código de barras que o leitor Kanban lê; a comanda sem item
- * da cozinha usa o número do pedido online. `numeroOnline` (o que o cliente vê no site) sai numa linha à parte.
+ * `numeroCozinha` é o do pedido da cozinha, o mesmo do quadro e do código de barras que o leitor Kanban lê; a comanda sem
+ * item da cozinha não tem e a via sai sem código de barras. `numeroOnline` é o que o cliente vê no site.
  */
 export function enfileirarViaEntrega(db: SqlDriver, lojaId: string, comandaId: string, agoraIso: string): void {
   const produtos = new Map(repo.listarProdutos(db, lojaId).map((p) => [p.id, p]));
@@ -32,8 +32,8 @@ export function enfileirarViaEntrega(db: SqlDriver, lojaId: string, comandaId: s
     const nome = produtos.get(item.produtoId)?.nome ?? item.produtoId;
     return [{ quantidade: item.quantidade, nome: detalhes.length > 0 ? `${nome} (${detalhes.join('; ')})` : nome, totalCentavos: brutoDaLinha(item, l) }];
   });
-  const via: ViaEntrega & { numeroOnline: number } = {
-    numero: lote?.numero ?? online.numero, numeroOnline: online.numero, nome: estado.nome ?? 'Cliente', telefone: online.telefone,
+  const via: Omit<ViaEntrega, 'logo'> = {
+    ...(lote?.numero != null ? { numeroCozinha: lote.numero } : {}), numeroOnline: online.numero, nome: estado.nome ?? 'Cliente', telefone: online.telefone,
     endereco: online.endereco, itens, taxaCentavos: online.taxaCentavos, totalCentavos: conta.totalCentavos, pagamento: online.pagamento,
   };
   db.run(

@@ -52,7 +52,7 @@ function titulo(i: ItemFila): string {
   if (c.tipo === 'cancelamento') return `Cancelamento: ${c.comanda}`;
   if (c.tipo === 'comprovante_fiado') return `Comprovante de fiado: ${c.cliente}`;
   if (c.tipo === 'comprovante_a_receber') return `Comprovante A receber: ${c.cliente ?? 'sem cliente'}`;
-  if (c.tipo === 'via_entrega') return `Via do entregador: pedido ${c.numero} · ${c.nome}`;
+  if (c.tipo === 'via_entrega') return `Via do entregador: pedido ${c.numeroCozinha ?? c.numeroOnline} · ${c.nome}`;
   return `Conferência: ${c.comanda}`;
 }
 

@@ -56,7 +56,7 @@ describe('enfileirarViaEntrega', () => {
     enfileirarViaEntrega(db, 'L1', comandaId, AGORA);
     const via = fila().find((l) => l['tipo'] === 'via_entrega');
     expect(via).toMatchObject({
-      papel: 'caixa', numero: numeroCozinha, numeroOnline: 31, nome: 'Ana Souza', telefone: '11912345678',
+      papel: 'caixa', numeroCozinha, numeroOnline: 31, nome: 'Ana Souza', telefone: '11912345678',
       endereco: { rua: 'Rua A', bairro: 'Centro' },
       itens: [{ quantidade: 2, nome: 'Batata frita', totalCentavos: 6000 }],
       taxaCentavos: 500, totalCentavos: 6500, pagamento: { forma: 'dinheiro', trocoParaCentavos: 10_000 },
@@ -72,6 +72,16 @@ describe('enfileirarViaEntrega', () => {
     const texto = Buffer.from(enviados[0]!).toString('latin1');
     expect(texto).toContain('Levar troco para R$ 100,00 (troco R$ 35,00)');
     expect(texto).toContain('(11) 91234-5678');
+  });
+
+  it('pedido só com itens fora da cozinha: a via não leva número da cozinha', () => {
+    repo.salvarProduto(db, { ...produto, id: 'p-agua', nome: 'Água', categoria: 'Bar' });
+    const { comandaId, numeroCozinha } = receber(pedido({ itens: [{ produtoId: 'p-agua', quantidade: 1, precoVistoCentavos: 3000 }], totalVistoCentavos: 3000 }));
+    expect(numeroCozinha).toBeNull();
+    enfileirarViaEntrega(db, 'L1', comandaId, AGORA);
+    const via = fila().find((l) => l['tipo'] === 'via_entrega')!;
+    expect(via).toMatchObject({ numeroOnline: 31 });
+    expect(via).not.toHaveProperty('numeroCozinha');
   });
 
   it('retirada não tem via', () => {

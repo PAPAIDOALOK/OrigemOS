@@ -68,7 +68,7 @@ export type ConteudoFila =
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[]; motivo: string }
   | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[]; sabores?: string[]; peso?: string }[];
       totalCentavos: number; pagoCentavos: number; restanteCentavos: number }
-  | { tipo: 'via_entrega'; numero: number; numeroOnline?: number; nome: string }
+  | { tipo: 'via_entrega'; numeroCozinha?: number; numeroOnline: number; nome: string }
   | { tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
       recebimentos: { em: string; valorCentavos: number; forma: string }[] }

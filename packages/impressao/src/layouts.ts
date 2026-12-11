@@ -118,10 +118,10 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
 
 /** A via que acompanha o entregador: quem recebe, onde, o que levar e como o cliente vai pagar. */
 export interface ViaEntrega {
-  /** o número do pedido da cozinha: sai no título e no código de barras (o mesmo que o leitor Kanban lê) */
-  numero: number;
-  /** o número que o cliente vê no site, quando difere de `numero`: sai numa linha "Pedido online N" */
-  numeroOnline?: number;
+  /** o número do pedido da cozinha (o do quadro): sai no título e no código de barras que o leitor Kanban lê. Sem item da cozinha, ausente: sem código de barras */
+  numeroCozinha?: number;
+  /** o número que o cliente vê no site: sai no título se não há `numeroCozinha`, e numa linha "Pedido online N" se há */
+  numeroOnline: number;
   nome: string;
   /** só dígitos, com DDD (10 ou 11); sai como (11) 91234-5678 */
   telefone: string;
@@ -149,8 +149,8 @@ export function montarViaEntrega(p: ViaEntrega, largura: Largura): Uint8Array {
   const max = colunas(largura);
   const m = new Montador();
   logoNoTopo(m, p.logo);
-  m.comando(CENTRO).comando(DUPLA).linhas(quebrar(`ENTREGA - Pedido ${p.numero}`, Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
-  if (p.numeroOnline !== undefined && p.numeroOnline !== p.numero) m.comando(CENTRO).linhas([`Pedido online ${p.numeroOnline}`]).comando(ESQUERDA);
+  m.comando(CENTRO).comando(DUPLA).linhas(quebrar(`ENTREGA - Pedido ${p.numeroCozinha ?? p.numeroOnline}`, Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
+  if (p.numeroCozinha !== undefined) m.comando(CENTRO).linhas([`Pedido online ${p.numeroOnline}`]).comando(ESQUERDA);
   m.separador(max);
   m.comando(NEGRITO_LIGA).linhas(quebrar(p.nome, max)).comando(NEGRITO_DESLIGA);
   m.linhas([celular(p.telefone)]);
@@ -171,7 +171,7 @@ export function montarViaEntrega(p: ViaEntrega, largura: Largura): Uint8Array {
   if (trocoPara !== null && trocoPara > p.totalCentavos) {
     m.comando(NEGRITO_LIGA).linhas(quebrar(`Levar troco para ${reais(trocoPara)} (troco ${reais(trocoPara - p.totalCentavos)})`, max)).comando(NEGRITO_DESLIGA);
   }
-  m.comando(CENTRO).codigoBarras(codigoDoPedido(p.numero), largura === 80 ? 3 : 2).comando(ESQUERDA);
+  if (p.numeroCozinha !== undefined) m.comando(CENTRO).codigoBarras(codigoDoPedido(p.numeroCozinha), largura === 80 ? 3 : 2).comando(ESQUERDA);
   return m.finalizar();
 }
 

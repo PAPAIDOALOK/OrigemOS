@@ -91,7 +91,7 @@ function enfileirar(id: string, papel: string, payload: object) {
 const payloads: Record<string, [string, object]> = {
   conferencia: ['caixa', { tipo: 'conferencia', comanda: 'Mesa 4', linhas: [], totalCentavos: 0, pagoCentavos: 0, restanteCentavos: 0 }],
   via_entrega: ['caixa', {
-    tipo: 'via_entrega', numero: 12, nome: 'Ana', telefone: '11912345678', endereco: null, itens: [], taxaCentavos: 0, totalCentavos: 0,
+    tipo: 'via_entrega', numeroCozinha: 12, numeroOnline: 31, nome: 'Ana', telefone: '11912345678', endereco: null, itens: [], taxaCentavos: 0, totalCentavos: 0,
     pagamento: { forma: 'pix', trocoParaCentavos: null },
   }],
   fiado: ['caixa', { tipo: 'comprovante_fiado', cliente: 'Joao', devidoCentavos: 0, compras: [], recebimentos: [] }],

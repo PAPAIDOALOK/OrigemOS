@@ -206,7 +206,7 @@ describe('montarComprovanteAReceber', () => {
 
 describe('montarViaEntrega', () => {
   const via = {
-    numero: 12, nome: 'Ana Souza', telefone: '11912345678',
+    numeroCozinha: 12, numeroOnline: 31, nome: 'Ana Souza', telefone: '11912345678',
     endereco: {
       cep: '01001000', rua: 'Rua das Flores', numero: '120', complemento: 'apto 3', bairro: 'Centro', cidade: 'São Paulo',
       referencia: 'portão azul', lat: -23.5, lng: -46.6,
@@ -230,9 +230,16 @@ describe('montarViaEntrega', () => {
     expect(t.some((l) => l.startsWith('Total') && l.endsWith('R$ 77,00'))).toBe(true);
   });
 
-  it('o número do site sai à parte só quando difere do pedido', () => {
-    expect(linhas(montarViaEntrega({ ...via, numeroOnline: 31 }, 80))).toContain('Pedido online 31');
-    expect(linhas(montarViaEntrega({ ...via, numeroOnline: 12 }, 80)).join(' ')).not.toContain('Pedido online');
+  it('com número da cozinha, o do site sai à parte', () => {
+    expect(linhas(montarViaEntrega(via, 80))).toContain('Pedido online 31');
+  });
+
+  it('sem número da cozinha: título com o número do site, sem "Pedido online" e sem código de barras', () => {
+    const { numeroCozinha: _, ...semCozinha } = via;
+    const b = montarViaEntrega(semCozinha, 80);
+    expect(linhas(b)).toContain('ENTREGA - Pedido 31');
+    expect(linhas(b).join(' ')).not.toContain('Pedido online');
+    expect(latin1(b)).not.toContain('{B');
   });
 
   it('celular de 10 dígitos sai (11) 1234-5678', () => {
