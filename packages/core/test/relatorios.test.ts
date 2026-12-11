@@ -120,6 +120,17 @@ describe('vendasDoPeriodo', () => {
     expect(r.porta).toEqual({ balcao: { valorCentavos: 8500, vendas: 3 }, lojaOnline: { valorCentavos: 0, pedidos: 0 } });
   });
 
+  it('a porta Loja online soma as comandas de Entrega e Retirada; o Balcão fica com as da casa', () => {
+    const online = [aberta('o1', { mesaId: null, nome: 'Ana', numero: 1, online: { tipo: 'entrega', pedidoNuvemId: 'n1', numero: 7, telefone: '11999990000',
+        endereco: null, pagamento: { forma: 'pix', trocoParaCentavos: null }, taxaCentavos: 500, de: '' } }),
+      lancados('o1', [item('io', 'picanha', 1)], 'cliente-online'), pago('o1', 'po', 'pix', 2500),
+      fechada('o1', [{ itemId: 'io', unidades: [{ precoCentavos: 2500 }] }], '2026-12-05T23:00:00.000Z')];
+    const r = vendasDoPeriodo([...cenarioVenda(), online]);
+    expect(r.vendas.find((v) => v.comandaId === 'o1')?.tipo).toBe('entrega');
+    expect(r.porta).toEqual({ balcao: { valorCentavos: 8500, vendas: 3 }, lojaOnline: { valorCentavos: 2500, pedidos: 1 } });
+    expect(r.resumo.vendidoCentavos).toBe(11000);
+  });
+
   it('cada venda traz o tipo, quem fechou, os itens com quem lançou e as formas', () => {
     const [v1, v3, v4] = vendasDoPeriodo(cenarioVenda()).vendas;
     expect(v1).toMatchObject({ tipo: 'mesa', mesaId: 'm1', fechadaPor: 'ana', brutoCentavos: 5000, descontoCentavos: 500,

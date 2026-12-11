@@ -125,7 +125,7 @@ export interface RelatorioVendas {
     vendidoCentavos: number; vendas: number; ticketMedioCentavos: number; unidades: number;
     brutoCentavos: number; descontosCentavos: number; consumoInternoCentavos: number;
   };
-  /** Balcão: todas as vendas (mesa, comanda e balcão); Loja online: 0 até a Minha loja existir */
+  /** Balcão: as vendas feitas na casa (mesa, comanda e balcão); Loja online: as comandas de Entrega e Retirada */
   porta: { balcao: { valorCentavos: number; vendas: number }; lojaOnline: { valorCentavos: number; pedidos: number } };
 }
 
@@ -196,6 +196,8 @@ export function vendasDoPeriodo(comandas: readonly (readonly Evento[])[]): Relat
   }, 0);
   const soma = (f: (v: VendaRelatorio) => number) => vendas.reduce((t, v) => t + f(v), 0);
   const vendido = soma((v) => v.vendidoCentavos);
+  const online = vendas.filter((v) => v.tipo === 'entrega' || v.tipo === 'retirada');
+  const vendidoOnline = online.reduce((t, v) => t + v.vendidoCentavos, 0);
   return {
     vendas,
     resumo: {
@@ -203,7 +205,10 @@ export function vendasDoPeriodo(comandas: readonly (readonly Evento[])[]): Relat
       unidades: soma((v) => v.unidades), brutoCentavos: soma((v) => v.brutoCentavos), descontosCentavos: soma((v) => v.descontoCentavos),
       consumoInternoCentavos: consumo,
     },
-    porta: { balcao: { valorCentavos: vendido, vendas: vendas.length }, lojaOnline: { valorCentavos: 0, pedidos: 0 } },
+    porta: {
+      balcao: { valorCentavos: vendido - vendidoOnline, vendas: vendas.length - online.length },
+      lojaOnline: { valorCentavos: vendidoOnline, pedidos: online.length },
+    },
   };
 }
 

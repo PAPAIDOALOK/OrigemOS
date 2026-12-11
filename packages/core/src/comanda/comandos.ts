@@ -7,6 +7,7 @@ import { retratoDe } from '../promocao';
 import { MSG_SABORES, saboresPorUnidade } from '../combinacao';
 import { pesoPorValor } from '../balanca';
 import { MSG_PEDIDO_CANCELADO, NOME_STATUS, STATUS_GRAVAVEIS, vaiParaCozinha, type StatusGravado } from './pedidos';
+import type { DadosOnline } from '../lojaOnline/pedidoOnline';
 import type { Devedor, EscolhaComponente, Evento, FormaPagamento, ItemLancado, ItemLancadoEntrada, LinhaFinal, Mesa, Pessoa } from './tipos';
 
 /** `cliente`: o celular do cliente pelo QR (só `abrir` e `lancar`; o resto é do caixa) */
@@ -16,8 +17,9 @@ export type Comando =
   /**
    * `nome`: comanda por nome (1 a 40 letras, aparado); dá para abrir só com ele, sem mesa nem cartão.
    * `telefone`: só do cliente pelo QR (o `qr` do evento sai da origem, nunca do comando)
+   * `online`: só do cliente da loja online (Entrega ou Retirada): sem mesa nem cartão, com o nome, e o evento leva estes dados
    */
-  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string | null; telefone?: string | null }
+  | { tipo: 'abrir'; comandaId: string; mesaId: string | null; cartao: number | null; balcao?: boolean; nome?: string | null; telefone?: string | null; online?: DadosOnline }
   | { tipo: 'renomear'; comandaId: string; nome: string }
   | { tipo: 'lancar'; comandaId: string; loteId: string; itens: ItemLancadoEntrada[] }
   | { tipo: 'cancelar_item'; comandaId: string; itemId: string; motivo: string }
@@ -336,7 +338,11 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
     case 'abrir': {
       const temNome = typeof cmd.nome === 'string' && cmd.nome.trim() !== '';
       const doCliente = autor.origem === 'cliente';
-      if (doCliente) {
+      if (cmd.online !== undefined && (!doCliente || cmd.mesaId != null || cmd.cartao != null || cmd.balcao)) throw new ErroComando(SO_CAIXA);
+      if (doCliente && cmd.online !== undefined) {
+        // loja online: só o nome (o `online` identifica a comanda); o nome repetido vale
+        if (!temNome) throw new ErroComando(MSG_NOME_COMANDA);
+      } else if (doCliente) {
         // balcão (com o nome) ou mesa, nunca os dois nem cartão; o nome repetido vale (o número da comanda separa)
         if (cmd.cartao != null || Boolean(cmd.balcao) === (cmd.mesaId != null)) throw new ErroComando(SO_CAIXA);
       } else if (cmd.balcao) exigirCaixa(autor);
@@ -352,8 +358,9 @@ export function decidir(cmd: Comando, s: Situacao, autor: Autor, ctx: Contexto):
       return [evento(cmd.comandaId, {
         tipo: 'comanda_aberta', mesaId: cmd.mesaId, cartao: cmd.cartao, ...(cmd.balcao ? { balcao: true } : {}),
         ...(nome !== null ? { nome, numero: (s.maiorNumeroComanda ?? 0) + 1 } : {}),
-        ...(doCliente ? { qr: cmd.mesaId != null ? 'mesa' as const : 'balcao' as const } : {}),
+        ...(doCliente && cmd.online === undefined ? { qr: cmd.mesaId != null ? 'mesa' as const : 'balcao' as const } : {}),
         ...(telefone !== null ? { telefone } : {}),
+        ...(doCliente && cmd.online !== undefined ? { online: cmd.online } : {}),
       })];
     }
 

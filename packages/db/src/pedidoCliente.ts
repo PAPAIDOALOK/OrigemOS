@@ -1,6 +1,6 @@
 import {
   balcaoAberto, calcularBaixa, calcularBaixaCombinacao, CLIENTE_QR, FUSO_DA_LOJA, MSG_BALCAO_FECHADO, daParaMontar, derivarPedidos, ErroComando, estadoComanda, ID_CLIENTE_QR, MSG_NOME_COMANDA,
-  type Autor, type Comando, type ItemPedidoCliente, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo,
+  type Autor, type Comando, type ItemPedidoCliente, type Contexto, type EstadoComanda, type Insumo, type ItemLancado, type ItemLancadoEntrada, type Produto, type Saldo, type Evento,
 } from '@origem/core';
 import {
   comandasAbertas, contaComanda, eventosDaComanda, executarComando, jaExecutado, lerComanda, sessaoAberta,
@@ -136,6 +136,85 @@ function loteGravado(db: SqlDriver, lojaId: string, pedidoId: string): { comanda
 }
 
 /**
+ * O que está no cardápio e o que ainda tem: recusa (ErroComando, nada gravado) o produto fora do cardápio, o sabor ou o
+ * item esgotado. Devolve os produtos da loja por id. Comum ao QR e à loja online; `noCardapio` diz o que cada porta vende.
+ */
+export function conferirItensDoCardapio(
+  db: SqlDriver, lojaId: string, itens: readonly ItemPedidoCliente[],
+  noCardapio: (db: SqlDriver, lojaId: string, produto: Produto, visibilidades?: ReadonlyMap<string, Visibilidade>) => boolean,
+): Map<string, Produto> {
+  const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
+  const saldos = repo.saldos(db, lojaId);
+  const base = baseDeEstoque(db, lojaId);
+  const porProduto = new Map<string, number>();
+  for (const i of itens) porProduto.set(i.produtoId, (porProduto.get(i.produtoId) ?? 0) + i.quantidade);
+  // o produto e os sabores que o cliente escolheu (as partes de um combo são fixas: o `lancar` confere que são as do combo)
+  const visibilidades = visibilidadeDaLoja(db, lojaId);
+  const foraDoCardapio = (id: string): Produto | undefined => {
+    const x = produtos.get(id);
+    if (!x || !noCardapio(db, lojaId, x, visibilidades)) throw new ErroComando(`${x?.nome ?? 'Este produto'} não está no cardápio`);
+    return x;
+  };
+  for (const i of itens) {
+    foraDoCardapio(i.produtoId);
+    for (const s of new Set(i.sabores ?? [])) foraDoCardapio(s);
+  }
+  for (const i of itens) {
+    for (const s of new Set(i.sabores ?? [])) {
+      const sabor = produtos.get(s)!;
+      if (esgotadoNoCardapio(db, lojaId, sabor, 1, saldos, {}, base)) throw new ErroComando(`${sabor.nome} acabou: tire da sacola`);
+    }
+  }
+  for (const i of itens) {
+    const produto = produtos.get(i.produtoId)!;
+    if (esgotadoNoCardapio(db, lojaId, produto, porProduto.get(i.produtoId)!, saldos, {
+      ...(i.escolhas ? { escolhas: i.escolhas } : {}), ...(i.sabores ? { sabores: i.sabores } : {}), ...(i.removidos ? { removidos: i.removidos } : {}),
+    }, base)) {
+      throw new ErroComando(`${produto.nome} acabou: tire da sacola`);
+    }
+  }
+  return produtos;
+}
+
+/**
+ * Lança os itens do cliente na comanda (pelo `executarComando`) e confere o preço: o do celular nunca vale. `itens` são os
+ * que o cliente escolheu (conferidos contra o preço que ele viu); `extras` vão no mesmo lançamento depois deles, sem
+ * conferência de preço (a taxa de entrega da loja online). `totalVistoCentavos` vale para os itens mais os extras; `antes`
+ * é o total que a comanda já tinha. `precoVisto` é o preço de uma unidade como o cardápio mostra (promoção valendo e
+ * acréscimos, sem Leve N, atacado nem desconto): só recusa se o preço subiu. O total também só recusa se ficou MAIOR que o
+ * visto (mais barato, o cliente aceita). Qualquer recusa é um ErroComando: quem chama roda isto dentro da transação.
+ */
+export function lancarEConferirPreco(
+  db: SqlDriver,
+  l: {
+    comandaId: string; loteId: string; itens: readonly ItemPedidoCliente[]; extras?: ItemLancadoEntrada[];
+    totalVistoCentavos: number; antes: number; produtos: Map<string, Produto>;
+  },
+  autor: Autor, c: Contexto,
+): Extract<Evento, { tipo: 'itens_lancados' }> {
+  const lojaId = c.lojaId;
+  const ids = l.itens.map(() => c.novoId());
+  const r = executarComando(db, {
+    tipo: 'lancar', comandaId: l.comandaId, loteId: l.loteId,
+    itens: [...l.itens.map((i, k): ItemLancadoEntrada => ({
+      id: ids[k]!, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas ?? {},
+      observacao: texto(i.observacao), escolhasCombo: i.escolhasCombo ?? null,
+      ...(i.sabores !== undefined ? { sabores: i.sabores } : {}), ...(i.removidos !== undefined ? { removidos: i.removidos } : {}),
+    })), ...(l.extras ?? [])],
+  }, autor, c);
+  const lote = r.eventos.find((e) => e.tipo === 'itens_lancados');
+  if (!lote || lote.tipo !== 'itens_lancados') throw new ErroComando(MSG_PEDIDO_INVALIDO);
+
+  const mudou = l.itens.findIndex((i, k) => i.precoVistoCentavos !== undefined
+    && precoSemRegras(lote.itens[k]!) > i.precoVistoCentavos * i.quantidade);
+  const total = contaComanda(db, lojaId, lerComanda(db, lojaId, l.comandaId)!, l.produtos).totalCentavos - l.antes;
+  if (mudou >= 0 || total > l.totalVistoCentavos) {
+    throw new ErroComando(`O preço de ${l.produtos.get(l.itens[Math.max(mudou, 0)]!.produtoId)!.nome} mudou: confira a sacola`);
+  }
+  return lote;
+}
+
+/**
  * O pedido que o cliente fez pelo QR entra como qualquer lançamento (abrir + lançar pelo `executarComando`, com o preço, a
  * promoção, a baixa e a cozinha de sempre), com o `CLIENTE_QR` como autor. O preço do celular nunca vale: se o total
  * recalculado difere do `totalVistoCentavos`, ou um item esgotou, ou não está no cardápio, nada é gravado. Repetir o mesmo
@@ -161,38 +240,8 @@ export function receberPedidoCliente(
     const autor: Autor = { pessoa: { ...CLIENTE_QR, lojaId }, gerente: null, origem: 'cliente', aparelho };
     const c: Contexto = { ...ctx, aparelho };
 
-    // o que está no cardápio e o que ainda tem
-    const produtos = new Map(repo.listarProdutos(db, lojaId).map((x) => [x.id, x]));
-    const saldos = repo.saldos(db, lojaId);
-    const base = baseDeEstoque(db, lojaId);
     const noCardapio = alvo.tipo === 'balcao' ? noCardapioDoBalcao : noCardapioDaMesa;
-    const porProduto = new Map<string, number>();
-    for (const i of p.itens) porProduto.set(i.produtoId, (porProduto.get(i.produtoId) ?? 0) + i.quantidade);
-    // o produto e os sabores que o cliente escolheu (as partes de um combo são fixas: o `lancar` confere que são as do combo)
-    const visibilidades = visibilidadeDaLoja(db, lojaId);
-    const foraDoCardapio = (id: string): Produto | undefined => {
-      const x = produtos.get(id);
-      if (!x || !noCardapio(db, lojaId, x, visibilidades)) throw new ErroComando(`${x?.nome ?? 'Este produto'} não está no cardápio`);
-      return x;
-    };
-    for (const i of p.itens) {
-      foraDoCardapio(i.produtoId);
-      for (const s of new Set(i.sabores ?? [])) foraDoCardapio(s);
-    }
-    for (const i of p.itens) {
-      for (const s of new Set(i.sabores ?? [])) {
-        const sabor = produtos.get(s)!;
-        if (esgotadoNoCardapio(db, lojaId, sabor, 1, saldos, {}, base)) throw new ErroComando(`${sabor.nome} acabou: tire da sacola`);
-      }
-    }
-    for (const i of p.itens) {
-      const produto = produtos.get(i.produtoId)!;
-      if (esgotadoNoCardapio(db, lojaId, produto, porProduto.get(i.produtoId)!, saldos, {
-        ...(i.escolhas ? { escolhas: i.escolhas } : {}), ...(i.sabores ? { sabores: i.sabores } : {}), ...(i.removidos ? { removidos: i.removidos } : {}),
-      }, base)) {
-        throw new ErroComando(`${produto.nome} acabou: tire da sacola`);
-      }
-    }
+    const produtos = conferirItensDoCardapio(db, lojaId, p.itens, noCardapio);
 
     // a comanda: a mesa usa a aberta primeiro (ou abre uma); o balcão abre uma com o nome
     let existente: EstadoComanda | undefined;
@@ -210,27 +259,7 @@ export function receberPedidoCliente(
       executarComando(db, abrir, autor, c);
     }
 
-    const ids = p.itens.map(() => c.novoId());
-    const r = executarComando(db, {
-      tipo: 'lancar', comandaId, loteId: p.pedidoId,
-      itens: p.itens.map((i, k) => ({
-        id: ids[k]!, produtoId: i.produtoId, quantidade: i.quantidade, escolhas: i.escolhas ?? {},
-        observacao: texto(i.observacao), escolhasCombo: i.escolhasCombo ?? null,
-        ...(i.sabores !== undefined ? { sabores: i.sabores } : {}), ...(i.removidos !== undefined ? { removidos: i.removidos } : {}),
-      })),
-    }, autor, c);
-    const lote = r.eventos.find((e) => e.tipo === 'itens_lancados');
-    if (!lote || lote.tipo !== 'itens_lancados') throw new ErroComando(MSG_PEDIDO_INVALIDO);
-
-    // o preço do celular nunca vale: o que o caixa cobra agora tem de ser o que o cliente viu (senão desfaz tudo)
-    // `precoVisto` é o preço de uma unidade como o cardápio mostra (promoção valendo e acréscimos, sem Leve N, atacado nem
-    // desconto): só recusa se o preço subiu. O total também só recusa se ficou MAIOR que o visto (mais barato, o cliente aceita).
-    const mudou = p.itens.findIndex((i, k) => i.precoVistoCentavos !== undefined
-      && precoSemRegras(lote.itens[k]!) > i.precoVistoCentavos * i.quantidade);
-    const total = contaComanda(db, lojaId, lerComanda(db, lojaId, comandaId)!, produtos).totalCentavos - antes;
-    if (mudou >= 0 || total > p.totalVistoCentavos) {
-      throw new ErroComando(`O preço de ${produtos.get(p.itens[Math.max(mudou, 0)]!.produtoId)!.nome} mudou: confira a sacola`);
-    }
+    const lote = lancarEConferirPreco(db, { comandaId, loteId: p.pedidoId, itens: p.itens, totalVistoCentavos: p.totalVistoCentavos, antes, produtos }, autor, c);
     return { comandaId, loteId: p.pedidoId, numeroCozinha: lote.numeroCozinha ?? null, jaExecutado: false };
   });
 }

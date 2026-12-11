@@ -387,7 +387,7 @@ function nomeComanda(c: EstadoComanda, mesas: Map<string, Mesa>): string {
   const mesa = c.mesaId === null ? undefined : mesas.get(c.mesaId);
   if (mesa) partes.push(mesa.nome ? `Mesa ${mesa.numero} (${mesa.nome})` : `Mesa ${mesa.numero}`);
   if (c.cartao !== null) partes.push(`Cartão ${c.cartao}`);
-  if (c.nome) partes.push(c.nome);
+  if (c.nome) partes.push(c.online ? `${c.online.tipo === 'entrega' ? 'Entrega' : 'Retirada'} · ${c.nome}` : c.nome);
   if (partes.length === 0 && c.balcao) partes.push('Balcão');
   return partes.join(' · ');
 }

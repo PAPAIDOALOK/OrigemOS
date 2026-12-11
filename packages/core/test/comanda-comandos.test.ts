@@ -1155,3 +1155,21 @@ describe('ajustes da revisão: comanda por nome', () => {
     expect(erro({ tipo: 'trocar_mesa', comandaId: 'C1', mesaId: null }, s)).toBe('Informe a mesa, o cartão ou o nome');
   });
 });
+
+describe('abrir pela loja online', () => {
+  const cliente: Autor = { ...caixa, origem: 'cliente', pessoa: pessoa('cliente-online') };
+  const online = { tipo: 'entrega' as const, pedidoNuvemId: 'n1', numero: 7, telefone: '11999990000', endereco: null,
+    pagamento: { forma: 'pix' as const, trocoParaCentavos: null }, taxaCentavos: 500, de: '' };
+
+  it('o cliente online abre sem mesa nem cartão e o evento leva o online, sem o qr', () => {
+    const [e] = decidir({ tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: null, nome: ' João  Silva ', online }, situacao(), cliente, ctx());
+    expect(e).toMatchObject({ tipo: 'comanda_aberta', mesaId: null, cartao: null, nome: 'João Silva', numero: 1, online });
+    expect(e).not.toHaveProperty('qr');
+  });
+
+  it('só o cliente abre com online, e sempre com nome, sem mesa e sem cartão', () => {
+    expect(erro({ tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: null, nome: 'João', online }, situacao(), caixa)).toBeTruthy();
+    expect(erro({ tipo: 'abrir', comandaId: 'c1', mesaId: 'M1', cartao: null, nome: 'João', online }, situacao(), cliente)).toBeTruthy();
+    expect(erro({ tipo: 'abrir', comandaId: 'c1', mesaId: null, cartao: null, nome: ' ', online }, situacao(), cliente)).toBe('O nome deve ter de 1 a 40 letras');
+  });
+});
