@@ -1,6 +1,6 @@
 import type { Produto } from '../tipos';
 import type { DadosOnline } from '../lojaOnline/pedidoOnline';
-import { ID_CLIENTE_ONLINE, ID_CLIENTE_QR } from './cliente';
+import { ID_CLIENTE_QR } from './cliente';
 import { estadoComanda } from './estado';
 import type { EscolhaComponente, Evento, ItemLancado, Mesa } from './tipos';
 
@@ -127,7 +127,7 @@ export interface PedidoDerivado {
   criadoEm: string;
   /** feito pelo cliente no celular (QR): o quadro mostra a etiqueta `QR` */
   qr?: 'balcao' | 'mesa';
-  /** feito pelo cliente na loja online (Entrega ou Retirada): o quadro mostra a etiqueta `Online` */
+  /** a comanda veio da loja online (Entrega ou Retirada), inclusive o lançamento do caixa nela: o quadro mostra a etiqueta `Online` */
   online?: true;
   /** só os itens da cozinha do lançamento, como foram lançados */
   itens: ItemLancado[];
@@ -199,7 +199,7 @@ export function derivarPedidos(eventos: Evento[], mesas: Mesa[] = []): PedidoDer
       });
       const cancelado = itens.length > 0 && cancelados.every((c) => c !== null);
       pedidos.push({
-        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(l.pessoaId === ID_CLIENTE_ONLINE ? { online: true as const } : {}), ...(l.pessoaId === ID_CLIENTE_QR ? { qr: estado.qr ?? (estado.mesaId !== null ? 'mesa' as const : 'balcao' as const) } : {}), itens: structuredClone(itens),
+        numero: l.numeroCozinha!, loteId: l.loteId, comandaId, tipo, label, criadoEm: l.criadoEm, ...(estado.online ? { online: true as const } : {}), ...(l.pessoaId === ID_CLIENTE_QR ? { qr: estado.qr ?? (estado.mesaId !== null ? 'mesa' as const : 'balcao' as const) } : {}), itens: structuredClone(itens),
         status: cancelado ? 'cancelado' : ultimo?.status ?? 'novo',
         statusEm: cancelado ? cancelados.reduce<string>((m, c) => (c! > m ? c! : m), l.criadoEm) : ultimo?.criadoEm ?? l.criadoEm,
       });

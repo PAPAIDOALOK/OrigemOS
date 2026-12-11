@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { descontosDaComanda, dividirIgual, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
+import { descontosDaComanda, dividirIgual, type FormaPrevista, parseReais, type Conta, type Devedor, type EstadoComanda, type FormaPagamento, type Produto } from '@origem/core';
 import { reais, textoPeso, textoRemovidos, textoSabores } from '@origem/ui';
 import { BotaoGaveta, nomeDoItem, PedirDados, useExecutor, useNomesInsumos } from './comum';
 import { Desconto } from './Desconto';
@@ -10,6 +10,15 @@ const FORMAS: { forma: FormaPagamento; nome: string }[] = [
   { forma: 'dinheiro', nome: 'Dinheiro' }, { forma: 'pix', nome: 'Pix' }, { forma: 'debito', nome: 'Débito' }, { forma: 'credito', nome: 'Crédito' },
   { forma: 'fiado', nome: 'Fiado' },
 ];
+/**
+ * A forma que o cliente da loja online escolheu no site, já marcada ao receber: dinheiro e pix têm a mesma forma aqui. Cartão
+ * pode ser débito ou crédito (o site não pergunta): fica o padrão (Dinheiro) e o aviso "Pagamento previsto" manda escolher.
+ */
+const PREVISTA: Record<FormaPrevista, { marca: FormaPagamento | null; nome: string }> = {
+  dinheiro: { marca: 'dinheiro', nome: 'Dinheiro' }, pix: { marca: 'pix', nome: 'Pix' }, cartao: { marca: null, nome: 'Cartão (escolha Débito ou Crédito)' },
+};
+const formaInicial = (estado: EstadoComanda): FormaPagamento => (estado.online ? PREVISTA[estado.online.pagamento.forma].marca : null) ?? 'dinheiro';
+
 type Modo = 'valor' | 'dividir' | 'itens';
 type Pedido = { tipo: 'estornar'; pagamentoId: string } | { tipo: 'cancelar' } | { tipo: 'reabrir' } | { tipo: 'remover_desconto'; descontoId: string };
 
@@ -21,7 +30,10 @@ export function Fechamento({ estado, conta, produtos, recarregar, descontos = fa
   estado: EstadoComanda; conta: Conta; produtos: Map<string, Produto>; recarregar: () => void | Promise<void>; descontos?: boolean;
 }) {
   const ex = useExecutor(recarregar);
-  const [forma, setForma] = useState<FormaPagamento>('dinheiro');
+  const [forma, setForma] = useState<FormaPagamento>(() => formaInicial(estado));
+  // outra comanda na mesma tela (Comandas): começa de novo pela forma prevista dela
+  const [comandaDaForma, setComandaDaForma] = useState(estado.id);
+  if (comandaDaForma !== estado.id) { setComandaDaForma(estado.id); setForma(formaInicial(estado)); }
   const [modo, setModo] = useState<Modo>('valor');
   const [valorTxt, setValorTxt] = useState('');
   const [recebidoTxt, setRecebidoTxt] = useState('');
@@ -185,6 +197,13 @@ export function Fechamento({ estado, conta, produtos, recarregar, descontos = fa
 
       {aberta && restante > 0 && (
         <div className="receber">
+          {estado.online && (
+            <p className="unitario" role="note">
+              {`Pagamento previsto: ${PREVISTA[estado.online.pagamento.forma].nome}`}
+              {estado.online.pagamento.forma === 'dinheiro' && estado.online.pagamento.trocoParaCentavos !== null
+                && <> · <strong>{`Troco para ${reais(estado.online.pagamento.trocoParaCentavos)}`}</strong></>}
+            </p>
+          )}
           <fieldset>
             <legend>Forma de pagamento</legend>
             {FORMAS.map((f) => (

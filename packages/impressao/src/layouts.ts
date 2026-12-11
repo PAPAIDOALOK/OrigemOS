@@ -2,6 +2,7 @@ import {
   CENTRO, DUPLA, ESQUERDA, NEGRITO_DESLIGA, NEGRITO_LIGA, NORMAL, Montador, codigoDoPedido, colunaDupla, colunas, quebrar, semAcentos,
   type Largura,
 } from './escpos';
+import type { EnderecoOnline, FormaPrevista } from '@origem/core';
 import type { Imagem1Bit } from './imagem';
 
 /** "Mesa 4 · Cartão 57" vira "MESA 4 / CARTAO 57" (maiúsculas, letra dupla). */
@@ -112,6 +113,65 @@ export function montarConferencia(p: Conferencia, largura: Largura): Uint8Array 
   m.separador(max);
   m.linhas([colunaDupla('Total', reais(p.totalCentavos), max), colunaDupla('Pago', reais(p.pagoCentavos), max)]);
   m.comando(NEGRITO_LIGA).linhas([colunaDupla('Restante', reais(p.restanteCentavos), max)]).comando(NEGRITO_DESLIGA);
+  return m.finalizar();
+}
+
+/** A via que acompanha o entregador: quem recebe, onde, o que levar e como o cliente vai pagar. */
+export interface ViaEntrega {
+  /** o número do pedido da cozinha: sai no título e no código de barras (o mesmo que o leitor Kanban lê) */
+  numero: number;
+  /** o número que o cliente vê no site, quando difere de `numero`: sai numa linha "Pedido online N" */
+  numeroOnline?: number;
+  nome: string;
+  /** só dígitos, com DDD (10 ou 11); sai como (11) 91234-5678 */
+  telefone: string;
+  endereco: EnderecoOnline | null;
+  itens: { quantidade: number; nome: string; totalCentavos: number }[];
+  taxaCentavos: number;
+  /** o total da comanda (itens e taxa), de onde sai o troco */
+  totalCentavos: number;
+  pagamento: { forma: FormaPrevista; trocoParaCentavos: number | null };
+  /** logo já escalado para o papel; sai centralizado antes do título */
+  logo?: Imagem1Bit;
+}
+
+const FORMA_NA_ENTREGA: Record<FormaPrevista, string> = { dinheiro: 'Dinheiro', cartao: 'Cartão', pix: 'Pix' };
+
+function celular(telefone: string): string {
+  const d = telefone.replace(/\D/g, '');
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return telefone;
+}
+
+/** O "·" não existe no papel (só ASCII): o título sai "ENTREGA - Pedido N". */
+export function montarViaEntrega(p: ViaEntrega, largura: Largura): Uint8Array {
+  const max = colunas(largura);
+  const m = new Montador();
+  logoNoTopo(m, p.logo);
+  m.comando(CENTRO).comando(DUPLA).linhas(quebrar(`ENTREGA - Pedido ${p.numero}`, Math.floor(max / 2))).comando(NORMAL).comando(ESQUERDA);
+  if (p.numeroOnline !== undefined && p.numeroOnline !== p.numero) m.comando(CENTRO).linhas([`Pedido online ${p.numeroOnline}`]).comando(ESQUERDA);
+  m.separador(max);
+  m.comando(NEGRITO_LIGA).linhas(quebrar(p.nome, max)).comando(NEGRITO_DESLIGA);
+  m.linhas([celular(p.telefone)]);
+  const e = p.endereco;
+  if (e) {
+    m.linhas(quebrar(`${e.rua}, ${e.numero}${e.complemento ? ` - ${e.complemento}` : ''}`, max));
+    m.linhas(quebrar(`${e.bairro} - ${e.cidade}`, max));
+    m.linhas([`CEP ${e.cep.length === 8 ? `${e.cep.slice(0, 5)}-${e.cep.slice(5)}` : e.cep}`]);
+    if (e.referencia) m.linhas(quebrar(`Ref: ${e.referencia}`, max));
+  }
+  m.separador(max);
+  for (const i of p.itens) m.linhas([colunaDupla(`${i.quantidade}x ${i.nome}`, reais(i.totalCentavos), max)]);
+  if (p.taxaCentavos > 0) m.linhas([colunaDupla('Taxa de entrega', reais(p.taxaCentavos), max)]);
+  m.separador(max);
+  m.comando(NEGRITO_LIGA).linhas([colunaDupla('Total', reais(p.totalCentavos), max)]).comando(NEGRITO_DESLIGA);
+  m.linhas([`Pagamento: ${FORMA_NA_ENTREGA[p.pagamento.forma]} na entrega`]);
+  const trocoPara = p.pagamento.trocoParaCentavos;
+  if (trocoPara !== null && trocoPara > p.totalCentavos) {
+    m.comando(NEGRITO_LIGA).linhas(quebrar(`Levar troco para ${reais(trocoPara)} (troco ${reais(trocoPara - p.totalCentavos)})`, max)).comando(NEGRITO_DESLIGA);
+  }
+  m.comando(CENTRO).codigoBarras(codigoDoPedido(p.numero), largura === 80 ? 3 : 2).comando(ESQUERDA);
   return m.finalizar();
 }
 

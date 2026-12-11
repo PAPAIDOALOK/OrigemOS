@@ -23,6 +23,7 @@ function instalar(pedidos: PedidoDoQuadro[], over: Record<string, unknown> = {},
     avancarPedido: vi.fn(async () => ({ pedido: pedidos[0], de: 'novo', para: 'em_preparo', jaExecutado: false })),
     mudarStatusPedido: vi.fn(async () => undefined),
     reimprimirPedido: vi.fn(async () => undefined),
+    reimprimirVia: vi.fn(async () => undefined),
     salvarFluxoPedidos: vi.fn(async () => undefined),
     operadorAtual: vi.fn(async () => ana),
     listarPessoas: vi.fn(async () => [ana, bia]),
@@ -190,6 +191,72 @@ describe('Lista, filtros e detalhe', () => {
   });
 });
 
+describe('Pedidos da loja online: Entrega e Retirada', () => {
+  const ONLINE = [
+    pedido(1, { tipo: 'entrega', label: 'Entrega · Ana', online: true }),
+    pedido(2, { tipo: 'retirada', label: 'Retirada · João', online: true }),
+    pedido(3, { tipo: 'entrega', label: 'Entrega · Caio', online: true, status: 'em_entrega' }),
+    pedido(4, { tipo: 'retirada', label: 'Retirada · Dora', online: true, status: 'em_entrega' }),
+    pedido(5),
+  ];
+
+  it('o quadro mostra "Entrega · Ana" e "Retirada · João" com a etiqueta Online; os outros não a levam', async () => {
+    instalar(ONLINE);
+    render(<Pedidos />);
+    const ana = await screen.findByRole('listitem', { name: 'Pedido 1' });
+    expect(within(ana).getByText('Entrega · Ana')).toBeTruthy();
+    expect(within(ana).getByText('Online')).toBeTruthy();
+    const joao = screen.getByRole('listitem', { name: 'Pedido 2' });
+    expect(within(joao).getByText('Retirada · João')).toBeTruthy();
+    expect(within(joao).getByText('Online')).toBeTruthy();
+    expect(within(screen.getByRole('listitem', { name: 'Pedido 5' })).queryByText('Online')).toBeNull();
+  });
+
+  it('o filtro tem Entrega e Retirada com a contagem', async () => {
+    instalar(ONLINE);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    expect(await screen.findByRole('button', { name: 'Entrega 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retirada 2' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Retirada 2' }));
+    await user.click(screen.getByRole('tab', { name: /^Todos/ }));
+    expect(within(screen.getByRole('list', { name: 'Pedidos' })).getAllByRole('listitem').map((l) => l.getAttribute('aria-label'))).toEqual(['Pedido 2', 'Pedido 4']);
+  });
+
+  it('em entrega: "Saiu para entrega" na Entrega e "Pronto: retire na loja" na Retirada', async () => {
+    instalar(ONLINE);
+    localStorage.setItem('origem.caixa.pedidos.vista', 'colunas');
+    render(<Pedidos />);
+    const coluna = await screen.findByRole('region', { name: 'Em entrega' });
+    expect(within(within(coluna).getByRole('listitem', { name: 'Pedido 3' })).getByText('Saiu para entrega')).toBeTruthy();
+    expect(within(within(coluna).getByRole('listitem', { name: 'Pedido 4' })).getByText('Pronto: retire na loja')).toBeTruthy();
+  });
+
+  it('o detalhe usa o rótulo do tipo no status e no Avançar', async () => {
+    instalar([pedido(2, { tipo: 'retirada', label: 'Retirada · João', online: true, status: 'em_preparo' })]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('tab', { name: /^Preparo/ }));
+    await user.click(await screen.findByRole('button', { name: /Pedido 2/ }));
+    const detalhe = screen.getByRole('region', { name: 'Detalhe do pedido' });
+    expect(within(detalhe).getByRole('button', { name: 'Avançar para Pronto: retire na loja' })).toBeTruthy();
+    expect(within(detalhe).queryByRole('button', { name: 'Reimprimir via' })).toBeNull();
+  });
+
+  it('só a Entrega tem "Reimprimir via"; ele manda a comanda para a via do entregador', async () => {
+    const api = instalar(ONLINE);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: /Pedido 1/ }));
+    await user.click(screen.getByRole('button', { name: 'Reimprimir via' }));
+    expect(api.reimprimirVia).toHaveBeenCalledWith('c1');
+    expect(await screen.findByText('A via do pedido 1 foi para a impressão de novo')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: /^Todos/ }));
+    await user.click(screen.getByRole('button', { name: /Pedido 2/ }));
+    expect(screen.queryByRole('button', { name: 'Reimprimir via' })).toBeNull();
+  });
+});
+
 describe('Colunas: arrastar', () => {
   function arrastar(cartao: HTMLElement, coluna: HTMLElement) {
     fireEvent.dragStart(cartao);
@@ -267,6 +334,25 @@ describe('Configurar', () => {
     expect(api.salvarFluxoPedidos).toHaveBeenCalledWith({ ...FLUXO_PADRAO, mesa: { preparo: true, entrega: false } });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByText('Caminho dos pedidos salvo')).toBeTruthy();
+  });
+
+  it('mostra Entrega e Retirada com os interruptores (Em preparo e Em entrega ligados); salvar pede o gerente como hoje', async () => {
+    const api = instalar([]);
+    const user = userEvent.setup();
+    render(<Pedidos />);
+    await user.click(await screen.findByRole('button', { name: 'Configurar' }));
+    const janela = screen.getByRole('dialog', { name: 'Configurar' });
+    for (const tipo of ['Entrega', 'Retirada']) {
+      expect((within(janela).getByRole('switch', { name: `${tipo}: Em preparo` }) as HTMLInputElement).checked).toBe(true);
+      expect((within(janela).getByRole('switch', { name: `${tipo}: Em entrega` }) as HTMLInputElement).checked).toBe(true);
+    }
+    await user.click(within(janela).getByRole('switch', { name: 'Retirada: Em entrega' }));
+    await user.click(within(janela).getByRole('button', { name: 'Salvar' }));
+    expect(api.salvarFluxoPedidos).not.toHaveBeenCalled(); // Ana não é gerente
+    expect(within(janela).getByText('Salvar precisa do PIN de um gerente.')).toBeTruthy();
+    await user.type(within(janela).getByLabelText('PIN do gerente'), '9999');
+    await user.click(within(janela).getByRole('button', { name: 'Confirmar' }));
+    expect(api.salvarFluxoPedidos).toHaveBeenCalledWith({ ...FLUXO_PADRAO, retirada: { preparo: true, entrega: false } });
   });
 
   it('com o operador gerente, salva direto; PIN errado mostra o erro', async () => {

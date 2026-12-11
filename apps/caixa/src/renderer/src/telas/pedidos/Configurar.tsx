@@ -5,6 +5,7 @@ import { msgErro } from '../formato';
 
 const TIPOS: readonly { tipo: TipoVenda; nome: string }[] = [
   { tipo: 'mesa', nome: 'Mesa' }, { tipo: 'comanda', nome: 'Comanda' }, { tipo: 'balcao', nome: 'Balcão' },
+  { tipo: 'entrega', nome: 'Entrega' }, { tipo: 'retirada', nome: 'Retirada' },
 ];
 
 /** Janela por cima do quadro (fecha no ×, no clique fora e no Esc). */
@@ -23,7 +24,7 @@ export function JanelaPedidos({ titulo, aoFechar, children }: { titulo: string; 
 }
 
 /**
- * Configurar: para cada tipo de venda (Mesa, Comanda, Balcão), as chaves `Em preparo` e `Em entrega`. Novo e
+ * Configurar: para cada tipo de venda (Mesa, Comanda, Balcão, Entrega, Retirada), as chaves `Em preparo` e `Em entrega`. Novo e
  * Finalizado valem sempre. Salvar pede o gerente como os outros cadastros: com o operador gerente (ou loja sem gerente)
  * grava direto; senão pede o PIN de um gerente e então grava.
  */

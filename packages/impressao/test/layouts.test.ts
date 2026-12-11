@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha } from '../src';
+import { montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha, montarViaEntrega } from '../src';
 
 const latin1 = (b: Uint8Array) => Buffer.from(b).toString('latin1');
 // só o que sai impresso (sem os comandos ESC/POS), uma linha por posição
@@ -201,5 +201,69 @@ describe('montarComprovanteAReceber', () => {
     const t = linhas(montarComprovanteAReceber({ ...comprovante, cliente: null, duasVias: false }, 80));
     expect(t.some((l) => l.startsWith('Cliente:'))).toBe(false);
     expect(t).toContain('Assinatura');
+  });
+});
+
+describe('montarViaEntrega', () => {
+  const via = {
+    numero: 12, nome: 'Ana Souza', telefone: '11912345678',
+    endereco: {
+      cep: '01001000', rua: 'Rua das Flores', numero: '120', complemento: 'apto 3', bairro: 'Centro', cidade: 'São Paulo',
+      referencia: 'portão azul', lat: -23.5, lng: -46.6,
+    },
+    itens: [{ quantidade: 2, nome: 'Batata frita', totalCentavos: 6000 }, { quantidade: 1, nome: 'Chopp', totalCentavos: 1200 }],
+    taxaCentavos: 500, totalCentavos: 7700,
+    pagamento: { forma: 'dinheiro' as const, trocoParaCentavos: 10_000 },
+  };
+
+  it('título, nome, celular formatado, endereço em linhas, itens, taxa e total', () => {
+    const t = linhas(montarViaEntrega(via, 80));
+    expect(t).toContain('ENTREGA - Pedido 12');
+    expect(t).toContain('Ana Souza');
+    expect(t).toContain('(11) 91234-5678');
+    expect(t).toContain('Rua das Flores, 120 - apto 3');
+    expect(t).toContain('Centro - Sao Paulo');
+    expect(t).toContain('CEP 01001-000');
+    expect(t).toContain('Ref: portao azul');
+    expect(t.some((l) => l.startsWith('2x Batata frita') && l.endsWith('R$ 60,00'))).toBe(true);
+    expect(t.some((l) => l.startsWith('Taxa de entrega') && l.endsWith('R$ 5,00'))).toBe(true);
+    expect(t.some((l) => l.startsWith('Total') && l.endsWith('R$ 77,00'))).toBe(true);
+  });
+
+  it('o número do site sai à parte só quando difere do pedido', () => {
+    expect(linhas(montarViaEntrega({ ...via, numeroOnline: 31 }, 80))).toContain('Pedido online 31');
+    expect(linhas(montarViaEntrega({ ...via, numeroOnline: 12 }, 80)).join(' ')).not.toContain('Pedido online');
+  });
+
+  it('celular de 10 dígitos sai (11) 1234-5678', () => {
+    expect(linhas(montarViaEntrega({ ...via, telefone: '1112345678' }, 58))).toContain('(11) 1234-5678');
+  });
+
+  it('dinheiro com troco: "Levar troco para R$ 100,00 (troco R$ 23,00)"', () => {
+    const t = linhas(montarViaEntrega(via, 80));
+    expect(t).toContain('Pagamento: Dinheiro na entrega');
+    expect(t).toContain('Levar troco para R$ 100,00 (troco R$ 23,00)');
+  });
+
+  it('troco de centavos: R$ 23,50', () => {
+    const t = linhas(montarViaEntrega({ ...via, totalCentavos: 7650, pagamento: { forma: 'dinheiro', trocoParaCentavos: 10_000 } }, 80));
+    expect(t).toContain('Levar troco para R$ 100,00 (troco R$ 23,50)');
+  });
+
+  it('sem troco: "Pagamento: Cartão na entrega" e nada de troco', () => {
+    const t = linhas(montarViaEntrega({ ...via, pagamento: { forma: 'cartao', trocoParaCentavos: null } }, 80));
+    expect(t).toContain('Pagamento: Cartao na entrega');
+    expect(t.join(' ')).not.toContain('troco');
+  });
+
+  it('o código de barras é o do pedido, com 6 dígitos', () => {
+    expect(latin1(montarViaEntrega(via, 80))).toContain('{B000012');
+  });
+
+  it('o logo sai no topo; 58 mm nunca passa de 32 colunas; termina com o corte', () => {
+    const logo = { largura: 8, altura: 1, bits: Uint8Array.from([0xff]) };
+    expect(latin1(montarViaEntrega({ ...via, logo }, 58))).toContain('v0');
+    for (const l of linhas(montarViaEntrega(via, 58))) expect(l.length).toBeLessThanOrEqual(32);
+    expect(Array.from(montarViaEntrega(via, 58).slice(-3))).toEqual([0x1d, 0x56, 0x00]);
   });
 });

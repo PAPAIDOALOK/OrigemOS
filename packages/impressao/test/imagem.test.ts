@@ -90,6 +90,10 @@ function enfileirar(id: string, papel: string, payload: object) {
 }
 const payloads: Record<string, [string, object]> = {
   conferencia: ['caixa', { tipo: 'conferencia', comanda: 'Mesa 4', linhas: [], totalCentavos: 0, pagoCentavos: 0, restanteCentavos: 0 }],
+  via_entrega: ['caixa', {
+    tipo: 'via_entrega', numero: 12, nome: 'Ana', telefone: '11912345678', endereco: null, itens: [], taxaCentavos: 0, totalCentavos: 0,
+    pagamento: { forma: 'pix', trocoParaCentavos: null },
+  }],
   fiado: ['caixa', { tipo: 'comprovante_fiado', cliente: 'Joao', devidoCentavos: 0, compras: [], recebimentos: [] }],
   a_receber: ['caixa', {
     tipo: 'comprovante_a_receber', emitidoEm: '02/12/26 15:30', cliente: null, itens: [], totalCentavos: 0, parcelas: [], duasVias: false,
@@ -110,7 +114,7 @@ async function imprimir(nome: string, opcoes: Parameters<typeof processarFila>[3
 
 describe('processarFila com logoCupom', () => {
   const opcoes = { logoCupom: () => ({ imagem: logo, porcento: 100 }) };
-  for (const nome of ['conferencia', 'fiado', 'a_receber']) {
+  for (const nome of ['conferencia', 'via_entrega', 'fiado', 'a_receber']) {
     it(`${nome}: leva o logo`, async () => {
       const { r, bytes } = await imprimir(nome, opcoes);
       expect(r).toEqual({ impressos: 1, erros: 0 });

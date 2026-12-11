@@ -52,12 +52,13 @@ function titulo(i: ItemFila): string {
   if (c.tipo === 'cancelamento') return `Cancelamento: ${c.comanda}`;
   if (c.tipo === 'comprovante_fiado') return `Comprovante de fiado: ${c.cliente}`;
   if (c.tipo === 'comprovante_a_receber') return `Comprovante A receber: ${c.cliente ?? 'sem cliente'}`;
+  if (c.tipo === 'via_entrega') return `Via do entregador: pedido ${c.numero} · ${c.nome}`;
   return `Conferência: ${c.comanda}`;
 }
 
 function detalhe(i: ItemFila): string {
   const c = i.conteudo;
-  if (!c || c.tipo === 'conferencia' || c.tipo === 'comprovante_fiado') return '';
+  if (!c || c.tipo === 'conferencia' || c.tipo === 'via_entrega' || c.tipo === 'comprovante_fiado') return '';
   if (c.tipo === 'comprovante_a_receber') return c.itens.map((x) => `${x.quantidade}x ${x.descricao}`).join(', ');
   return c.itens.map((x) => {
     // combinação: um texto por unidade; todas iguais saem uma vez só (como `textoSabores`)

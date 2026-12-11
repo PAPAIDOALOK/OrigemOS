@@ -151,6 +151,20 @@ describe('derivarPedidos', () => {
     expect(r).toMatchObject({ tipo: 'retirada', label: 'Retirada · Beto', online: true });
   });
 
+  it('a etiqueta online é da comanda: o lançamento do caixa numa comanda online também a leva', () => {
+    const online = {
+      tipo: 'entrega', pedidoNuvemId: 'n1', numero: 1, telefone: '11987654321', endereco: null,
+      pagamento: { forma: 'pix', trocoParaCentavos: null }, taxaCentavos: 0, de: '',
+    };
+    const [doCliente, doCaixa] = derivarPedidos([
+      ev('a', 'C1', '2026-12-03T20:00:00Z', { tipo: 'comanda_aberta', mesaId: null, cartao: null, nome: 'Ana', online }),
+      ev('b', 'C1', '2026-12-03T20:00:01Z', { tipo: 'itens_lancados', loteId: 'L1', pessoaId: 'cliente-online', itens: [item('i1', 'batata')], numeroCozinha: 1, itensPedido: ['i1'] }),
+      ev('c', 'C1', '2026-12-03T20:05:00Z', { tipo: 'itens_lancados', loteId: 'L2', pessoaId: 'g1', itens: [item('i2', 'batata')], numeroCozinha: 2, itensPedido: ['i2'] }),
+    ]);
+    expect(doCliente).toMatchObject({ online: true });
+    expect(doCaixa).toMatchObject({ tipo: 'entrega', label: 'Entrega · Ana', online: true });
+  });
+
   it('só os itens da cozinha; status pelo último evento; sem evento é Novo; antigo sem número fica de fora', () => {
     const evs = [
       ev('a', 'C1', 't0', { tipo: 'comanda_aberta', mesaId: 'M4', cartao: null }),

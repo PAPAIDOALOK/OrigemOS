@@ -23,6 +23,7 @@ import { iniciarLojaOnline, METODOS_QUE_MUDAM_O_CARDAPIO } from './nuvem/lojaOnl
 import { remotoSupabase } from './nuvem/remoto';
 import { iniciarServidor, ipLocal, PORTA_PADRAO, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
+import { enfileirarViaEntrega } from './viaEntrega';
 
 /** As chaves da nuvem cifradas pelo Windows (DPAPI, pelo `safeStorage`): só este usuário deste computador decifra. */
 const criptoDoWindows: Cripto = {
@@ -151,8 +152,15 @@ void app.whenReady().then(() => {
       imprimir();
     },
     avisarPedido: (p) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_ONLINE, p); },
-    // a via do entregador entra com a Tarefa 5 (layout na fila de impressão); a cozinha já sai pelo `aoMudar`
-    imprimirVia: () => {},
+    // a via do entregador vai para a fila do papel do caixa; a cozinha já sai pelo `aoMudar`. Erro aqui nunca segura o "recebido".
+    imprimirVia: (comandaId) => {
+      try {
+        enfileirarViaEntrega(db, LOJA_ID, comandaId, new Date().toISOString());
+        imprimir();
+      } catch (e) {
+        console.error('via do entregador:', e instanceof Error ? e.message : e);
+      }
+    },
   });
 
   const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado, {

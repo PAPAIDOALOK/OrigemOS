@@ -68,6 +68,7 @@ export type ConteudoFila =
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemImpresso[]; motivo: string }
   | { tipo: 'conferencia'; comanda: string; linhas: { quantidade: number; nome: string; totalCentavos: number; removidos?: string[]; sabores?: string[]; peso?: string }[];
       totalCentavos: number; pagoCentavos: number; restanteCentavos: number }
+  | { tipo: 'via_entrega'; numero: number; numeroOnline?: number; nome: string }
   | { tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
       recebimentos: { em: string; valorCentavos: number; forma: string }[] }
@@ -358,6 +359,8 @@ export interface ApiCaixa {
   avancarPedido(p: { numero?: number | string; loteId?: string; comandoId: string; leitura?: boolean }): Promise<Avanco>;
   /** põe o papel da cozinha do pedido de volta na fila de impressão */
   reimprimirPedido(loteId: string): Promise<void>;
+  /** põe a via do entregador da comanda de Entrega na fila do caixa de novo; exige o operador */
+  reimprimirVia(comandaId: string): Promise<void>;
   /** o caminho dos pedidos por tipo de venda; só o operador gerente (como os cadastros) */
   salvarFluxoPedidos(fluxo: FluxoPedidos): Promise<void>;
   /** a aba LEITOR NO CELULAR; na primeira vez gera o QR. Exige o operador */
@@ -493,7 +496,7 @@ export const NOMES_API = [
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
   'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
-  'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'salvarFluxoPedidos',
+  'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'reimprimirVia', 'salvarFluxoPedidos',
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',
   'financeiroRecorrentes', 'quitarFinanceiro', 'estornarQuitacaoFinanceiro', 'estornarLancamentoFinanceiro', 'encerrarRecorrente',
   'categoriasFinanceiro', 'lancarFinanceiro', 'imprimirComprovanteAReceber', 'criarRecorrente',

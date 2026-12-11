@@ -286,3 +286,58 @@ describe('Fechamento: por quilo', () => {
     expect(await screen.findByLabelText('Quantidade de Picanha (0,679 kg × R$ 59,90/kg)')).toBeTruthy();
   });
 });
+
+describe('Fechamento de comanda online: a forma prevista já vem marcada', () => {
+  const online = (forma: 'dinheiro' | 'cartao' | 'pix', trocoParaCentavos: number | null) => ({
+    tipo: 'entrega' as const, pedidoNuvemId: 'n1', numero: 7, telefone: '11912345678', endereco: null,
+    pagamento: { forma, trocoParaCentavos }, taxaCentavos: 0, de: '',
+  });
+  const vender = (o: ReturnType<typeof online>) => ({
+    estado: comanda([item('i1', 'pic', 1)], { mesaId: null, nome: 'Ana', online: o }),
+    conta: conta([{ itemId: 'i1', quantidadeAberta: 1, precoUnitarioCentavos: 10000, totalAbertoCentavos: 10000, totalPagoPorItemCentavos: 0 }], 10000, 0),
+  });
+  const abrir = (o: ReturnType<typeof online>) => {
+    const { estado, conta: c } = vender(o);
+    return render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+  };
+  const marcada = () => (screen.getAllByRole('radio') as HTMLInputElement[]).filter((r) => r.checked).map((r) => r.parentElement!.textContent);
+
+  it('pix: abre com Pix selecionado e o aviso "Pagamento previsto: Pix"', () => {
+    abrir(online('pix', null));
+    expect(marcada()).toEqual(['Pix']);
+    expect(screen.getByRole('note').textContent).toBe('Pagamento previsto: Pix');
+  });
+
+  it('dinheiro com troco: Dinheiro selecionado e "Troco para R$ 150,00"', () => {
+    abrir(online('dinheiro', 15000));
+    expect(marcada()).toEqual(['Dinheiro']);
+    expect(screen.getByRole('note').textContent).toBe('Pagamento previsto: Dinheiro · Troco para R$ 150,00');
+  });
+
+  it('cartão não decide entre débito e crédito: avisa e deixa o padrão, sem troco', () => {
+    abrir(online('cartao', null));
+    expect(screen.getByRole('note').textContent).toBe('Pagamento previsto: Cartão (escolha Débito ou Crédito)');
+    expect(marcada()).toEqual(['Dinheiro']);
+  });
+
+  it('comanda que não é online: sem aviso e com Dinheiro, como sempre', () => {
+    const { estado, conta: c } = picanhaSimples();
+    render(<Fechamento estado={estado} conta={c} produtos={produtos} recarregar={async () => {}} />);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(marcada()).toEqual(['Dinheiro']);
+  });
+
+  it('receber com Pix marcado manda o pagar em pix', async () => {
+    const user = userEvent.setup();
+    abrir(online('pix', null));
+    await user.click(screen.getByRole('button', { name: 'Receber' }));
+    expect(cmds()[0]).toMatchObject({ tipo: 'pagar', forma: 'pix', valorCentavos: 10000 });
+  });
+});
+
+function picanhaSimples() {
+  return {
+    estado: comanda([item('i1', 'pic', 1)]),
+    conta: conta([{ itemId: 'i1', quantidadeAberta: 1, precoUnitarioCentavos: 10000, totalAbertoCentavos: 10000, totalPagoPorItemCentavos: 0 }], 10000, 0),
+  };
+}

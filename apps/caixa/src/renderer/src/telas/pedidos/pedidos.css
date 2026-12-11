@@ -198,3 +198,4 @@ button.leitor-qr { cursor: pointer; }
 }
 .leitor-aviso .icone { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--aviso); }
 .ped-selo.ped-qr { background: var(--cor-suave); color: var(--tinta); margin-left: 6px; }
+.ped-selo.ped-online { background: var(--sucesso-suave); color: var(--sucesso); margin-left: 6px; }

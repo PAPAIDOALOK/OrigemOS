@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import type { StatusPedido, TipoVenda } from '@origem/core';
+import { rotuloDoStatus, type StatusPedido, type TipoVenda } from '@origem/core';
 import type { ItemDoPedido, PedidoDoQuadro } from '@origem/db';
 
-/** Filtro `Mostrando:` (o chip `Loja online` fica desligado: em construção). */
+/** Filtro `Mostrando:` (o chip `Loja online` fica desligado: em construção; Entrega e Retirada são os pedidos da loja online). */
 export type Filtro = 'todas' | TipoVenda;
 export const FILTROS: readonly { id: Filtro; nome: string }[] = [
   { id: 'todas', nome: 'Todas' }, { id: 'mesa', nome: 'Mesa' }, { id: 'comanda', nome: 'Comanda' }, { id: 'balcao', nome: 'Balcão' },
+  { id: 'entrega', nome: 'Entrega' }, { id: 'retirada', nome: 'Retirada' },
 ];
 export const doFiltro = (ps: readonly PedidoDoQuadro[], f: Filtro): PedidoDoQuadro[] => (f === 'todas' ? [...ps] : ps.filter((p) => p.tipo === f));
 
@@ -56,6 +57,12 @@ export const resumoDosItens = (p: PedidoDoQuadro): string => p.itens.map((i) => 
 /** A etiqueta `QR`: o cliente fez o pedido pelo celular. */
 export const EtiquetaQr = () => <span className="ped-selo ped-qr" title="Pedido feito pelo QR">QR</span>;
 
+/** A etiqueta `Online`: a comanda veio da loja online (também no que o caixa lançou nela depois). */
+export const EtiquetaOnline = () => <span className="ped-selo ped-online" title="Pedido feito pela loja online">Online</span>;
+
+/** O status com o nome do tipo: "Saiu para entrega" na Entrega, "Pronto: retire na loja" na Retirada. */
+export const rotuloDoPedido = (p: Pick<PedidoDoQuadro, 'tipo' | 'status'>): string => rotuloDoStatus(p.tipo, p.status);
+
 /** Cartão de um pedido (lista e colunas): número, mesa/comanda, há quanto tempo e os itens. */
 export function CartaoPedido({ pedido, agora, selecionado, aoEscolher, extra, arrastavel, aoArrastar }: {
   pedido: PedidoDoQuadro; agora: number; selecionado?: boolean; aoEscolher?: () => void; extra?: ReactNode;
@@ -72,7 +79,10 @@ export function CartaoPedido({ pedido, agora, selecionado, aoEscolher, extra, ar
           <strong>{`Pedido ${pedido.numero}`}</strong>
           <span className="ped-apagado">{tempoDesde(pedido.criadoEm, agora)}</span>
         </span>
-        <span className="ped-cartao-label">{pedido.label}{pedido.qr && <> <EtiquetaQr /></>}</span>
+        <span className="ped-cartao-label">{pedido.label}{pedido.qr && <> <EtiquetaQr /></>}{pedido.online && <> <EtiquetaOnline /></>}</span>
+        {(pedido.tipo === 'entrega' || pedido.tipo === 'retirada') && pedido.status !== 'cancelado' && (
+          <span className={`ped-selo status-${pedido.status}`}>{rotuloDoPedido(pedido)}</span>
+        )}
         <span className="ped-cartao-itens">{resumoDosItens(pedido)}</span>
       </button>
       {extra}

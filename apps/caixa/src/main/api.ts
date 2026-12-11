@@ -44,6 +44,7 @@ import type { ConexaoNuvem } from './nuvem/credenciais';
 import { tipoDoErro } from './nuvem/remoto';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
+import { enfileirarViaEntrega } from './viaEntrega';
 import { SQL_LOJA_ONLINE } from './sql0009';
 
 export type { ApiCaixa, EstadoSync } from '../shared/api';
@@ -515,6 +516,12 @@ export function criarApi(
         throw new Error('Papel do pedido não encontrado');
       }
       reimprimir(db, loteId);
+      opcoes.aoImprimir?.();
+    },
+    async reimprimirVia(comandaId) {
+      liberado();
+      exigirOperador();
+      enfileirarViaEntrega(db, lojaId, comandaId, new Date().toISOString());
       opcoes.aoImprimir?.();
     },
     async salvarFluxoPedidos(fluxo) { gerenteNoCaixa(); salvarFluxoNoBanco(db, lojaId, fluxo, new Date().toISOString()); },

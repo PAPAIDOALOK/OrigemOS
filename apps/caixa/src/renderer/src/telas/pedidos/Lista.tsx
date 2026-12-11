@@ -18,9 +18,9 @@ const ABAS: readonly { aba: Aba; status: StatusPedido | null; vazio: string }[] 
  * Vista Lista (print `pedidos e delivery 1`): abas por status com a contagem, os cartões à esquerda e o detalhe do
  * escolhido à direita. Começa na aba Novos, como no print.
  */
-export function Lista({ pedidos, fluxo, agora, ocupado, aoAvancar, aoReimprimir }: {
+export function Lista({ pedidos, fluxo, agora, ocupado, aoAvancar, aoReimprimir, aoReimprimirVia }: {
   pedidos: PedidoDoQuadro[]; fluxo: FluxoPedidos; agora: number; ocupado: boolean;
-  aoAvancar: (p: PedidoDoQuadro) => void; aoReimprimir: (p: PedidoDoQuadro) => void;
+  aoAvancar: (p: PedidoDoQuadro) => void; aoReimprimir: (p: PedidoDoQuadro) => void; aoReimprimirVia?: (p: PedidoDoQuadro) => void;
 }) {
   const [aba, setAba] = useState<Aba>('Novos');
   const [escolhido, setEscolhido] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export function Lista({ pedidos, fluxo, agora, ocupado, aoAvancar, aoReimprimir 
           </ul>
         )}
       </section>
-      <Detalhe pedido={pedido} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={aoAvancar} aoReimprimir={aoReimprimir} />
+      <Detalhe pedido={pedido} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={aoAvancar} aoReimprimir={aoReimprimir} aoReimprimirVia={aoReimprimirVia} />
     </div>
   );
 }

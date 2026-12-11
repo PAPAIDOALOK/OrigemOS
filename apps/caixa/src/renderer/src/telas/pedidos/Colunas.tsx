@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { NOME_STATUS, proximoStatus, type FluxoPedidos, type StatusGravado } from '@origem/core';
+import { proximoStatus, rotuloDoStatus, type FluxoPedidos, type StatusGravado } from '@origem/core';
 import type { PedidoDoQuadro } from '@origem/db';
 import { CartaoPedido } from './pecas';
 
@@ -56,7 +56,7 @@ export function Colunas({ pedidos, fluxo, agora, ocupado, aoAvancar, aoMover, ao
                     <CartaoPedido key={p.loteId} pedido={p} agora={agora} arrastavel aoArrastar={() => { arrastando.current = p; }}
                       aoEscolher={aoAbrir && (() => aoAbrir(p))}
                       extra={proximo && (
-                        <button type="button" className="ped-avancar" disabled={ocupado} title={`Avançar para ${NOME_STATUS[proximo]}`}
+                        <button type="button" className="ped-avancar" disabled={ocupado} title={`Avançar para ${rotuloDoStatus(p.tipo, proximo)}`}
                           onClick={() => aoAvancar(p)}>Avançar</button>
                       )} />
                   );

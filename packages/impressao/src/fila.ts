@@ -1,8 +1,8 @@
 import type { SqlDriver } from '@origem/db';
 import type { Largura } from './escpos';
 import {
-  montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha,
-  type ComprovanteAReceber, type Conferencia,
+  montarCancelamento, montarComprovanteAReceber, montarComprovanteFiado, montarConferencia, montarPedidoCozinha, montarViaEntrega,
+  type ComprovanteAReceber, type Conferencia, type ViaEntrega,
 } from './layouts';
 import { logoNoPapel, type Imagem1Bit } from './imagem';
 import type { Transporte } from './transporte';
@@ -44,6 +44,7 @@ type Payload =
   | { tipo: 'pedido'; comanda: string; garcom: string; hora: string; numeroCozinha?: number; itens: ItemPayload[] }
   | { tipo: 'cancelamento'; comanda: string; garcom: string; hora: string; itens: ItemPayload[]; motivo: string }
   | ({ tipo: 'conferencia' } & Conferencia)
+  | ({ tipo: 'via_entrega' } & Omit<ViaEntrega, 'logo'>)
   | {
       tipo: 'comprovante_fiado'; cliente: string; devidoCentavos: number;
       compras: { comandaId: string; em: string; valorCentavos: number; quitadoCentavos: number }[];
@@ -95,6 +96,7 @@ function renderizar(conteudo: Uint8Array, largura: Largura, logoCupom?: OpcoesFi
     }
   };
   if (p.tipo === 'conferencia') return montarConferencia({ ...p, ...logo() }, largura);
+  if (p.tipo === 'via_entrega') return montarViaEntrega({ ...p, ...logo() }, largura);
   if (p.tipo === 'comprovante_fiado') {
     return montarComprovanteFiado({
       cliente: p.cliente, devidoCentavos: p.devidoCentavos,

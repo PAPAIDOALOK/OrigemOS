@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { caminhoDoTipo, FLUXO_PADRAO, NOME_STATUS, type FluxoPedidos, type StatusGravado } from '@origem/core';
+import { caminhoDoTipo, FLUXO_PADRAO, rotuloDoStatus, type FluxoPedidos, type StatusGravado } from '@origem/core';
 import type { PedidoDoQuadro } from '@origem/db';
 import { Icone } from '../../casca/Menu';
 import { msgErro } from '../formato';
@@ -92,23 +92,28 @@ export function Pedidos() {
   }
   const avancar = (p: PedidoDoQuadro) => void agir(async () => {
     const a = await window.api.avancarPedido({ loteId: p.loteId, comandoId: crypto.randomUUID() });
-    return `Pedido ${p.numero} → ${NOME_STATUS[a.para]}`;
+    return `Pedido ${p.numero} → ${rotuloDoStatus(p.tipo, a.para)}`;
   });
   const mover = (p: PedidoDoQuadro, status: StatusGravado) => {
     if (status === p.status) return;
     if (!caminhoDoTipo(fluxo, p.tipo).includes(status)) {
       setAviso(null);
-      setErro(`Este pedido não passa por ${NOME_STATUS[status]}`);
+      setErro(`Este pedido não passa por ${rotuloDoStatus(p.tipo, status)}`);
       return;
     }
     void agir(async () => {
       await window.api.mudarStatusPedido({ comandaId: p.comandaId, loteId: p.loteId, status, comandoId: crypto.randomUUID() });
-      return `Pedido ${p.numero} → ${NOME_STATUS[status]}`;
+      return `Pedido ${p.numero} → ${rotuloDoStatus(p.tipo, status)}`;
     });
   };
   const reimprimir = (p: PedidoDoQuadro) => void agir(async () => {
     await window.api.reimprimirPedido(p.loteId);
     return `Pedido ${p.numero} foi para a impressão de novo`;
+  });
+
+  const reimprimirVia = (p: PedidoDoQuadro) => void agir(async () => {
+    await window.api.reimprimirVia(p.comandaId);
+    return `A via do pedido ${p.numero} foi para a impressão de novo`;
   });
 
   const trocarVista = (v: Vista) => { setVista(v); guardar(CHAVE_VISTA, v); };
@@ -169,18 +174,19 @@ export function Pedidos() {
       {aviso && <p className="ped-ok" role="status">{aviso}</p>}
       {pedidos === null && !erro ? <p className="ped-apagado">Carregando…</p>
         : vista === 'lista'
-          ? <Lista pedidos={mostrados} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir} />
+          ? <Lista pedidos={mostrados} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir} aoReimprimirVia={reimprimirVia} />
           : <Colunas pedidos={mostrados.filter((p) => p.status !== 'cancelado')} fluxo={fluxo} agora={agora} ocupado={ocupado}
               aoAvancar={avancar} aoMover={mover} aoAbrir={(p) => setAberto(p.loteId)} />}
       {vista === 'colunas' && pedidoAberto && (
         <JanelaPedidos titulo={`Pedido ${pedidoAberto.numero}`} aoFechar={() => setAberto(null)}>
-          <Detalhe pedido={pedidoAberto} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir} />
+          <Detalhe pedido={pedidoAberto} fluxo={fluxo} agora={agora} ocupado={ocupado} aoAvancar={avancar} aoReimprimir={reimprimir}
+            aoReimprimirVia={reimprimirVia} />
           {pedidoAberto.status !== 'cancelado' && (
             <div className="ped-mover" role="group" aria-label="Mover para">
               <span className="ped-apagado">Mover para:</span>
               {caminhoDoTipo(fluxo, pedidoAberto.tipo).filter((s) => s !== pedidoAberto.status).map((s) => (
                 <button key={s} type="button" className="ped-botao ped-pequeno" disabled={ocupado}
-                  onClick={() => mover(pedidoAberto, s)}>{NOME_STATUS[s]}</button>
+                  onClick={() => mover(pedidoAberto, s)}>{rotuloDoStatus(pedidoAberto.tipo, s)}</button>
               ))}
             </div>
           )}
