@@ -5,11 +5,15 @@ import {
 } from '@origem/core';
 import { contaComanda, eventosDaComanda, executarComando, jaExecutado, sessaoAberta } from './comandas';
 import type { SqlDriver } from './driver';
-import { visibilidadeDoProduto, type Visibilidade } from './minhaLojaLeitura';
+import { minhaLojaDaLoja, visibilidadeDoProduto, type Visibilidade } from './minhaLojaLeitura';
 import { conferirItensDoCardapio, lancarEConferirPreco, MSG_CAIXA_FECHADO } from './pedidoCliente';
 import { repo } from './repo';
 
 export const MSG_LOJA_FECHOU = 'A loja fechou antes de aceitar o pedido';
+export const MSG_LOJA_DESLIGADA = 'A loja online foi desligada';
+export const MSG_PEDIDO_ATRASADO = 'O pedido demorou demais para chegar à loja';
+/** o pedido que ficou mais que isto na nuvem (caixa sem internet) não abre comanda: o cliente já desistiu ou ligou */
+export const ATRASO_MAXIMO_PEDIDO_MS = 30 * 60_000;
 /** O item da taxa de entrega: um produto fixo da loja, inativo (fora de todo cardápio), sem ficha e fora da cozinha. */
 export { ID_PRODUTO_TAXA_ENTREGA };
 export const NOME_TAXA_ENTREGA = 'Taxa de entrega';
@@ -67,7 +71,8 @@ function comandaDoPedido(db: SqlDriver, lojaId: string, pedidoNuvemId: string): 
  * O pedido que a nuvem entregou vira uma comanda de Entrega ou Retirada: abre (`online`, com o nome do cliente) e lança os
  * itens como o QR faz (preço do caixa, promoção, baixa e cozinha de sempre), com o `Cliente (online)` como autor, mais o item
  * "Taxa de entrega" (sem estoque, fora da cozinha) quando a taxa é maior que zero. Recusa, sem gravar nada (nem a chave de
- * repetição): caixa fechado, item fora do cardápio, esgotado ou mais caro, Retirada com taxa. Repetir o mesmo pedido
+ * repetição): loja online desligada, caixa fechado, pedido feito há mais de 30 min, item fora do cardápio, esgotado ou
+ * mais caro, Retirada com taxa. Repetir o mesmo pedido
  * (`online:<id da nuvem>`) devolve a comanda que já abriu.
  */
 export function receberPedidoOnline(db: SqlDriver, entrada: PedidoOnlineNuvem, ctx: Contexto): ResultadoPuxado {
@@ -82,8 +87,11 @@ export function receberPedidoOnline(db: SqlDriver, entrada: PedidoOnlineNuvem, c
         if (!ja) throw new ErroComando(MSG_PEDIDO_ONLINE_INVALIDO);
         return { aceito: true, comandaId: ja.comandaId, numeroCozinha: ja.numeroCozinha, jaExecutado: true };
       }
-      // lança o erro (a transação desfaz a chave acima): o caixa pode ter fechado depois de o pedido chegar à nuvem
+      // lança o erro (a transação desfaz a chave acima): a loja pode ter desligado ou o caixa fechado depois de o
+      // pedido chegar à nuvem, ou o caixa ficou sem internet e o pedido esperou demais
+      if (!minhaLojaDaLoja(db, lojaId).lojaOnlineLigada) throw new ErroComando(MSG_LOJA_DESLIGADA);
       if (!sessaoAberta(db, lojaId)) throw new ErroComando(MSG_CAIXA_FECHADO);
+      if (Date.parse(ctx.agora) - Date.parse(p.criadoEm) > ATRASO_MAXIMO_PEDIDO_MS) throw new ErroComando(MSG_PEDIDO_ATRASADO);
 
       const autor: Autor = { pessoa: { ...CLIENTE_ONLINE, lojaId }, gerente: null, origem: 'cliente', aparelho: 'loja-online' };
       const c: Contexto = { ...ctx, aparelho: 'loja-online' };

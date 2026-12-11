@@ -57,6 +57,12 @@ describe('limpezaDoPedido', () => {
       celular_resumo: createHash('sha256').update('sal111987654321').digest('hex'),
     });
   });
+  it('a observação de cada item sai; o resto do item fica', () => {
+    const itens = [{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 2500, observacao: 'interfone 12, falar com Ana' }, { produtoId: 'p2', quantidade: 1, precoVistoCentavos: 900 }];
+    expect(limpezaDoPedido({ telefone: null, celular_resumo: null, pagamento: {}, itens }, 's').itens).toEqual([
+      { produtoId: 'p1', quantidade: 2, precoVistoCentavos: 2500 }, { produtoId: 'p2', quantidade: 1, precoVistoCentavos: 900 },
+    ]);
+  });
   it('sem celular, mantém o resumo que já existe', () => {
     expect(limpezaDoPedido({ telefone: null, celular_resumo: 'abc', pagamento: {} }, 's').celular_resumo).toBe('abc');
   });
@@ -172,15 +178,19 @@ describe('remotoSupabase', () => {
   it('limparPessoais: os acabados antes da data, com os campos pessoais e o IP nulos', async () => {
     const f = clienteFalso((c) => {
       if (c.ops.some(([m]) => m === 'maybeSingle')) return { data: { sal: 'S' }, error: null };
-      if (c.ops.some(([m]) => m === 'select')) return { data: [{ id: 'n1', telefone: '11987654321', celular_resumo: null, pagamento: { forma: 'pix', trocoParaCentavos: null } }], error: null };
+      if (c.ops.some(([m]) => m === 'select')) {
+        return { data: [{ id: 'n1', telefone: '11987654321', celular_resumo: null, pagamento: { forma: 'pix', trocoParaCentavos: null }, itens: [{ produtoId: 'p1', quantidade: 1, precoVistoCentavos: 900, observacao: 'apto 3' }] }], error: null };
+      }
       return { data: null, error: null };
     });
     expect(await remotoSupabase(CRED, f.criar).limparPessoais('origem', '2026-11-10T00:00:00.000Z')).toBe(1);
     const busca = f.chamadas.find((c) => c.tabela === 'pedidos_online' && c.ops.some(([m]) => m === 'select'))!;
-    expect(tem(busca, 'in', 'status', ['finalizado', 'cancelado', 'recusado'])).toBe(true);
+    // os acabados e os parados no meio do caminho (recebido, em preparo, saiu para entrega) há mais de 30 dias
+    expect(tem(busca, 'in', 'status', ['finalizado', 'cancelado', 'recusado', 'recebido', 'em_preparo', 'em_entrega'])).toBe(true);
+    expect(tem(busca, 'select', 'id, telefone, celular_resumo, pagamento, itens')).toBe(true);
     expect(tem(busca, 'lt', 'atualizado_em', '2026-11-10T00:00:00.000Z')).toBe(true);
     const upd = f.chamadas.find((c) => c.tabela === 'pedidos_online' && c.ops.some(([m]) => m === 'update'))!;
-    expect(upd.ops[0]![1][0]).toMatchObject({ nome: null, telefone: null, endereco: null, ip: null });
+    expect(upd.ops[0]![1][0]).toMatchObject({ nome: null, telefone: null, endereco: null, ip: null, itens: [{ produtoId: 'p1', quantidade: 1, precoVistoCentavos: 900 }] });
     expect(tem(upd, 'eq', 'id', 'n1')).toBe(true);
   });
 

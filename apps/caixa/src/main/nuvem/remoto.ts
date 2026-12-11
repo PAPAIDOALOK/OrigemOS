@@ -17,7 +17,10 @@ export interface RemotoLoja {
   /** as linhas `novo` da loja, na ordem do número */
   pedidosNovos(lojaId: string): Promise<unknown[]>;
   marcar(id: string, status: string, motivo?: string): Promise<void>;
-  /** apaga nome, celular, endereço, troco e IP dos pedidos acabados antes de `antesDe` (guarda o resumo do celular); devolve quantos */
+  /**
+   * apaga nome, celular, endereço, troco, IP e as observações dos itens dos pedidos acabados (ou parados no meio do
+   * caminho) antes de `antesDe`, guardando o resumo do celular; devolve quantos
+   */
   limparPessoais(lojaId: string, antesDe: string): Promise<number>;
   /** visitas de `de` a `ate` (AAAA-MM-DD, inclusivos), com o total por origem */
   visitas(lojaId: string, de: string, ate: string): Promise<VisitasOnline>;
@@ -84,14 +87,33 @@ export function pedidoDaLinha(l: unknown): unknown {
 /** sha256(sal || celular) em hex: o celular some, mas "Clientes que voltaram" continua contando. */
 export const resumoDoCelular = (sal: string, telefone: string): string => createHash('sha256').update(sal + telefone).digest('hex');
 
-/** O que a limpeza grava num pedido: os dados pessoais e o IP viram null, o troco sai e o celular vira resumo. */
-export function limpezaDoPedido(l: { telefone: string | null; celular_resumo: string | null; pagamento: unknown }, sal: string): Record<string, unknown> {
+/** Os itens sem a observação (texto livre do cliente, que pode ter dado pessoal); o resto do item fica. */
+function itensSemObservacao(itens: unknown): unknown {
+  if (!Array.isArray(itens)) return itens;
+  return itens.map((i: unknown) => {
+    if (typeof i !== 'object' || i === null || Array.isArray(i)) return i;
+    const { observacao: _fora, ...resto } = i as Record<string, unknown>;
+    return resto;
+  });
+}
+
+/**
+ * O que a limpeza grava num pedido: os dados pessoais e o IP viram null, o troco e a observação dos itens saem e o
+ * celular vira resumo.
+ */
+export function limpezaDoPedido(
+  l: { telefone: string | null; celular_resumo: string | null; pagamento: unknown; itens?: unknown }, sal: string,
+): Record<string, unknown> {
   const pagamento = typeof l.pagamento === 'object' && l.pagamento !== null ? { ...(l.pagamento as object), trocoParaCentavos: null } : l.pagamento;
   return {
     nome: null, telefone: null, endereco: null, ip: null, pagamento,
+    ...(l.itens !== undefined ? { itens: itensSemObservacao(l.itens) } : {}),
     celular_resumo: l.telefone ? resumoDoCelular(sal, l.telefone) : l.celular_resumo,
   };
 }
+
+/** Os status limpos depois de 30 dias: os acabados e os que pararam no meio do caminho (nunca finalizados no caixa). */
+export const STATUS_LIMPOS = ['finalizado', 'cancelado', 'recusado', 'recebido', 'em_preparo', 'em_entrega'] as const;
 
 const COLUNAS_PEDIDO = 'id, numero, criado_em, tipo, nome, telefone, endereco, pagamento, taxa_centavos, itens, total_visto_centavos, de';
 const BUCKET = 'fotos-loja';
@@ -178,10 +200,10 @@ export function remotoSupabase(c: CredenciaisNuvem, criar: (url: string, chave: 
       let total = 0;
       // o que já foi limpo sai do filtro: cada página é a primeira do que falta, até vir uma página incompleta
       for (let i = 0; i < MAX_PAGINAS_LIMPEZA; i += 1) {
-        const linhas = (dados(await sb.from('pedidos_online').select('id, telefone, celular_resumo, pagamento')
-          .eq('loja_id', lojaId).in('status', ['finalizado', 'cancelado', 'recusado']).lt('atualizado_em', antesDe)
+        const linhas = (dados(await sb.from('pedidos_online').select('id, telefone, celular_resumo, pagamento, itens')
+          .eq('loja_id', lojaId).in('status', [...STATUS_LIMPOS]).lt('atualizado_em', antesDe)
           .or('nome.not.is.null,telefone.not.is.null,endereco.not.is.null,ip.not.is.null')
-          .order('id').limit(PAGINA)) ?? []) as { id: string; telefone: string | null; celular_resumo: string | null; pagamento: unknown }[];
+          .order('id').limit(PAGINA)) ?? []) as { id: string; telefone: string | null; celular_resumo: string | null; pagamento: unknown; itens: unknown }[];
         for (const l of linhas) dados(await sb.from('pedidos_online').update(limpezaDoPedido(l, sal)).eq('id', l.id));
         total += linhas.length;
         if (linhas.length < PAGINA) break;

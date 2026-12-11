@@ -240,6 +240,22 @@ describe('a ponte da nuvem', () => {
     expect((await api.nuvemEstado()).site).toBe('https://origem.pages.dev');
   });
 
+  it('ligar a loja ou abrir e fechar o caixa manda o batimento na hora (fechar passa pela loja online)', async () => {
+    const aoMudarSituacaoOnline = vi.fn();
+    let fechouPelaLoja = 0;
+    const aoFecharCaixa = async <T,>(fechar: () => T): Promise<T> => { fechouPelaLoja += 1; return fechar(); };
+    const a = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, { aoMudarSituacaoOnline, aoFecharCaixa });
+    await a.entrarOperador('1234');
+    await a.configurarMinhaLoja({ configId: 'ligar', parcial: { lojaOnlineLigada: true } }, '9999');
+    expect(aoMudarSituacaoOnline).toHaveBeenCalledTimes(1);
+    await a.executarComandoCaixa({ tipo: 'abrir_caixa', sessaoId: 's1', trocoCentavos: 0 }, undefined, '9999');
+    expect(aoMudarSituacaoOnline).toHaveBeenCalledTimes(2);
+    await a.executarComandoCaixa({ tipo: 'fechar_caixa', contadoDinheiroCentavos: 0 }, undefined, '9999');
+    expect(fechouPelaLoja).toBe(1);
+    expect(aoMudarSituacaoOnline).toHaveBeenCalledTimes(3);
+    expect(await a.sessaoAberta()).toBeNull();
+  });
+
   it('o SQL da 0009 para copiar', async () => {
     const sql = await api.sqlDaLojaOnline();
     expect(sql).toContain('create table if not exists loja_online');

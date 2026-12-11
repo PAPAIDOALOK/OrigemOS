@@ -45,9 +45,11 @@ export interface LojaOnline {
   /** puxa os pedidos novos e devolve o status agora (espera a rodada que estiver andando) */
   puxarJa(): Promise<void>;
   estado(): EstadoNuvem;
+  /** manda o batimento agora (a loja ligou ou desligou, o caixa abriu ou fechou): o site não espera os 60 s */
+  batimentoJa(): Promise<void>;
   /**
-   * Fechar o caixa: puxa os pedidos, tira a loja do ar (`aceita_ate = null`), puxa de novo o que chegou nesse meio tempo e
-   * só então roda `fechar`. Sem internet não trava: depois de 15 s fecha assim mesmo.
+   * Fechar o caixa: tira a loja do ar primeiro (`aceita_ate = null`, nenhum pedido novo entra), puxa uma vez o que já
+   * estava na nuvem e só então roda `fechar`. Sem internet não trava: depois de 15 s fecha assim mesmo.
    */
   fecharCaixa<T>(fechar: () => T): Promise<T>;
   parar(): void;
@@ -220,12 +222,13 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
       espera = setTimeout(() => { espera = null; publicar.deNovo(); }, INTERVALOS_LOJA_ONLINE.esperaPublicar);
     },
     puxarJa: () => puxar.ja(),
+    batimentoJa: () => batimento.ja(),
     estado: () => ({ ...estado }),
     async fecharCaixa(fechar) {
       fechando = true;
       try {
+        // primeiro fecha a porta (null), depois puxa o que entrou antes dela fechar
         await noMaximo((async () => {
-          await puxar.ja();
           await batimento.ja();
           await puxar.ja();
         })(), ESPERA_FECHAR_MS);

@@ -169,6 +169,33 @@ describe('batimento', () => {
     expect(remoto.batimento).toHaveBeenLastCalledWith('L1', null);
   });
 
+  it('batimentoJa manda na hora, sem esperar os 60 s (desligar a loja tira do ar já)', async () => {
+    iniciar();
+    await andar();
+    vi.mocked(remoto.batimento).mockClear();
+    configurarMinhaLoja(db, { configId: 'c2', parcial: { lojaOnlineLigada: false } }, caixa, ctx());
+    await loja.batimentoJa();
+    expect(remoto.batimento).toHaveBeenCalledTimes(1);
+    expect(remoto.batimento).toHaveBeenLastCalledWith('L1', null);
+  });
+
+  it('loja desligada com pedido na nuvem: recusado com "A loja online foi desligada"', async () => {
+    configurarMinhaLoja(db, { configId: 'c2', parcial: { lojaOnlineLigada: false } }, caixa, ctx());
+    iniciar();
+    remoto.fila.push(linha());
+    await andar();
+    expect(remoto.marcar).toHaveBeenCalledWith('nuvem-1', 'recusado', 'A loja online foi desligada');
+    expect(avisarPedido).not.toHaveBeenCalled();
+  });
+
+  it('pedido que esperou mais de 30 min na nuvem: recusado com "O pedido demorou demais para chegar à loja"', async () => {
+    iniciar();
+    remoto.fila.push(linha({ criado_em: '2026-12-09T19:29:00.000Z' }));
+    await andar();
+    expect(remoto.marcar).toHaveBeenCalledWith('nuvem-1', 'recusado', 'O pedido demorou demais para chegar à loja');
+    expect(pedidosOnlineDaLoja(db, 'L1', '2026-12-01T00:00:00Z')).toEqual([]);
+  });
+
   it('loja online desligada: null', async () => {
     configurarMinhaLoja(db, { configId: 'c2', parcial: { lojaOnlineLigada: false } }, caixa, ctx());
     iniciar();
@@ -176,7 +203,7 @@ describe('batimento', () => {
     expect(remoto.batimento).toHaveBeenLastCalledWith('L1', null);
   });
 
-  it('fechar o caixa: puxa, tira do ar, puxa de novo e só então fecha', async () => {
+  it('fechar o caixa: tira do ar primeiro, puxa uma vez e só então fecha', async () => {
     iniciar();
     await andar();
     vi.mocked(remoto.pedidosNovos).mockClear();
@@ -184,14 +211,15 @@ describe('batimento', () => {
     remoto.fila.push(linha());
     const ordem: string[] = [];
     vi.mocked(remoto.batimento).mockImplementation(async (_l, a) => { ordem.push(`batimento ${a}`); });
+    vi.mocked(remoto.pedidosNovos).mockImplementation(async () => { ordem.push('puxar'); return [...remoto.fila]; });
     const fechou = loja.fecharCaixa(() => {
       ordem.push('fechar');
       return executarComandoCaixa(db, { tipo: 'fechar_caixa', contadoDinheiroCentavos: 0 }, caixa, ctx());
     });
     await andar();
     await fechou;
-    expect(ordem).toEqual(['batimento null', 'fechar', 'batimento null']);
-    expect(remoto.pedidosNovos).toHaveBeenCalledTimes(2);
+    expect(ordem).toEqual(['batimento null', 'puxar', 'fechar', 'batimento null']);
+    expect(remoto.pedidosNovos).toHaveBeenCalledTimes(1);
     // o pedido que estava na nuvem virou comanda antes de fechar
     expect(remoto.marcar).toHaveBeenCalledWith('nuvem-1', 'recebido');
   });

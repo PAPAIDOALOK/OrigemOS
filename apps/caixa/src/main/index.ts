@@ -188,6 +188,7 @@ void app.whenReady().then(() => {
       },
     },
     aoFecharCaixa: (fechar) => lojaOnline.fecharCaixa(fechar),
+    aoMudarSituacaoOnline: () => { void lojaOnline.batimentoJa(); },
     aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,

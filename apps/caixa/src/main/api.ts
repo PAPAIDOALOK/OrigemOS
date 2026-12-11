@@ -126,6 +126,8 @@ export interface OpcoesApi {
    * fecha direto).
    */
   aoFecharCaixa?: <T>(fechar: () => T) => Promise<T>;
+  /** a Minha loja mudou (ligar a loja online, horário) ou o caixa abriu ou fechou: o main manda o batimento na hora */
+  aoMudarSituacaoOnline?: () => void;
 }
 
 /** Nome da pasta que "Preparar o site" cria dentro da pasta escolhida. */
@@ -319,9 +321,11 @@ export function criarApi(
       liberado();
       const a = autor(gerentePin);
       const executar = () => executarComandoCaixa(db, cmd, a, ctx(), comandoId);
-      // fechar o caixa: antes puxa os pedidos online e tira a loja do ar
-      if (cmd.tipo === 'fechar_caixa' && opcoes.aoFecharCaixa && sessaoAberta(db, lojaId)) return opcoes.aoFecharCaixa(executar);
-      return executar();
+      // fechar o caixa: antes tira a loja do ar e puxa os pedidos online
+      const r = cmd.tipo === 'fechar_caixa' && opcoes.aoFecharCaixa && sessaoAberta(db, lojaId) ? await opcoes.aoFecharCaixa(executar) : executar();
+      // abriu ou fechou: a loja online entra ou sai do ar sem esperar o próximo batimento
+      if (cmd.tipo === 'abrir_caixa' || cmd.tipo === 'fechar_caixa') opcoes.aoMudarSituacaoOnline?.();
+      return r;
     },
     async comandasAbertas() { return comandasAbertas(db, lojaId); },
     async comandasFechadasDaSessao() {
@@ -742,7 +746,10 @@ export function criarApi(
     },
     async configurarMinhaLoja(c, gerentePin) {
       liberado();
-      return configurarNoBanco(db, c, autor(gerentePin), ctx()).config;
+      const config = configurarNoBanco(db, c, autor(gerentePin), ctx()).config;
+      // ligar ou desligar a loja online (ou mudar o horário) vale para o site já
+      opcoes.aoMudarSituacaoOnline?.();
+      return config;
     },
     async qrsDasMesas() { exigirOperador(); return qrsDeMesas(enderecoNoAr()); },
     async trocarQrsDasMesas(trocaId, gerentePin) {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Autor, Comando, Contexto, Insumo, Pessoa, PedidoOnlineNuvem, Produto } from '@origem/core';
 import { estadoComanda } from '@origem/core';
-import { driverNodeSqlite, migrar, relatorioVendas, repo, type SqlDriver } from '../src';
+import { configurarMinhaLoja, driverNodeSqlite, migrar, relatorioVendas, repo, type SqlDriver } from '../src';
 import { eventosDaComanda, executarComando, executarComandoCaixa, lerComanda } from '../src/comandas';
 import { desempenhoOnline, pedidosOnlineDaLoja, receberPedidoOnline, statusParaNuvem } from '../src/pedidoOnline';
 import { definirCategoriasCozinha } from '../src/pessoas';
@@ -35,7 +35,7 @@ const entrada = (insumoId: string, quantidade: number) => repo.inserirMovimentos
 
 let seq = 0;
 const pedido = (over: Partial<PedidoOnlineNuvem> = {}): PedidoOnlineNuvem => ({
-  id: `nuvem-${++seq}`, numero: 100 + seq, criadoEm: AGORA, tipo: 'entrega', nome: 'João da Silva', telefone: '11999990000',
+  id: `nuvem-${++seq}`, numero: 100 + seq, criadoEm: agora, tipo: 'entrega', nome: 'João da Silva', telefone: '11999990000',
   endereco: { cep: '01001000', rua: 'Rua A', numero: '10', complemento: '', bairro: 'Centro', cidade: 'São Paulo', referencia: '', lat: -23.5, lng: -46.6 },
   pagamento: { forma: 'pix', trocoParaCentavos: null }, taxaCentavos: 900, de: 'whatsapp',
   itens: [{ produtoId: 'p-batata', quantidade: 1 }], totalVistoCentavos: 3000, ...over,
@@ -57,6 +57,7 @@ beforeEach(() => {
   entrada('cerveja', 10);
   entrada('batata', 3000);
   definirCategoriasCozinha(db, 'L1', ['Porções']);
+  configurarMinhaLoja(db, { configId: 'ligar', parcial: { lojaOnlineLigada: true } }, gerente, ctx());
   abrirCaixa();
 });
 
@@ -119,6 +120,32 @@ describe('receberPedidoOnline', () => {
     expect(contar('comandos_executados', "id LIKE 'online:%'")).toBe(0);
     expect(contar('movimentos', "tipo = 'venda'")).toBe(0);
     expect(contar('fila_impressao')).toBe(0);
+  });
+
+  it('com a loja online desligada recusa com "A loja online foi desligada" e não grava nada', () => {
+    configurarMinhaLoja(db, { configId: 'desligar', parcial: { lojaOnlineLigada: false } }, gerente, ctx());
+    const antes = contar('eventos');
+    expect(receber(pedido())).toEqual({ aceito: false, motivo: 'A loja online foi desligada' });
+    expect(contar('eventos')).toBe(antes);
+    expect(contar('comandos_executados', "id LIKE 'online:%'")).toBe(0);
+  });
+
+  it('pedido feito há mais de 30 min é recusado; com 30 min ainda entra', () => {
+    const velho = pedido({ criadoEm: '2026-12-09T19:29:59.000Z' });
+    expect(receber(velho)).toEqual({ aceito: false, motivo: 'O pedido demorou demais para chegar à loja' });
+    expect(contar('comandos_executados', "id LIKE 'online:%'")).toBe(0);
+    expect(receber(pedido({ criadoEm: '2026-12-09T19:30:00.000Z' }))).toMatchObject({ aceito: true });
+  });
+
+  it('o pedido já aceito, puxado de novo depois de desligar a loja, devolve a mesma comanda', () => {
+    const p = pedido();
+    const a = receber(p);
+    configurarMinhaLoja(db, { configId: 'desligar', parcial: { lojaOnlineLigada: false } }, gerente, ctx());
+    agora = '2026-12-09T21:00:00.000Z';
+    const b = receber(p);
+    expect(b).toMatchObject({ aceito: true, jaExecutado: true });
+    if (!a.aceito || !b.aceito) throw new Error('recusou');
+    expect(b.comandaId).toBe(a.comandaId);
   });
 
   it('item que ficou mais caro é recusado com a mensagem do QR; mais barato é aceito pelo preço novo', () => {
