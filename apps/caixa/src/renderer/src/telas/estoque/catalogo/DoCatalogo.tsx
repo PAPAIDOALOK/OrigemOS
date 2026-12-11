@@ -9,6 +9,10 @@ import './catalogo.css';
 const BLOCO = 60;
 const ORDEM_DOS_SETORES = ['Bebidas', 'Tabacaria', 'Mercearia', 'Limpeza', 'Higiene e perfumaria', 'Utilidades e bazar'];
 
+/** a busca e as pílulas; o Estoque guarda para a página voltar como estava (depois de cancelar um cadastro ou de ver um produto) */
+export interface FiltrosDoCatalogo { busca: string; setor: string | null; categoria: string | null }
+export const SEM_FILTROS: FiltrosDoCatalogo = { busca: '', setor: null, categoria: null };
+
 type Dados = { produtos: ProdutoDoCatalogo[]; naLoja: Set<string> };
 
 const contar = <T,>(itens: readonly T[], chave: (i: T) => string): Map<string, number> => {
@@ -56,17 +60,19 @@ function Cartao({ p, naLoja, aoAbrir, aoVer }: { p: ProdutoDoCatalogo; naLoja: b
  * Um item que a loja já tem mostra "Já na loja" e "Ver" (`aoVer` recebe o id do produto da loja).
  * `recado`: o aviso depois de cadastrar um item (a página volta com o cartão marcado).
  */
-export function DoCatalogo({ aoCadastrar, aoVer, recado = null }: {
+export function DoCatalogo({ aoCadastrar, aoVer, recado = null, filtros = SEM_FILTROS, aoMudarFiltros }: {
   aoCadastrar: (p: PreenchimentoDoCatalogo) => void; aoVer: (produtoId: string) => void; recado?: string | null;
+  filtros?: FiltrosDoCatalogo; aoMudarFiltros?: (f: FiltrosDoCatalogo) => void;
 }) {
   const [dados, setDados] = useState<Dados | null | undefined>(undefined);
-  const [setor, setSetor] = useState<string | null>(null);
-  const [categoria, setCategoria] = useState<string | null>(null);
-  const [busca, setBusca] = useState('');
+  const [setor, setSetor] = useState<string | null>(filtros.setor);
+  const [categoria, setCategoria] = useState<string | null>(filtros.categoria);
+  const [busca, setBusca] = useState(filtros.busca);
   const [limite, setLimite] = useState(BLOCO);
   const [aberto, setAberto] = useState<ProdutoDoCatalogo | null>(null);
   const [problema, setProblema] = useState<string | null>(null);
   const termo = useDeferredValue(busca);
+  useEffect(() => { aoMudarFiltros?.({ busca, setor, categoria }); }, [busca, setor, categoria]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let vivo = true;

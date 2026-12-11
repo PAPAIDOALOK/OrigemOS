@@ -85,7 +85,7 @@ span.cat-foto { font-size: 56px; font-weight: 800; color: var(--papel-texto); op
 .cat-janela-topo h2 { margin: 0; font-size: 20px; font-weight: 800; }
 .cat-janela-topo p { margin: 2px 0 0; color: var(--apagado); font-size: 13px; }
 .cat-janela-topo .cat-etiqueta { position: static; border: 1px solid var(--borda-forte); background: var(--superficie-2); }
-.tela.catalogo .cat-fechar, .cat-fechar { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--texto); font-size: 24px; line-height: 1; cursor: pointer; }
+.tela.catalogo .cat-fechar { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--texto); font-size: 24px; line-height: 1; cursor: pointer; }
 .cat-colunas { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--borda); }
 .cat-colunas.cat-uma { grid-template-columns: 1fr; }
 .cat-coluna { display: flex; flex-direction: column; gap: 10px; padding: 0 0 16px; }
@@ -112,5 +112,5 @@ span.cat-foto-grande { font-size: 72px; font-weight: 800; color: var(--papel-tex
 .cat-confira { margin: 0 20px 12px; padding: 8px 12px; border-radius: var(--raio); background: var(--aviso-suave); color: var(--aviso); font-weight: 700; font-size: 13px; }
 .cat-janela-rodape { padding: 14px 20px 18px; border-top: 1px solid var(--borda); }
 .cat-janela-rodape p { margin: 10px 0 0; color: var(--apagado); font-size: 12px; }
-.tela.catalogo .cat-janela-rodape .primario, .cat-janela-rodape .primario { height: 44px; padding: 0 22px; font-weight: 800; }
+.tela.catalogo .cat-janela-rodape .primario { height: 44px; padding: 0 22px; font-weight: 800; }
 .cat-janela-rodape .primario:disabled { opacity: 0.5; cursor: not-allowed; }

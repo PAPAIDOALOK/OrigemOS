@@ -4,28 +4,34 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 // guarda no máximo `LIMITE_CACHE_CATALOGO` fotos, as mais antigas saem primeiro (FIFO). Falha não fica guardada.
 export const LIMITE_CACHE_CATALOGO = 300;
 const cache = new Map<string, Promise<string | null>>();
+/** as fotos que já chegaram, na mesma ordem do cache: quem volta a pedir uma foto guardada a mostra na hora, sem piscar a inicial */
+const prontas = new Map<string, string | null>();
 
-function pedir(codigo: string): Promise<string | null> {
+/** Só para os testes: esvazia o cache. */
+export function esvaziarCacheDeFotos(): void { cache.clear(); prontas.clear(); }
+
+export function pedirFoto(codigo: string): Promise<string | null> {
   let p = cache.get(codigo);
   if (!p) {
-    const nova: Promise<string | null> = Promise.resolve().then(() => window.api.fotoDoCatalogo(codigo)).catch(() => {
-      if (cache.get(codigo) === nova) cache.delete(codigo);
-      return null;
-    });
+    const nova: Promise<string | null> = Promise.resolve().then(() => window.api.fotoDoCatalogo(codigo)).then(
+      (u) => { if (cache.get(codigo) === nova) prontas.set(codigo, u); return u; },
+      () => { if (cache.get(codigo) === nova) cache.delete(codigo); return null; },
+    );
     p = nova;
     cache.set(codigo, p);
-    while (cache.size > LIMITE_CACHE_CATALOGO) cache.delete(cache.keys().next().value as string);
+    while (cache.size > LIMITE_CACHE_CATALOGO) { const velha = cache.keys().next().value as string; cache.delete(velha); prontas.delete(velha); }
   }
   return p;
 }
 
 /** A foto do catálogo (data URL) ou null (sem foto, ainda carregando ou fora do ar). `quando` false nem pede. */
 export function useFotoDoCatalogo(codigo: string, quando: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(() => (quando ? prontas.get(codigo) ?? null : null));
   useEffect(() => {
     let vivo = true;
     if (!quando) { setUrl(null); return; }
-    void pedir(codigo).then((u) => { if (vivo) setUrl(u); });
+    setUrl(prontas.get(codigo) ?? null);
+    void pedirFoto(codigo).then((u) => { if (vivo) setUrl(u); });
     return () => { vivo = false; };
   }, [codigo, quando]);
   return url;

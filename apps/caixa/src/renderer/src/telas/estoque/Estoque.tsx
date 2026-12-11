@@ -18,7 +18,7 @@ import { AbaInsumos } from './AbaInsumos';
 import { AbaMetricas } from './AbaMetricas';
 import { AbaProdutos } from './AbaProdutos';
 import { AbaTrocas } from './AbaTrocas';
-import { DoCatalogo } from './catalogo/DoCatalogo';
+import { DoCatalogo, SEM_FILTROS, type FiltrosDoCatalogo } from './catalogo/DoCatalogo';
 import { AbaBalanca } from './balanca/AbaBalanca';
 import { CadastrarPorPeso } from './balanca/CadastrarPorPeso';
 import { IconeEst, type Vista } from './BarraEstoque';
@@ -121,6 +121,8 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
   const [sub, setSub] = useState<SubEstoque | null>(null);
   const [vista, setVista] = useState<Vista>('cartoes');
   const [aviso, setAviso] = useState<string | null>(null);
+  /** a busca e as pílulas do catálogo, guardadas aqui porque a página some ao abrir o cadastro ou um produto */
+  const [filtrosDoCatalogo, setFiltrosDoCatalogo] = useState<FiltrosDoCatalogo>(SEM_FILTROS);
   /** a aba Fabricação própria mostra a vista Combinar (e as subpáginas dela voltam para cá) */
   const [combinar, setCombinar] = useState(false);
 
@@ -169,7 +171,7 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
             <CadastrarPorPeso restaurando={restaurando} aoVoltar={voltar} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas} />
           ) : sub.tipo === 'catalogo' ? (
             <Pagina titulo="Do catálogo Origem" voltar={voltar}>
-              <DoCatalogo recado={sub.recado ?? null} aoCadastrar={(preenchido) => abrir({ tipo: 'produto', id: null, preenchido })}
+              <DoCatalogo recado={sub.recado ?? null} filtros={filtrosDoCatalogo} aoMudarFiltros={setFiltrosDoCatalogo} aoCadastrar={(preenchido) => abrir({ tipo: 'produto', id: null, preenchido })}
                 aoVer={(id) => abrir({ tipo: 'produto', id, deCatalogo: true })} />
             </Pagina>
           ) : sub.tipo === 'nota' ? (

@@ -20,7 +20,8 @@ export function JanelaDoProduto({ produto: p, aoFechar, aoCadastrar }: {
   const [bipado, setBipado] = useState('');
   const semCodigoDoPacote = p.pacote !== null && p.pacote.codigo === null;
   const codigoBipado = bipado.trim();
-  const bipadoInvalido = semCodigoDoPacote && codigoBipado !== '' && !eanValido(codigoBipado);
+  // o código bipado só vale (e só trava) com "Levar o pacote" marcado
+  const bipadoInvalido = pacote && semCodigoDoPacote && codigoBipado !== '' && !eanValido(codigoBipado);
   const podeCadastrar = (unidade || pacote) && !bipadoInvalido;
 
   function cadastrar() {
@@ -52,7 +53,7 @@ export function JanelaDoProduto({ produto: p, aoFechar, aoCadastrar }: {
             <QuadroFotoDoCatalogo codigo={p.codigo} nome={p.nome} temFoto={p.foto} classe="cat-foto-grande" />
             <h3>UNIDADE</h3>
             <p className="cat-codigo-caixa">{p.codigo}</p>
-            <label className="cat-levar"><input type="checkbox" checked={unidade} onChange={(e) => setUnidade(e.target.checked)} />Levar a unidade</label>
+            <label className="cat-levar"><input type="checkbox" autoFocus checked={unidade} onChange={(e) => setUnidade(e.target.checked)} />Levar a unidade</label>
           </section>
           {p.pacote && (
             <section className="cat-coluna">

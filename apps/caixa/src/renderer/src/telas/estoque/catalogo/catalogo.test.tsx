@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Produto, ProdutoDoCatalogo } from '@origem/core';
@@ -7,7 +7,7 @@ import { comTopo } from '../../../../../../test/topo-de-teste';
 import { Estoque } from '../Estoque';
 import { DoCatalogo } from './DoCatalogo';
 import { JanelaDoProduto } from './JanelaDoProduto';
-import { LIMITE_CACHE_CATALOGO } from './useFotoDoCatalogo';
+import { esvaziarCacheDeFotos, LIMITE_CACHE_CATALOGO, pedirFoto } from './useFotoDoCatalogo';
 import type { PreenchimentoDoCatalogo } from '../../preenchimentoDoCatalogo';
 
 const item = (o: Partial<ProdutoDoCatalogo> & Pick<ProdutoDoCatalogo, 'codigo' | 'nome'>): ProdutoDoCatalogo => ({
@@ -49,6 +49,7 @@ function fakeApi(over: Record<string, unknown> = {}) {
   return api;
 }
 
+beforeEach(() => esvaziarCacheDeFotos());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const nenhum = () => undefined;
@@ -192,8 +193,25 @@ describe('página Do catálogo Origem', () => {
     expect(screen.getByText('G', { selector: '.cat-foto' })).toBeTruthy();
   });
 
-  it('o cache de fotos guarda no máximo 300 (FIFO)', () => {
+  it('o cache de fotos guarda no máximo 300 (FIFO): a mais antiga sai e é pedida de novo, a última segue guardada', async () => {
     expect(LIMITE_CACHE_CATALOGO).toBe(300);
+    const api = fakeApi();
+    for (let k = 0; k <= LIMITE_CACHE_CATALOGO; k += 1) await pedirFoto(`c${k}`); // 301 códigos diferentes
+    expect(api.fotoDoCatalogo).toHaveBeenCalledTimes(301);
+    await pedirFoto(`c${LIMITE_CACHE_CATALOGO}`);
+    expect(api.fotoDoCatalogo).toHaveBeenCalledTimes(301); // a última ainda está no cache
+    await pedirFoto('c0');
+    expect(api.fotoDoCatalogo.mock.calls.filter(([c]) => c === 'c0')).toHaveLength(2); // a primeira saiu e foi pedida de novo
+  });
+
+  it('uma foto já guardada aparece na hora, sem passar pela inicial', async () => {
+    const api = fakeApi({ catalogo: vi.fn(async () => ({ produtos: [bombom], naLoja: [] })) });
+    await pedirFoto(bombom.codigo);
+    const { container } = pagina();
+    await screen.findByText('Bombom Sonho de Valsa');
+    expect(container.querySelector('img.cat-foto')).toBeTruthy();
+    expect(container.querySelector('span.cat-foto')).toBeNull();
+    expect(api.fotoDoCatalogo).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -285,6 +303,31 @@ describe('janela do produto', () => {
     expect(aoCadastrar).toHaveBeenLastCalledWith(expect.objectContaining({ levarUnidade: true, pacote: { quantidade: 12, codigo: '7891149000012' } }));
   });
 
+  it('um código errado em "Bipe o código do pacote" só trava quando "Levar o pacote" está marcado', async () => {
+    const aoCadastrar = vi.fn();
+    const user = userEvent.setup();
+    abrir(amstel, aoCadastrar);
+    await user.type(screen.getByLabelText('Bipe o código do pacote'), '123');
+    await user.click(screen.getByLabelText('Levar a unidade'));
+    expect(screen.queryByText('Código inválido (confira os números)')).toBeNull();
+    expect(botao('Cadastrar na loja').disabled).toBe(false);
+    await user.click(botao('Cadastrar na loja'));
+    expect(aoCadastrar).toHaveBeenCalledWith(expect.objectContaining({ levarUnidade: true, pacote: null }));
+    await user.click(screen.getByLabelText('Levar o pacote'));
+    expect(screen.getByText('Código inválido (confira os números)')).toBeTruthy();
+    expect(botao('Cadastrar na loja').disabled).toBe(true);
+  });
+
+  it('abre com o foco na janela (primeira caixa), e o Escape fecha na hora', async () => {
+    fakeApi();
+    const aoFechar = vi.fn();
+    const user = userEvent.setup();
+    render(<JanelaDoProduto produto={amstel} aoFechar={aoFechar} aoCadastrar={nenhum} />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Levar a unidade'));
+    await user.keyboard('{Escape}');
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+  });
+
   it('um item do Open Food Facts mostra o aviso e pede conferência; um dos prints não', async () => {
     const aoCadastrar = vi.fn();
     const user = userEvent.setup();
@@ -343,5 +386,22 @@ describe('Estoque: Do catálogo Origem', () => {
     await user.click(botao('Cancelar'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Do catálogo Origem');
     expect(api.cadastrarDoCatalogo).not.toHaveBeenCalled();
+  });
+
+  it('a busca e as pílulas continuam ao voltar de um cadastro cancelado', async () => {
+    fakeApi({ catalogo: vi.fn(async () => ({ produtos: [amstel, guarana, bombom], naLoja: [] })) });
+    const user = userEvent.setup();
+    render(comTopo(<Estoque restaurando={false} />));
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar / Lançar produto' }));
+    await user.click(botao('Do catálogo Origem'));
+    await user.click(await screen.findByRole('button', { name: /^Bebidas \(/ }));
+    await user.type(screen.getByPlaceholderText('Nome, marca ou código de barras'), 'amstel');
+    await user.click(screen.getByRole('button', { name: 'Abrir Amstel' }));
+    await user.click(screen.getByLabelText('Levar a unidade'));
+    await user.click(botao('Cadastrar na loja'));
+    await user.click(botao('Cancelar'));
+    expect((screen.getByPlaceholderText('Nome, marca ou código de barras') as HTMLInputElement).value).toBe('amstel');
+    expect(screen.getByRole('button', { name: /^Bebidas \(/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelectorAll('.cat-cartao').length).toBe(1);
   });
 });
