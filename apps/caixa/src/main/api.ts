@@ -911,13 +911,15 @@ export function criarApi(
       exigirOperador();
       return SQL_LOJA_ONLINE;
     },
-    async prepararSite(pasta, gerentePin) {
+    async prepararSite(gerentePin) {
       autorGerente(gerentePin);
       const cred = opcoes.nuvem?.conexao.credenciais();
       if (!cred) throw new Error(MSG_SEM_NUVEM);
       const origem = opcoes.nuvem?.pastaSite;
       if (!origem || !existsSync(join(origem, 'index.html'))) throw new Error('O site da loja online não veio nesta versão do programa');
-      const base = pasta ?? (await opcoes.nuvem?.escolherPasta?.()) ?? null;
+      // a pasta vem sempre do diálogo do main (um caminho vindo da tela não é aceito)
+      if (!opcoes.nuvem?.escolherPasta) throw new Error('Não foi possível escolher a pasta');
+      const base = await opcoes.nuvem.escolherPasta();
       if (!base) return null;
       // copia por cima (nunca apaga nada da pasta do dono); o config.json leva só o que é público
       const destino = join(base, PASTA_DO_SITE);

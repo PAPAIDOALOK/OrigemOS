@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validarPedidoOnline } from '@origem/core';
-import { limpezaDoPedido, pedidoDaLinha, remotoSupabase, tipoDoErro } from '../src/main/nuvem/remoto';
+import { ehErroDeRede, ErroNuvem, fetchComTempo, limpezaDoPedido, pedidoDaLinha, remotoSupabase, tipoDoErro } from '../src/main/nuvem/remoto';
 
 type Op = [string, unknown[]];
 interface Chamada { tabela: string; ops: Op[] }
@@ -72,7 +72,56 @@ describe('tipoDoErro', () => {
   });
 });
 
+describe('ehErroDeRede', () => {
+  it('nuvem, fetch, tempo esgotado e socket são de rede; o resto é local', () => {
+    expect(ehErroDeRede(new ErroNuvem('sem_tabelas', 'x'))).toBe(true);
+    expect(ehErroDeRede(new TypeError('fetch failed'))).toBe(true);
+    expect(ehErroDeRede(new DOMException('tempo', 'TimeoutError'))).toBe(true);
+    expect(ehErroDeRede(Object.assign(new Error('x'), { code: 'ECONNRESET' }))).toBe(true);
+    expect(ehErroDeRede(new Error('SQLITE_BUSY'))).toBe(false);
+    expect(ehErroDeRede(Object.assign(new Error('ENOENT: foto'), { code: 'ENOENT' }))).toBe(false);
+    expect(ehErroDeRede('x')).toBe(false);
+  });
+});
+
+describe('fetchComTempo', () => {
+  it('toda chamada leva um sinal que aborta sozinho no tempo máximo, junto com o sinal de quem chamou', async () => {
+    let sinal: AbortSignal | undefined;
+    const f = fetchComTempo(async (_u, init) => { sinal = init?.signal ?? undefined; return new Response('ok'); }, 20_000);
+    await f('https://abc.supabase.co/rest/v1/x');
+    expect(sinal).toBeInstanceOf(AbortSignal);
+    const dono = new AbortController();
+    await f('https://abc.supabase.co/rest/v1/x', { signal: dono.signal });
+    dono.abort();
+    expect(sinal!.aborted).toBe(true);
+    const curto = fetchComTempo(async (_u, init) => new Promise<Response>((_ok, ko) => init!.signal!.addEventListener('abort', () => ko(init!.signal!.reason))), 5);
+    await expect(curto('https://abc.supabase.co')).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+});
+
 describe('remotoSupabase', () => {
+  it('cria o cliente com o fetch de tempo máximo e sem sessão', () => {
+    let opcoes: { global?: { fetch?: unknown }; auth?: unknown } = {};
+    remotoSupabase(CRED, ((_u: string, _c: string, o: object) => { opcoes = o; return clienteFalso().criar(); }) as never);
+    expect(opcoes.global?.fetch).toBeTypeOf('function');
+    expect(opcoes.auth).toEqual({ persistSession: false, autoRefreshToken: false });
+  });
+
+  it('limparPessoais: vai de 1000 em 1000 até vir uma página incompleta', async () => {
+    let buscas = 0;
+    const f = clienteFalso((c) => {
+      if (c.ops.some(([m]) => m === 'maybeSingle')) return { data: { sal: 'S' }, error: null };
+      if (c.tabela === 'pedidos_online' && c.ops.some(([m]) => m === 'select')) {
+        buscas += 1;
+        const n = buscas === 1 ? 1000 : 3;
+        return { data: Array.from({ length: n }, (_x, i) => ({ id: `n${buscas}-${i}`, telefone: null, celular_resumo: null, pagamento: {} })), error: null };
+      }
+      return { data: null, error: null };
+    });
+    expect(await remotoSupabase(CRED, f.criar).limparPessoais('origem', '2026-11-10T00:00:00.000Z')).toBe(1003);
+    expect(buscas).toBe(2);
+  });
+
   it('pedidosNovos: só os novos da loja, na ordem do número', async () => {
     const f = clienteFalso(() => ({ data: [{ id: 'x' }], error: null }));
     expect(await remotoSupabase(CRED, f.criar).pedidosNovos('origem')).toEqual([{ id: 'x' }]);

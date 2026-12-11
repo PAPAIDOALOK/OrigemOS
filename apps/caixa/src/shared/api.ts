@@ -465,10 +465,11 @@ export interface ApiCaixa {
   /** o texto da migração `0009_loja_online.sql`, para "Copiar o SQL" */
   sqlDaLojaOnline(): Promise<string>;
   /**
-   * Com o PIN de um gerente: copia o site para `<pasta>/site-loja-online` com o `config.json` (endereço do projeto e chave
-   * anon). `pasta` null abre a escolha de pasta; devolve a pasta do site, ou null se o dono desistiu.
+   * Com o PIN de um gerente: o dono escolhe a pasta (o diálogo é do main; a tela nunca manda caminho) e o site é copiado
+   * para `<pasta>/site-loja-online` com o `config.json` (endereço do projeto e chave anon). Devolve a pasta do site, ou
+   * null se o dono desistiu.
    */
-  prepararSite(pasta: string | null, gerentePin: string): Promise<string | null>;
+  prepararSite(gerentePin: string): Promise<string | null>;
   /** o endereço que o Cloudflare deu (https://), com o PIN de um gerente: vira o link e o QR */
   definirEnderecoSite(url: string, gerentePin: string): Promise<void>;
   /** as visitas do site no período (dias da loja); sem nuvem, zero */

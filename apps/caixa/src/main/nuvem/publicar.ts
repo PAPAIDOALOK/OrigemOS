@@ -107,12 +107,16 @@ function lerComHash(arquivo: string, cache: CacheDeHash): { bytes: () => Buffer;
 
 /**
  * Publica o cardápio: envia as fotos dos produtos (`<produtoId>.jpg`) e os logos que mudaram, põe as URLs públicas no
- * jsonb e grava. `enviadas` lembra o hash já enviado de cada arquivo: o que não mudou não sobe de novo.
+ * jsonb e grava. `enviadas` lembra o hash já enviado de cada arquivo: o que não mudou não sobe de novo. Com a mesma
+ * versão de `ultimaVersao` (nada mudou), não grava. Devolve a versão.
  */
 export async function publicarCardapio(
   r: RemotoLoja, db: SqlDriver, lojaId: string, agora: string,
-  o: { pastaFotos?: string; pastaMarca?: string; hashes: CacheDeHash; enviadas: Map<string, { hash: string; url: string }> },
-): Promise<DadosPublicados> {
+  o: {
+    pastaFotos?: string; pastaMarca?: string; hashes: CacheDeHash; enviadas: Map<string, { hash: string; url: string }>;
+    ultimaVersao?: string | null;
+  },
+): Promise<string> {
   const dados = montarPublicacao(db, lojaId, agora);
   const enviar = async (nome: string, arquivo: string, tipo: 'image/jpeg' | 'image/png'): Promise<string> => {
     const { bytes, hash } = lerComHash(arquivo, o.hashes);
@@ -135,6 +139,7 @@ export async function publicarCardapio(
       if (arquivo) dados.tema.logos[lado] = await enviar(`logo-${lado}`, arquivo, tipoDoLogo(arquivo) === 'image/png' ? 'image/png' : 'image/jpeg');
     }
   }
-  await r.publicar(lojaId, versaoDe(dados), dados);
-  return dados;
+  const versao = versaoDe(dados);
+  if (versao !== o.ultimaVersao) await r.publicar(lojaId, versao, dados);
+  return versao;
 }

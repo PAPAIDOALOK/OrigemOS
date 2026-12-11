@@ -44,6 +44,21 @@ export function tipoDoErro(e: unknown): TipoErroNuvem {
   return 'sem_internet';
 }
 
+/**
+ * Veio da nuvem ou da rede? `ErroNuvem` (resposta do Supabase), falha do fetch, tempo esgotado ou erro de socket. O resto
+ * (banco do caixa, arquivo) é erro local.
+ */
+export function ehErroDeRede(e: unknown): boolean {
+  if (e instanceof ErroNuvem) return true;
+  if (typeof e !== 'object' || e === null) return false;
+  const o = e as { name?: unknown; message?: unknown; code?: unknown; tipo?: unknown; cause?: unknown };
+  if (o.tipo === 'sem_tabelas' || o.tipo === 'chave_invalida' || o.tipo === 'sem_internet') return true;
+  if (o.name === 'AbortError' || o.name === 'TimeoutError') return true;
+  if (e instanceof TypeError && /fetch|network/i.test(String(o.message))) return true;
+  if (typeof o.code === 'string' && /^(ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EPIPE|ENETUNREACH|EHOSTUNREACH|UND_ERR)/.test(o.code)) return true;
+  return o.cause !== undefined && o.cause !== e && ehErroDeRede(o.cause);
+}
+
 /** O resultado do supabase-js: lança o erro com o tipo, ou devolve os dados. */
 function dados<T>(r: { data: T; error: unknown; status?: number }): T {
   if (r.error) {
@@ -81,10 +96,23 @@ export function limpezaDoPedido(l: { telefone: string | null; celular_resumo: st
 const COLUNAS_PEDIDO = 'id, numero, criado_em, tipo, nome, telefone, endereco, pagamento, taxa_centavos, itens, total_visto_centavos, de';
 const BUCKET = 'fotos-loja';
 const PAGINA = 1000;
+/** a limpeza para depois de tantas páginas numa rodada (o resto fica para a próxima) */
+const MAX_PAGINAS_LIMPEZA = 100;
+/** nenhuma chamada ao Supabase espera mais que isto: sem resposta, a rodada acaba como "sem internet" */
+export const TEMPO_MAXIMO_NUVEM_MS = 20_000;
+
+/** O `fetch` do supabase-js com o tempo máximo (junta com o sinal que ele já mandar). */
+export function fetchComTempo(f: typeof fetch = fetch, ms = TEMPO_MAXIMO_NUVEM_MS): typeof fetch {
+  return (entrada, init) => {
+    const limite = AbortSignal.timeout(ms);
+    const signal = init?.signal ? AbortSignal.any([init.signal, limite]) : limite;
+    return f(entrada, { ...init, signal });
+  };
+}
 
 /** O `RemotoLoja` de verdade: supabase-js com a service_role (ignora o RLS), sem guardar sessão. */
 export function remotoSupabase(c: CredenciaisNuvem, criar: (url: string, chave: string, o: object) => SupabaseClient = createClient): RemotoLoja {
-  const sb = criar(c.url, c.servico, { auth: { persistSession: false, autoRefreshToken: false } });
+  const sb = criar(c.url, c.servico, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: fetchComTempo() } });
   const enviadas = new Map<string, { hash: string; url: string }>();
   const sais = new Map<string, string>();
 
@@ -147,12 +175,18 @@ export function remotoSupabase(c: CredenciaisNuvem, criar: (url: string, chave: 
 
     async limparPessoais(lojaId, antesDe) {
       const sal = await salDaLoja(lojaId);
-      const linhas = (dados(await sb.from('pedidos_online').select('id, telefone, celular_resumo, pagamento')
-        .eq('loja_id', lojaId).in('status', ['finalizado', 'cancelado', 'recusado']).lt('atualizado_em', antesDe)
-        .or('nome.not.is.null,telefone.not.is.null,endereco.not.is.null,ip.not.is.null')
-        .limit(PAGINA)) ?? []) as { id: string; telefone: string | null; celular_resumo: string | null; pagamento: unknown }[];
-      for (const l of linhas) dados(await sb.from('pedidos_online').update(limpezaDoPedido(l, sal)).eq('id', l.id));
-      return linhas.length;
+      let total = 0;
+      // o que já foi limpo sai do filtro: cada página é a primeira do que falta, até vir uma página incompleta
+      for (let i = 0; i < MAX_PAGINAS_LIMPEZA; i += 1) {
+        const linhas = (dados(await sb.from('pedidos_online').select('id, telefone, celular_resumo, pagamento')
+          .eq('loja_id', lojaId).in('status', ['finalizado', 'cancelado', 'recusado']).lt('atualizado_em', antesDe)
+          .or('nome.not.is.null,telefone.not.is.null,endereco.not.is.null,ip.not.is.null')
+          .order('id').limit(PAGINA)) ?? []) as { id: string; telefone: string | null; celular_resumo: string | null; pagamento: unknown }[];
+        for (const l of linhas) dados(await sb.from('pedidos_online').update(limpezaDoPedido(l, sal)).eq('id', l.id));
+        total += linhas.length;
+        if (linhas.length < PAGINA) break;
+      }
+      return total;
     },
 
     async visitas(lojaId, de, ate) {

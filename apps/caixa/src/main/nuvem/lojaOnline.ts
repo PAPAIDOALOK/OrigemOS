@@ -6,9 +6,9 @@ import {
   aceitaAte, FUSO_DA_LOJA, MSG_PEDIDO_ONLINE_INVALIDO, validarPedidoOnline, type PedidoOnlineNuvem,
 } from '@origem/core';
 import { configDaMinhaLoja, receberPedidoOnline, sessaoAberta, statusParaNuvem, type SqlDriver } from '@origem/db';
-import type { AvisoPedidoOnline, EstadoNuvem } from '../../shared/api';
+import type { AvisoPedidoOnline, EstadoNuvem, NOMES_API } from '../../shared/api';
 import { publicarCardapio, type CacheDeHash } from './publicar';
-import { pedidoDaLinha, tipoDoErro, type RemotoLoja } from './remoto';
+import { ehErroDeRede, pedidoDaLinha, tipoDoErro, type RemotoLoja } from './remoto';
 
 export const INTERVALOS_LOJA_ONLINE = {
   /** publica de novo mesmo sem mudança (promoções que começam ou acabam, cadastros vindos da nuvem) */
@@ -28,10 +28,15 @@ const DIAS_STATUS = 3;
 const ESPERA_FECHAR_MS = 15_000;
 
 /** Os métodos da ponte que mudam o que o cardápio online mostra: depois deles, publica (com a espera de 5 s). */
-export const METODOS_QUE_MUDAM_O_CARDAPIO: ReadonlySet<string> = new Set([
-  'salvarProduto', 'salvarInsumo', 'configurarMinhaLoja', 'definirVisibilidade', 'enviarFoto', 'removerFoto', 'salvarTema',
-  'organizarCategorias', 'renomearCategoria', 'apagarCategorias', 'salvarRegraLeveN', 'registrarEntrada', 'registrarPerda',
-  'registrarContagem', 'produzir', 'lancarCompra', 'estornarCompra', 'registrarVenda',
+export const METODOS_QUE_MUDAM_O_CARDAPIO: ReadonlySet<(typeof NOMES_API)[number]> = new Set<(typeof NOMES_API)[number]>([
+  // cadastro, preço, promoção e Leve N
+  'salvarProduto', 'salvarInsumo', 'salvarRegraLeveN',
+  // Minha loja: configuração (entrega, pedido mínimo, horário, ligar), visibilidade, fotos e categorias
+  'configurarMinhaLoja', 'definirVisibilidade', 'enviarFoto', 'removerFoto', 'organizarCategorias', 'renomearCategoria', 'apagarCategorias',
+  // tema e logos
+  'salvarTema', 'enviarLogo',
+  // estoque (esgotados)
+  'registrarEntrada', 'registrarPerda', 'registrarContagem', 'produzir', 'lancarCompra', 'estornarCompra', 'registrarVenda',
 ]);
 
 export interface LojaOnline {
@@ -65,8 +70,12 @@ export interface OpcoesLojaOnline {
   aoMudar?(comandaIds: string[]): void;
 }
 
-/** Uma tarefa que nunca roda duas vezes ao mesmo tempo: `ja()` entra na fila, `tique()` pula se já tem uma andando. */
-function serial(fn: () => Promise<void>): { ja(): Promise<void>; tique(): void } {
+/**
+ * Uma tarefa que nunca roda duas vezes ao mesmo tempo: `ja()` entra na fila, `tique()` pula se já tem uma andando e
+ * `deNovo()` garante mais uma rodada depois da que está andando (que pode ter lido os dados antes da mudança); se já tem
+ * uma esperando, ela basta.
+ */
+function serial(fn: () => Promise<void>): { ja(): Promise<void>; tique(): void; deNovo(): void } {
   let cadeia = Promise.resolve();
   let pendentes = 0;
   const ja = (): Promise<void> => {
@@ -74,7 +83,7 @@ function serial(fn: () => Promise<void>): { ja(): Promise<void>; tique(): void }
     cadeia = cadeia.then(fn).finally(() => { pendentes -= 1; });
     return cadeia;
   };
-  return { ja, tique: () => { if (pendentes === 0) void ja(); } };
+  return { ja, tique: () => { if (pendentes === 0) void ja(); }, deNovo: () => { if (pendentes < 2) void ja(); } };
 }
 
 export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
@@ -92,10 +101,15 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
   const enviadas = new Map<string, { hash: string; url: string }>();
   /** fechando o caixa: o batimento manda null até o fechamento acabar */
   let fechando = false;
-  /** o remoto da última rodada: outro projeto (conectou de novo) envia as fotos e os status de novo */
+  /** o remoto da última rodada: outro projeto (conectou de novo) envia as fotos, os status e o cardápio de novo */
   let ultimoRemoto: RemotoLoja | null = null;
+  /** a versão do último cardápio gravado neste remoto (igual: não grava de novo) */
+  let versaoPublicada: string | null = null;
 
-  /** roda `fn` com o remoto; sem nuvem não faz nada, e qualquer erro vira o estado (nunca lança) */
+  /**
+   * Roda `fn` com o remoto; sem nuvem não faz nada e nunca lança. Erro da nuvem ou da rede vira o estado da aba; erro
+   * local (banco do caixa, arquivo de foto) vai para o log e o estado fica como estava, porque a internet não tem culpa.
+   */
   const comRemoto = (fn: (r: RemotoLoja) => Promise<void>) => async (): Promise<void> => {
     const r = o.remoto();
     estado.conectado = r !== null;
@@ -104,18 +118,23 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
       ultimoRemoto = r;
       enviadas.clear();
       statusEnviado.clear();
+      versaoPublicada = null;
     }
     try {
       await fn(r);
       estado.erro = null;
     } catch (e) {
-      estado.erro = tipoDoErro(e);
+      if (ehErroDeRede(e)) estado.erro = tipoDoErro(e);
+      else console.error('loja online:', e instanceof Error ? e.message : e);
     }
   };
 
   const publicar = serial(comRemoto(async (r) => {
     const em = agora();
-    await publicarCardapio(r, db, lojaId, em, { pastaFotos: o.pastaFotos, pastaMarca: o.pastaMarca, hashes, enviadas });
+    versaoPublicada = await publicarCardapio(r, db, lojaId, em, {
+      pastaFotos: o.pastaFotos, pastaMarca: o.pastaMarca, hashes, enviadas, ultimaVersao: versaoPublicada,
+    });
+    // sem mudança o cardápio não sobe de novo, mas continua valendo agora
     estado.publicadoEm = em;
   }));
 
@@ -197,7 +216,8 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
   return {
     publicarJa() {
       if (espera) return;
-      espera = setTimeout(() => { espera = null; publicar.tique(); }, INTERVALOS_LOJA_ONLINE.esperaPublicar);
+      // deNovo: se uma publicação está andando, ela leu o banco antes desta mudança; publica outra vez depois dela
+      espera = setTimeout(() => { espera = null; publicar.deNovo(); }, INTERVALOS_LOJA_ONLINE.esperaPublicar);
     },
     puxarJa: () => puxar.ja(),
     estado: () => ({ ...estado }),

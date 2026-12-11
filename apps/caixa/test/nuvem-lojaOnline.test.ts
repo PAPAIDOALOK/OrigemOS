@@ -102,15 +102,52 @@ describe('publicar', () => {
     expect(dados).toMatchObject({ precos: { 'p-batata': 3000 }, retirada: true });
     expect(loja.estado()).toMatchObject({ conectado: true, publicadoEm: AGORA, erro: null });
 
+    const preco = (centavos: number) => repo.salvarProduto(db, produto({ precoCentavos: centavos }));
+    preco(3100);
     loja.publicarJa();
     await andar(2000);
+    preco(3200);
     loja.publicarJa();
     await andar(2999);
     expect(remoto.publicar).toHaveBeenCalledTimes(1);
     await andar(1);
     expect(remoto.publicar).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(remoto.publicar).mock.calls[1]![2]).toMatchObject({ precos: { 'p-batata': 3200 } });
+    preco(3300);
     await andar(5 * 60_000);
     expect(remoto.publicar).toHaveBeenCalledTimes(3);
+  });
+
+  it('nada mudou: a rodada de 5 min não grava o mesmo cardápio de novo (o batimento segue)', async () => {
+    iniciar();
+    await andar();
+    vi.mocked(remoto.batimento).mockClear();
+    loja.publicarJa();
+    await andar(5 * 60_000);
+    expect(remoto.publicar).toHaveBeenCalledTimes(1);
+    expect(remoto.batimento).toHaveBeenCalledTimes(5);
+    expect(loja.estado().publicadoEm).toBe(new Date().toISOString());
+  });
+
+  it('mudança durante uma publicação em andamento: publica de novo, com o dado novo, quando a primeira acaba', async () => {
+    let soltar!: () => void;
+    vi.mocked(remoto.publicar).mockImplementationOnce(() => new Promise<void>((ok) => { soltar = ok; }));
+    iniciar();
+    await andar();
+    expect(remoto.publicar).toHaveBeenCalledTimes(1);
+    // a primeira já leu o banco; a mudança chega com ela presa na rede
+    repo.salvarProduto(db, produto({ precoCentavos: 3900 }));
+    loja.publicarJa();
+    await andar(5000);
+    loja.publicarJa();
+    await andar(5000);
+    expect(remoto.publicar).toHaveBeenCalledTimes(1);
+    soltar();
+    await andar();
+    expect(remoto.publicar).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(remoto.publicar).mock.calls[1]![2]).toMatchObject({ precos: { 'p-batata': 3900 } });
+    await andar(60_000);
+    expect(remoto.publicar).toHaveBeenCalledTimes(2);
   });
 
   it('sem a nuvem conectada não faz nada e diz desconectado', async () => {
@@ -253,6 +290,17 @@ describe('sem internet', () => {
     expect(loja.estado().erro).toBeNull();
     await andar(5 * 60_000);
     expect(loja.estado().publicadoEm).not.toBeNull();
+  });
+
+  it('erro local (não da rede) vai para o log e não vira sem_internet', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    iniciar();
+    await andar();
+    vi.mocked(remoto.pedidosNovos).mockRejectedValueOnce(new Error('SQLITE_BUSY: database is locked'));
+    await andar(10_000);
+    expect(loja.estado().erro).toBeNull();
+    expect(log).toHaveBeenCalledWith('loja online:', 'SQLITE_BUSY: database is locked');
+    log.mockRestore();
   });
 
   it('o erro de tabela que falta aparece como sem_tabelas', async () => {

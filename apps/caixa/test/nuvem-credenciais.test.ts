@@ -92,6 +92,7 @@ describe('a ponte da nuvem', () => {
   let conexao: ConexaoNuvem;
   let remoto: RemotoLoja;
   let site: string;
+  let escolhida: string | null;
   const aoConectar = vi.fn();
   beforeEach(async () => {
     db = driverNodeSqlite(':memory:');
@@ -104,9 +105,10 @@ describe('a ponte da nuvem', () => {
     writeFileSync(join(site, 'index.html'), '<html></html>');
     writeFileSync(join(site, 'assets', 'app.js'), 'x');
     aoConectar.mockClear();
+    escolhida = pasta;
     api = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, {
       nuvem: {
-        conexao, pastaSite: site, aoConectar,
+        conexao, pastaSite: site, aoConectar, escolherPasta: async () => escolhida,
         estado: () => ({ conectado: conexao.remoto() !== null, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null }),
       },
     });
@@ -131,25 +133,29 @@ describe('a ponte da nuvem', () => {
     expect(await api.conferirNuvem()).toBe('ok');
   });
 
-  it('prepararSite pede o gerente, copia o site e escreve o config.json só com a chave anon', async () => {
+  it('prepararSite pede o gerente, usa a pasta do diálogo, copia o site e escreve o config.json só com a chave anon', async () => {
     await api.conectarNuvem(CRED, '9999');
     const destino = join(pasta, 'escolhida');
     mkdirSync(destino);
-    await expect(api.prepararSite(destino, '1234')).rejects.toThrow(/gerente/i);
-    const feito = await api.prepararSite(destino, '9999');
+    escolhida = destino;
+    await expect(api.prepararSite('1234')).rejects.toThrow(/gerente/i);
+    const feito = await api.prepararSite('9999');
     expect(feito).toBe(join(destino, 'site-loja-online'));
     expect(readFileSync(join(feito!, 'index.html'), 'utf8')).toBe('<html></html>');
     expect(existsSync(join(feito!, 'assets', 'app.js'))).toBe(true);
     const config = readFileSync(join(feito!, 'config.json'), 'utf8');
     expect(JSON.parse(config)).toEqual({ url: CRED.url, anon: CRED.anon, loja: 'origem' });
     expect(config).not.toContain(CRED.servico);
+    // desistiu no diálogo: nada
+    escolhida = null;
+    expect(await api.prepararSite('9999')).toBeNull();
   });
 
   it('prepararSite sem conectar ou sem o site montado explica o que falta', async () => {
-    await expect(api.prepararSite(pasta, '9999')).rejects.toThrow('Conecte à nuvem primeiro');
+    await expect(api.prepararSite('9999')).rejects.toThrow('Conecte à nuvem primeiro');
     await api.conectarNuvem(CRED, '9999');
     rmSync(join(site, 'index.html'));
-    await expect(api.prepararSite(pasta, '9999')).rejects.toThrow('O site da loja online não veio nesta versão do programa');
+    await expect(api.prepararSite('9999')).rejects.toThrow('O site da loja online não veio nesta versão do programa');
   });
 
   it('definirEnderecoSite pede o gerente e aparece no estado', async () => {
