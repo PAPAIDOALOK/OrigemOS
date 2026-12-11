@@ -55,6 +55,8 @@
 .tela .confirmacao { border: 2px solid var(--perigo); border-radius: 8px; padding: 12px; }
 .tela .confirmacao .aviso { color: var(--perigo); font-weight: 600; margin: 0 0 8px; }
 .tela .nota { color: var(--aviso); background: var(--aviso-suave); border-radius: 6px; padding: 8px 12px; margin: 0; }
+/* código vindo só do Open Food Facts: o dono confere com a embalagem */
+.tela .form input.conferir { border-color: var(--aviso); background: var(--aviso-suave); }
 .tela .comanda-view ul { list-style: none; padding: 0; }
 .tela .comanda-view li { padding: 8px 0; border-bottom: 1px solid var(--borda); }
 .tela .comanda-view li.cancelado { color: var(--apagado); }

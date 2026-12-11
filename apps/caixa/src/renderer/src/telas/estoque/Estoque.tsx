@@ -6,6 +6,7 @@ import { Contagem } from '../Contagem';
 import { Importar } from '../Importar';
 import { FormInsumo } from '../Insumos';
 import { Perdas } from '../Perdas';
+import type { PreenchimentoDoCatalogo } from '../preenchimentoDoCatalogo';
 import { EditarProduto, NovoProduto } from '../Produtos';
 import { LancarNota } from '../compras/LancarNota';
 import { NovaCompra } from '../compras/NovaCompra';
@@ -38,7 +39,7 @@ export const ABAS_ESTOQUE: readonly AbaEstoque[] = [
 ];
 
 /** Subpáginas abertas a partir do Estoque; cada uma registra título com usePagina (as abas somem enquanto ela está aberta). */
-export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null } | { tipo: 'insumo'; id: string | null }
+export type SubEstoque = { tipo: 'cadastrar' } | { tipo: 'produto'; id: string | null; preenchido?: PreenchimentoDoCatalogo } | { tipo: 'insumo'; id: string | null }
   | { tipo: 'contagem' } | { tipo: 'config' } | { tipo: 'nota'; avisos?: readonly Aviso[] } | { tipo: 'compra-sem-nota' } | { tipo: 'importar' }
   | { tipo: 'catalogo' } | { tipo: 'perda' } | { tipo: 'fabricar-insumo' } | { tipo: 'fabricar-produto' } | { tipo: 'produzir'; id: string }
   /** um "Montado na hora" da aba Fabricação própria, aberto no assistente */
@@ -59,8 +60,8 @@ function TituloDaAba({ titulo }: { titulo: string }) {
 }
 
 /** O produto aberto da lista: o por quilo abre Cadastrar por peso (editar); os outros, o editor de sempre. */
-function SubProduto({ id, voltar, restaurando, aoConcluir, aoMinhasBalancas }: {
-  id: string | null; voltar: () => void; restaurando: boolean; aoConcluir: (recado: string) => void; aoMinhasBalancas: () => void;
+function SubProduto({ id, preenchido, voltar, restaurando, aoConcluir, aoMinhasBalancas }: {
+  id: string | null; preenchido?: PreenchimentoDoCatalogo; voltar: () => void; restaurando: boolean; aoConcluir: (recado: string) => void; aoMinhasBalancas: () => void;
 }) {
   const [produto, setProduto] = useState<Produto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -75,7 +76,7 @@ function SubProduto({ id, voltar, restaurando, aoConcluir, aoMinhasBalancas }: {
     return () => { vivo = false; };
   }, [id]);
   // Cadastro manual: o produto em branco; depois de cadastrado, segue no editor de hoje (ficha e atacado)
-  if (id === null && !produto) return <NovoProduto aoCriar={setProduto} aoCancelar={voltar} />;
+  if (id === null && !produto) return <NovoProduto aoCriar={setProduto} aoCancelar={voltar} preenchido={preenchido} />;
   if (erro) return <p className="erro" role="alert">{erro}</p>;
   if (produto && id !== null && produto.ficha.porQuilo) {
     return <CadastrarPorPeso produto={produto} restaurando={restaurando} aoVoltar={voltar} aoConcluir={aoConcluir} aoMinhasBalancas={aoMinhasBalancas} />;
@@ -122,7 +123,8 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
   const [combinar, setCombinar] = useState(false);
 
   const abrir = (s: SubEstoque) => { setAviso(null); setSub(s); };
-  const voltar = () => setSub((s) => (s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
+  // o cadastro aberto pelo catálogo volta para a página do catálogo; os outros, como sempre
+  const voltar = () => setSub((s) => (s && s.tipo === 'produto' && s.preenchido ? { tipo: 'catalogo' } : s && voltaParaCadastrar(s) ? { tipo: 'cadastrar' } : null));
   const emConstrucao = (nome: string) => setAviso(`${nome}: em construção.`);
   // depois de fabricar ou produzir: de volta à aba, com o recado (e os avisos de estoque)
   const concluir = (recado: string) => { setSub(null); setAviso(recado); };
@@ -135,7 +137,7 @@ export function Estoque({ restaurando, exigirOperador = () => null, abaInicial =
     return (
       <div className="tela estoque-sub">
         {sub.tipo === 'produto' ? (
-          <SubProduto key={sub.id} id={sub.id} voltar={voltar} restaurando={restaurando} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas} />
+          <SubProduto key={sub.id} id={sub.id} preenchido={sub.preenchido} voltar={voltar} restaurando={restaurando} aoConcluir={concluir} aoMinhasBalancas={irParaBalancas} />
         )
           : sub.tipo === 'insumo' ? <SubInsumo key={sub.id} id={sub.id} voltar={voltar} />
           : sub.tipo === 'fabricar-insumo' ? (

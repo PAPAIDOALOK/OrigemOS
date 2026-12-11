@@ -41,6 +41,11 @@ export function acharCodigo(db: SqlDriver, lojaId: string, tipo: CodigoInsumo['t
   return l ? paraCodigo(l) : undefined;
 }
 
+/** Todos os códigos de barras (EAN) cadastrados da loja: o do produto e o de cada embalagem de compra. */
+export function listarCodigosEan(db: SqlDriver, lojaId: string): CodigoInsumo[] {
+  return db.all<LinhaCodigo>("SELECT * FROM codigos_insumo WHERE loja_id = ? AND tipo = 'ean' ORDER BY rowid", [lojaId]).map(paraCodigo);
+}
+
 /** Códigos alterados depois de `iso` (estrito), de todas as lojas. */
 export function codigosAlteradosDesde(db: SqlDriver, iso: string): CodigoInsumo[] {
   return db.all<LinhaCodigo>('SELECT * FROM codigos_insumo WHERE atualizado_em > ? ORDER BY rowid', [iso]).map(paraCodigo);

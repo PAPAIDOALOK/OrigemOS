@@ -6,7 +6,7 @@ import {
   avisoDoTema, ErroComando, VERSAO_SITE_ONLINE, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
-  acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
+  acharCodigo, listarCodigosEan, salvarCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
   listarFornecedores, notaJaLancadaEm, pagarConta, perfilFornecedor, reativarFornecedor, salvarFornecedor, buscarFornecedorPorId,
   anonimizarCliente, arquivarCliente, devedores, exportarCliente, listarClientes, reativarCliente, recebimentosDoCliente, salvarCliente,
   categoriasCozinha, comandasAbertas, comandasFechadasDaSessao, definirCategoriasCozinha, executarComando, executarComandoCaixa, lerComanda,
@@ -39,6 +39,7 @@ import {
   type LeituraFeita,
 } from './leitorCelular';
 import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
+import { bytesDaFotoDoCatalogo, fotoDoCatalogo as fotoDoCatalogoEmDisco, lerCatalogo } from './catalogo';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
 import { tipoDoErro } from './nuvem/remoto';
@@ -104,6 +105,8 @@ export interface OpcoesApi {
   salvarPng?: (html: string, nomeSugerido: string) => Promise<string | null>;
   /** a pasta das fotos dos produtos (`userData/fotos`); sem ela, a Galeria diz que não dá para guardar */
   pastaFotos?: string;
+  /** a pasta do catálogo Origem (`resources/catalogo`: catalogo.json e fotos/<código>.jpg); sem ela, o catálogo fica indisponível */
+  pastaCatalogo?: string;
   /** a pasta dos logos da loja (`userData/marca`); sem ela, o tema fica sem logos e o envio diz que não dá para guardar */
   pastaMarca?: string;
   /** o tema foi salvo: o main avisa os celulares e o painel (que só ouvem quem já entrou) */
@@ -573,6 +576,36 @@ export function criarApi(
       return { nota, fornecedor, ligacoes, jaLancadaEm: notaJaLancadaEm(db, lojaId, nota.chave) };
     },
     async acharCodigoBarras(codigo) { exigirOperador(); return acharCodigo(db, lojaId, 'ean', codigo) ?? null; },
+    async salvarCodigoBarras(c) {
+      liberado();
+      exigirOperador();
+      if (!/^\d{8,14}$/.test(c.codigo)) throw new Error('Código de barras inválido');
+      salvarCodigo(db, { id: randomUUID(), lojaId, tipo: 'ean', codigo: c.codigo, insumoId: c.insumoId, embalagem: c.embalagem, atualizadoEm: ctx().agora });
+    },
+    async catalogo() {
+      exigirOperador();
+      const arquivo = opcoes.pastaCatalogo === undefined ? null : lerCatalogo(opcoes.pastaCatalogo);
+      if (arquivo === null) return null;
+      // "já na loja": o código do produto ativo e os de embalagem cadastrados (produto desativado não conta)
+      const naLoja = new Set<string>();
+      for (const p of repo.listarProdutos(db, lojaId)) if (p.ativo && p.codigo) naLoja.add(p.codigo);
+      for (const c of listarCodigosEan(db, lojaId)) naLoja.add(c.codigo);
+      return { produtos: arquivo.produtos, naLoja: [...naLoja] };
+    },
+    async fotoDoCatalogo(codigo) {
+      exigirOperador();
+      return opcoes.pastaCatalogo === undefined ? null : fotoDoCatalogoEmDisco(opcoes.pastaCatalogo, codigo);
+    },
+    async copiarFotoDoCatalogo(codigo, produtoId) {
+      liberado();
+      const quem = autor();
+      if (opcoes.pastaFotos === undefined) throw new Error('Não foi possível guardar a foto');
+      if (!repo.buscarProduto(db, lojaId, produtoId)) throw new Error('Produto não encontrado');
+      const bytes = opcoes.pastaCatalogo === undefined ? null : bytesDaFotoDoCatalogo(opcoes.pastaCatalogo, codigo);
+      if (bytes === null) return;
+      salvarFoto(opcoes.pastaFotos, produtoId, bytes);
+      registrarFotoTrocada(db, { fotoId: randomUUID(), produtoId, removida: false }, quem, ctx());
+    },
     async lancarCompra(l) {
       liberado();
       const { compra, avisos } = lancarCompra(db, l, autor(), ctx());

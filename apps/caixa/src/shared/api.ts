@@ -3,7 +3,7 @@ import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
   DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja, DepartamentoListado,
-  EscolhaTema, ParcialTema, VariaveisTema, TipoOnline,
+  EscolhaTema, ParcialTema, VariaveisTema, TipoOnline, ProdutoDoCatalogo,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
@@ -303,6 +303,14 @@ export interface ApiCaixa {
     nota: NotaLida; fornecedor: Fornecedor | null; ligacoes: (CodigoInsumo | null)[]; jaLancadaEm: string | null;
   }>;
   acharCodigoBarras(codigo: string): Promise<CodigoInsumo | null>;
+  /** liga um código de barras a um insumo (e à embalagem de compra, ou null para a unidade); repetir o código troca a ligação */
+  salvarCodigoBarras(c: { codigo: string; insumoId: string; embalagem: string | null }): Promise<void>;
+  /** o catálogo Origem embutido e os códigos que a loja já tem (produto ativo ou embalagem); null se o arquivo falta ou está corrompido */
+  catalogo(): Promise<{ produtos: ProdutoDoCatalogo[]; naLoja: string[] } | null>;
+  /** a foto do catálogo (data URL) do código, ou null se o produto não tem foto */
+  fotoDoCatalogo(codigo: string): Promise<string | null>;
+  /** copia a foto do catálogo para a foto do produto; sem foto no catálogo, não faz nada */
+  copiarFotoDoCatalogo(codigo: string, produtoId: string): Promise<void>;
   lancarCompra(l: LancamentoCompra): Promise<{ compra: CompraResumo; avisos: Aviso[] }>;
   listarCompras(): Promise<CompraResumo[]>;
   pagarConta(p: Parameters<typeof pagarConta>[1]): Promise<void>;
@@ -499,7 +507,7 @@ export const NOMES_API = [
   'categoriasCozinha', 'definirCategoriasCozinha', 'lerConfigLoja', 'salvarConfigLoja', 'listarClientes', 'salvarCliente', 'arquivarCliente', 'reativarCliente',
   'anonimizarCliente', 'exportarCliente', 'perfilCliente', 'devedores', 'buscarCep', 'localizarEndereco', 'abrirWhatsApp', 'imprimirComprovanteFiado',
   'listarFornecedores', 'salvarFornecedor', 'arquivarFornecedor', 'reativarFornecedor', 'perfilFornecedor', 'aPagarPorFornecedor',
-  'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
+  'abrirWhatsAppFornecedor', 'conferirNota', 'acharCodigoBarras', 'salvarCodigoBarras', 'catalogo', 'fotoDoCatalogo', 'copiarFotoDoCatalogo', 'lancarCompra', 'listarCompras', 'pagarConta', 'estornarCompra',
   'estornarPagamentoConta', 'metricasEstoque', 'listarRegrasLeveN', 'salvarRegraLeveN', 'daParaMontar',
   'listarBalancas', 'salvarBalanca', 'listarPedidos', 'mudarStatusPedido', 'avancarPedido', 'reimprimirPedido', 'reimprimirVia', 'salvarFluxoPedidos',
   'leitorCelular', 'recarregarLeitorCelular', 'financeiroPeriodo', 'financeiroAReceber', 'financeiroAPagar', 'financeiroPagos',

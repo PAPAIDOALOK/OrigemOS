@@ -174,6 +174,8 @@ void app.whenReady().then(() => {
     aoImprimir: imprimir,
     endereco: () => servidor?.endereco ?? null,
     pastaFotos,
+    // o catálogo Origem vai junto do app (dev: a raiz de apps/caixa; instalado: ainda sem instalador, ver DECISOES)
+    pastaCatalogo: join(app.getAppPath(), 'resources/catalogo'),
     pastaMarca,
     nuvem: {
       conexao: conexaoNuvem,
