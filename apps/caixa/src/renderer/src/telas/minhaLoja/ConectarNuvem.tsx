@@ -212,7 +212,8 @@ export function ConectarNuvem({ estado, aoMudar, aoFechar }: {
         <button type="button" onClick={passo === 1 ? aoFechar : () => ir((passo - 1) as Passo)}>{passo === 1 ? 'Fechar' : 'Voltar'}</button>
         {passo === 1 && <button type="submit" className="primario">Próximo</button>}
         {passo === 2 && <button type="submit" className="primario" disabled={ocupado}>Salvar chaves</button>}
-        {passo === 3 && <button type="button" disabled={resultado === null} onClick={() => ir(4)}>Próximo</button>}
+        {/* só com o banco conferido: o passo 4 põe a chave anon num site público */}
+        {passo === 3 && <button type="button" disabled={resultado !== 'ok'} onClick={() => ir(4)}>Próximo</button>}
         {passo === 4 && <button type="button" className="primario" disabled={ocupado || !preparado || site.trim() === ''} onClick={() => void salvarEndereco()}>Salvar endereço</button>}
       </div>
     </Dialogo>

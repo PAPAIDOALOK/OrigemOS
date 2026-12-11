@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
 import { criarApi, linkExternoPermitido, type ApiCaixa } from '../src/main/api';
 import {
-  criarConexaoNuvem, lerCredenciaisNuvem, MSG_CHAVES_NUVEM, MSG_URL_NUVEM, salvarCredenciaisNuvem, type ConexaoNuvem, type Cripto,
+  criarConexaoNuvem, lerCredenciaisNuvem, MSG_CHAVES_NUVEM, MSG_CHAVES_TROCADAS, MSG_URL_NUVEM, salvarCredenciaisNuvem, type ConexaoNuvem, type Cripto,
 } from '../src/main/nuvem/credenciais';
 import type { RemotoLoja } from '../src/main/nuvem/remoto';
+import type { ResultadoConferir } from '../src/shared/api';
 import { semearPessoas } from './fixtures/pessoas';
 
 // "criptografia" de teste: inverte os bytes (o arquivo nunca tem o texto puro)
@@ -15,13 +16,20 @@ const cripto: Cripto = {
   cifrar: (s) => Buffer.from(s, 'utf8').reverse(),
   decifrar: (b) => Buffer.from(b).reverse().toString('utf8'),
 };
-const CRED = { url: 'https://abcdefgh.supabase.co', anon: 'anon-publica-123', servico: 'servico-secreta-456' };
+/** uma chave do formato antigo (JWT) com o papel dado */
+const jwt = (role: string): string => {
+  const parte = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${parte({ alg: 'HS256', typ: 'JWT' })}.${parte({ iss: 'supabase', ref: 'abcdefgh', role })}.assinatura-${role}`;
+};
+const ANON = jwt('anon');
+const SERVICO = jwt('service_role');
+const CRED = { url: 'https://abcdefgh.supabase.co', anon: ANON, servico: SERVICO };
 
 const remotoFalso = (): RemotoLoja => ({
   publicar: vi.fn(async () => {}), enviarFoto: vi.fn(async () => 'https://x/f.jpg'), batimento: vi.fn(async () => {}),
   pedidosNovos: vi.fn(async () => []), marcar: vi.fn(async () => {}), limparPessoais: vi.fn(async () => 0),
   visitas: vi.fn(async () => ({ total: 20, porOrigem: [{ de: 'whatsapp', visitas: 15 }, { de: 'direto', visitas: 5 }] })),
-  conferir: vi.fn(async () => 'ok' as const),
+  conferir: vi.fn(async (): Promise<ResultadoConferir> => 'ok'),
 });
 
 let pasta: string;
@@ -51,8 +59,36 @@ describe('credenciais da nuvem', () => {
   });
 
   it('aceita a url com barra no fim e apara as chaves', () => {
-    salvarCredenciaisNuvem(pasta, { url: 'https://abc-1.supabase.co/', anon: ' a ', servico: ' s ' }, cripto);
-    expect(lerCredenciaisNuvem(pasta, cripto)).toEqual({ url: 'https://abc-1.supabase.co', anon: 'a', servico: 's' });
+    salvarCredenciaisNuvem(pasta, { url: 'https://abc-1.supabase.co/', anon: ` ${ANON} `, servico: ` ${SERVICO} ` }, cripto);
+    expect(lerCredenciaisNuvem(pasta, cripto)).toEqual({ url: 'https://abc-1.supabase.co', anon: ANON, servico: SERVICO });
+  });
+
+  it('aceita as chaves do formato novo (sb_publishable_ e sb_secret_)', () => {
+    const novas = { url: CRED.url, anon: 'sb_publishable_abc123', servico: 'sb_secret_xyz789' };
+    salvarCredenciaisNuvem(pasta, novas, cripto);
+    expect(lerCredenciaisNuvem(pasta, cripto)).toEqual(novas);
+  });
+
+  it('recusa as chaves trocadas, iguais ou de formato errado, sem gravar nada', () => {
+    const ruins: { anon: string; servico: string }[] = [
+      // trocadas (JWT e formato novo)
+      { anon: SERVICO, servico: ANON },
+      { anon: 'sb_secret_xyz789', servico: 'sb_publishable_abc123' },
+      // iguais
+      { anon: ANON, servico: ANON },
+      { anon: SERVICO, servico: SERVICO },
+      { anon: 'sb_publishable_abc', servico: 'sb_publishable_abc' },
+      // prefixo ou papel errado
+      { anon: 'sb_secret_abc', servico: SERVICO },
+      { anon: ANON, servico: 'sb_publishable_abc' },
+      { anon: 'anon-publica-123', servico: SERVICO },
+      { anon: ANON, servico: 'servico-secreta-456' },
+      { anon: jwt('authenticated'), servico: SERVICO },
+      { anon: 'a.b.c', servico: SERVICO },
+    ];
+    for (const c of ruins) expect(() => salvarCredenciaisNuvem(pasta, { url: CRED.url, ...c }, cripto)).toThrow(MSG_CHAVES_TROCADAS);
+    expect(MSG_CHAVES_TROCADAS).toBe('As chaves estão trocadas ou inválidas: confira o passo 2');
+    expect(existsSync(join(pasta, 'nuvem.json'))).toBe(false);
   });
 
   it('arquivo corrompido ou que não decifra: null (o dono conecta de novo)', () => {
@@ -71,7 +107,7 @@ describe('credenciais da nuvem', () => {
     expect(r).not.toBeNull();
     expect(c.remoto()).toBe(r);
     expect(criar).toHaveBeenCalledWith(CRED);
-    c.conectar({ ...CRED, servico: 'outra' });
+    c.conectar({ ...CRED, servico: 'sb_secret_outra' });
     expect(c.remoto()).not.toBe(r);
     // reabrir o caixa lê do arquivo
     expect(criarConexaoNuvem({ pasta, cripto, criarRemoto: criar }).credenciais()).toEqual({ url: CRED.url, anon: CRED.anon });
@@ -152,6 +188,43 @@ describe('a ponte da nuvem', () => {
     // desistiu no diálogo: nada
     escolhida = null;
     expect(await api.prepararSite('9999')).toBeNull();
+  });
+
+  it('prepararSite só depois do Conferir ok (passo 3)', async () => {
+    vi.mocked(remoto.conferir).mockResolvedValue('sem_tabelas');
+    expect(await api.conectarNuvem(CRED, '9999')).toBe('sem_tabelas');
+    await expect(api.prepararSite('9999')).rejects.toThrow('Confira o banco (passo 3) antes de preparar o site');
+    expect(await api.conferirNuvem()).toBe('sem_tabelas');
+    await expect(api.prepararSite('9999')).rejects.toThrow('Confira o banco (passo 3) antes de preparar o site');
+    vi.mocked(remoto.conferir).mockResolvedValue('ok');
+    expect(await api.conferirNuvem()).toBe('ok');
+    expect(await api.prepararSite('9999')).toBe(join(pasta, 'site-loja-online'));
+  });
+
+  it('prepararSite com o caixa recém-aberto confere antes (sem o Conferir desta sessão)', async () => {
+    conexao.conectar(CRED);
+    vi.mocked(remoto.conferir).mockResolvedValue('chave_invalida');
+    await expect(api.prepararSite('9999')).rejects.toThrow('Confira o banco (passo 3) antes de preparar o site');
+    expect(remoto.conferir).toHaveBeenCalledTimes(1);
+    expect(existsSync(join(pasta, 'site-loja-online'))).toBe(false);
+  });
+
+  it('prepararSite recusa chaves trocadas já gravadas (nunca põe a service_role no config.json)', async () => {
+    // um nuvem.json de antes da conferência das chaves, com a anon e a service_role trocadas
+    const trocadas = { url: CRED.url, anon: SERVICO, servico: ANON };
+    writeFileSync(join(pasta, 'nuvem.json'), JSON.stringify({ cifrado: cripto.cifrar(JSON.stringify(trocadas)).toString('base64') }));
+    const c = criarConexaoNuvem({ pasta, cripto, criarRemoto: () => remoto });
+    const a = criarApi(db, { lojaId: 'origem', aparelho: 'caixa-1' }, undefined, {
+      nuvem: { conexao: c, pastaSite: site, escolherPasta: async () => escolhida, estado: () => ({ conectado: true, publicadoEm: null, ultimoPedidoEm: null, erro: null }) },
+    });
+    await a.entrarOperador('1234');
+    await expect(a.prepararSite('9999')).rejects.toThrow(MSG_CHAVES_TROCADAS);
+    expect(existsSync(join(pasta, 'site-loja-online'))).toBe(false);
+  });
+
+  it('conectarNuvem com as chaves trocadas não grava e explica', async () => {
+    await expect(api.conectarNuvem({ ...CRED, anon: SERVICO, servico: ANON }, '9999')).rejects.toThrow(MSG_CHAVES_TROCADAS);
+    expect(conexao.remoto()).toBeNull();
   });
 
   it('prepararSite sem conectar ou sem o site montado explica o que falta', async () => {

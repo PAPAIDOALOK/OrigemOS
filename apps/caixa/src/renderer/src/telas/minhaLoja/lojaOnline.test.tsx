@@ -140,6 +140,31 @@ describe('Conectar à nuvem: o assistente de 4 passos', () => {
     expect(await within(dialogo()).findByText('Tudo certo: a nuvem respondeu e o banco está pronto.')).toBeTruthy();
   });
 
+  it('passo 3: o Próximo só libera com o Conferir ok', async () => {
+    const conferirNuvem = vi.fn(async (): Promise<'ok' | 'sem_tabelas'> => 'sem_tabelas');
+    instalar({ conferirNuvem });
+    const { user } = await abrir();
+    await user.click(screen.getByRole('button', { name: 'Conectar à nuvem' }));
+    await user.click(within(dialogo()).getByRole('button', { name: 'Próximo' }));
+    await user.type(campo('Project URL'), 'https://abc.supabase.co');
+    await user.type(campo('anon key'), 'anon');
+    await user.type(campo('service_role key'), 'servico');
+    await user.type(campo('PIN do gerente'), '1234');
+    await user.click(within(dialogo()).getByRole('button', { name: 'Salvar chaves' }));
+    await within(dialogo()).findByText(/Passo 3 de 4/);
+    const proximo = () => within(dialogo()).getByRole('button', { name: 'Próximo' }) as HTMLButtonElement;
+    // salvou com "Falta preparar o banco": ainda não
+    expect(proximo().disabled).toBe(true);
+    await user.click(within(dialogo()).getByRole('button', { name: 'Conferir' }));
+    expect(await within(dialogo()).findByText('Falta preparar o banco (passo 3)')).toBeTruthy();
+    expect(proximo().disabled).toBe(true);
+    conferirNuvem.mockResolvedValue('ok');
+    await user.click(within(dialogo()).getByRole('button', { name: 'Conferir' }));
+    await waitFor(() => expect(proximo().disabled).toBe(false));
+    await user.click(proximo());
+    expect(within(dialogo()).getByText(/Passo 4 de 4/)).toBeTruthy();
+  });
+
   it('passo 4: escolher a pasta pede o gerente, depois salva o endereço do site com o gerente', async () => {
     const api = instalar({ nuvemEstado: vi.fn(async () => ({ ...NO_AR, site: null })) });
     const { user } = await abrir();

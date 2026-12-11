@@ -26,7 +26,7 @@ import {
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
   ESTADO_SYNC_DESLIGADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
-  type EstadoNuvem,
+  type EstadoNuvem, type ResultadoConferir,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
@@ -40,7 +40,7 @@ import {
 } from './leitorCelular';
 import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
-import type { ConexaoNuvem } from './nuvem/credenciais';
+import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
 import { tipoDoErro } from './nuvem/remoto';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
@@ -131,6 +131,7 @@ export interface OpcoesApi {
 /** Nome da pasta que "Preparar o site" cria dentro da pasta escolhida. */
 export const PASTA_DO_SITE = 'site-loja-online';
 const MSG_SEM_NUVEM = 'Conecte à nuvem primeiro';
+export const MSG_CONFIRA_O_BANCO = 'Confira o banco (passo 3) antes de preparar o site';
 const MSG_ERRO_NUVEM: Record<ReturnType<typeof tipoDoErro>, string> = {
   sem_internet: 'Sem internet: os pedidos esperam na nuvem',
   sem_tabelas: 'Falta preparar o banco (passo 3)',
@@ -178,6 +179,8 @@ export function criarApi(
   const { lojaId } = ctxBase;
   // operador do caixa: só na memória do main; trocar de operador = digitar outro PIN
   let operador: Pessoa | null = null;
+  /** o último "Conferir" da nuvem nesta sessão (null: ainda não conferiu desde que o caixa abriu) */
+  let conferido: ResultadoConferir | null = null;
   const limitador = criarLimitador();
   const operadorAtivo = (): Pessoa | undefined =>
     operador ? listarPessoas(db, lojaId).find((p) => p.id === operador!.id && p.ativo) : undefined;
@@ -904,15 +907,18 @@ export function criarApi(
       autorGerente(gerentePin);
       const n = opcoes.nuvem;
       if (!n) throw new Error('A loja online não está disponível');
+      conferido = null;
       n.conexao.conectar(c);
       n.aoConectar?.();
-      return n.conexao.remoto()!.conferir();
+      conferido = await n.conexao.remoto()!.conferir();
+      return conferido;
     },
     async conferirNuvem() {
       exigirOperador();
       const r = opcoes.nuvem?.conexao.remoto();
       if (!r) throw new Error(MSG_SEM_NUVEM);
-      return r.conferir();
+      conferido = await r.conferir();
+      return conferido;
     },
     async sqlDaLojaOnline() {
       exigirOperador();
@@ -920,8 +926,15 @@ export function criarApi(
     },
     async prepararSite(gerentePin) {
       autorGerente(gerentePin);
-      const cred = opcoes.nuvem?.conexao.credenciais();
-      if (!cred) throw new Error(MSG_SEM_NUVEM);
+      const conexao = opcoes.nuvem?.conexao;
+      const cred = conexao?.credenciais();
+      const remoto = conexao?.remoto();
+      if (!conexao || !cred || !remoto) throw new Error(MSG_SEM_NUVEM);
+      // a anon vai para um site público: com as chaves trocadas, seria a service_role
+      if (!conexao.chavesNoLugar()) throw new Error(MSG_CHAVES_TROCADAS);
+      // o caixa acabou de abrir: confere agora; senão vale o último "Conferir" (o passo 3)
+      conferido ??= await remoto.conferir();
+      if (conferido !== 'ok') throw new Error(MSG_CONFIRA_O_BANCO);
       const origem = opcoes.nuvem?.pastaSite;
       if (!origem || !existsSync(join(origem, 'index.html'))) throw new Error('O site da loja online não veio nesta versão do programa');
       // a pasta vem sempre do diálogo do main (um caminho vindo da tela não é aceito)
