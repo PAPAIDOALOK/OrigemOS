@@ -193,11 +193,47 @@ describe('fazer_pedido: recusas', () => {
     }))).rejects.toThrow('Um item não está mais disponível');
   });
 
-  it('precoVisto diferente do publicado (ou ausente)', async () => {
-    await expect(fazerPedido(pedido({ itens: [{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 1 }] })))
-      .rejects.toThrow('O preço de um item mudou');
-    await expect(fazerPedido(pedido({ itens: [{ produtoId: 'p1', quantidade: 2 }] })))
-      .rejects.toThrow('O preço de um item mudou');
+  it('precoVisto acima do publicado (acréscimo, combo, sabores) passa: quem confere o preço é o caixa', async () => {
+    const r = await fazerPedido(pedido({ itens: [{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 3000, escolhas: { g1: ['grande'] } }], totalVistoCentavos: 6000 }));
+    const { rows } = await db.query<{ itens: unknown }>('select itens from pedidos_online where codigo = $1', [r.codigo]);
+    expect(rows[0]!.itens).toEqual([{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 3000, escolhas: { g1: ['grande'] } }]);
+    // abaixo do publicado também não é a nuvem que recusa
+    await fazerPedido(pedido({ itens: [{ produtoId: 'p1', quantidade: 2, precoVistoCentavos: 1 }] }));
+  });
+
+  it('precoVisto ausente, negativo, quebrado ou texto', async () => {
+    for (const precoVistoCentavos of [undefined, -1, 2500.5, '2500', null]) {
+      const item: Record<string, unknown> = { produtoId: 'p1', quantidade: 2 };
+      if (precoVistoCentavos !== undefined) item['precoVistoCentavos'] = precoVistoCentavos;
+      await expect(fazerPedido(pedido({ itens: [item] })), String(precoVistoCentavos)).rejects.toThrow('Pedido inválido');
+    }
+  });
+
+  it('a mesma chave devolve o pedido já gravado, sem gastar número nem contar no limite', async () => {
+    const chave = '0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d';
+    const primeiro = await fazerPedido(pedido({ chave }));
+    const deNovo = await fazerPedido(pedido({ chave }));
+    expect(deNovo).toEqual(primeiro);
+    // mesmo com a loja fechada no meio
+    await publicar('origem', dadosBase(), false);
+    expect(await fazerPedido(pedido({ chave }))).toEqual(primeiro);
+    await publicar('origem', dadosBase());
+    const { rows } = await db.query<{ n: number }>('select count(*)::int as n from pedidos_online');
+    expect(rows[0]!.n).toBe(1);
+    // as repetições não contam: ainda cabem 4 pedidos deste celular na hora
+    for (let i = 0; i < 4; i++) await fazerPedido(pedido({ chave: `0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c3${i}` }));
+    await expect(fazerPedido(pedido())).rejects.toThrow('Muitos pedidos deste celular. Tente mais tarde');
+    // o número seguinte não pulou
+    const numeros = (await db.query<{ numero: number }>('select numero from pedidos_online order by numero')).rows.map((x) => x.numero);
+    expect(numeros).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('chave que não é uuid', async () => {
+    for (const chave of ['abc', 123, '0b6f3c1e2d4a4f5b9c8d7e6f5a4b3c2d0', { a: 1 }]) {
+      await expect(fazerPedido(pedido({ chave })), String(chave)).rejects.toThrow('Pedido inválido');
+    }
+    // sem chave (ou null) continua valendo
+    await fazerPedido(pedido({ chave: null }));
   });
 
   it('31 unidades, 999 unidades, 0 unidades ou meia unidade', async () => {

@@ -59,9 +59,14 @@ create table if not exists pedidos_online (
     check (status in ('novo', 'recebido', 'em_preparo', 'em_entrega', 'finalizado', 'cancelado', 'recusado')),
   motivo text,
   ip text,
+  -- a chave que o site gera por tentativa de envio (uuid): repetir o envio devolve o mesmo pedido
+  chave uuid,
   atualizado_em timestamptz not null default now(),
   unique (loja_id, numero)
 );
+-- colada de novo sobre uma 0009 anterior (sem a chave); o único (loja_id, chave) vale também para ela
+alter table pedidos_online add column if not exists chave uuid;
+create unique index if not exists pedidos_online_loja_chave on pedidos_online (loja_id, chave);
 create index if not exists pedidos_online_loja_criado on pedidos_online (loja_id, criado_em);
 create index if not exists pedidos_online_loja_status on pedidos_online (loja_id, status, numero);
 
@@ -313,7 +318,9 @@ $$;
 
 -- Recebe o pedido do site, confere tudo contra o cardápio publicado e grava como 'novo'. Devolve { numero, codigo };
 -- qualquer recusa é um raise com a mensagem para o cliente. A taxa de entrega é calculada aqui (a do site é ignorada).
--- p: { tipo, nome, telefone, endereco|null, pagamento:{forma, trocoParaCentavos}, itens:[...], totalVistoCentavos, de }
+-- O preço quem confere é o caixa ao puxar (com acréscimos, combos e sabores): aqui o precoVisto só precisa ser um
+-- inteiro válido. A `chave` (uuid, opcional) torna o envio repetível: a mesma chave devolve o pedido já gravado.
+-- p: { tipo, nome, telefone, endereco|null, pagamento:{forma, trocoParaCentavos}, itens:[...], totalVistoCentavos, de, chave? }
 create or replace function fazer_pedido(p_loja text, p jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -336,10 +343,28 @@ declare
   v_ip text;
   v_numero int;
   v_codigo text;
+  v_chave uuid;
+  v_ja record;
 begin
   -- 1. o tamanho do que veio (no máximo 64 KB de texto)
   if p is null or jsonb_typeof(p) <> 'object' or octet_length(p::text) > 65536 then
     raise exception 'Pedido inválido';
+  end if;
+
+  -- a chave do envio (uuid, opcional). Já gravada: é o mesmo envio repetido, devolve o pedido (mesmo que a loja
+  -- tenha fechado no meio). A conferência de novo, com o contador travado, fica no passo 7.
+  if coalesce(jsonb_typeof(p -> 'chave'), 'null') <> 'null' then
+    if jsonb_typeof(p -> 'chave') <> 'string'
+       or (p ->> 'chave') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      raise exception 'Pedido inválido';
+    end if;
+    v_chave := (p ->> 'chave')::uuid;
+  end if;
+  if v_chave is not null then
+    select numero, codigo into v_ja from pedidos_online where loja_id = p_loja and chave = v_chave;
+    if found then
+      return jsonb_build_object('numero', v_ja.numero, 'codigo', v_ja.codigo);
+    end if;
   end if;
 
   -- 2. a loja aceita pedido agora (o batimento do caixa)
@@ -398,15 +423,16 @@ begin
     raise exception 'Pedido inválido';
   end if;
 
-  -- 4. cada item está publicado, não está esgotado e o preço visto é o publicado
+  -- 4. cada item está publicado, não está esgotado e traz o preço que o cliente viu (um inteiro: o _lo_item já
+  --    conferiu o formato). O valor fica para o caixa, que confere o preço com acréscimos, combos e sabores.
   for v_item in select value from jsonb_array_elements(v_itens) loop
+    if not v_item ? 'precoVistoCentavos' then
+      raise exception 'Pedido inválido';
+    end if;
     v_preco := v_dados -> 'precos' -> (v_item ->> 'produtoId');
     if jsonb_typeof(v_preco) is distinct from 'number'
        or coalesce((v_dados -> 'esgotados') ? (v_item ->> 'produtoId'), false) then
       raise exception 'Um item não está mais disponível';
-    end if;
-    if (v_item ->> 'precoVistoCentavos')::numeric is distinct from (v_preco #>> '{}')::numeric then
-      raise exception 'O preço de um item mudou';
     end if;
     v_soma := v_soma + (v_item ->> 'quantidade')::bigint * round((v_preco #>> '{}')::numeric)::bigint;
   end loop;
@@ -437,6 +463,16 @@ begin
   on conflict (loja_id) do update set ultimo = c.ultimo + 1
   returning ultimo into v_numero;
 
+  -- o mesmo envio repetido (a rede caiu antes da resposta): devolve o pedido já gravado, sem gastar número nem
+  -- contar nos limites. Com a linha do contador travada, duas tentativas iguais ao mesmo tempo não gravam duas vezes.
+  if v_chave is not null then
+    select numero, codigo into v_ja from pedidos_online where loja_id = p_loja and chave = v_chave;
+    if found then
+      update contador_pedidos_online set ultimo = ultimo - 1 where loja_id = p_loja;
+      return jsonb_build_object('numero', v_ja.numero, 'codigo', v_ja.codigo);
+    end if;
+  end if;
+
   -- 8. limites de frequência na última hora: 5 por celular, 10 por IP (quando o cabeçalho vier), 60 na loja
   if (select count(*) from pedidos_online
       where loja_id = p_loja and telefone = v_telefone and criado_em > now() - interval '1 hour') >= 5 then
@@ -455,10 +491,10 @@ begin
   -- 9. grava. O código de acompanhamento: 16 bytes aleatórios em hex (o número curto sozinho não abre nada).
   v_codigo := encode(extensions.gen_random_bytes(16), 'hex');
   insert into pedidos_online (loja_id, numero, codigo, tipo, nome, telefone, endereco, pagamento, taxa_centavos, itens,
-                              total_visto_centavos, de, status, ip)
+                              total_visto_centavos, de, status, ip, chave)
   values (p_loja, v_numero, v_codigo, v_tipo, v_nome, v_telefone, v_endereco,
           jsonb_build_object('forma', v_forma, 'trocoParaCentavos', v_troco), v_taxa, v_itens,
-          v_total_visto, v_de, 'novo', v_ip);
+          v_total_visto, v_de, 'novo', v_ip, v_chave);
 
   return jsonb_build_object('numero', v_numero, 'codigo', v_codigo);
 end;

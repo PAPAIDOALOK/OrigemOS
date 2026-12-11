@@ -90,3 +90,38 @@ export function minutosAteFechar(h: HorarioBalcao, agora: string, fuso: string):
   const fim = minutosDe(hoje.fim) ?? 0;
   return fim > minutos ? fim - minutos : 24 * 60 - minutos + fim;
 }
+
+const NOMES_CURTOS: Record<DiaDaSemana, string> = { 0: 'dom', 1: 'seg', 2: 'ter', 3: 'qua', 4: 'qui', 5: 'sex', 6: 'sáb' };
+const hhmm = (minutos: number): string => {
+  const m = ((minutos % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+/** Onde a janela do dia abre, em minutos (null: o dia não abre). `dia_todo` abre à meia-noite. */
+const abreAs = (d: HorarioDoDia | undefined): number | null => {
+  if (!d || d.modo === 'fechado') return null;
+  if (d.modo === 'dia_todo') return 0;
+  const inicio = minutosDe(d.inicio);
+  const fim = minutosDe(d.fim);
+  return inicio === null || fim === null || inicio === fim ? null : inicio;
+};
+
+/**
+ * O topo do site da loja online: aberto, a hora em que fecha hoje (`fechaAs`, 'HH:MM'; null no `dia_todo`); fechado,
+ * quando abre (`abreEm`: 'hoje às HH:MM', 'amanhã às HH:MM' ou '<seg|ter|...> às HH:MM'; null sem abertura nos
+ * próximos 7 dias). Pelo horário do balcão no fuso da loja.
+ */
+export function aberturaDoBalcao(h: HorarioBalcao, agora: string, fuso: string): { fechaAs: string | null; abreEm: string | null } {
+  const { dia, minutos } = relogio(agora, fuso);
+  if (balcaoAberto(h, agora, fuso).aberto) {
+    const falta = minutosAteFechar(h, agora, fuso);
+    return { fechaAs: falta === null ? null : hhmm(minutos + falta), abreEm: null };
+  }
+  const hoje = abreAs(h[dia]);
+  if (hoje !== null && hoje > minutos) return { fechaAs: null, abreEm: `hoje às ${hhmm(hoje)}` };
+  for (let k = 1; k <= 7; k++) {
+    const d = ((dia + k) % 7) as DiaDaSemana;
+    const inicio = abreAs(h[d]);
+    if (inicio !== null) return { fechaAs: null, abreEm: `${k === 1 ? 'amanhã' : NOMES_CURTOS[d]} às ${hhmm(inicio)}` };
+  }
+  return { fechaAs: null, abreEm: null };
+}

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import {
-  horaCurta, variaveisDoTema, type CardapioPublico, type DiaDaSemana, type EntregaConfig, type HorarioBalcao, type HorarioDoDia, type Modo,
+  aberturaDoBalcao, FUSO_DA_LOJA, horaCurta, variaveisDoTema, type CardapioPublico, type DiaDaSemana, type EntregaConfig, type HorarioBalcao, type HorarioDoDia, type Modo,
   type VariaveisTema,
 } from '@origem/core';
 import { cardapioPublico, configDaMinhaLoja, temaDaLojaNoBanco, type SqlDriver } from '@origem/db';
@@ -37,6 +37,10 @@ export interface DadosPublicados {
   tema: TemaPublico | null;
   /** o horário da semana, para o topo do site ("Seg a Sex 18h às 02h · Sáb 24 horas") */
   horarioTexto: string;
+  /** aberto: a hora em que o balcão fecha hoje ('HH:MM'; null no dia todo). Muda com a hora: a versão muda junto */
+  fechaAs: string | null;
+  /** fechado: quando abre ('hoje às 18:00', 'amanhã às 18:00', 'seg às 18:00'; null sem abertura na semana) */
+  abreEm: string | null;
   /** a URL pública da foto de cada produto que tem foto */
   fotos: Record<string, string>;
 }
@@ -85,6 +89,7 @@ export function montarPublicacao(db: SqlDriver, lojaId: string, agora: string): 
       logos: { claro: null, escuro: null }, logoMenu: t.logoMenu, login: t.login,
     },
     horarioTexto: textoDoHorario(config.balcao.horario),
+    ...aberturaDoBalcao(config.balcao.horario, agora, FUSO_DA_LOJA),
     fotos: {},
   };
 }

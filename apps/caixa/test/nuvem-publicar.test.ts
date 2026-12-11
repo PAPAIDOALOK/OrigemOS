@@ -90,8 +90,18 @@ describe('o cardápio publicado', () => {
     expect(d.loja.nome).toBe(NOME_DA_LOJA_ONLINE);
     expect(NOME_DA_LOJA_ONLINE).toBe('Origem Porções');
     expect(d.horarioTexto).toBe('Todos os dias, 24 horas');
+    expect(d).toMatchObject({ fechaAs: null, abreEm: null });
     expect(d.tema).toMatchObject({ logos: { claro: null, escuro: null } });
     expect(d.tema?.variaveis.claro).toBeTypeOf('object');
+  });
+
+  it('fechaAs e abreEm pelo horário do balcão no fuso da loja (quarta 17:00)', () => {
+    const dia = (inicio: string, fim: string) => ({ modo: 'horario' as const, inicio, fim });
+    const semana = (d: ReturnType<typeof dia>) => ({ 0: d, 1: d, 2: d, 3: d, 4: d, 5: d, 6: d });
+    configurarMinhaLoja(db, { configId: 'h1', parcial: { balcao: { horario: semana(dia('16:00', '23:30')) } } }, caixa, ctx());
+    expect(montar()).toMatchObject({ fechaAs: '23:30', abreEm: null });
+    configurarMinhaLoja(db, { configId: 'h2', parcial: { balcao: { horario: semana(dia('18:00', '02:00')) } } }, caixa, ctx());
+    expect(montar()).toMatchObject({ fechaAs: null, abreEm: 'hoje às 18:00' });
   });
 
   it('não leva custo, estoque, Wi-Fi nem os tokens das mesas', () => {

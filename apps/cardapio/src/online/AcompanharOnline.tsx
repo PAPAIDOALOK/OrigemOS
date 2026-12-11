@@ -94,7 +94,7 @@ export function AcompanharOnline({ api, codigo, numero, nomes, aoNovo }: {
       <div className="resumo">
         <ul className="resumo-itens">
           {pedido.itens.map((i, k) => (
-            <li key={k}><span>{i.quantidade}x {nomes.get(i.produtoId) ?? 'Item'}</span>{' '}
+            <li key={k}><span>{i.quantidade}x {nomes.get(i.produtoId) ?? i.nome ?? 'Item'}</span>{' '}
               {typeof i.precoVistoCentavos === 'number' && <span>{reais(i.precoVistoCentavos * i.quantidade)}</span>}</li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 // O site da loja online (`vite build --mode online`): o mesmo cardápio e a mesma sacola do QR, com o cardápio publicado
 // na nuvem, o Finalizar (entrega ou retirada, pagamento na entrega) e o acompanhamento pelo `#p=<codigo>`.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemLancadoEntrada, ProdutoCardapio } from '@origem/core';
 import { itemSemEscolhas, Logo, reais, temaValido, temEscolhas } from '@origem/ui';
 import type { Buscar } from '../api';
@@ -15,6 +15,12 @@ export const MSG_LOJA_FECHADA = 'Loja fechada agora';
 /** as recusas do banco que pedem o cardápio de novo (o preço mudou ou o item saiu) */
 const MUDOU_O_CARDAPIO = ['O preço de um item mudou', 'Um item não está mais disponível'];
 
+/** "Aberto agora · fecha às 23:00" ou "Loja fechada agora · abre amanhã às 18:00" (sem a hora quando não há). */
+export function textoDaSituacao(d: Pick<DadosOnline, 'aberto' | 'fechaAs' | 'abreEm'>): string {
+  if (d.aberto) return d.fechaAs ? `Aberto agora · fecha às ${d.fechaAs}` : 'Aberto agora';
+  return d.abreEm ? `${MSG_LOJA_FECHADA} · abre ${d.abreEm}` : MSG_LOJA_FECHADA;
+}
+
 const CHAVE_VISITANTE = 'origem.loja.visitante';
 const CHAVE_DIA_DA_VISITA = 'origem.loja.visita';
 
@@ -27,7 +33,10 @@ export function origemDaVisita(busca: string): string {
 /** O dia de hoje na loja (Brasília), como a nuvem conta a visita. */
 const hoje = (): string => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
-/** Conta a visita uma vez por dia neste aparelho, com um id aleatório guardado no navegador (nada pessoal). */
+/**
+ * Conta a visita uma vez por dia neste aparelho, com um id aleatório guardado no navegador (nada pessoal). O dia só
+ * fica marcado quando a nuvem contou: sem rede, a próxima abertura tenta de novo.
+ */
 function contarVisitaDoDia(api: ApiOnline, de: string): void {
   try {
     const dia = hoje();
@@ -37,14 +46,17 @@ function contarVisitaDoDia(api: ApiOnline, de: string): void {
       id = crypto.randomUUID();
       localStorage.setItem(CHAVE_VISITANTE, id);
     }
-    localStorage.setItem(CHAVE_DIA_DA_VISITA, dia);
-    void api.contarVisita(id, de).catch(() => { /* a visita não atrapalha o cardápio */ });
+    void api.contarVisita(id, de).then(() => {
+      try { localStorage.setItem(CHAVE_DIA_DA_VISITA, dia); } catch { /* sem Storage */ }
+    }, () => { /* a visita não atrapalha o cardápio */ });
   } catch { /* sem Storage: não conta */ }
 }
 
-const codigoDoHash = (): string | null => {
-  const m = /^#p=([^&]+)/.exec(location.hash);
-  return m ? decodeURIComponent(m[1]!) : null;
+/** O código de acompanhamento do `#p=<codigo>` (estragado: nenhum). */
+export const codigoDoHash = (hash: string = location.hash): string | null => {
+  const m = /^#p=([^&]+)/.exec(hash);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]!); } catch { return null; }
 };
 
 export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
@@ -58,8 +70,10 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
   const [finalizando, setFinalizando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
-  const [codigo, setCodigo] = useState<string | null>(codigoDoHash);
+  const [codigo, setCodigo] = useState<string | null>(() => codigoDoHash());
   const [numeroFeito, setNumeroFeito] = useState<number | null>(null);
+  /** a chave do envio: a mesma nas tentativas da mesma sacola, nova quando a sacola muda */
+  const chave = useRef<string | null>(null);
 
   const fonteDoTema = useMemo(() => ({ tema: async () => (dados && temaValido(dados.tema) ? dados.tema : null) }), [dados]);
   const marca = useTema(fonteDoTema);
@@ -69,17 +83,21 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const cfg = await lerConfig(buscar);
-      const a = criarApiOnline(buscar, cfg);
+      const a = criarApiOnline(buscar, await lerConfig(buscar));
+      if (!vivo) return;
+      // o acompanhamento já abre aqui, sem esperar o cardápio (nem depender dele)
+      setApi(a);
       const d = await a.cardapio();
       if (!vivo) return;
       if (!d) { setRecusa('Esta loja ainda não publicou o cardápio'); return; }
-      setApi(a);
       setDados(d);
       contarVisitaDoDia(a, origemDaVisita(location.search));
     })().catch((e: unknown) => { if (vivo) setRecusa(e instanceof Error ? e.message : 'Não foi possível abrir a loja'); });
     return () => { vivo = false; };
   }, [buscar]);
+
+  // a sacola mudou: o próximo envio é outro pedido (a mesma chave só se repete numa nova tentativa igual)
+  useEffect(() => { chave.current = null; }, [sacola]);
 
   useEffect(() => {
     const ler = () => setCodigo(codigoDoHash());
@@ -90,29 +108,19 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
   useEffect(() => { if (dados) document.title = dados.loja.nome; }, [dados]);
 
   const logo = <Logo className="logo-topo" imagem={marca.imagem} />;
-  if (recusa) {
-    return (
-      <main className="app">
-        <header className="topo">{logo}</header>
-        <p className="recusa" role="alert">{recusa}</p>
-      </main>
-    );
-  }
-  if (!dados || !api) return <main className="app"><header className="topo">{logo}</header><p className="carregando">Carregando o cardápio…</p></main>;
-
-  const cabeca = (
+  const cabeca = dados ? (
     <header className="topo">
       {logo}
       <div className="topo-info">
         <h1>{dados.loja.nome}</h1>
-        <p className={`situacao ${dados.aberto ? 'aberto' : 'fechado'}`}>{dados.aberto ? 'Aberto agora' : MSG_LOJA_FECHADA}</p>
+        <p className={`situacao ${dados.aberto ? 'aberto' : 'fechado'}`}>{textoDaSituacao(dados)}</p>
         {dados.horarioTexto && <p className="horario">{dados.horarioTexto}</p>}
         {dados.pedidoMinimoCentavos > 0 && <p className="horario">Pedido mínimo {reais(dados.pedidoMinimoCentavos)}</p>}
       </div>
     </header>
-  );
+  ) : <header className="topo">{logo}</header>;
 
-  if (codigo) {
+  if (codigo && api) {
     return (
       <main className="app">
         {cabeca}
@@ -121,6 +129,15 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
       </main>
     );
   }
+  if (recusa) {
+    return (
+      <main className="app">
+        {cabeca}
+        <p className="recusa" role="alert">{recusa}</p>
+      </main>
+    );
+  }
+  if (!dados || !api) return <main className="app">{cabeca}<p className="carregando">Carregando o cardápio…</p></main>;
 
   function pôrNaSacola(p: ProdutoCardapio, item: ItemLancadoEntrada) {
     const erro = erroDeUnidades(sacola, item.quantidade);
@@ -137,6 +154,7 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
 
   async function enviar(f: DadosDoPedido) {
     if (enviando || !api) return;
+    chave.current ??= crypto.randomUUID();
     setEnviando(true);
     setErroEnvio(null);
     try {
@@ -152,6 +170,7 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
         })),
         totalVistoCentavos: totalDaSacola(sacola),
         de: origemDaVisita(location.search),
+        chave: chave.current,
       });
       setSacola([]);
       setFinalizando(false);
@@ -160,14 +179,18 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
       setCodigo(r.codigo);
     } catch (e) {
       let msg = e instanceof Error ? e.message : 'Não foi possível enviar o pedido';
-      if (e instanceof ErroOnline && MUDOU_O_CARDAPIO.includes(e.message)) {
-        // o cardápio mudou desde que a página abriu: busca de novo, refaz os preços e tira o que acabou (como no QR)
+      const mudou = e instanceof ErroOnline && MUDOU_O_CARDAPIO.includes(e.message);
+      if (mudou || (e instanceof ErroOnline && e.message === MSG_LOJA_FECHADA)) {
+        // o cardápio mudou desde que a página abriu (ou a loja fechou): busca de novo para o topo e os preços; se
+        // mudou, refaz os preços e tira o que acabou (como no QR)
         try {
           const novo = await api.cardapio();
           if (novo) {
             setDados(novo);
-            setSacola((atual) => sacolaAtualizada(atual, novo.cardapio));
-            msg = `${msg}. Sacola atualizada: confira e envie de novo`;
+            if (mudou) {
+              setSacola((atual) => sacolaAtualizada(atual, novo.cardapio));
+              msg = `${msg}. Sacola atualizada: confira e envie de novo`;
+            }
           }
         } catch { /* sem rede: fica a mensagem do banco */ }
       }

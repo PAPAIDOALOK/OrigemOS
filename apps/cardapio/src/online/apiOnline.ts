@@ -18,6 +18,10 @@ export interface DadosOnline {
   retirada: boolean;
   tema: TemaPublico | null;
   horarioTexto: string;
+  /** aberto: a hora em que fecha hoje ('HH:MM'); null no dia todo (ou publicado antes de existir) */
+  fechaAs?: string | null;
+  /** fechado: 'hoje às 18:00', 'amanhã às 18:00', 'seg às 18:00' ou null */
+  abreEm?: string | null;
   fotos: Record<string, string>;
   aberto: boolean;
 }
@@ -28,6 +32,8 @@ export interface PedidoOnlineEnviado {
   endereco: EnderecoOnline | null;
   pagamento: { forma: FormaPrevista; trocoParaCentavos: number | null };
   itens: ItemEnviado[]; totalVistoCentavos: number; de: string;
+  /** a chave desta tentativa de envio (uuid): repetir o envio da mesma sacola devolve o mesmo pedido */
+  chave: string;
 }
 
 export type StatusNuvem = 'novo' | 'recebido' | 'em_preparo' | 'em_entrega' | 'finalizado' | 'cancelado' | 'recusado';
@@ -35,7 +41,7 @@ export type StatusNuvem = 'novo' | 'recebido' | 'em_preparo' | 'em_entrega' | 'f
 /** O que `status_pedido` devolve (nunca nome, telefone nem endereço). */
 export interface StatusOnline {
   numero: number; status: StatusNuvem; tipo: TipoOnline; motivo: string | null;
-  itens: { produtoId: string; quantidade: number; precoVistoCentavos?: number | null }[];
+  itens: { produtoId: string; nome?: string; quantidade: number; precoVistoCentavos?: number | null }[];
   totalVistoCentavos: number; taxaCentavos: number;
   pagamento: { forma: FormaPrevista; trocoParaCentavos: number | null };
 }
@@ -46,6 +52,8 @@ export class ErroOnline extends Error {
 }
 
 export const MSG_SEM_INTERNET = 'Sem conexão com a internet. Confira e tente de novo';
+/** a nuvem respondeu com erro, mas sem a mensagem do banco */
+export const MSG_SEM_RESPOSTA = 'Não foi possível falar com a loja';
 export const MSG_SEM_CONFIG = 'Não foi possível abrir a loja';
 
 const texto = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
@@ -83,7 +91,7 @@ export function criarApiOnline(buscar: Buscar, cfg: ConfigOnline) {
     if (!r.ok) {
       // o PostgREST devolve o raise como { message }
       const msg = typeof dados === 'object' && dados !== null && 'message' in dados ? (dados as { message: unknown }).message : null;
-      throw new ErroOnline(r.status, typeof msg === 'string' && msg !== '' ? msg : MSG_SEM_INTERNET);
+      throw new ErroOnline(r.status, typeof msg === 'string' && msg !== '' ? msg : MSG_SEM_RESPOSTA);
     }
     return dados as T;
   }
