@@ -12,8 +12,13 @@ import { criarApiOnline, ErroOnline, lerConfig, type ApiOnline, type DadosOnline
 import { Finalizar, type DadosDoPedido } from './Finalizar';
 
 export const MSG_LOJA_FECHADA = 'Loja fechada agora';
-/** as recusas do banco que pedem o cardápio de novo (o preço mudou ou o item saiu) */
-const MUDOU_O_CARDAPIO = ['O preço de um item mudou', 'Um item não está mais disponível'];
+/**
+ * a recusa do banco que pede o cardápio de novo (o item saiu ou esgotou). O preço quem confere é o caixa ao puxar: a
+ * recusa dele chega pelo acompanhamento (`recusado` com o motivo), não aqui.
+ */
+const MUDOU_O_CARDAPIO = ['Um item não está mais disponível'];
+/** com a página aberta, o cardápio (aberto, fecha às, preços, esgotados) é buscado de novo neste intervalo */
+export const RELER_CARDAPIO_MS = 60_000;
 
 /** "Aberto agora · fecha às 23:00" ou "Loja fechada agora · abre amanhã às 18:00" (sem a hora quando não há). */
 export function textoDaSituacao(d: Pick<DadosOnline, 'aberto' | 'fechaAs' | 'abreEm'>): string {
@@ -95,6 +100,17 @@ export function AppOnline({ buscar: buscarDado }: { buscar?: Buscar } = {}) {
     })().catch((e: unknown) => { if (vivo) setRecusa(e instanceof Error ? e.message : 'Não foi possível abrir a loja'); });
     return () => { vivo = false; };
   }, [buscar]);
+
+  // a página aberta: o cardápio é buscado de novo a cada 60 s para o topo (aberto, fecha às) não ficar velho. No
+  // acompanhamento, não (ele não mostra o cardápio). Sem rede, fica o último.
+  useEffect(() => {
+    if (!api || codigo) return;
+    let vivo = true;
+    const t = setInterval(() => {
+      api.cardapio().then((d) => { if (vivo && d) setDados(d); }, () => { /* sem rede: fica o último */ });
+    }, RELER_CARDAPIO_MS);
+    return () => { vivo = false; clearInterval(t); };
+  }, [api, codigo]);
 
   // a sacola mudou: o próximo envio é outro pedido (a mesma chave só se repete numa nova tentativa igual)
   useEffect(() => { chave.current = null; }, [sacola]);

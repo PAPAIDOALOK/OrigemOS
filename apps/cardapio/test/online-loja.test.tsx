@@ -130,6 +130,38 @@ describe('site da loja online', () => {
     expect(screen.getByText('Pedido mínimo R$ 30,00')).toBeTruthy();
   });
 
+  it('o pedido mínimo conta como a nuvem: preço publicado × quantidade, sem os acréscimos', async () => {
+    const caro = { ...caldo, precoCentavos: 2500, escolhas: { ...caldo.escolhas!, grupos: [{ ...caldo.escolhas!.grupos[0]!, opcoes: [{ id: 'p', nome: 'Pequeno', acrescimoCentavos: 0 }, { id: 'g', nome: 'Grande', acrescimoCentavos: 600 }] }] } };
+    const { user } = await abrir({
+      cardapio: () => ({
+        ...dados, pedidoMinimoCentavos: 3000, precos: { ...dados.precos, caldo: 2500 },
+        cardapio: { departamentos: [{ nome: 'Cardápio', categorias: [{ nome: 'Porções', produtos: [caro] }] }], componentes: [] },
+      }),
+    });
+    await user.click(screen.getByRole('button', { name: 'Adicionar Caldo' }));
+    await user.click(screen.getByLabelText('Grande'));
+    await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await user.click(screen.getByRole('button', { name: 'Finalizar pedido' }));
+    const tela = within(await screen.findByRole('region', { name: 'Finalizar pedido' }));
+    // R$ 25,00 + R$ 6,00 de acréscimo = R$ 31,00 na sacola, mas a nuvem soma só os R$ 25,00 publicados
+    expect(tela.getByText('R$ 31,00', { selector: '.resumo-subtotal' })).toBeTruthy();
+    expect(tela.getByText('Pedido mínimo R$ 30,00', { selector: '[role="status"]' })).toBeTruthy();
+    expect((tela.getByRole('button', { name: 'Fazer pedido' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('com a página aberta, busca o cardápio de novo a cada 60 s (o topo muda quando a loja fecha)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let vez = 0;
+    const f = montarFetch({ cardapio: () => (vez++ === 0 ? { ...dados, fechaAs: '23:00' } : { ...dados, aberto: false, fechaAs: null, abreEm: 'amanhã às 18:00' }) });
+    render(<AppOnline buscar={f.buscar} />);
+    expect(await screen.findByText('Aberto agora · fecha às 23:00')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(f.de('cardapio_online')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await screen.findByText('Loja fechada agora · abre amanhã às 18:00')).toBeTruthy();
+    expect(f.de('cardapio_online')).toHaveLength(2);
+  });
+
   it('com a loja fechada mostra "Loja fechada agora" e não deixa pedir', async () => {
     const { user } = await abrir({ cardapio: () => ({ ...dados, aberto: false }) });
     expect(screen.getByRole('banner').textContent).toContain('Loja fechada agora');
@@ -230,21 +262,21 @@ describe('site da loja online', () => {
     });
   });
 
-  it('"O preço de um item mudou" busca o cardápio de novo e ajusta a sacola', async () => {
+  it('"Um item não está mais disponível" busca o cardápio de novo e ajusta a sacola', async () => {
     let vez = 0;
     const { user, de } = await abrir({
       cardapio: () => (vez++ === 0 ? dados : {
         ...dados, precos: { ...dados.precos, cola: 700 },
         cardapio: { ...dados.cardapio, departamentos: [{ nome: 'Cardápio', categorias: [{ nome: 'Refrigerantes', produtos: [{ ...cola, promocao: { precoCentavos: 700 } }] }] }] },
       }),
-      pedido: () => json(400, { code: 'P0001', message: 'O preço de um item mudou', details: null, hint: null }),
+      pedido: () => json(400, { code: 'P0001', message: 'Um item não está mais disponível', details: null, hint: null }),
     });
     await finalizar(user);
     await user.type(screen.getByLabelText('Seu nome'), 'Ana');
     await user.type(screen.getByLabelText('Celular'), '11912345678');
     await user.click(screen.getByRole('radio', { name: 'Pix (na retirada)' }));
     await user.click(screen.getByRole('button', { name: 'Fazer pedido' }));
-    expect(await screen.findByText('O preço de um item mudou. Sacola atualizada: confira e envie de novo')).toBeTruthy();
+    expect(await screen.findByText('Um item não está mais disponível. Sacola atualizada: confira e envie de novo')).toBeTruthy();
     expect(de('cardapio_online')).toHaveLength(2);
     expect(screen.getByText('R$ 7,00', { selector: '.resumo-subtotal' })).toBeTruthy();
   });
@@ -357,6 +389,17 @@ describe('acompanhar o pedido online', () => {
     const f = montarFetch({ status: status({ status: s, tipo }) });
     render(<AppOnline buscar={f.buscar} />);
     expect(await screen.findByText(texto, { selector: '[role="status"]' })).toBeTruthy();
+  });
+
+  it('acompanhando o pedido, não busca o cardápio de novo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    location.hash = `#p=${CODIGO}`;
+    const f = montarFetch({ status: status({ status: 'em_preparo' }) });
+    render(<AppOnline buscar={f.buscar} />);
+    expect(await screen.findByText('Em preparo', { selector: '[role="status"]' })).toBeTruthy();
+    const antes = f.de('cardapio_online').length;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(f.de('cardapio_online')).toHaveLength(antes);
   });
 
   it('recusado: "A loja não conseguiu aceitar: <motivo>"', async () => {

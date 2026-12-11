@@ -10,6 +10,13 @@ import { Endereco, ENDERECO_VAZIO, errosDoEndereco, type EnderecoDigitado, type 
 
 export const MSG_FORA_DA_AREA = 'Fora da área de entrega';
 
+/**
+ * A soma que o pedido mínimo olha, igual à da nuvem (`fazer_pedido`): o preço publicado de cada produto × a quantidade,
+ * sem acréscimos. Assim o site nunca deixa passar o que a nuvem vai recusar.
+ */
+export const somaParaOMinimo = (precos: Record<string, number>, sacola: readonly LinhaSacola[]): number =>
+  sacola.reduce((t, l) => t + (precos[l.item.produtoId] ?? 0) * l.item.quantidade, 0);
+
 const so = (t: string): string => t.replace(/\D/g, '');
 const aparar = (t: string): string => t.trim().replace(/\s+/g, ' ');
 
@@ -64,7 +71,7 @@ export function Finalizar({ dados, sacola, buscar, enviando, erro, aoVoltar, aoE
   const fora = taxa !== null && 'fora' in taxa;
   const taxaCentavos = taxa && 'taxaCentavos' in taxa ? taxa.taxaCentavos : 0;
   const total = subtotal + taxaCentavos;
-  const faltaMinimo = subtotal < dados.pedidoMinimoCentavos;
+  const faltaMinimo = somaParaOMinimo(dados.precos, sacola) < dados.pedidoMinimoCentavos;
   const formas = NOME_FORMA(tipo);
 
   function enviar() {
