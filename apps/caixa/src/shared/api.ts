@@ -168,7 +168,8 @@ export interface EstadoNuvem {
   erro: ErroDaNuvem | null;
 }
 /** o estado para a aba: o da nuvem mais o endereço do site (o link e o QR), nunca as chaves */
-export type EstadoDaLojaOnline = EstadoNuvem & { site: string | null };
+/** `siteDesatualizado`: o site no ar foi preparado por uma versão anterior do programa ("Atualize o site"). */
+export type EstadoDaLojaOnline = EstadoNuvem & { site: string | null; siteDesatualizado: boolean };
 export interface VisitasOnline { total: number; porOrigem: { de: string; visitas: number }[] }
 /** pedido online aceito: main → janela, para o aviso "Pedido online N · Entrega · <bairro>" */
 export const EVENTO_PEDIDO_ONLINE = 'pedido-online:novo';

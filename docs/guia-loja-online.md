@@ -20,7 +20,7 @@ Para pôr a loja na internet você precisa de duas contas grátis: **Supabase** 
 ## 3. Preparar o banco
 1. Passo 3 de 4: clique em **Copiar o SQL**.
 2. Clique em **Abrir o SQL Editor do Supabase**, cole o texto (Ctrl+V) e clique em **Run**.
-3. Volte ao caixa e clique em **Conferir**. Deve aparecer "Tudo certo: a nuvem respondeu e o banco está pronto." Clique em **Próximo**.
+3. Volte ao caixa e clique em **Conferir**. Deve aparecer "Tudo certo: a nuvem respondeu e o banco está pronto." Clique em **Próximo** (ele só libera com o "Tudo certo").
 
 ## 4. Preparar e enviar o site
 1. Passo 4 de 4: digite o **PIN do gerente** e clique em **Escolher pasta e preparar o site**. Escolha, por exemplo, a Área de Trabalho. O caixa cria a pasta `site-loja-online`.
@@ -47,6 +47,8 @@ Elas aparecem embaixo do link, na aba Loja online:
 - **Sem internet: os pedidos esperam na nuvem**: o caixa está sem internet. Os clientes continuam pedindo; os pedidos chegam quando a internet voltar. Confira o Wi-Fi.
 - **Falta preparar o banco (passo 3)**: o SQL não foi colado ou deu erro. Abra **ajustar a conexão**, vá ao passo 3, **Copiar o SQL**, cole no SQL Editor, **Run** e **Conferir**.
 - **Chave inválida: confira o passo 2**: uma chave foi colada errada ou veio cortada. Abra **ajustar a conexão**, cole as três de novo (sem espaços) e **Salvar chaves**.
+- **As chaves estão trocadas ou inválidas: confira o passo 2** (ao salvar as chaves): a anon key foi colada no campo da service_role key, ou o contrário, ou a mesma chave nos dois. Confira em **Project Settings › API** qual é qual e cole cada uma no seu campo. O caixa não salva chaves trocadas, porque a anon key vai para o site público.
+- **Confira o banco (passo 3) antes de preparar o site**: volte ao passo 3 e clique em **Conferir** até aparecer "Tudo certo".
 
 ## 8. Quando o programa for atualizado
-Se uma atualização do Origem mudar o site da loja, repita o **passo 4**: **Escolher pasta e preparar o site** e envie a pasta de novo ao Cloudflare (no projeto que você já criou, em **Create deployment**). O endereço continua o mesmo. Os pedidos e o cardápio não se perdem.
+Se uma atualização do Origem mudar o site da loja, a aba Loja online mostra **Atualize o site**. Clique em **Atualizar o site**: o assistente abre no passo 4. Digite o **PIN do gerente**, clique em **Escolher pasta e preparar o site** e envie a pasta de novo ao Cloudflare (no projeto que você já criou, em **Create deployment**). O aviso some assim que a pasta é preparada. O endereço continua o mesmo. Os pedidos e o cardápio não se perdem.

@@ -725,6 +725,8 @@ Decisões durante a construção:
 - Ruling: `fechaAs` e `abreEm` são calculados no caixa e publicados ("fecha às HH:MM") — custo: nenhum.
 - Ruling: `fazer_pedido` é idempotente por uma chave do cliente (uuid), com coluna nova na 0009 — custo: nenhum.
 - Ruling: os mapas do OpenStreetMap mostram a região aproximada do cliente ao OSM — custo: o OSM sabe a área de quem pede entrega.
+- Ruling: "Atualize o site": o core tem `VERSAO_SITE_ONLINE` (hoje 1); "Preparar o site" grava `versaoSite` no `config.json` e `sitePreparado` no `nuvem.json` (em claro, ao lado do endereço). Com o site no ar e `sitePreparado` menor (ou ausente), a aba mostra "Atualize o site" com o botão que abre o assistente no passo 4 — custo: quem mudar o site precisa lembrar de subir a versão.
+- Ruling: o caixa confere as chaves ao salvar: a anon precisa ser JWT com `role` anon (ou `sb_publishable_`) e a service_role, JWT com `role` service_role (ou `sb_secret_`), e as duas diferentes; "Preparar o site" confere de novo e só roda com o último "Conferir" ok (o Próximo do passo 3 também) — custo: um formato de chave novo do Supabase precisa entrar na regra.
 
 Aceito como está:
 - O robô pode esgotar a cota de 60 pedidos por hora da loja usando celulares aleatórios, e a loja fica sem aceitar pedido até a hora virar.
@@ -741,7 +743,6 @@ Aceito como está:
 - A concorrência (dois pedidos ao mesmo tempo no limite) só foi argumentada: o PGlite tem uma conexão só.
 - Retirada com taxa maior que zero chega ao core, mas a nuvem e o caixa a recusam.
 - Os componentes de nome e escolhas do item não têm limite de tamanho no core (a nuvem limita).
-- O "Atualize o site" depois de uma atualização do programa ainda não aparece na tela: o dono precisa repetir o passo 4 sozinho (está no guia).
 
 Fica para depois:
 - Pix online, cartão no site e gateway.

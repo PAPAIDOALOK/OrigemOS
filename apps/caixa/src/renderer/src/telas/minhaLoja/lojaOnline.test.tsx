@@ -11,8 +11,10 @@ afterEach(() => cleanup());
 
 const ULTIMOS_7: PeriodoRelatorio = { chave: 'ultimos_7', de: '2026-12-03T03:00:00.000Z', ate: '2026-12-10T03:00:00.000Z', diaDe: '2026-12-03', diaAte: '2026-12-09' };
 const SITE = 'https://origem-porcoes.pages.dev';
-const SEM_NUVEM: EstadoDaLojaOnline = { conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null };
-const NO_AR: EstadoDaLojaOnline = { conectado: true, publicadoEm: '2026-12-10T17:05:00.000Z', ultimoPedidoEm: '2026-12-10T17:20:00.000Z', erro: null, site: SITE };
+const SEM_NUVEM: EstadoDaLojaOnline = { conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null, siteDesatualizado: false };
+const NO_AR: EstadoDaLojaOnline = {
+  conectado: true, publicadoEm: '2026-12-10T17:05:00.000Z', ultimoPedidoEm: '2026-12-10T17:20:00.000Z', erro: null, site: SITE, siteDesatualizado: false,
+};
 const dados = (): MinhaLojaDados => ({
   config: configPadrao(), status: { aberto: true, texto: 'Balcão aberto · hoje 24 horas' }, endereco: 'http://192.168.0.10:5000', urlBalcao: 'http://192.168.0.10:5000/cardapio/',
   qrBalcao: 'data:image/png;base64,BALCAO', qrWifi: null, enderecoMudou: false,
@@ -179,6 +181,27 @@ describe('Conectar à nuvem: o assistente de 4 passos', () => {
     await user.click(within(dialogo()).getByRole('button', { name: 'Salvar endereço' }));
     await waitFor(() => expect(api.definirEnderecoSite).toHaveBeenCalledWith(SITE, '4321'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('Loja online: Atualize o site', () => {
+  it('site preparado por uma versão anterior: o aviso abre o assistente no passo 4', async () => {
+    const api = instalar({ nuvemEstado: vi.fn(async () => ({ ...NO_AR, siteDesatualizado: true })) });
+    const { user } = await abrir();
+    expect(await screen.findByText('Atualize o site')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Atualizar o site' }));
+    expect(within(dialogo()).getByText(/Passo 4 de 4/)).toBeTruthy();
+    await user.type(campo('PIN do gerente'), '4321');
+    await user.click(within(dialogo()).getByRole('button', { name: 'Escolher pasta e preparar o site' }));
+    expect(api.prepararSite).toHaveBeenCalledWith('4321');
+  });
+
+  it('site em dia: sem aviso', async () => {
+    instalar({ nuvemEstado: vi.fn(async () => NO_AR) });
+    await abrir();
+    await screen.findByText(SITE);
+    expect(screen.queryByText('Atualize o site')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Atualizar o site' })).toBeNull();
   });
 });
 

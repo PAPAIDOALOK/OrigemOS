@@ -16,6 +16,7 @@ export const TEXTO_TOPO_ONLINE = 'Na sacola, no cartão que vai junto do pedido,
 export { RODAPE_DESEMPENHO_ONLINE, VAZIOS_ONLINE } from './DesempenhoOnline';
 export const MSG_CONECTE = 'Conecte à nuvem para pôr a loja no ar';
 export const MSG_FALTA_SITE = 'Falta o endereço do site (passo 4)';
+export const MSG_ATUALIZE_SITE = 'Atualize o site';
 
 const ICONES = {
   entregador: 'M5.5 19a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM18.5 19a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 17.5 9 9h5l2 4.5M8 6h3',
@@ -74,7 +75,7 @@ export function AbaLojaOnline({ dados, recarregar, aoAbrirTaxa, aoAbrirModulo, a
   aoAbrirPedido?: (comandaId: string) => void; nuvem?: EstadoDaLojaOnline | null; recarregarNuvem?: () => Promise<void>;
 }) {
   const { pedidoMinimoCentavos, mostrarEsgotados, entrega, enderecoRetirada } = dados.config.online;
-  const [janela, setJanela] = useState<'minimo' | 'nuvem' | null>(null);
+  const [janela, setJanela] = useState<'minimo' | 'nuvem' | 'atualizar' | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [escolhido, setEscolhido] = useState<PeriodoEscolhido>(PERIODO_PADRAO_BALCAO);
@@ -178,6 +179,16 @@ export function AbaLojaOnline({ dados, recarregar, aoAbrirTaxa, aoAbrirModulo, a
               {site && <button type="button" className="mloja-link" onClick={() => setJanela('nuvem')}>ajustar a conexão ›</button>}
             </div>
           )}
+          {site && nuvem?.siteDesatualizado && (
+            <div className="mloja-status">
+              <span className="mloja-ponto" aria-hidden="true" />
+              <span className="mloja-cartao-texto">
+                <strong>{MSG_ATUALIZE_SITE}</strong>
+                <span className="mloja-apagado">Esta versão do programa trouxe um site novo: prepare a pasta de novo e envie ao Cloudflare.</span>
+              </span>
+              <button type="button" className="primario" onClick={() => setJanela('atualizar')}>Atualizar o site</button>
+            </div>
+          )}
 
           <div className="mloja-cartoes">
             <CartaoConfig icone={ICONES.entregador} titulo="Cadastrar entregadores" nota="Quem faz as entregas fica na Equipe" aoAbrir={() => aoAbrirModulo('equipe')} />
@@ -213,6 +224,7 @@ export function AbaLojaOnline({ dados, recarregar, aoAbrirTaxa, aoAbrirModulo, a
 
       {janela === 'minimo' && <PedidoMinimo centavos={pedidoMinimoCentavos} aoSalvar={salvouMinimo} aoFechar={() => setJanela(null)} />}
       {janela === 'nuvem' && <ConectarNuvem estado={nuvem} aoMudar={recarregarNuvem} aoFechar={() => setJanela(null)} />}
+      {janela === 'atualizar' && <ConectarNuvem estado={nuvem} aoMudar={recarregarNuvem} aoFechar={() => setJanela(null)} abrirEm={4} />}
     </div>
   );
 }

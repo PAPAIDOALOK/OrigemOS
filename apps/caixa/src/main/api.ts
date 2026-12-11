@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import {
-  avisoDoTema, ErroComando, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
+  avisoDoTema, ErroComando, VERSAO_SITE_ONLINE, variaveisDoTema, balcaoAberto, FUSO_DA_LOJA, nomeDaCategoria, daParaMontar, numeroDoCodigo, totalDoItem, periodoDaLoja, type PeriodoPadrao, lerNfe, linkWhatsApp, mensagemCobranca, numerosDoCliente, validarCombo, validarProdutoPorQuilo, exigirCodigoBalancaLivre, type Autor, type Contexto, type Pessoa, type Produto,
 } from '@origem/core';
 import {
   acharCodigo, aPagarPorFornecedor, custosBaseDaLoja, listarBalancas, salvarBalanca, arquivarFornecedor, estornarCompra, estornarPagamentoConta, fornecedorPorCnpj, lancarCompra, listarCompras,
@@ -905,10 +905,13 @@ export function criarApi(
 
     async nuvemEstado() {
       const n = opcoes.nuvem;
-      if (!n) return { conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null };
+      if (!n) return { conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null, siteDesatualizado: false };
       // só os campos de estado: as chaves nunca saem do main
       const { conectado, publicadoEm, ultimoPedidoEm, erro } = n.estado();
-      return { conectado, publicadoEm, ultimoPedidoEm, erro, site: n.conexao.site() };
+      const site = n.conexao.site();
+      // o site no ar foi preparado por uma versão anterior (ou antes de haver versão): "Atualize o site"
+      const siteDesatualizado = site !== null && (n.conexao.sitePreparado() ?? 0) < VERSAO_SITE_ONLINE;
+      return { conectado, publicadoEm, ultimoPedidoEm, erro, site, siteDesatualizado };
     },
     async conectarNuvem(c, gerentePin) {
       autorGerente(gerentePin);
@@ -952,7 +955,9 @@ export function criarApi(
       const destino = join(base, PASTA_DO_SITE);
       mkdirSync(destino, { recursive: true });
       cpSync(origem, destino, { recursive: true, force: true });
-      writeFileSync(join(destino, 'config.json'), `${JSON.stringify({ url: cred.url, anon: cred.anon, loja: lojaId }, null, 2)}\n`, 'utf8');
+      writeFileSync(join(destino, 'config.json'), `${JSON.stringify({ url: cred.url, anon: cred.anon, loja: lojaId, versaoSite: VERSAO_SITE_ONLINE }, null, 2)}\n`, 'utf8');
+      // o "Atualize o site" some até a próxima versão do site
+      conexao.marcarSitePreparado(VERSAO_SITE_ONLINE);
       return destino;
     },
     async definirEnderecoSite(url, gerentePin) {

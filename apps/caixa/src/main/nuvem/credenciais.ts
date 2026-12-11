@@ -14,8 +14,11 @@ export const MSG_SITE_HTTPS = 'O endereço do site precisa começar com https://
 export const MSG_CHAVES_TROCADAS = 'As chaves estão trocadas ou inválidas: confira o passo 2';
 const URL_SUPABASE = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.supabase\.co$/i;
 
-/** O que fica no arquivo: as chaves só cifradas (base64) e o endereço do site em claro. */
-interface Arquivo { cifrado?: string; site?: string | null }
+/**
+ * O que fica no arquivo: as chaves só cifradas (base64); em claro, o endereço do site e a versão do site do último
+ * "Preparar o site" (`sitePreparado`).
+ */
+interface Arquivo { cifrado?: string; site?: string | null; sitePreparado?: number }
 
 function lerArquivo(pasta: string): Arquivo {
   const caminho = join(pasta, ARQUIVO_NUVEM);
@@ -100,6 +103,9 @@ export interface ConexaoNuvem {
   chavesNoLugar(): boolean;
   site(): string | null;
   definirSite(url: string): void;
+  /** a versão do site do último "Preparar o site" (null: preparado antes de haver versão, ou nunca) */
+  sitePreparado(): number | null;
+  marcarSitePreparado(versao: number): void;
 }
 
 export function criarConexaoNuvem(o: { pasta: string; cripto: Cripto; criarRemoto: (c: CredenciaisNuvem) => RemotoLoja }): ConexaoNuvem {
@@ -128,6 +134,13 @@ export function criarConexaoNuvem(o: { pasta: string; cripto: Cripto; criarRemot
       try { ok = /^https:\/\/[^\s]+$/i.test(s) && new URL(s).protocol === 'https:'; } catch { ok = false; }
       if (!ok || s.length > 200) throw new Error(MSG_SITE_HTTPS);
       gravarArquivo(o.pasta, { ...lerArquivo(o.pasta), site: s });
+    },
+    sitePreparado() {
+      const v = lerArquivo(o.pasta).sitePreparado;
+      return typeof v === 'number' && Number.isInteger(v) ? v : null;
+    },
+    marcarSitePreparado(versao) {
+      gravarArquivo(o.pasta, { ...lerArquivo(o.pasta), sitePreparado: versao });
     },
   };
 }

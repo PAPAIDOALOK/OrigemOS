@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VERSAO_SITE_ONLINE } from '@origem/core';
 import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
 import { criarApi, linkExternoPermitido, type ApiCaixa } from '../src/main/api';
 import {
@@ -157,7 +158,7 @@ describe('a ponte da nuvem', () => {
   it('nuvemEstado só tem o estado, nunca as chaves', async () => {
     await api.conectarNuvem(CRED, '9999');
     const e = await api.nuvemEstado();
-    expect(e).toEqual({ conectado: true, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null, site: null });
+    expect(e).toEqual({ conectado: true, publicadoEm: '2026-12-10T20:00:00.000Z', ultimoPedidoEm: null, erro: null, site: null, siteDesatualizado: false });
     const json = JSON.stringify(e);
     expect(json).not.toContain(CRED.servico);
     expect(json).not.toContain(CRED.anon);
@@ -183,7 +184,7 @@ describe('a ponte da nuvem', () => {
     expect(readFileSync(join(feito!, 'index.html'), 'utf8')).toBe('<html></html>');
     expect(existsSync(join(feito!, 'assets', 'app.js'))).toBe(true);
     const config = readFileSync(join(feito!, 'config.json'), 'utf8');
-    expect(JSON.parse(config)).toEqual({ url: CRED.url, anon: CRED.anon, loja: 'origem' });
+    expect(JSON.parse(config)).toEqual({ url: CRED.url, anon: CRED.anon, loja: 'origem', versaoSite: VERSAO_SITE_ONLINE });
     expect(config).not.toContain(CRED.servico);
     // desistiu no diálogo: nada
     escolhida = null;
@@ -254,6 +255,27 @@ describe('a ponte da nuvem', () => {
     expect(fechouPelaLoja).toBe(1);
     expect(aoMudarSituacaoOnline).toHaveBeenCalledTimes(3);
     expect(await a.sessaoAberta()).toBeNull();
+  });
+
+  it('"Atualize o site": com o site no ar e preparado por uma versão anterior (ou sem versão), até preparar de novo', async () => {
+    await api.conectarNuvem(CRED, '9999');
+    await api.definirEnderecoSite('https://origem.pages.dev', '9999');
+    // site de antes da versão (o nuvem.json não tem sitePreparado)
+    expect((await api.nuvemEstado()).siteDesatualizado).toBe(true);
+    conexao.marcarSitePreparado(VERSAO_SITE_ONLINE - 1);
+    expect((await api.nuvemEstado()).siteDesatualizado).toBe(true);
+    await api.prepararSite('9999');
+    expect(conexao.sitePreparado()).toBe(VERSAO_SITE_ONLINE);
+    expect((await api.nuvemEstado()).siteDesatualizado).toBe(false);
+    // a versão fica no nuvem.json, em claro e fora das chaves; reabrir o caixa lê de volta
+    const arquivo = JSON.parse(readFileSync(join(pasta, 'nuvem.json'), 'utf8')) as Record<string, unknown>;
+    expect(arquivo['sitePreparado']).toBe(VERSAO_SITE_ONLINE);
+    expect(criarConexaoNuvem({ pasta, cripto, criarRemoto: () => remoto }).sitePreparado()).toBe(VERSAO_SITE_ONLINE);
+  });
+
+  it('sem o endereço do site, nada a atualizar', async () => {
+    await api.conectarNuvem(CRED, '9999');
+    expect((await api.nuvemEstado()).siteDesatualizado).toBe(false);
   });
 
   it('o SQL da 0009 para copiar', async () => {

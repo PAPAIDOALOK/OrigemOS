@@ -298,7 +298,7 @@ describe('catálogo do balcão', () => {
 
 describe('Ligar loja online', () => {
   it('conectada à nuvem, liga e desliga sem aviso e grava só lojaOnlineLigada', async () => {
-    const api = instalar({ nuvemEstado: vi.fn(async () => ({ conectado: true, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null })) });
+    const api = instalar({ nuvemEstado: vi.fn(async () => ({ conectado: true, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null, siteDesatualizado: false })) });
     const user = userEvent.setup();
     await abrir();
     const chave = await screen.findByRole('switch', { name: 'Ligar loja online' });

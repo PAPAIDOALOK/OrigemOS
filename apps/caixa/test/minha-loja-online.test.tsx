@@ -66,7 +66,7 @@ function instalar(over: Record<string, unknown> = {}, dados: MinhaLojaDados = da
     relatorioPeriodo: vi.fn(async () => ({ chave: 'ultimos_7', de: '2026-12-03T03:00:00.000Z', ate: '2026-12-10T03:00:00.000Z', diaDe: '2026-12-03', diaAte: '2026-12-09' })),
     pedidosBalcaoAbertos: vi.fn(async () => 0),
     localizarEndereco: vi.fn(async (_t: string) => ({ lat: -23.5, lng: -46.6, rotulo: 'Rua A, São Paulo' })),
-    nuvemEstado: vi.fn(async () => ({ conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null })),
+    nuvemEstado: vi.fn(async () => ({ conectado: false, publicadoEm: null, ultimoPedidoEm: null, erro: null, site: null, siteDesatualizado: false })),
     visitasOnline: vi.fn(async () => ({ total: 0, porOrigem: [] })),
     desempenhoOnline: vi.fn(async () => ({ pedidos: 0, faturamentoCentavos: 0, ticketMedioCentavos: 0, porDia: [], maisVendidos: [], clientesQueVoltaram: 0 })),
     pedidosOnline: vi.fn(async () => []),

@@ -22,7 +22,7 @@ export const LINKS_NUVEM = {
 } as const;
 
 const TITULOS = ['Criar a conta e o projeto', 'Colar as chaves', 'Preparar o banco', 'Preparar o site'] as const;
-type Passo = 1 | 2 | 3 | 4;
+export type Passo = 1 | 2 | 3 | 4;
 
 /** O passo em que o assistente abre: onde o dono parou (sem conexão: o 1; sem tabelas: o 3; conectado: o 4). */
 export function passoInicial(e: EstadoDaLojaOnline | null): Passo {
@@ -34,10 +34,12 @@ export function passoInicial(e: EstadoDaLojaOnline | null): Passo {
  * "Conectar à nuvem": o assistente de 4 passos (Supabase e Cloudflare Pages). As chaves e o PIN de gerente ficam só neste
  * modal; quem guarda as chaves é o main, criptografado, e a `service_role` nunca volta para a tela.
  */
-export function ConectarNuvem({ estado, aoMudar, aoFechar }: {
+export function ConectarNuvem({ estado, aoMudar, aoFechar, abrirEm }: {
   estado: EstadoDaLojaOnline | null; aoMudar: () => Promise<void>; aoFechar: () => void;
+  /** abre direto neste passo (o "Atualize o site" abre no 4) */
+  abrirEm?: Passo;
 }) {
-  const [passo, setPasso] = useState<Passo>(() => passoInicial(estado));
+  const [passo, setPasso] = useState<Passo>(() => abrirEm ?? passoInicial(estado));
   const [url, setUrl] = useState('');
   const [anon, setAnon] = useState('');
   const [servico, setServico] = useState('');
@@ -98,6 +100,8 @@ export function ConectarNuvem({ estado, aoMudar, aoFechar }: {
     setPin('');
     if (pastaDoSite === null) { setAviso('Nenhuma pasta escolhida.'); return; }
     setPasta(pastaDoSite);
+    // a versão do site preparado mudou: o "Atualize o site" da aba some
+    await aoMudar();
   });
   const salvarEndereco = () => rodar(async () => {
     await window.api.definirEnderecoSite(site.trim(), pin.trim());
