@@ -667,3 +667,98 @@ Falta testar de verdade (nenhum roda em teste automático):
 - O logo na impressora térmica de 58 e de 80 mm: o tamanho e o pontilhado no papel.
 - A troca de tema ao vivo no celular do garçom, com o aviso `tema` chegando pelo WebSocket.
 - O envio de logo de verdade no Electron (a redução no canvas e o arquivo em `marca/`).
+
+## Loja online
+
+Desenho: `docs/specs/2026-12-10-loja-online-design.md`. Plano: `docs/plans/2026-12-10-loja-online.md`. Guia do dono: `docs/guia-loja-online.md`.
+
+O dono escolheu fazer a Loja online em 10/12, depois dos Temas. A aba Loja online da Minha loja ficava pronta só na tela; agora a loja vai para a internet de verdade. Sem migração no SQLite (continua na v9); no Supabase entra a `0009_loja_online.sql`, que só acrescenta tabelas novas e não depende da 0004–0008.
+
+Escolhas do dono:
+- **"Nuvem grátis":** o cardápio fica num site grátis (Cloudflare Pages) e os pedidos num banco grátis (Supabase). A loja funciona com o caixa desligado ou sem internet, e o caixa puxa os pedidos quando volta. O dono cria as duas contas, e o programa guia passo a passo.
+- **"Na entrega/retirada":** o cliente escolhe Dinheiro (com troco), Cartão na maquininha ou Pix na entrega. Sem gateway e sem conta de pagamento.
+
+Como funciona:
+- **Publicar:** o caixa grava o cardápio da loja online no Supabase ao ligar, a cada mudança (espera 5 s para juntar) e a cada 5 min. As fotos vão para o bucket público `fotos-loja`.
+- **Batimento:** a cada 60 s o caixa grava "estou no ar". O site só aceita pedido se o batimento tem menos de 3 min, o caixa está aberto, o horário permite e "Ligar loja online" está ligado. Fora disso mostra o cardápio com "Loja fechada agora".
+- **Pedido:** o site chama `fazer_pedido`, que confere tudo no banco (item no ar, não esgotado, quantidades, pedido mínimo, endereço no raio, taxa) e devolve o número curto e um código secreto para acompanhar.
+- **Caixa puxa:** a cada 10 s (ou quando a internet volta). Cada pedido novo abre uma comanda de Entrega ou Retirada, vai para a cozinha e para o quadro de Pedidos & Delivery, e sai a via do entregador na impressora. Se o caixa recusar, o site mostra o motivo.
+- **Status de volta:** o caixa grava o andamento na nuvem; o site consulta a cada 10 s com o código secreto.
+- **Segurança:** o público só chama 4 funções do banco (`cardapio_online`, `fazer_pedido`, `status_pedido`, `contar_visita`); as tabelas negam tudo ao público. A `service_role` fica só no processo principal do caixa, criptografada pelo Windows.
+- **Dados pessoais:** 30 dias depois de finalizado ou cancelado, o caixa apaga nome, celular, endereço e IP na nuvem e deixa só os números do pedido.
+- **Aba Loja online:** link, QR, "Copiar link", "Mandar no WhatsApp", desempenho real, pedidos online e o assistente "Conectar à nuvem" (4 passos).
+
+Decisões de quem escreveu a especificação:
+- **Horário:** a loja online usa o mesmo horário do balcão, somado ao "Ligar loja online".
+- **Sem caixa aberto:** a loja fecha; o pedido não fica esperando.
+- **Taxa:** pela distância em linha reta do pino da loja até o endereço, com as faixas ou o fixo + por km já configurados; fora do raio, não aceita.
+- **Entregador:** não se escolhe entregador no pedido; fica só o status "Saiu para entrega".
+- **Estrutura do banco:** só "Copiar o SQL" e colar no SQL Editor do Supabase (o programa não tem driver de Postgres e a conexão direta do plano grátis é só IPv6).
+- **Limites:** 5 pedidos por celular por hora, 10 por IP por hora e 60 por hora na loja.
+
+Decisões durante a construção:
+- Ruling: o banco da 0009 é testado com PGlite (devDependency), sem Postgres real — custo: diferenças entre PGlite e Supabase (papéis e storage simulados) podem esconder um erro que só aparece no Supabase de verdade.
+- Ruling: `prepararSite` foi testado com uma pasta de origem falsa, porque o site só nasceu na tarefa seguinte — custo: nenhum.
+- Ruling: a Retirada tem dois passos, preparo e entrega ("Pronto: retire na loja") — custo: um passo a mais na retirada.
+- Ruling: o celular vai só com dígitos do site para a nuvem — custo: nenhum.
+- Ruling: `totalVistoCentavos` é só a soma dos itens, sem a taxa — custo: nenhum se todos seguirem.
+- Ruling: o limite por IP usa o primeiro `x-forwarded-for`, que dá para falsificar; celular e loja continuam valendo — custo: quem trocar o cabeçalho passa do limite por IP.
+- Ruling: a mensagem do limite da loja é "Muitos pedidos agora. Tente mais tarde" — custo: nenhum.
+- Ruling: a limpeza de 30 dias também apaga a coluna `ip` — custo: nenhum.
+- Ruling: o cardápio publicado continua visível com a loja desligada, com "Loja fechada agora" — custo: o cardápio fica público mesmo com a loja fora do ar.
+- Ruling: as métricas do caixa usam o total recalculado da comanda, nunca o `total_visto_centavos` — custo: nenhum.
+- Ruling: sem checagem de total informado >= soma (Leve N e atacado deixam o total menor) — custo: o troco pode ser conferido contra um total baixo informado pelo cliente.
+- Ruling: a porta "Balcão" deixa de somar entrega e retirada (Balcão + Loja online = total) — custo: relatórios antigos de Balcão mudam de significado se houver pedidos online.
+- Ruling: a taxa de entrega é um produto fixo inativo `taxa-entrega`, com o preço reescrito a cada lançamento (o retrato congela) — custo: aparece como "Taxa de entrega" nos relatórios por produto.
+- Ruling: retirada com taxa maior que zero é recusada, não forçada a 0 — custo: nenhum (a nuvem já grava 0).
+- Ruling: o status `novo` não vai para a nuvem; ela fica em `recebido` até o preparo — custo: nenhum.
+- Ruling: o endereço para retirada ganhou o campo "Endereço para retirada" na aba, porque não existia no programa — custo: um campo a mais.
+- Ruling: o endereço do site fica no `nuvem.json`, não em evento — custo: num segundo caixa é preciso colar de novo.
+- Ruling: componentes de combo inativos podem ir no cardápio publicado (sem preço, não pedíveis) — custo: o nome de um item escondido aparece como parte do combo.
+- Ruling: Cartão chega sem pré-seleção no PDV, porque o site não diz débito ou crédito — custo: um clique a mais.
+- Ruling: a via do entregador usa o número da cozinha no código de barras e imprime "Pedido online N" à parte; sem item de cozinha, sai sem código de barras — custo: dois números no papel.
+- Ruling: a aba Loja online fica sempre visível, com "Ligar loja online" desabilitado até conectar — custo: muda a Minha loja da etapa anterior.
+- Ruling: o QR e o WhatsApp levam `?de=qr` e `?de=whatsapp`; "Copiar link" é limpo — custo: nenhum.
+- Ruling: `abrirLinkExterno` só abre `wa.me`, `supabase.com` e `cloudflare.com` (https) — custo: outro link precisa entrar na lista.
+- Ruling: clicar num pedido online que já saiu do quadro de hoje mostra "Este pedido já saiu do quadro de hoje", e as linhas antigas são apagadas — custo: não dá para abrir pedido antigo pela lista.
+- Ruling: a nuvem só confere que o item está publicado, não esgotado e com quantidade inteira maior ou igual a zero; o pedido mínimo vale pelo preço base, e o caixa é a autoridade do preço (itens com acréscimo, combos e sabores não podem ser barrados pela nuvem) — custo: o total visto pela nuvem pode ser alto, e isso só afeta troco e registro.
+- Ruling: `fechaAs` e `abreEm` são calculados no caixa e publicados ("fecha às HH:MM") — custo: nenhum.
+- Ruling: `fazer_pedido` é idempotente por uma chave do cliente (uuid), com coluna nova na 0009 — custo: nenhum.
+- Ruling: os mapas do OpenStreetMap mostram a região aproximada do cliente ao OSM — custo: o OSM sabe a área de quem pede entrega.
+
+Aceito como está:
+- O robô pode esgotar a cota de 60 pedidos por hora da loja usando celulares aleatórios, e a loja fica sem aceitar pedido até a hora virar.
+- Alguém pode gastar a cota de 5 por hora de um celular alheio, usando o número dele.
+- As visitas podem ser infladas até 5000 por dia, então "Visitas" e "Conversão" não são prova.
+- O limite por IP é falsificável (ver o Ruling acima).
+- `_lo_endereco` depende de o `OR` parar cedo (latitude "abc" pode dar um erro cru do banco), e o arredondamento `::int` pode diferir com configuração fracionada.
+- Um pedido online sem item de cozinha fica "novo" no quadro e na nuvem até fechar, e o título da via dele mostra o número do site.
+- O chip "Loja online" do quadro de Pedidos continua desabilitado.
+- `conectarNuvem` grava as chaves antes de conferir: um erro depois disso mantém o campo preenchido.
+- `baixarQr` usa data URL e não foi conferido no Electron.
+- `crypto.randomUUID` fica fora do `try` (só falha em HTTP sem TLS; o site é https).
+- `fechaAs` e `abreEm` congelam se o caixa ficar desligado (o "aberto" continua certo).
+- A concorrência (dois pedidos ao mesmo tempo no limite) só foi argumentada: o PGlite tem uma conexão só.
+- Retirada com taxa maior que zero chega ao core, mas a nuvem e o caixa a recusam.
+- Os componentes de nome e escolhas do item não têm limite de tamanho no core (a nuvem limita).
+- O "Atualize o site" depois de uma atualização do programa ainda não aparece na tela: o dono precisa repetir o passo 4 sozinho (está no guia).
+
+Fica para depois:
+- Pix online, cartão no site e gateway.
+- Conta ou login do cliente, cupom de desconto e fidelidade.
+- Entregador com app, rastreio no mapa e escolha do entregador no pedido.
+- Domínio próprio (por exemplo `origemporcoes.com.br`), como passo opcional.
+- Distância pelas ruas, em vez de linha reta.
+- Horário separado para a loja online.
+- "Vistos, mas não comprados": continua com o vazio e o "em breve".
+- A prévia do link no WhatsApp com o logo (continua "em breve" nos Temas).
+- O resto do sync com o Supabase (estoque, comandas e clientes, migrações 0004–0008).
+
+Falta testar de verdade (nenhum roda em teste automático):
+- Um projeto Supabase real: colar a 0009, "Conferir", publicar, pedir e ver o pedido chegar no caixa.
+- O envio da pasta `site-loja-online` ao Cloudflare Pages e o endereço `*.pages.dev` funcionando.
+- Um pedido feito de um celular fora da loja, em entrega e em retirada, até "Entregue".
+- A via do entregador na impressora (58 e 80 mm).
+- Um teste de concorrência com duas conexões num Postgres de verdade (os limites por hora e a chave de idempotência).
+
+Antes de usar: colar o `supabase/migrations/0009_loja_online.sql` no SQL Editor do Supabase e clicar em Run (o botão "Copiar o SQL" do assistente "Conectar à nuvem" entrega o texto pronto).
