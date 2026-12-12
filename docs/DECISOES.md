@@ -814,3 +814,12 @@ Aceito como está (anotado nas revisões, não corrigido):
 Falta testar de verdade (nenhum roda em teste automático):
 - O catálogo no app instalado (quando houver instalador): `resources/catalogo` chega em `process.resourcesPath/catalogo` e a página lê catálogo e fotos.
 - Cadastrar um produto real pelo catálogo e bipar o código dele no PDV.
+
+## Código repetido no cadastro
+- O `salvarProduto` do processo principal recusa um produto cujo código de barras já é de outro produto ativo. Ele serve o cadastro manual, a edição, o por quilo, a fabricação, a combinação, o atacado e a importação.
+- Só confere quando o código mudou ou quando o produto volta a ficar ativo (produto novo conta como mudança). Código vazio ou nulo não é conferido. Assim, um repetido que veio da nuvem não trava a edição de outro campo.
+- É repetido: outro produto ativo com o mesmo código, ou o mesmo GTIN quando os dois são códigos de barras válidos (o de 12 e o de 13 dígitos). Também é repetido o código ligado em `codigos_insumo` a um insumo que está na ficha de outro produto ativo; o insumo da ficha do próprio produto não conta.
+- Código interno curto (como "101") só é comparado por igualdade exata: "101" e "0101" são códigos diferentes.
+- A mensagem é `Esse código já é de <nome do outro produto>` e nada é gravado. Na importação, cada repetido entra na lista de falhas com esse motivo.
+- A regra de "mesmo código" e de "dono do código" é uma só (`donoDoCodigo.ts`), usada também pelo cadastro pelo catálogo.
+- Fica fora: conferir o dígito verificador no cadastro manual, limpar os repetidos que já existem no banco e índice único no banco (a sincronização travaria com repetido vindo da nuvem). Produto inativo nunca conta como dono.

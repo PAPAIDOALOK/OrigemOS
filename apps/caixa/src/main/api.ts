@@ -40,6 +40,7 @@ import {
 } from './leitorCelular';
 import { arquivoDoLogo, historicoDeLogos, lerCupom, logoComoDataUrl, salvarCupom, salvarLogo } from './marca';
 import { cadastrarDoCatalogo as cadastrarNoBanco, codigosNaLoja, MSG_FOTO_NAO_COPIADA } from './cadastroDoCatalogo';
+import { donoDoCodigo, insumosDaFicha } from './donoDoCodigo';
 import { bytesDaFotoDoCatalogo, fotoDoCatalogo as fotoDoCatalogoEmDisco, lerCatalogo } from './catalogo';
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
@@ -292,6 +293,11 @@ export function criarApi(
       // para um repetido que veio da nuvem não travar salvar outro campo do produto
       if (p.ficha.porQuilo && p.ativo && !(antes?.ativo && igual(p.ficha.porQuilo.codigoBalanca, antes.ficha.porQuilo?.codigoBalanca))) {
         exigirCodigoBalancaLivre({ ...p, lojaId }, repo.listarProdutos(db, lojaId));
+      }
+      // código de barras repetido: confere só quando o código muda ou o produto volta a ficar ativo (um repetido da nuvem não trava outro campo)
+      if (p.codigo && p.ativo && !(antes?.ativo && antes.codigo === p.codigo)) {
+        const dono = donoDoCodigo(repo.listarProdutos(db, lojaId), listarCodigosEan(db, lojaId), p.codigo, p.id, insumosDaFicha(p));
+        if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
       }
       repo.salvarProduto(db, { ...p, lojaId });
     },

@@ -1,7 +1,9 @@
 // Cadastrar um produto do catálogo Origem: tudo numa transação só (insumo, produto, códigos de barras e entrada de estoque).
 // Qualquer erro desfaz tudo. A foto é copiada depois do commit, e falhar nela não desfaz o cadastro.
-import { ErroComando, eanValido, gtinNormal, mesmoGtin, type Contexto, type Insumo, type Produto } from '@origem/core';
+import { ErroComando, eanValido, gtinNormal, type Contexto, type Insumo, type Produto } from '@origem/core';
 import { acharCodigo, listarCodigosEan, registrarEntrada, repo, salvarCodigo, type SqlDriver } from '@origem/db';
+
+import { donoDoCodigo, insumosDaFicha, mesmoCodigo } from './donoDoCodigo';
 
 export const MSG_CODIGO_INVALIDO = 'Código de barras inválido (confira os números)';
 export const MSG_FOTO_NAO_COPIADA = 'Produto cadastrado, mas a foto não foi copiada';
@@ -14,19 +16,6 @@ export interface CadastroDoCatalogo {
   /** a entrada de estoque, quando o dono disse quanto pagou e quantos entraram */
   entrada: { embalagem: string | null; quantidade: number; custoTotalCentavos: number } | null;
 }
-
-/** Os insumos que a ficha do produto usa (fixos e opções dos grupos). */
-const insumosDaFicha = (p: Produto): string[] => [
-  ...p.ficha.fixos.map((c) => c.insumoId),
-  ...p.ficha.grupos.flatMap((g) => g.opcoes.flatMap((o) => o.componentes.map((c) => c.insumoId))),
-];
-
-/**
- * O código já gravado é o mesmo que o novo? Igual, ou o mesmo GTIN quando o gravado também é código de barras válido
- * (um código interno como "00" ou de 7 dígitos não pega um EAN-8 que começa com 0).
- */
-const mesmoCodigo = (gravado: string, novo: string): boolean =>
-  gravado === novo || (eanValido(gravado) && mesmoGtin(gravado, novo));
 
 /** Os códigos que a loja já tem: o de produto ATIVO e os de embalagem de um insumo usado na ficha de produto ATIVO. */
 export function codigosNaLoja(db: SqlDriver, lojaId: string, codigosEan: { codigo: string; insumoId: string | null }[]): string[] {
@@ -55,8 +44,7 @@ export function cadastrarDoCatalogo(db: SqlDriver, lojaId: string, c: CadastroDo
     for (const codigo of new Set([...(produto.codigo ? [produto.codigo] : []), ...ligados])) {
       if (!eanValido(codigo)) throw new ErroComando(MSG_CODIGO_INVALIDO);
       const insumosDoCodigo = daLoja.filter((x) => x.insumoId !== null && mesmoCodigo(x.codigo, codigo)).map((x) => x.insumoId as string);
-      const dono = produtos.find((p) => p.id !== produto.id && p.ativo
-        && ((p.codigo !== null && mesmoCodigo(p.codigo, codigo)) || insumosDaFicha(p).some((i) => insumosDoCodigo.includes(i))));
+      const dono = donoDoCodigo(produtos, daLoja, codigo, produto.id);
       if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
       const outroInsumo = insumosDoCodigo.find((i) => i !== insumo.id);
       if (outroInsumo !== undefined) {
