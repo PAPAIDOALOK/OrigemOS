@@ -1,5 +1,28 @@
 # Novidades
 
+## 0.3 — dezembro de 2026
+
+2738 testes em 184 arquivos (antes: 2609).
+
+### Do catálogo Origem
+- **Página "Do catálogo Origem"** (Estoque › Cadastrar), como a do 360giro:
+  - busca por nome, marca ou código de barras;
+  - setores e categorias com contagem, na ordem de bar (cervejas primeiro);
+  - cartões com foto, "PACOTE DE N" e "Já na loja".
+- **Janela do produto**: Unidade e Pacote de N com os códigos, marca, volume, teor alcoólico e setor. **Cadastrar na loja** abre o cadastro já preenchido: você informa o preço de venda, quanto pagou e quantos entraram.
+- **1.060 produtos**:
+  - 233 lidos dos prints, com o código conferido pelo dígito verificador;
+  - 827 do Open Food Facts, só com código brasileiro e nome bom;
+  - 995 fotos embutidas (17 MB). Nenhuma foto do 360giro.
+- **Cadastro seguro**:
+  - tudo numa só gravação;
+  - código com dígito errado é recusado;
+  - código que já é de outro produto também é recusado ("Esse código já é de …").
+- **Créditos**: Open Food Facts (dados sob ODbL, imagens sob CC BY-SA), em `docs/ATRIBUICOES.md`.
+
+### Caixa
+- Código UPC-A de 12 dígitos e a mesma forma com 13 dígitos são reconhecidos como o mesmo produto, só quando os dois são códigos de barras válidos.
+
 ## 0.2 — dezembro de 2026
 
 2609 testes em 179 arquivos (antes: 1841).

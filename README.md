@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=ffffff" alt="TypeScript">
   <img src="https://img.shields.io/badge/pnpm-F69220?style=flat-square&logo=pnpm&logoColor=ffffff" alt="pnpm">
   <img src="https://img.shields.io/badge/Vitest-15c213?style=flat-square&logo=vitest&logoColor=ffffff" alt="Vitest">
-  <img src="https://img.shields.io/badge/testes-2609-2ea44f?style=flat-square" alt="2609 testes">
+  <img src="https://img.shields.io/badge/testes-2738-2ea44f?style=flat-square" alt="2738 testes">
 </p>
 
 ---
@@ -35,6 +35,17 @@ separa o que é regra de negócio do que é interface, então o mesmo núcleo se
 montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ---
+
+## Novidades da versão 0.3 (dezembro de 2026)
+
+- **Do catálogo Origem**:
+  - 1.060 produtos prontos para cadastrar (cervejas, refrigerantes, energéticos, águas, sucos, cigarros, chocolates, biscoitos e salgadinhos), 995 deles com foto, funcionando sem internet;
+  - você toca no produto e só diz quanto pagou, por quanto vende e quantos entraram;
+  - o código de barras é conferido e nunca toma o lugar do código de outro produto;
+  - fotos e dados do [Open Food Facts](https://openfoodfacts.org).
+- **Caixa**: a leitura de códigos UPC-A de 12 dígitos agora reconhece o mesmo produto cadastrado com 13 dígitos (Monster, Red Bull).
+
+Detalhes em [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Novidades da versão 0.2 (dezembro de 2026)
 
@@ -85,6 +96,16 @@ Tudo o que entrou desde a versão anterior no GitHub, que tinha 1841 testes. Ago
   </tr>
   <tr>
     <td align="center" width="50%">
+      <img src="docs/telas/catalogo-pagina.png" alt="Do catálogo Origem"><br>
+      <sub><b>Do catálogo Origem</b> — produtos prontos com foto, por setor e categoria</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/telas/catalogo-janela.png" alt="Janela do produto do catálogo"><br>
+      <sub><b>Cadastrar na loja</b> — unidade ou pacote, com o código conferido</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="docs/telas/caixa-pdv.jpg" alt="PDV do caixa com carrinho e atalhos"><br>
       <sub><b>Caixa / PDV</b> — venda por código ou busca, carrinho, atalhos de teclado</sub>
     </td>
@@ -127,7 +148,7 @@ telas do sistema.
 | **Caixa / PDV** | Venda no balcão por código ou busca, atalhos de teclado (F1–F14), pedidos, orçamentos, consignado, mesas, devolução e modo tela cheia. |
 | **Comandas** | Comanda de mesa e balcão: abrir, lançar itens, fechar e dividir a conta. |
 | **Pedidos & Delivery** | Fila em lista ou colunas, leitor de status no celular e histórico por status. |
-| **Estoque** | Produtos, insumos, fabricação própria, balança, contagem, métricas, CMV e histórico de movimentação. |
+| **Estoque** | Produtos, insumos, fabricação própria, balança, contagem, métricas, CMV e histórico de movimentação, com o **Do catálogo Origem** (1.060 produtos com foto prontos para cadastrar). |
 | **Ficha técnica** | Receita por produto e baixa automática dos insumos a cada venda. |
 | **Promoções** | Combos, leve-e-pague, preço por quantidade (atacado) e campanhas. |
 | **Financeiro** | Lançamentos, a receber, a pagar, pagos e recorrentes, com entradas, saídas, custo (CMV) e lucro por período. |
@@ -207,7 +228,7 @@ apenas com a sincronização desligada.** Detalhes em
 ### Testes
 
 ```
-2609 testes em 179 arquivos  ·  vitest
+2738 testes em 184 arquivos  ·  vitest
 ```
 
 ---
@@ -221,6 +242,7 @@ apenas com a sincronização desligada.** Detalhes em
 | [`docs/plans/`](docs/plans) | Planos de implementação, mês a mês |
 | [`docs/guia-loja-online.md`](docs/guia-loja-online.md) | Passo a passo para pôr a loja online no ar |
 | [`CHANGELOG.md`](CHANGELOG.md) | Novidades de cada versão |
+| [`docs/ATRIBUICOES.md`](docs/ATRIBUICOES.md) | Créditos e licenças (Open Food Facts) |
 
 ---
 
