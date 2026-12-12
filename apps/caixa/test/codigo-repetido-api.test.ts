@@ -84,4 +84,32 @@ describe('salvarProduto: código repetido', () => {
     await api.salvarProduto(produto('d', ''));
     expect((await api.listarProdutos()).length).toBe(4);
   });
+  it('trocar o código de um produto ativo para o de outro é recusado', async () => {
+    await api.salvarProduto(produto('a', OUTRO));
+    await api.salvarProduto(produto('b', '202'));
+    await expect(api.salvarProduto(produto('b', OUTRO))).rejects.toThrow('Esse código já é de a');
+    expect((await api.buscarProduto('b'))?.codigo).toBe('202');
+  });
+  it('12 e 13 dígitos do mesmo GTIN ligados a um insumo de outro produto são recusados', async () => {
+    repo.salvarInsumo(db, insumo('i1'));
+    ligar(db, UPC12, 'i1');
+    await api.salvarProduto(comInsumo('dono', null, 'i1'));
+    await expect(api.salvarProduto(produto('intruso', EAN13))).rejects.toThrow('Esse código já é de dono');
+  });
+  it('insumo usado só na ficha de produto inativo não bloqueia', async () => {
+    repo.salvarInsumo(db, insumo('i1'));
+    ligar(db, OUTRO, 'i1');
+    repo.salvarProduto(db, { ...comInsumo('velho', null, 'i1'), ativo: false });
+    await api.salvarProduto(produto('novo', OUTRO));
+    expect((await api.buscarProduto('novo'))?.codigo).toBe(OUTRO);
+  });
+  it('espaços nas pontas são cortados: " 101" é o "101"; em branco vira sem código', async () => {
+    await api.salvarProduto(produto('a', '101'));
+    await expect(api.salvarProduto(produto('b', ' 101 '))).rejects.toThrow('Esse código já é de a');
+    await api.salvarProduto(produto('c', ' 303 '));
+    expect((await api.buscarProduto('c'))?.codigo).toBe('303');
+    await api.salvarProduto(produto('d', '   '));
+    await api.salvarProduto(produto('e', '   '));
+    expect((await api.buscarProduto('d'))?.codigo).toBeNull();
+  });
 });

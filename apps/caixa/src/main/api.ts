@@ -295,11 +295,13 @@ export function criarApi(
         exigirCodigoBalancaLivre({ ...p, lojaId }, repo.listarProdutos(db, lojaId));
       }
       // código de barras repetido: confere só quando o código muda ou o produto volta a ficar ativo (um repetido da nuvem não trava outro campo)
-      if (p.codigo && p.ativo && !(antes?.ativo && antes.codigo === p.codigo)) {
-        const dono = donoDoCodigo(repo.listarProdutos(db, lojaId), listarCodigosEan(db, lojaId), p.codigo, p.id, insumosDaFicha(p));
+      // o código sem espaços nas pontas; em branco vale como sem código
+      const codigo = p.codigo?.trim() || null;
+      if (codigo && p.ativo && !(antes?.ativo && antes.codigo === codigo)) {
+        const dono = donoDoCodigo(repo.listarProdutos(db, lojaId), listarCodigosEan(db, lojaId), codigo, p.id, insumosDaFicha(p));
         if (dono) throw new ErroComando(`Esse código já é de ${dono.nome}`);
       }
-      repo.salvarProduto(db, { ...p, lojaId });
+      repo.salvarProduto(db, { ...p, codigo, lojaId });
     },
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
     async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
