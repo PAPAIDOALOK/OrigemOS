@@ -151,12 +151,12 @@ export type Evento = {
    * Minha loja (eventos da loja, comandaId e sessaoId null; vale a última definição). `parcial`: só os campos que mudaram,
    * juntados com os anteriores na leitura (`configMinhaLoja`). `gerenteId`: o gerente que liberou, quando o campo pede.
    */
+  | { tipo: 'minha_loja_configurada'; configId: string; gerenteId: string | null; parcial: ParcialMinhaLoja }
   /**
    * A primeira vez que o caixa com licença abriu (evento da loja, só acrescentado): começa o prazo de ativação. Fica no
    * banco além do `licenca.json`, e vale a mais antiga das duas: apagar ou mexer no arquivo não dá prazo novo.
    */
   | { tipo: 'licenca_primeira_vez'; em: string }
-  | { tipo: 'minha_loja_configurada'; configId: string; gerenteId: string | null; parcial: ParcialMinhaLoja }
   /** O tema da loja (evento da loja; vale o último, campo a campo): a paleta, o modo, os logos e a tela de entrada. `gerenteId`: quem liberou o Salvar. */
   | { tipo: 'tema_configurado'; configId: string; gerenteId: string; parcial: ParcialTema }
   /** os QRs das mesas: um token (16 bytes, base64url) por mesa; o último evento que cita a mesa vale; `trocar` = foi "Trocar os QRs" */

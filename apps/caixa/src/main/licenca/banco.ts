@@ -1,8 +1,8 @@
 // A cópia da `primeiraVez` no origem.db: um evento da loja (`licenca_primeira_vez`), só acrescentado. Apagar o
 // `licenca.json` ou mexer na data dele não dá prazo de ativação novo, porque vale a mais antiga das duas.
 import { randomUUID } from 'node:crypto';
-import { montarEvento, type Autor } from '@origem/core';
-import { gravarEventos, type SqlDriver } from '@origem/db';
+import { montarEvento, type Autor, type Evento } from '@origem/core';
+import { gravarPrimeiraVezDaLicenca, type SqlDriver } from '@origem/db';
 
 /** Quem grava o evento: o próprio caixa, sem pessoa. */
 const SISTEMA = 'sistema';
@@ -26,7 +26,8 @@ export function primeiraVezNoBanco(db: SqlDriver, lojaId: string, aparelho: stri
         pessoa: { id: SISTEMA, lojaId, nome: 'Origem', gerente: false, ativo: true, atualizadoEm: em }, gerente: null, origem: 'caixa', aparelho,
       };
       const ctx = { lojaId, aparelho, agora: new Date().toISOString(), novoId: () => randomUUID() };
-      gravarEventos(db, [montarEvento(ctx, autor, null, null, { tipo: 'licenca_primeira_vez', em })]);
+      // sem marcar o banco como em uso: a restauração da nuvem de uma reinstalação ainda precisa rodar
+      gravarPrimeiraVezDaLicenca(db, montarEvento(ctx, autor, null, null, { tipo: 'licenca_primeira_vez', em }) as Extract<Evento, { tipo: 'licenca_primeira_vez' }>);
     },
   };
 }

@@ -18,9 +18,11 @@ type LinhaDeEvento = Parameters<typeof paraEvento>[0];
 
 // ---------------------------------------------------------------- período
 
-/** O instante do primeiro evento da loja (o mais antigo), ou null sem eventos. */
+/** O instante do primeiro evento da loja (o mais antigo), ou null sem eventos. A `primeiraVez` da licença não conta. */
 export function primeiroEventoDaLoja(db: SqlDriver, lojaId: string): string | null {
-  return db.get<{ em: string | null }>('SELECT MIN(criado_em) AS em FROM eventos WHERE loja_id = ?', [lojaId])?.em ?? null;
+  return db.get<{ em: string | null }>(
+    "SELECT MIN(criado_em) AS em FROM eventos WHERE loja_id = ? AND tipo <> 'licenca_primeira_vez'", [lojaId],
+  )?.em ?? null;
 }
 
 /** O período escolhido em instantes, pelos dias da loja (Máximo desde o primeiro evento). */

@@ -15,7 +15,8 @@ import {
 } from '../src/main/licenca';
 import { primeiraVezNoBanco } from '../src/main/licenca/banco';
 import type { Cripto } from '../src/main/nuvem/credenciais';
-import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
+import { driverNodeSqlite, migrar, primeiroEventoDaLoja, repo, type SqlDriver } from '@origem/db';
+import { restaurarMovimentos, type Remoto } from '@origem/sync';
 
 const DIA = 86_400_000;
 const AGORA = '2026-12-15T15:00:00.000Z';
@@ -343,6 +344,19 @@ describe('adulteração do arquivo (rodada 1)', () => {
     // reabrir não grava de novo
     iniciar();
     expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'licenca_primeira_vez'")!.n).toBe(1);
+  });
+
+  it('o evento da primeiraVez não tira a reinstalação da restauração nem muda o início dos relatórios', async () => {
+    iniciar();
+    expect(primeiraVezNoBanco(db, 'origem', 'x').ler()).toBe(AGORA);
+    expect(repo.bancoVazio(db)).toBe(true);
+    expect(primeiroEventoDaLoja(db, 'origem')).toBeNull();
+    const vazio = async () => [];
+    const remoto = {
+      enviarMovimentos: vazio, enviarCadastros: vazio, buscarMovimentos: vazio, enviarEventos: vazio, baixarEventos: vazio,
+      buscarCadastrosDesde: async (cursor: string) => ({ insumos: [], produtos: [], regrasLeveN: [], configsLoja: [], clientes: [], fornecedores: [], codigosInsumo: [], cursor }),
+    } as unknown as Remoto;
+    expect(await restaurarMovimentos(db, remoto, 'origem')).toMatchObject({ pulou: false });
   });
 
   it('apagar o licenca.json e reabrir não dá prazo novo: o arquivo volta com a data do banco', () => {

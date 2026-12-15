@@ -232,11 +232,12 @@ export const repo = {
 
   /**
    * Banco de reinstalação, que pode ser restaurado da nuvem: sem movimentos, sem eventos e nunca marcado como
-   * restaurado/em uso. Um cardápio sem ficha técnica gera só eventos, então movimentos sozinhos não bastam.
+   * restaurado/em uso. Um cardápio sem ficha técnica gera só eventos, então movimentos sozinhos não bastam. A
+   * `primeiraVez` da licença não conta: ela é gravada ao abrir o caixa, antes da restauração.
    */
   bancoVazio(db: SqlDriver): boolean {
     if (repo.temMovimentos(db)) return false;
-    if (db.get('SELECT 1 AS x FROM eventos LIMIT 1') !== undefined) return false;
+    if (db.get("SELECT 1 AS x FROM eventos WHERE tipo <> 'licenca_primeira_vez' LIMIT 1") !== undefined) return false;
     return db.get<{ valor: string | null }>('SELECT valor FROM sync_estado WHERE chave = ?', [CHAVE_RESTAURADO])?.valor !== 'sim';
   },
 

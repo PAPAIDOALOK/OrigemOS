@@ -23,14 +23,24 @@ export const paraEvento = (r: LinhaEvento): Evento => ({
 
 export function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
   if (eventos.length > 0) repo.marcarBancoEmUso(db);
-  for (const e of eventos) {
-    const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
-    db.run(
-      `INSERT INTO eventos (id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em)
-       VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM eventos), ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, lojaId, comandaId, sessaoId, tipo, JSON.stringify(dados), pessoaId, aparelho, criadoEm],
-    );
-  }
+  for (const e of eventos) inserirEvento(db, e);
+}
+
+/**
+ * Grava a `primeiraVez` da licença sem marcar o banco como em uso: ela é gravada ao abrir o caixa, antes da restauração
+ * da nuvem, e não pode fazer uma reinstalação pular a restauração (`repo.bancoVazio` também a ignora).
+ */
+export function gravarPrimeiraVezDaLicenca(db: SqlDriver, e: Extract<Evento, { tipo: 'licenca_primeira_vez' }>): void {
+  inserirEvento(db, e);
+}
+
+function inserirEvento(db: SqlDriver, e: Evento): void {
+  const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
+  db.run(
+    `INSERT INTO eventos (id, seq, loja_id, comanda_id, sessao_id, tipo, dados, pessoa_id, aparelho, criado_em)
+     VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM eventos), ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, lojaId, comandaId, sessaoId, tipo, JSON.stringify(dados), pessoaId, aparelho, criadoEm],
+  );
 }
 
 /** Só os eventos gravados com comanda_id = esta comanda (cada cópia de uma transferência é lida uma vez só). */
@@ -182,16 +192,16 @@ export function executarComandoCaixa(
  * Idempotência: true se a chave já foi executada nesta loja; senão a registra (na transação do comando,
  * então some junto se o comando falhar). Sem chave, nunca é repetido.
  */
-/** Só a leitura: a chave de idempotência já foi executada nesta loja (nada é registrado). */
-export function comandoJaExecutado(db: SqlDriver, lojaId: string, chave: string): boolean {
-  return db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [lojaId, chave]) !== undefined;
-}
-
 export function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string | null): boolean {
   if (chave === null) return false;
   if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [ctx.lojaId, chave])) return true;
   db.run('INSERT INTO comandos_executados (loja_id, id, criado_em) VALUES (?, ?, ?)', [ctx.lojaId, chave, ctx.agora]);
   return false;
+}
+
+/** Só a leitura: a chave de idempotência já foi executada nesta loja (nada é registrado). */
+export function comandoJaExecutado(db: SqlDriver, lojaId: string, chave: string): boolean {
+  return db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [lojaId, chave]) !== undefined;
 }
 
 /** Chave de idempotência: o id que o próprio comando traz, ou o `comandoId` que o chamador mandar. */
