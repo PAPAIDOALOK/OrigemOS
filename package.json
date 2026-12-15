@@ -9,7 +9,8 @@
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
     "catalogo:montar": "tsx scripts/catalogo/montar.ts",
-    "central:chaves": "tsx scripts/central/chaves.ts"
+    "central:chaves": "tsx scripts/central/chaves.ts",
+    "central:funcoes": "tsx scripts/central/copiar-funcoes.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

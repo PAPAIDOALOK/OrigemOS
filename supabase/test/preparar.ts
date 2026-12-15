@@ -8,7 +8,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
  * BYPASSRLS), os privilégios padrão que o Supabase dá a eles em tudo o que nasce no schema public, o schema
  * `extensions` e um `storage` mínimo (buckets e objects com RLS ligado).
  */
-const SUPABASE = `
+export const SQL_SUPABASE = `
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;
 create role service_role nologin noinherit bypassrls;
@@ -39,7 +39,7 @@ export const SQL_0009 = readFileSync(fileURLToPath(new URL('../migrations/0009_l
 /** Um Postgres em memória com o que o Supabase tem e a 0009 aplicada. */
 export async function prepararBanco(): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pgcrypto } });
-  await db.exec(SUPABASE);
+  await db.exec(SQL_SUPABASE);
   await db.exec(SQL_0009);
   return db;
 }
