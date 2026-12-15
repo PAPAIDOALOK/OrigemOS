@@ -32,3 +32,7 @@ export * from './minhaLoja/desempenho';
 export * from './tema';
 export { juntarParcial, type Parcial } from './juntar';
 export * from './catalogo';
+// `Situacao` da licença colide com a da comanda: sai como `SituacaoDaLicenca`.
+export * from './licenca/estado';
+export { assinar, canonico, situacaoDaLoja, verificar } from './licenca/licenca';
+export type { Licenca, LicencaAssinada, PeriodoDePagamento, PlanoPublico, Situacao as SituacaoDaLicenca } from './licenca/licenca';
