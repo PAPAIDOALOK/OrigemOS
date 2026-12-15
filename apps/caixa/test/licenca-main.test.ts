@@ -13,7 +13,9 @@ import {
   iniciarLicenca, MSG_CODIGO_INVALIDO, MSG_LICENCA_NAO_CONFERE, MSG_SEM_INTERNET_LICENCA, semLicencaPermitido,
   type ControleLicenca, type OpcoesLicenca,
 } from '../src/main/licenca';
+import { primeiraVezNoBanco } from '../src/main/licenca/banco';
 import type { Cripto } from '../src/main/nuvem/credenciais';
+import { driverNodeSqlite, migrar, type SqlDriver } from '@origem/db';
 
 const DIA = 86_400_000;
 const AGORA = '2026-12-15T15:00:00.000Z';
@@ -42,12 +44,18 @@ let respostas: { ativar: Resposta; conferir: Resposta };
 let buscar: ReturnType<typeof vi.fn>;
 let pasta: string;
 let controle: ControleLicenca | null;
+let db: SqlDriver;
 
-const iniciar = (extra: Partial<OpcoesLicenca> = {}): ControleLicenca => {
+/** fecha o caixa (grava o ultimoVisto) antes de mexer no arquivo à mão */
+const pararCaixa = (): void => {
   controle?.parar();
+  controle = null;
+};
+const iniciar = (extra: Partial<OpcoesLicenca> = {}): ControleLicenca => {
+  pararCaixa();
   controle = iniciarLicenca({
     pasta, cripto, buscar: buscar as unknown as typeof fetch, chavePublica, urlCentral: URL, anon: 'anon-123', versao: '1.2.3',
-    aparelho: 'PC do bar', ...extra,
+    aparelho: 'PC do bar', banco: primeiraVezNoBanco(db, 'origem', 'caixa-1'), ...extra,
   });
   return controle;
 };
@@ -64,6 +72,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(AGORA));
   pasta = mkdtempSync(join(tmpdir(), 'origem-licenca-'));
+  db = driverNodeSqlite(':memory:');
+  migrar(db);
   controle = null;
   respostas = {
     ativar: { status: 200, corpo: { token: TOKEN, licencaAssinada: assinada() } },
@@ -76,7 +86,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  controle?.parar();
+  pararCaixa();
   vi.useRealTimers();
   rmSync(pasta, { recursive: true, force: true });
 });
@@ -252,7 +262,8 @@ describe('conferência', () => {
     respostas.ativar = { status: 200, corpo: { token: TOKEN, licencaAssinada: assinada({ emitidaEm: adiante }) } };
     const l = iniciar();
     await l.ativar('ORIG-7K3M-9QXA');
-    expect(l.resumo()).toMatchObject({ relogioAtrasado: true, conferidaEm: adiante });
+    // guardada, mas com o relógio mais de 5 min antes do emitidaEm o caixa fica sem conferência até acertar o relógio
+    expect(l.resumo()).toMatchObject({ relogioAtrasado: true, conferidaEm: adiante, tipo: 'bloqueado', motivo: 'sem-conferencia' });
     expect((arquivo()['licencaAssinada'] as LicencaAssinada).licenca.emitidaEm).toBe(adiante);
     vi.setSystemTime(new Date(Date.parse(adiante)));
     expect(l.resumo()).toMatchObject({ relogioAtrasado: false, tipo: 'liberado' });
@@ -262,21 +273,26 @@ describe('conferência', () => {
 describe('disco e relógio', () => {
   it('validaAte adulterado no licenca.json vale como sem licença: prazo de ativação ou sem-ativacao', async () => {
     await iniciar().ativar('ORIG-7K3M-9QXA');
-    controle?.parar();
+    pararCaixa();
     respostas.conferir = 'sem-rede';
     mexerNoArquivo((a) => { (a['licencaAssinada'] as { licenca: Licenca }).licenca.validaAte = '2099-12-31'; });
     expect(iniciar().estado()).toEqual({ tipo: 'prazo-ativacao', ate: '2026-12-22' });
-    mexerNoArquivo((a) => { a['primeiraVez'] = new Date(Date.parse(AGORA) - 10 * DIA).toISOString(); });
+    pararCaixa();
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 8 * DIA));
     const l = iniciar();
     expect(l.estado()).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
     expect(l.podeVender()).toBe(false);
   });
 
-  it('licenca.json estragado não dá prazo novo', () => {
+  it('licenca.json estragado não dá prazo novo: vale a data do banco, e sem ela bloqueia', () => {
     iniciar();
-    controle?.parar();
+    pararCaixa();
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 2 * DIA));
     writeFileSync(join(pasta, ARQUIVO_LICENCA), '{ não é json');
-    expect(iniciar().estado()).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-ativacao' });
+    expect(iniciar().estado()).toEqual({ tipo: 'prazo-ativacao', ate: '2026-12-22' });
+    pararCaixa();
+    writeFileSync(join(pasta, ARQUIVO_LICENCA), '{ não é json');
+    expect(iniciar({ banco: undefined }).estado()).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-ativacao' });
   });
 
   it('ultimoVisto sobe e é gravado no máximo uma vez por minuto; relógio voltado depois de reiniciar bloqueia', async () => {
@@ -308,6 +324,88 @@ describe('disco e relógio', () => {
   });
 });
 
+describe('adulteração do arquivo (rodada 1)', () => {
+  it('conferidaEm adiantado no arquivo não estica a tolerância: vale o emitidaEm assinado', async () => {
+    await iniciar().ativar('ORIG-7K3M-9QXA');
+    pararCaixa();
+    respostas.conferir = 'sem-rede';
+    mexerNoArquivo((a) => { a['conferidaEm'] = new Date(Date.parse(AGORA) + 30 * DIA).toISOString(); });
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 7 * DIA + 3600_000));
+    const l = iniciar();
+    expect(l.estado()).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+    expect(l.resumo().conferidaEm).toBe(AGORA);
+  });
+
+  it('a primeiraVez vai também para o banco, como evento da loja', () => {
+    iniciar();
+    expect(primeiraVezNoBanco(db, 'origem', 'x').ler()).toBe(AGORA);
+    expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'licenca_primeira_vez' AND comanda_id IS NULL")!.n).toBe(1);
+    // reabrir não grava de novo
+    iniciar();
+    expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'licenca_primeira_vez'")!.n).toBe(1);
+  });
+
+  it('apagar o licenca.json e reabrir não dá prazo novo: o arquivo volta com a data do banco', () => {
+    iniciar();
+    pararCaixa();
+    rmSync(join(pasta, ARQUIVO_LICENCA));
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 8 * DIA));
+    const l = iniciar();
+    expect(l.estado()).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+    expect(arquivo()['primeiraVez']).toBe(AGORA);
+  });
+
+  it('primeiraVez adiantada no arquivo: vale a do banco (a mais antiga)', () => {
+    iniciar();
+    pararCaixa();
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 8 * DIA));
+    mexerNoArquivo((a) => { a['primeiraVez'] = new Date(Date.parse(AGORA) + 8 * DIA).toISOString(); a['ultimoVisto'] = a['primeiraVez']; });
+    const l = iniciar();
+    expect(l.estado()).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+    expect(arquivo()['primeiraVez']).toBe(AGORA);
+  });
+
+  it('loja antiga (arquivo sem evento no banco): a data do arquivo vai para o banco', () => {
+    const antes = new Date(Date.parse(AGORA) - 2 * DIA).toISOString();
+    writeFileSync(join(pasta, ARQUIVO_LICENCA), JSON.stringify({ tokenCifrado: null, licencaAssinada: null, conferidaEm: null, ultimoVisto: AGORA, primeiraVez: antes }));
+    iniciar();
+    expect(primeiraVezNoBanco(db, 'origem', 'x').ler()).toBe(antes);
+  });
+
+  it('token que o safeStorage não lê aparece como tokenIlegivel', async () => {
+    await iniciar().ativar('ORIG-7K3M-9QXA');
+    const l = iniciar({ cripto: { ...cripto, decifrar: () => { throw new Error('outro usuário'); } } });
+    expect(l.resumo().tokenIlegivel).toBe(true);
+    expect(iniciar().resumo().tokenIlegivel).toBe(false);
+  });
+
+  it('parar grava o ultimoVisto da memória', () => {
+    const l = iniciar();
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 30_000));
+    l.estado();
+    expect(arquivo()['ultimoVisto']).toBe(AGORA);
+    pararCaixa();
+    expect(arquivo()['ultimoVisto']).toBe(new Date(Date.parse(AGORA) + 30_000).toISOString());
+  });
+
+  it('gravação que falha não é tentada de novo a cada chamada', () => {
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const l = iniciar();
+    rmSync(pasta, { recursive: true, force: true });
+    writeFileSync(pasta, 'agora a pasta é um arquivo');
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 2 * 60_000));
+    l.estado();
+    l.estado();
+    vi.setSystemTime(new Date(Date.parse(AGORA) + 2 * 60_000 + 1000));
+    l.estado();
+    expect(erro).toHaveBeenCalledTimes(1);
+    l.parar = () => {};
+    controle = null;
+    rmSync(pasta, { force: true });
+    erro.mockRestore();
+  });
+});
+
 describe('ORIGEM_SEM_LICENCA', () => {
   it('vale só fora do programa instalado', () => {
     expect(semLicencaPermitido({ ORIGEM_SEM_LICENCA: '1' }, false)).toBe(true);
@@ -318,7 +416,7 @@ describe('ORIGEM_SEM_LICENCA', () => {
 
   it('com semLicenca libera vender mesmo bloqueado e não confere nada', async () => {
     iniciar();
-    controle?.parar();
+    pararCaixa();
     mexerNoArquivo((a) => { a['primeiraVez'] = new Date(Date.parse(AGORA) - 10 * DIA).toISOString(); a['tokenCifrado'] = cripto.cifrar(TOKEN).toString('base64'); });
     const l = iniciar({ semLicenca: true });
     await andar(6 * 3600_000);
@@ -331,7 +429,7 @@ describe('ORIGEM_SEM_LICENCA', () => {
 
 describe('central.ts', () => {
   it('sem central.json usa os valores de fábrica (não configurada, chave de teste)', () => {
-    expect(lerConfigCentral(pasta)).toEqual(CENTRAL_PADRAO);
+    expect(lerConfigCentral(pasta, { aceitarChavePublica: true })).toEqual(CENTRAL_PADRAO);
     expect(centralConfigurada(CENTRAL_PADRAO)).toBe(false);
     expect(Buffer.from(CHAVE_PUBLICA_PADRAO, 'base64')).toHaveLength(32);
   });
@@ -339,13 +437,15 @@ describe('central.ts', () => {
   it('o central.json troca url, anon e chave pública; campo torto fica com o de fábrica', () => {
     mkdirSync(pasta, { recursive: true });
     writeFileSync(join(pasta, 'central.json'), JSON.stringify({ url: 'https://abc.supabase.co/', anon: 'a1', chavePublica: chavePublica }));
-    const c = lerConfigCentral(pasta);
+    const c = lerConfigCentral(pasta, { aceitarChavePublica: true });
     expect(c).toEqual({ url: 'https://abc.supabase.co', anon: 'a1', chavePublica });
     expect(centralConfigurada(c)).toBe(true);
+    // no programa instalado a chave pública do arquivo não vale (url e anon, sim)
+    expect(lerConfigCentral(pasta, { aceitarChavePublica: false })).toEqual({ url: 'https://abc.supabase.co', anon: 'a1', chavePublica: CHAVE_PUBLICA_PADRAO });
     writeFileSync(join(pasta, 'central.json'), JSON.stringify({ url: 'http://abc.supabase.co', anon: 5 }));
-    expect(lerConfigCentral(pasta)).toEqual(CENTRAL_PADRAO);
+    expect(lerConfigCentral(pasta, { aceitarChavePublica: true })).toEqual(CENTRAL_PADRAO);
     writeFileSync(join(pasta, 'central.json'), 'lixo');
-    expect(lerConfigCentral(pasta)).toEqual(CENTRAL_PADRAO);
+    expect(lerConfigCentral(pasta, { aceitarChavePublica: true })).toEqual(CENTRAL_PADRAO);
     expect(existsSync(join(pasta, 'central.json'))).toBe(true);
   });
 

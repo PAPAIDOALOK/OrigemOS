@@ -29,7 +29,7 @@ const ctx = () => ({ lojaId: 'origem', aparelho: 'caixa-1', agora: AGORA, novoId
 
 let db: SqlDriver;
 let bloqueado: boolean;
-const resumo: EstadoDaLicenca = { tipo: 'prazo-ativacao', ate: '2026-12-16', conferidaEm: null, relogioAtrasado: false, semLicenca: false };
+const resumo: EstadoDaLicenca = { tipo: 'prazo-ativacao', ate: '2026-12-16', conferidaEm: null, relogioAtrasado: false, semLicenca: false, tokenIlegivel: false };
 const licenca = {
   podeVender: () => !bloqueado,
   resumo: () => resumo,
@@ -58,6 +58,8 @@ describe('api do caixa', () => {
     bloqueado = true;
     await expect(api.executarComando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l2', itens: [item('i2')] })).rejects.toThrow(MSG_BLOQUEADO);
     await expect(api.executarComando({ tipo: 'abrir', comandaId: 'c2', mesaId: null, cartao: 12 })).rejects.toThrow(MSG_BLOQUEADO);
+    // repetir o lançamento que já entrou passa sem lançar de novo
+    expect((await api.executarComando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1')] })).jaExecutado).toBe(true);
     await expect(api.registrarVenda({ id: 'v1', produtoId: 'lata', quantidade: 1, escolhas: {} })).rejects.toThrow(MSG_BLOQUEADO);
     expect((await api.contaDe('c1')).totalCentavos).toBe(800);
 
@@ -121,6 +123,11 @@ describe('servidor da loja (garçom e QR)', () => {
     bloqueado = true;
     expect(await comando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l2', itens: [item('i2')] })).toEqual({ status: 422, json: { erro: MSG_BLOQUEADO } });
     expect(await comando({ tipo: 'abrir', comandaId: 'c2', mesaId: null, cartao: 3 })).toEqual({ status: 422, json: { erro: MSG_BLOQUEADO } });
+    // a repetição de um comando que já entrou antes do bloqueio (a resposta se perdeu no Wi-Fi) passa sem lançar de novo
+    const repetido = await comando({ tipo: 'lancar', comandaId: 'c1', loteId: 'l1', itens: [item('i1')] });
+    expect(repetido.status).toBe(200);
+    expect(repetido.json.jaExecutado).toBe(true);
+    expect((await comando({ tipo: 'abrir', comandaId: 'c1', mesaId: 'm1', cartao: null })).status).toBe(200);
     expect((await chamar('POST', '/api/conferencia/c1', {}, cel)).status).toBe(200);
     expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'itens_lancados'")!.n).toBe(1);
   });
@@ -132,6 +139,10 @@ describe('servidor da loja (garçom e QR)', () => {
     expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'itens_lancados'")!.n).toBe(0);
     bloqueado = false;
     expect((await chamar('POST', '/api/cliente/pedido', pedido)).status).toBe(200);
+    // o mesmo pedido de novo, já com o bloqueio: passa (já tinha entrado) e não lança outra vez
+    bloqueado = true;
+    expect((await chamar('POST', '/api/cliente/pedido', pedido)).status).toBe(200);
+    expect(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM eventos WHERE tipo = 'itens_lancados'")!.n).toBe(1);
   });
 });
 

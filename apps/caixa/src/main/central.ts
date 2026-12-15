@@ -1,6 +1,7 @@
 // A central do dono do Origem (o Supabase dele): o endereço, a chave anon e a chave pública que confere as licenças.
-// Os valores de fábrica ficam aqui; o `central.json` da pasta de dados do caixa troca qualquer um deles (útil para testar
-// e para a primeira instalação, antes de uma versão nova do programa trazer os valores certos).
+// Os valores de fábrica ficam aqui; o `central.json` da pasta de dados do caixa troca o endereço e a anon (útil para a
+// primeira instalação, antes de uma versão nova do programa trazer os valores certos). A chave pública só é trocada fora
+// do programa instalado: no instalado, quem a trocasse poderia assinar a própria licença.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,8 +26,13 @@ export const CENTRAL_PADRAO: ConfigCentral = { url: URL_CENTRAL_PADRAO, anon: AN
 
 const textoCheio = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
-/** Os valores de fábrica com o que o `central.json` trouxer (campo ausente, vazio ou torto fica com o de fábrica). */
-export function lerConfigCentral(pasta: string, padrao: ConfigCentral = CENTRAL_PADRAO): ConfigCentral {
+/**
+ * Os valores de fábrica com o que o `central.json` trouxer (campo ausente, vazio ou torto fica com o de fábrica). A
+ * `chavePublica` do arquivo só vale com `aceitarChavePublica` (o main passa `!app.isPackaged`).
+ */
+export function lerConfigCentral(
+  pasta: string, o: { aceitarChavePublica: boolean }, padrao: ConfigCentral = CENTRAL_PADRAO,
+): ConfigCentral {
   const caminho = join(pasta, ARQUIVO_CENTRAL);
   if (!existsSync(caminho)) return { ...padrao };
   let a: unknown;
@@ -40,7 +46,7 @@ export function lerConfigCentral(pasta: string, padrao: ConfigCentral = CENTRAL_
   return {
     url: textoCheio(url) && /^https:\/\/[^\s/]+$/i.test(url.trim().replace(/\/+$/, '')) ? url.trim().replace(/\/+$/, '') : padrao.url,
     anon: textoCheio(anon) ? anon.trim() : padrao.anon,
-    chavePublica: textoCheio(chavePublica) ? chavePublica.trim() : padrao.chavePublica,
+    chavePublica: o.aceitarChavePublica && textoCheio(chavePublica) ? chavePublica.trim() : padrao.chavePublica,
   };
 }
 

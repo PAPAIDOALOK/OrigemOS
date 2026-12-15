@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { balcaoAberto, FUSO_DA_LOJA, type Contexto } from '@origem/core';
 import {
-  cardapioPublico, listarMesas, mesaDoToken, minhaLojaDaLoja, MSG_BALCAO_FECHADO, MSG_CAIXA_FECHADO, receberPedidoCliente,
+  cardapioPublico, comandoJaExecutado, listarMesas, mesaDoToken, minhaLojaDaLoja, MSG_BALCAO_FECHADO, MSG_CAIXA_FECHADO, receberPedidoCliente,
   sessaoAberta, statusPedidoCliente, type AlvoPedidoCliente, type ItemPedidoCliente, type PedidoCliente, type SqlDriver,
 } from '@origem/db';
 import { MSG_BLOQUEADO, MSG_RESTAURANDO } from '../shared/api';
@@ -142,8 +142,11 @@ export function criarRotasCliente(o: OpcoesCliente): (req: IncomingMessage, meto
       const { alvo, numero } = alvoDoQr(req, ip);
       const cfg = minhaLojaDaLoja(db, lojaId);
       if (!(alvo.tipo === 'balcao' ? cfg.balcao.aceitarPedidos : cfg.mesas.aceitarPedidos)) throw new ErroAcesso(403, MSG_QR_DESLIGADO);
-      if (o.podeVender && !o.podeVender()) throw new ErroAcesso(422, MSG_BLOQUEADO);
       const pedido = pedidoDoCorpo(await o.lerCorpo(req, LIMITE_CORPO_CLIENTE));
+      // licença bloqueada: recusa, a não ser a repetição de um pedido que já entrou antes do bloqueio
+      if (o.podeVender && !o.podeVender() && !comandoJaExecutado(db, lojaId, `cliente:${pedido.pedidoId}`)) {
+        throw new ErroAcesso(422, MSG_BLOQUEADO);
+      }
       // recusa do core (ErroComando) vira 422 com o texto, no tratador do servidor
       const r = receberPedidoCliente(db, alvo, pedido, `cardapio:${ip}`, ctxDe(`cardapio:${ip}`));
       if (!r.jaExecutado) o.aoPedido(r.comandaId, numero);

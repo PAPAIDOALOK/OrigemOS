@@ -9,6 +9,7 @@ import type { EstadoDaLicenca } from '../../shared/api';
 import { centralConfigurada, MSG_CENTRAL_NAO_CONFIGURADA } from '../central';
 import type { Cripto } from '../nuvem/credenciais';
 import { gravarArquivoLicenca, lerArquivoLicenca, type ArquivoLicenca } from './arquivo';
+import type { PrimeiraVezNoBanco } from './banco';
 import {
   chamarAtivar, chamarConferir, MSG_CODIGO_INVALIDO, MSG_LICENCA_NAO_CONFERE, MSG_SEM_INTERNET_LICENCA, verificadorEd25519,
 } from './conferir';
@@ -39,6 +40,8 @@ export interface OpcoesLicenca {
   aparelho?: string;
   /** desenvolvimento (`ORIGEM_SEM_LICENCA=1` fora do instalado): nada é conferido e o caixa sempre pode vender */
   semLicenca?: boolean;
+  /** a cópia da `primeiraVez` no origem.db (`primeiraVezNoBanco`): vale a mais antiga entre ela e o arquivo */
+  banco?: PrimeiraVezNoBanco;
 }
 
 export interface ControleLicenca {
@@ -64,31 +67,44 @@ export function iniciarLicenca(o: OpcoesLicenca): ControleLicenca {
   const verificarBytes = verificadorEd25519(o.chavePublica);
   const central = { buscar: o.buscar, url: o.urlCentral, anon: o.anon };
 
-  /** quando gravou o arquivo pela última vez (relógio do caixa) */
+  /** quando gravou (ou tentou gravar) o arquivo pela última vez (relógio do caixa) */
   let gravadoEm: number | null = null;
   const lido = lerArquivoLicenca(o.pasta);
-  let arq: ArquivoLicenca;
-  if (lido === 'nao-existe') {
-    // primeira vez desta versão: começa o prazo de ativação (e nunca mais muda)
-    const agora = iso(relogio());
-    arq = { tokenCifrado: null, licencaAssinada: null, conferidaEm: null, ultimoVisto: agora, primeiraVez: agora };
-  } else {
-    arq = lido;
+  const agoraIso = iso(relogio());
+  let noBanco: string | null = null;
+  try { noBanco = o.banco?.ler() ?? null; } catch (e) { console.error('licença:', e instanceof Error ? e.message : e); }
+  let arq: ArquivoLicenca = lido === 'nao-existe'
+    ? { tokenCifrado: null, licencaAssinada: null, conferidaEm: null, ultimoVisto: agoraIso, primeiraVez: '' }
+    : lido;
+  // a primeiraVez vale a mais antiga entre o arquivo e o banco; nenhuma das duas (primeira vez desta versão): agora.
+  // Arquivo que existe sem data legível e banco vazio: fica sem data (bloqueia até ativar), nunca um prazo novo.
+  const datas = [lido === 'nao-existe' ? null : arq.primeiraVez, noBanco]
+    .filter((d): d is string => d !== null && !Number.isNaN(Date.parse(d)));
+  const primeiraVez = datas.length > 0
+    ? new Date(Math.min(...datas.map((d) => Date.parse(d)))).toISOString()
+    : lido === 'nao-existe' ? agoraIso : '';
+  const mudouArquivo = lido === 'nao-existe' || primeiraVez !== arq.primeiraVez;
+  arq = { ...arq, primeiraVez };
+  if (noBanco === null && primeiraVez !== '' && o.banco) {
+    try { o.banco.gravar(primeiraVez); } catch (e) { console.error('licença:', e instanceof Error ? e.message : e); }
   }
   // a assinatura é conferida ao ler: um campo mexido no disco faz a licença valer como inexistente
   let licenca: Licenca | null = verificar(arq.licencaAssinada, verificarBytes);
 
   const gravar = (): void => {
-    gravarArquivoLicenca(o.pasta, arq);
+    // marca antes: uma gravação que falha não é tentada (nem logada) de novo a cada chamada
     gravadoEm = relogio();
+    gravarArquivoLicenca(o.pasta, arq);
   };
-  if (lido === 'nao-existe') {
-    // sem conseguir gravar o caixa ainda abre (o prazo conta da memória); a próxima gravação tenta de novo
+  const gravarSemLancar = (): void => {
     try { gravar(); } catch (e) { console.error('licença:', e instanceof Error ? e.message : e); }
-  }
+  };
+  // sem conseguir gravar o caixa ainda abre (o prazo conta da memória e do banco); a próxima gravação tenta de novo
+  if (mudouArquivo) gravarSemLancar();
 
   const local = (): EstadoLocal => ({
-    licenca, conferidaEm: licenca ? arq.conferidaEm : null, ultimoVisto: arq.ultimoVisto, primeiraVez: arq.primeiraVez,
+    // a conferência que vale é o emitidaEm assinado: o conferidaEm do arquivo não tem assinatura e nunca é usado
+    licenca, conferidaEm: licenca ? licenca.emitidaEm : null, ultimoVisto: arq.ultimoVisto, primeiraVez: arq.primeiraVez,
   });
 
   /**
@@ -99,9 +115,7 @@ export function iniciarLicenca(o: OpcoesLicenca): ControleLicenca {
     const visto = Date.parse(arq.ultimoVisto);
     if (!Number.isNaN(visto) && agoraMs <= visto) return;
     arq = { ...arq, ultimoVisto: iso(agoraMs) };
-    if (gravadoEm === null || agoraMs - gravadoEm >= GRAVAR_VISTO_A_CADA_MS) {
-      try { gravar(); } catch (e) { console.error('licença:', e instanceof Error ? e.message : e); }
-    }
+    if (gravadoEm === null || agoraMs - gravadoEm >= GRAVAR_VISTO_A_CADA_MS) gravarSemLancar();
   };
 
   const estado = (): EstadoEfetivo => {
@@ -189,10 +203,12 @@ export function iniciarLicenca(o: OpcoesLicenca): ControleLicenca {
       const agoraMs = relogio();
       return {
         ...e,
-        conferidaEm: licenca ? arq.conferidaEm : null,
+        conferidaEm: licenca ? licenca.emitidaEm : null,
         // a central assinou "no futuro" para este relógio: ele está atrasado
         relogioAtrasado: licenca !== null && Date.parse(licenca.emitidaEm) > agoraMs + FOLGA_RELOGIO_MIN * MIN_MS,
         semLicenca: o.semLicenca === true,
+        // o safeStorage deste usuário do Windows não abre o token: é preciso ativar de novo
+        tokenIlegivel: arq.tokenCifrado !== null && token() === null,
       };
     },
     ativar,
@@ -200,6 +216,8 @@ export function iniciarLicenca(o: OpcoesLicenca): ControleLicenca {
     podeVender: () => o.semLicenca === true || estado().tipo !== 'bloqueado',
     parar() {
       for (const t of timers) clearInterval(t);
+      // o ultimoVisto da memória pode estar até 1 min à frente do disco
+      gravarSemLancar();
     },
   };
 }

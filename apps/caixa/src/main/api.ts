@@ -47,7 +47,7 @@ import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
 import { tipoDoErro } from './nuvem/remoto';
 import type { ControleLicenca } from './licenca';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
-import { comandaComConta, pedirConferencia } from './servidor';
+import { comandaComConta, jaEntrou, pedirConferencia } from './servidor';
 import { enfileirarViaEntrega } from './viaEntrega';
 import { SQL_LOJA_ONLINE } from './sql0009';
 
@@ -339,7 +339,8 @@ export function criarApi(
     async operadorAtual() { return operador; },
     async executarComando(cmd, gerentePin, comandoId) {
       liberado();
-      if (cmd.tipo === 'abrir' || cmd.tipo === 'lancar') podeVender();
+      // a repetição de um comando que já entrou antes do bloqueio passa
+      if (!jaEntrou(db, lojaId, cmd)) podeVender();
       const r = executarComando(db, cmd, autor(gerentePin), ctx(), comandoId);
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;

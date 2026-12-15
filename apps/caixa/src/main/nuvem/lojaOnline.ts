@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import {
   aceitaAte, FUSO_DA_LOJA, MSG_PEDIDO_ONLINE_INVALIDO, validarPedidoOnline, type PedidoOnlineNuvem,
 } from '@origem/core';
-import { configDaMinhaLoja, receberPedidoOnline, sessaoAberta, statusParaNuvem, type SqlDriver } from '@origem/db';
+import { comandoJaExecutado, configDaMinhaLoja, receberPedidoOnline, sessaoAberta, statusParaNuvem, type SqlDriver } from '@origem/db';
 import type { AvisoPedidoOnline, EstadoNuvem, NOMES_API } from '../../shared/api';
 import { publicarCardapio, type CacheDeHash } from './publicar';
 import { ehErroDeRede, pedidoDaLinha, tipoDoErro, type RemotoLoja } from './remoto';
@@ -167,7 +167,7 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
     }
     // licença bloqueada: recusa, a não ser que o pedido já tenha virado comanda antes (puxado de novo depois de a rede cair)
     if (o.podeVender && !o.podeVender()
-      && !db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [lojaId, `online:${p.id}`])) {
+      && !comandoJaExecutado(db, lojaId, `online:${p.id}`)) {
       await r.marcar(id, 'recusado', MSG_LOJA_NAO_ACEITA);
       return;
     }

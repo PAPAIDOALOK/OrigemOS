@@ -13,6 +13,7 @@ import { pastaDoCatalogo } from './catalogo';
 import { lerConfigCentral } from './central';
 import { lerEnv } from './env';
 import { iniciarLicenca, semLicencaPermitido } from './licenca';
+import { primeiraVezNoBanco } from './licenca/banco';
 import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
@@ -114,12 +115,14 @@ void app.whenReady().then(() => {
   const sync = iniciarSync(db, lerCredenciais(env));
 
   // licença: confere na central ao abrir e a cada 6 h; bloqueada, nada novo entra (caixa, garçom, QR e loja online)
-  const central = lerConfigCentral(app.getPath('userData'));
+  // a chave pública do central.json só vale no desenvolvimento: no instalado, quem a trocasse assinaria a própria licença
+  const central = lerConfigCentral(app.getPath('userData'), { aceitarChavePublica: !app.isPackaged });
   const licenca = iniciarLicenca({
     pasta: app.getPath('userData'), cripto: criptoDoWindows, buscar: globalThis.fetch,
     chavePublica: central.chavePublica, urlCentral: central.url, anon: central.anon,
     versao: app.getVersion(), aparelho: hostname().slice(0, 80) || 'Caixa',
     semLicenca: semLicencaPermitido(process.env, app.isPackaged),
+    banco: primeiraVezNoBanco(db, LOJA_ID, aparelhoId(db)),
   });
   const podeVender = (): boolean => licenca.podeVender();
 

@@ -35,6 +35,8 @@ export type EstadoDaLicenca = EstadoEfetivo & {
   relogioAtrasado: boolean;
   /** desenvolvimento (`ORIGEM_SEM_LICENCA=1`): nada é conferido e vender fica liberado */
   semLicenca: boolean;
+  /** há token guardado, mas o `safeStorage` deste computador não o lê: "Ative de novo: o token deste computador não pôde ser lido" */
+  tokenIlegivel: boolean;
 };
 /** Pago com "Pago em" depois de hoje (a tela e o main recusam) */
 export const MSG_PAGO_NO_FUTURO = 'A data do pagamento não pode ser depois de hoje.';

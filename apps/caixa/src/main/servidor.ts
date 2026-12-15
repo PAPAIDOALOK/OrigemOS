@@ -11,7 +11,7 @@ import {
   type Autor, type Comando, type Conta, type Contexto, type EstadoComanda, type Pessoa, type Produto, variaveisDoTema,
 } from '@origem/core';
 import {
-  comandasAbertas, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, nomesDosRemovidos, repo,
+  comandasAbertas, comandoJaExecutado, contaComanda, executarComando, gravarEventos, lerComanda, listarMesas, listarPessoas, nomesDosRemovidos, repo,
   sessaoAberta, temaDaLojaNoBanco, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
@@ -279,6 +279,16 @@ function arquivoDaPasta(pasta: string, caminho: string): string | null {
   }
 }
 
+/**
+ * Para o bloqueio da licença: o comando não traz nada novo (não é abrir nem lançar) ou já foi executado antes (a chave
+ * de repetição `abrir:<comanda>` ou `lancar:<lote>` existe).
+ */
+export function jaEntrou(db: SqlDriver, lojaId: string, cmd: Comando): boolean {
+  if (cmd.tipo === 'abrir') return comandoJaExecutado(db, lojaId, `abrir:${cmd.comandaId}`);
+  if (cmd.tipo === 'lancar') return comandoJaExecutado(db, lojaId, `lancar:${cmd.loteId}`);
+  return true;
+}
+
 // ---------- servidor ----------
 
 export interface OpcoesServidor {
@@ -495,9 +505,9 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     if (!ehObjeto(corpo) || !comandoValido(corpo['comando'])) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
     const comandoId = corpo['comandoId'];
     if (comandoId !== undefined && !ehTexto(comandoId)) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
-    // licença bloqueada: nada novo entra em comanda nenhuma (receber, fechar e o resto seguem)
-    const tipo = corpo['comando'].tipo;
-    if ((tipo === 'abrir' || tipo === 'lancar') && o.podeVender && !o.podeVender()) throw new ErroAcesso(422, MSG_BLOQUEADO);
+    // licença bloqueada: nada novo entra em comanda nenhuma (receber, fechar e o resto seguem); a repetição de um comando
+    // que já entrou antes do bloqueio passa (devolve o que já foi feito)
+    if (o.podeVender && !o.podeVender() && !jaEntrou(db, lojaId, corpo['comando'])) throw new ErroAcesso(422, MSG_BLOQUEADO);
     const gerente = corpo['gerentePin'] === undefined || corpo['gerentePin'] === null ? null
       : pinDeGerente(db, lojaId, limitador, chaveGerente(g.aparelhoId), corpo['gerentePin']);
     const autor: Autor = { pessoa: g.pessoa, gerente, origem: 'celular', aparelho: g.aparelhoId };

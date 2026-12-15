@@ -182,6 +182,11 @@ export function executarComandoCaixa(
  * Idempotência: true se a chave já foi executada nesta loja; senão a registra (na transação do comando,
  * então some junto se o comando falhar). Sem chave, nunca é repetido.
  */
+/** Só a leitura: a chave de idempotência já foi executada nesta loja (nada é registrado). */
+export function comandoJaExecutado(db: SqlDriver, lojaId: string, chave: string): boolean {
+  return db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [lojaId, chave]) !== undefined;
+}
+
 export function jaExecutado(db: SqlDriver, ctx: Contexto, chave: string | null): boolean {
   if (chave === null) return false;
   if (db.get('SELECT 1 FROM comandos_executados WHERE loja_id = ? AND id = ?', [ctx.lojaId, chave])) return true;
