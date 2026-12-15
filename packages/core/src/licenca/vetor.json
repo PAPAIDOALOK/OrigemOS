@@ -1,0 +1,44 @@
+{
+  "aviso": "Vetor de teste: a chave privada abaixo é só de teste, nunca usada em produção. Reuse na Task 2 (Deno) para provar bytes iguais.",
+  "chavePrivadaTeste": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "chavePublica": "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=",
+  "licenca": {
+    "lojaId": "11111111-2222-3333-4444-555555555555",
+    "nomeLoja": "Bar do Zé Ç",
+    "plano": "giro",
+    "situacao": "ativa",
+    "validaAte": "2026-12-31",
+    "emitidaEm": "2026-12-15T15:00:00.000Z",
+    "planos": [
+      {
+        "id": "giro",
+        "nome": "Giro",
+        "ordem": 1,
+        "precoMensal": 9900,
+        "precoSemestral": 50000,
+        "precoAnual": 90000,
+        "frase": "Para \"girar\"",
+        "itens": [
+          "PDV",
+          "Relatórios"
+        ],
+        "maisEscolhido": true
+      }
+    ],
+    "whatsappVendas": "5511999999999",
+    "implementacao": {
+      "titulo": "Implantação",
+      "texto": "Linha 1\nlinha 2",
+      "precoCentavos": 30000
+    },
+    "pagamentos": [
+      {
+        "pagoEm": "2026-12-01",
+        "valorCentavos": 9900,
+        "periodo": "mensal"
+      }
+    ]
+  },
+  "canonico": "{\"emitidaEm\":\"2026-12-15T15:00:00.000Z\",\"implementacao\":{\"precoCentavos\":30000,\"texto\":\"Linha 1\\nlinha 2\",\"titulo\":\"Implantação\"},\"lojaId\":\"11111111-2222-3333-4444-555555555555\",\"nomeLoja\":\"Bar do Zé Ç\",\"pagamentos\":[{\"pagoEm\":\"2026-12-01\",\"periodo\":\"mensal\",\"valorCentavos\":9900}],\"plano\":\"giro\",\"planos\":[{\"frase\":\"Para \\\"girar\\\"\",\"id\":\"giro\",\"itens\":[\"PDV\",\"Relatórios\"],\"maisEscolhido\":true,\"nome\":\"Giro\",\"ordem\":1,\"precoAnual\":90000,\"precoMensal\":9900,\"precoSemestral\":50000}],\"situacao\":\"ativa\",\"validaAte\":\"2026-12-31\",\"whatsappVendas\":\"5511999999999\"}",
+  "assinatura": "J0Un5SgwGqHaQQcIvX1KLCQAjkuh1Dsr29KJJJHm5FJjtBheIZxyslKM2Ii5ZmpNPaVJRJR44p6aGMFtaSaiDA=="
+}

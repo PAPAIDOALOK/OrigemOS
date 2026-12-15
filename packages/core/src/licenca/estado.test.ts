@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estadoEfetivo, FOLGA_RELOGIO_MIN, TOLERANCIA_DIAS, type EstadoLocal } from './estado';
+import { aposConferencia, estadoEfetivo, FOLGA_RELOGIO_MIN, TOLERANCIA_DIAS, type EstadoLocal } from './estado';
 import type { Licenca } from './licenca';
 
 const DIA = 86_400_000;
@@ -70,9 +70,8 @@ describe('estadoEfetivo com licença', () => {
     expect(estadoEfetivo(estado({ ultimoVisto: em(AGORA, 0, 3) }), AGORA).tipo).toBe('liberado');
   });
   it('relógio voltado para esticar a tolerância não funciona', () => {
-    // conferida há 10 dias de verdade, relógio voltado para 5 dias depois da conferência
-    const visto = em(AGORA, 10);
-    const e = estadoEfetivo(estado({ ultimoVisto: visto }), em(AGORA, 5));
+    // conferida há 6 dias, ultimoVisto no dia 6 e o relógio voltado para o dia 1
+    const e = estadoEfetivo(estado({ ultimoVisto: em(AGORA, 6) }), em(AGORA, 1));
     expect(e).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
   });
   it('vencida bloqueia com motivo vencida', () => {
@@ -126,5 +125,57 @@ describe('estadoEfetivo com licença', () => {
     const agora = '2026-12-16T01:00:00.000Z';
     const e = estadoEfetivo(estado({ licenca: licenca({ validaAte: '2026-12-15' }), conferidaEm: agora, ultimoVisto: agora }), agora);
     expect(e).toMatchObject({ tipo: 'liberado', aviso: 'Vence hoje' });
+  });
+
+  it('ativa ou teste sem validaAte conta como vencida; só a vitalícia pode ser sem data', () => {
+    expect(estadoEfetivo(estado({ licenca: licenca({ validaAte: null }) }), AGORA)).toMatchObject({ motivo: 'vencida' });
+    expect(estadoEfetivo(estado({ licenca: licenca({ situacao: 'teste', validaAte: null }) }), AGORA)).toMatchObject({ motivo: 'vencida' });
+  });
+});
+
+describe('aposConferencia e ultimoVisto de lixo', () => {
+  it('reseta conferidaEm e ultimoVisto para o emitidaEm assinado, mesmo para trás', () => {
+    const lic = licenca({ emitidaEm: AGORA });
+    const novo = aposConferencia(estado({ licenca: null, conferidaEm: null, ultimoVisto: '2030-01-01T00:00:00.000Z', primeiraVez: em(AGORA, -3) }), lic);
+    expect(novo).toEqual({ licenca: lic, conferidaEm: AGORA, ultimoVisto: AGORA, primeiraVez: em(AGORA, -3) });
+  });
+  it('um ultimoVisto velho de 2030 trava, mas uma conferência com emitidaEm novo recupera', () => {
+    const preso = estado({ licenca: null, conferidaEm: null, ultimoVisto: '2030-01-01T00:00:00.000Z' });
+    expect(estadoEfetivo(preso, AGORA).tipo).toBe('bloqueado');
+    const depois = em(AGORA, 1);
+    const novo = aposConferencia(preso, licenca({ emitidaEm: depois }));
+    expect(estadoEfetivo(novo, depois).tipo).toBe('liberado');
+  });
+  it('com licença, um ultimoVisto além de conferidaEm + tolerância é ignorado', () => {
+    expect(estadoEfetivo(estado({ ultimoVisto: '2030-01-01T00:00:00.000Z' }), AGORA).tipo).toBe('liberado');
+  });
+  it('conferidaEm no futuro não estica a tolerância', () => {
+    const e = estadoEfetivo(estado({ conferidaEm: '2030-01-01T00:00:00.000Z' }), AGORA);
+    expect(e).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+    const depois = em(AGORA, 30);
+    expect(estadoEfetivo(estado({ conferidaEm: '2030-01-01T00:00:00.000Z', ultimoVisto: depois }), depois).tipo).toBe('bloqueado');
+  });
+});
+
+describe('sem licença: relógio e datas absurdas', () => {
+  const semLicenca = (extra: Partial<EstadoLocal>) => estado({ licenca: null, conferidaEm: null, ...extra });
+  it('primeiraVez no futuro não dá uso grátis', () => {
+    expect(estadoEfetivo(semLicenca({ primeiraVez: '2030-01-01T00:00:00.000Z' }), AGORA)).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+  });
+  it('relógio voltado bloqueia', () => {
+    const e = estadoEfetivo(semLicenca({ primeiraVez: em(AGORA, -1), ultimoVisto: em(AGORA, 0, 10) }), AGORA);
+    expect(e).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+  });
+});
+
+describe('tempo inválido nunca lança', () => {
+  it('agora inválido bloqueia', () => {
+    expect(estadoEfetivo(estado(), 'ontem')).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+    expect(estadoEfetivo(estado({ licenca: null, conferidaEm: null }), '')).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+  });
+  it('ultimoVisto, conferidaEm e primeiraVez inválidos bloqueiam', () => {
+    expect(estadoEfetivo(estado({ ultimoVisto: 'x' }), AGORA)).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+    expect(estadoEfetivo(estado({ conferidaEm: 'x' }), AGORA)).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+    expect(estadoEfetivo(estado({ licenca: null, conferidaEm: null, primeiraVez: 'x' }), AGORA)).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-ativacao' });
   });
 });

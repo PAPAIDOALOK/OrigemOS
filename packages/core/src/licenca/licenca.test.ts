@@ -1,5 +1,6 @@
 /// <reference types="node" />
-import { generateKeyPairSync, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { assinar, canonico, situacaoDaLoja, verificar, type Licenca } from './licenca';
 
@@ -89,11 +90,37 @@ describe('assinar e verificar (Ed25519 real)', () => {
     for (const l of lixos) expect(() => verificar(l, verificarBytes)).not.toThrow();
     for (const l of lixos) expect(verificar(l, verificarBytes)).toBeNull();
   });
+  it('exige planos e pagamentos em lista e validaAte texto ou null', () => {
+    for (const mexida of [{ planos: 'x' }, { pagamentos: {} }, { validaAte: 5 }, { validaAte: undefined }] as unknown as Partial<Licenca>[]) {
+      const a = assinar({ ...licenca(), ...mexida } as Licenca, assinarBytes);
+      expect(verificar(a, verificarBytes)).toBeNull();
+    }
+    expect(verificar(assinar(licenca({ validaAte: null, situacao: 'vitalicia' }), assinarBytes), verificarBytes)).not.toBeNull();
+  });
   it('se o verificador lançar, devolve null', () => {
     const a = assinar(licenca(), assinarBytes);
     expect(verificar(a, () => { throw new Error('boom'); })).toBeNull();
   });
   it('a assinatura é base64 de 64 bytes', () => {
     expect(Buffer.from(assinar(licenca(), assinarBytes).assinatura, 'base64')).toHaveLength(64);
+  });
+});
+
+describe('vetor de ouro (reusado pela Task 2, no Deno)', () => {
+  const v = JSON.parse(readFileSync(new URL('./vetor.json', import.meta.url), 'utf8')) as {
+    chavePrivadaTeste: string; chavePublica: string; licenca: Licenca; canonico: string; assinatura: string;
+  };
+  const b64url = (s: string) => Buffer.from(s, 'base64').toString('base64url');
+  const pub = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: b64url(v.chavePublica) }, format: 'jwk' });
+  const priv = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', d: b64url(v.chavePrivadaTeste), x: b64url(v.chavePublica) }, format: 'jwk' });
+
+  it('o canônico dá exatamente os mesmos bytes', () => {
+    expect(canonico(v.licenca)).toBe(v.canonico);
+  });
+  it('a assinatura fixa confere com a chave pública', () => {
+    expect(verificar({ licenca: v.licenca, assinatura: v.assinatura }, (d, s) => verify(null, d, pub, s))).toEqual(v.licenca);
+  });
+  it('assinar de novo com a chave de teste dá a mesma assinatura (Ed25519 é determinístico)', () => {
+    expect(assinar(v.licenca, (d) => new Uint8Array(sign(null, d, priv))).assinatura).toBe(v.assinatura);
   });
 });

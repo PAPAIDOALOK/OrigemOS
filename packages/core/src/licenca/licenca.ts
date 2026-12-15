@@ -36,7 +36,11 @@ export interface LicencaAssinada {
 const SITUACOES: readonly string[] = ['teste', 'ativa', 'vencida', 'bloqueada', 'vitalicia'];
 const TAMANHO_ASSINATURA = 64; // Ed25519
 
-/** JSON com as chaves ordenadas em todos os níveis (sem espaços): os mesmos bytes em qualquer lugar. */
+/**
+ * JSON com as chaves ordenadas em todos os níveis (sem espaços): os mesmos bytes em qualquer lugar. Só serve para dados
+ * simples (objetos, listas, textos, números, booleanos, null): não honra `toJSON` (uma `Date` viraria `{}`), então datas
+ * entram como texto ISO.
+ */
 export function canonico(x: unknown): string {
   if (Array.isArray(x)) return `[${x.map((v) => canonico(v === undefined ? null : v)).join(',')}]`;
   if (x !== null && typeof x === 'object') {
@@ -96,6 +100,7 @@ export function verificar(a: unknown, verificarBytes: (dados: Uint8Array, assina
     if (licenca === null || typeof licenca !== 'object' || Array.isArray(licenca) || typeof assinatura !== 'string') return null;
     const l = licenca as Licenca;
     if (typeof l.situacao !== 'string' || !SITUACOES.includes(l.situacao)) return null;
+    if (!Array.isArray(l.planos) || !Array.isArray(l.pagamentos) || !(typeof l.validaAte === 'string' || l.validaAte === null)) return null;
     const sig = deBase64(assinatura);
     if (sig === null || sig.length !== TAMANHO_ASSINATURA) return null;
     return verificarBytes(bytesDaLicenca(l), sig) === true ? l : null;

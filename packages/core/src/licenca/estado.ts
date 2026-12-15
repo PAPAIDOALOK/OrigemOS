@@ -35,29 +35,58 @@ function diasEntre(de: string, ate: string): number {
 const plural = (n: number): string => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 
 /**
+ * Depois de uma conferência boa na central, quem chama (o caixa) grava o estado devolvido por esta função: `conferidaEm`
+ * E `ultimoVisto` voltam para o `emitidaEm` assinado da licença. Esse reset pode ir para trás de propósito: o relógio da
+ * central é a verdade, então ele conserta um `ultimoVisto` velho ou adiantado demais (relógio que já esteve no futuro).
+ */
+export function aposConferencia(e: EstadoLocal, lic: Licenca): EstadoLocal {
+  return { ...e, licenca: lic, conferidaEm: lic.emitidaEm, ultimoVisto: lic.emitidaEm };
+}
+
+/**
  * O que vale agora. Os dias restantes e a tolerância usam o maior entre `agora` e `ultimoVisto`; com o relógio mais de 5
  * minutos antes do `ultimoVisto`, a licença conta como sem conferência (precisa de internet).
+ *
+ * Defesas: tempo inválido nunca lança (bloqueia); com licença, um `ultimoVisto` além de `conferidaEm` + tolerância é
+ * ignorado (o caixa já estaria bloqueado e só uma conferência nova, via `aposConferencia`, o conserta); uma `conferidaEm`
+ * no futuro não conta (sem conferência); sem licença, relógio voltado ou `primeiraVez` no futuro bloqueiam.
  */
 export function estadoEfetivo(e: EstadoLocal, agora: string): EstadoEfetivo {
+  const agoraMs = Date.parse(agora);
   const visto = Date.parse(e.ultimoVisto);
-  const ms = Math.max(Date.parse(agora), Number.isNaN(visto) ? -Infinity : visto);
-  const relogioVoltado = !Number.isNaN(visto) && Date.parse(agora) < visto - FOLGA_RELOGIO_MIN * MIN_MS;
+  const primeira = Date.parse(e.primeiraVez);
+  const l = e.licenca;
+
+  if (Number.isNaN(agoraMs) || Number.isNaN(visto)) {
+    return { tipo: 'bloqueado', motivo: l ? 'sem-conferencia' : 'sem-ativacao', licenca: l };
+  }
+
+  const conferida = e.conferidaEm === null ? NaN : Date.parse(e.conferidaEm);
+  // com licença, um ultimoVisto absurdamente adiante da última conferência é lixo e não vale
+  const vistoValido = !(l && !Number.isNaN(conferida) && visto > conferida + TOLERANCIA_DIAS * DIA_MS);
+  const vistoUsado = vistoValido ? visto : -Infinity;
+  const ms = Math.max(agoraMs, vistoUsado);
+  const relogioVoltado = agoraMs < vistoUsado - FOLGA_RELOGIO_MIN * MIN_MS;
   const hoje = diaDaLoja(new Date(ms).toISOString());
 
-  const l = e.licenca;
   if (!l) {
-    const fim = Date.parse(e.primeiraVez) + PRAZO_ATIVACAO_DIAS * DIA_MS;
+    if (relogioVoltado || Number.isNaN(primeira) || primeira > agoraMs + FOLGA_RELOGIO_MIN * MIN_MS) {
+      return { tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null };
+    }
+    const fim = primeira + PRAZO_ATIVACAO_DIAS * DIA_MS;
     if (ms < fim) return { tipo: 'prazo-ativacao', ate: diaDaLoja(new Date(fim).toISOString()) };
     return { tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null };
   }
 
   if (l.situacao === 'bloqueada') return { tipo: 'bloqueado', motivo: 'bloqueada', licenca: l };
-  // a validade pode ter passado enquanto o caixa estava sem internet
-  const venceu = l.situacao === 'vencida' || ((l.situacao === 'teste' || l.situacao === 'ativa') && l.validaAte !== null && l.validaAte < hoje);
+  // a validade pode ter passado enquanto o caixa estava sem internet; teste e ativa sem data não existem (só a vitalícia)
+  const comPrazo = l.situacao === 'teste' || l.situacao === 'ativa';
+  const venceu = l.situacao === 'vencida' || (comPrazo && (l.validaAte === null || l.validaAte < hoje));
   if (venceu) return { tipo: 'bloqueado', motivo: 'vencida', licenca: l };
 
-  const conferida = e.conferidaEm === null ? NaN : Date.parse(e.conferidaEm);
-  if (relogioVoltado || Number.isNaN(conferida) || ms > conferida + TOLERANCIA_DIAS * DIA_MS) {
+  // conferência no futuro (além da folga) não conta: não estica a tolerância
+  const noFuturo = conferida > agoraMs + FOLGA_RELOGIO_MIN * MIN_MS;
+  if (relogioVoltado || Number.isNaN(conferida) || noFuturo || ms > conferida + TOLERANCIA_DIAS * DIA_MS) {
     return { tipo: 'bloqueado', motivo: 'sem-conferencia', licenca: l };
   }
 
