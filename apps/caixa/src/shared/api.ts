@@ -3,7 +3,7 @@ import type {
   Aviso, Balanca, Cliente, LancamentoFinanceiro, NovoLancamento, MovimentoFinanceiro, OcorrenciaRecorrente, PeriodoPadrao, Recorrente, ResumoPeriodo, Comando, ComandoCaixa, CompraResumo, CompraAPrazo, Fornecedor, FluxoPedidos, NotaLida, CompraCliente, Contado, Conta, Endereco, EstadoComanda, Insumo, Mesa, NumerosCliente,
   Pessoa, Produto, RegraLeveN, ResumoSessao, Saldo, StatusGravado, PeriodoEscolhido, PeriodoRelatorio, RelatorioVendas, FluxoDeCaixa,
   DefinicaoTaxas, Dre, PercentuaisMaquininha, ConfigMinhaLoja, DesempenhoBalcao, ParcialMinhaLoja, DepartamentoListado,
-  EscolhaTema, ParcialTema, VariaveisTema, TipoOnline, ProdutoDoCatalogo,
+  EscolhaTema, ParcialTema, VariaveisTema, TipoOnline, ProdutoDoCatalogo, EstadoEfetivo,
 } from '@origem/core';
 import type {
   AReceber, ItemAPagar, ItemPago, NovoRecorrente, Quitacao, Avanco, CodigoInsumo, ConfigLoja, PedidoDoQuadro, ConfigLojaSalva, executarComandoCaixa, LancamentoCompra, pagarConta, PerfilFornecedor, FiltroMovimentos, Impressora, RecebimentoNoHistorico, registrarContagem, registrarEntrada,
@@ -25,6 +25,17 @@ export interface EstadoSync {
 
 export const ESTADO_SYNC_DESLIGADO: EstadoSync = { ativo: false, ultimo: null, erro: null, restaurando: false };
 export const MSG_RESTAURANDO = 'Restaurando dados da nuvem…';
+/** Licença bloqueada (vencida, bloqueada ou sem conferência): abrir caixa, vender e lançar são recusados com isto */
+export const MSG_BLOQUEADO = 'O caixa está com o plano vencido';
+
+/** A licença como a tela vê: o estado efetivo e a última conferência boa; nunca o token. */
+export type EstadoDaLicenca = EstadoEfetivo & {
+  conferidaEm: string | null;
+  /** a central assinou a licença mais de 5 min à frente deste relógio: "Acerte o relógio do computador" */
+  relogioAtrasado: boolean;
+  /** desenvolvimento (`ORIGEM_SEM_LICENCA=1`): nada é conferido e vender fica liberado */
+  semLicenca: boolean;
+};
 /** Pago com "Pago em" depois de hoje (a tela e o main recusam) */
 export const MSG_PAGO_NO_FUTURO = 'A data do pagamento não pode ser depois de hoje.';
 /** Receber ou pagar uma parcela com data depois de hoje (a tela e o main recusam) */
@@ -497,6 +508,13 @@ export interface ApiCaixa {
   qrDoLink(url: string): Promise<string>;
   /** abre no navegador padrão um link do assistente (WhatsApp, Supabase, Cloudflare); outros endereços são recusados */
   abrirLinkExterno(url: string): Promise<void>;
+
+  // ---- licença (o token nunca sai do main) ----
+  licencaEstado(): Promise<EstadoDaLicenca>;
+  /** ativa este caixa com o código `ORIG-XXXX-XXXX` da central; erros: "Código inválido", "Sem internet: confira a conexão" */
+  ativarLicenca(codigo: string): Promise<EstadoEfetivo>;
+  /** confere a licença na central agora */
+  conferirLicencaAgora(): Promise<EstadoEfetivo>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -525,6 +543,7 @@ export const NOMES_API = [
   'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
   'nuvemEstado', 'conectarNuvem', 'conferirNuvem', 'sqlDaLojaOnline', 'prepararSite', 'definirEnderecoSite', 'visitasOnline',
   'desempenhoOnline', 'pedidosOnline', 'qrDoLink', 'abrirLinkExterno',
+  'licencaEstado', 'ativarLicenca', 'conferirLicencaAgora',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

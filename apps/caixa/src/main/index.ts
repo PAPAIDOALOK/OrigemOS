@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron';
 import type { Produto } from '@origem/core';
@@ -9,7 +10,9 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { pastaDoCatalogo } from './catalogo';
+import { lerConfigCentral } from './central';
 import { lerEnv } from './env';
+import { iniciarLicenca, semLicencaPermitido } from './licenca';
 import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
@@ -110,6 +113,16 @@ void app.whenReady().then(() => {
   const env = lerEnv([app.getPath('userData'), app.getAppPath()]);
   const sync = iniciarSync(db, lerCredenciais(env));
 
+  // licença: confere na central ao abrir e a cada 6 h; bloqueada, nada novo entra (caixa, garçom, QR e loja online)
+  const central = lerConfigCentral(app.getPath('userData'));
+  const licenca = iniciarLicenca({
+    pasta: app.getPath('userData'), cripto: criptoDoWindows, buscar: globalThis.fetch,
+    chavePublica: central.chavePublica, urlCentral: central.url, anon: central.anon,
+    versao: app.getVersion(), aparelho: hostname().slice(0, 80) || 'Caixa',
+    semLicenca: semLicencaPermitido(process.env, app.isPackaged),
+  });
+  const podeVender = (): boolean => licenca.podeVender();
+
   // impressão: a cada 3 s e logo depois de cada lançamento/cancelamento/conferência (a fila não sobrepõe rodadas)
   const transportes = transportesDaLoja(db, LOJA_ID);
   const pastaMarca = join(app.getPath('userData'), 'marca');
@@ -146,7 +159,7 @@ void app.whenReady().then(() => {
   const pastaFotos = join(app.getPath('userData'), 'fotos');
   const conexaoNuvem = criarConexaoNuvem({ pasta: app.getPath('userData'), cripto: criptoDoWindows, criarRemoto: (c) => remotoSupabase(c) });
   const lojaOnline = iniciarLojaOnline({
-    db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca,
+    db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca, podeVender,
     aoMudar: (ids) => {
       servidor?.avisar(ids);
       avisarJanelas(ids);
@@ -192,6 +205,7 @@ void app.whenReady().then(() => {
     },
     aoFecharCaixa: (fechar) => lojaOnline.fecharCaixa(fechar),
     aoMudarSituacaoOnline: () => { void lojaOnline.batimentoJa(); },
+    licenca,
     aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
@@ -241,6 +255,7 @@ void app.whenReady().then(() => {
     aoPedidoQr: (mesa) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_QR, mesa); },
     aoImprimir: imprimir,
     restaurando: () => sync.estado().restaurando,
+    podeVender,
   }).then((s) => { servidor = s; }, (e: unknown) => {
     // porta ocupada, por exemplo: o caixa segue funcionando, só sem os celulares
     console.error('servidor da loja não subiu:', e instanceof Error ? e.message : e);
@@ -283,6 +298,7 @@ void app.whenReady().then(() => {
     e.preventDefault();
     sync.parar();
     lojaOnline.parar();
+    licenca.parar();
     clearInterval(timerImpressao);
     void Promise.all([servidor?.parar(), leitor?.parar()])
       .catch(() => {})

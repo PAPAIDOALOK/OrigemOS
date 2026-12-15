@@ -25,7 +25,7 @@ import {
 } from '@origem/db';
 import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
 import {
-  ESTADO_SYNC_DESLIGADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
+  ESTADO_SYNC_DESLIGADO, MSG_BLOQUEADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
   type EstadoNuvem, type ResultadoConferir,
 } from '../shared/api';
 import {
@@ -45,6 +45,7 @@ import { bytesDaFotoDoCatalogo, fotoDoCatalogo as fotoDoCatalogoEmDisco, lerCata
 import { fotoComoDataUrl, removerFoto as removerArquivoFoto, salvarFoto, temFoto } from './fotos';
 import { MSG_CHAVES_TROCADAS, type ConexaoNuvem } from './nuvem/credenciais';
 import { tipoDoErro } from './nuvem/remoto';
+import type { ControleLicenca } from './licenca';
 import { htmlRelatorio, nomeDoPdf } from './relatorioPdf';
 import { comandaComConta, pedirConferencia } from './servidor';
 import { enfileirarViaEntrega } from './viaEntrega';
@@ -133,6 +134,11 @@ export interface OpcoesApi {
   aoFecharCaixa?: <T>(fechar: () => T) => Promise<T>;
   /** a Minha loja mudou (ligar a loja online, horário) ou o caixa abriu ou fechou: o main manda o batimento na hora */
   aoMudarSituacaoOnline?: () => void;
+  /**
+   * A licença do caixa: bloqueada, recusa abrir o caixa, vender e lançar (receber e fechar seguem). Sem ela (testes
+   * antigos), vender fica liberado e a tela de licença diz que ela não está disponível.
+   */
+  licenca?: Pick<ControleLicenca, 'resumo' | 'ativar' | 'conferir' | 'podeVender'>;
 }
 
 /** Nome da pasta que "Preparar o site" cria dentro da pasta escolhida. */
@@ -180,6 +186,14 @@ export function criarApi(
   // enquanto a reinstalação puxa os dados da nuvem, nada de gravar movimentos (a tela também desabilita)
   const liberado = (): void => {
     if (lerEstadoSync().restaurando) throw new Error(MSG_RESTAURANDO);
+  };
+  // licença bloqueada: nada novo entra (abrir caixa, venda, comanda nova, lançamento); receber e fechar seguem
+  const podeVender = (): void => {
+    if (opcoes.licenca && !opcoes.licenca.podeVender()) throw new Error(MSG_BLOQUEADO);
+  };
+  const licenca = (): NonNullable<OpcoesApi['licenca']> => {
+    if (!opcoes.licenca) throw new Error('A licença não está disponível');
+    return opcoes.licenca;
   };
   const ctx = (): Contexto => ({ ...ctxBase, agora: new Date().toISOString(), novoId: () => randomUUID() });
   // async: qualquer erro síncrono dos serviços vira Promise rejeitada com a mesma mensagem
@@ -306,7 +320,7 @@ export function criarApi(
     async buscarProduto(id) { return repo.buscarProduto(db, lojaId, id); },
     async saldos(ids) { return [...repo.saldos(db, lojaId, ids).values()]; },
     async listarMovimentos(f = {}) { return repo.listarMovimentos(db, { ...f, lojaId }); },
-    async registrarVenda(v) { liberado(); return registrarVenda(db, v, ctx()); },
+    async registrarVenda(v) { liberado(); podeVender(); return registrarVenda(db, v, ctx()); },
     async simularVenda(v) { return simularVenda(db, v, ctx()); },
     async registrarEntrada(e) { liberado(); return registrarEntrada(db, e, ctx()); },
     async registrarPerda(p) { liberado(); return registrarPerda(db, p, ctx()); },
@@ -325,12 +339,14 @@ export function criarApi(
     async operadorAtual() { return operador; },
     async executarComando(cmd, gerentePin, comandoId) {
       liberado();
+      if (cmd.tipo === 'abrir' || cmd.tipo === 'lancar') podeVender();
       const r = executarComando(db, cmd, autor(gerentePin), ctx(), comandoId);
       if (r.comandasAlteradas.length > 0) opcoes.aoMudar?.(r.comandasAlteradas);
       return r;
     },
     async executarComandoCaixa(cmd, comandoId, gerentePin) {
       liberado();
+      if (cmd.tipo === 'abrir_caixa') podeVender();
       const a = autor(gerentePin);
       const executar = () => executarComandoCaixa(db, cmd, a, ctx(), comandoId);
       // fechar o caixa: antes tira a loja do ar e puxa os pedidos online
@@ -1039,6 +1055,10 @@ export function criarApi(
       if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir o link');
       await opcoes.abrirExterno(url);
     },
+
+    async licencaEstado() { return licenca().resumo(); },
+    async ativarLicenca(codigo) { return licenca().ativar(codigo); },
+    async conferirLicencaAgora() { return licenca().conferir(); },
   };
 }
 
