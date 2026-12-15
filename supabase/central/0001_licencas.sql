@@ -78,7 +78,6 @@ create table if not exists pagamentos (
   pago_em date not null,
   -- o pago_ate da loja depois deste pagamento
   ate date not null,
-  observacao text check (length(observacao) <= 200),
   criado_em timestamptz not null default now()
 );
 create index if not exists pagamentos_loja on pagamentos (loja_id, pago_em);
@@ -93,6 +92,14 @@ create table if not exists correcoes (
   em timestamptz not null default now()
 );
 create index if not exists correcoes_loja on correcoes (loja_id, em);
+
+-- as ativações com código errado (para o limite de tentativas); só a service role mexe, e duram 1 dia
+create table if not exists ativacao_falhas (
+  em timestamptz not null default now(),
+  ip text not null
+);
+create index if not exists ativacao_falhas_em on ativacao_falhas (em);
+create index if not exists ativacao_falhas_ip on ativacao_falhas (ip, em);
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Auxiliares
@@ -112,10 +119,22 @@ begin
   end if;
 end $$;
 
--- o dia da loja (o mesmo fuso do caixa)
+-- o dia da loja (o mesmo fuso do caixa). Os testes fixam o dia com a configuração `origem.hoje` (a API não tem como
+-- mudar configurações da sessão; só quem já é superusuário no banco)
 create or replace function _hoje() returns date
 language sql stable set search_path = public, pg_temp as $$
-  select (now() at time zone 'America/Sao_Paulo')::date
+  select coalesce(nullif(current_setting('origem.hoje', true), '')::date, (now() at time zone 'America/Sao_Paulo')::date)
+$$;
+
+-- soma meses a uma data; se ela é o último dia do mês, o resultado é o último dia do mês de destino
+-- (31/01 + 1 = 28/02, e 28/02 + 1 = 31/03, não 28/03)
+create or replace function _somar_meses(d date, meses int) returns date
+language sql immutable set search_path = public, pg_temp as $$
+  select case
+    when (d + 1) = date_trunc('month', d + 1)::date
+      then (date_trunc('month', d) + make_interval(months => meses + 1) - interval '1 day')::date
+    else (d + make_interval(months => meses))::date
+  end
 $$;
 
 -- ORIG-XXXX-XXXX com 32 símbolos sem 0/O/1/I: 256 é múltiplo de 32, então o resto de cada byte não tem viés
@@ -148,6 +167,7 @@ alter table lojas_clientes enable row level security;
 alter table aparelhos enable row level security;
 alter table pagamentos enable row level security;
 alter table correcoes enable row level security;
+alter table ativacao_falhas enable row level security;
 
 drop policy if exists so_dono on donos;
 create policy so_dono on donos for all to authenticated using (_e_dono()) with check (_e_dono());
@@ -173,6 +193,9 @@ grant update (whatsapp_vendas, contato, implementacao) on table config to authen
 -- datas, código e situação da loja mudam só pelas funções do dono (que deixam histórico)
 grant update (nome, plano_id) on table lojas_clientes to authenticated;
 grant all on table donos, planos, config, lojas_clientes, aparelhos, pagamentos, correcoes to service_role;
+-- as falhas de ativação: só a service role (sem política: nem o dono lê pela API)
+revoke all on table ativacao_falhas from public, anon, authenticated;
+grant all on table ativacao_falhas to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Funções do dono (o painel chama pela API; cada uma confere `donos`)
@@ -253,9 +276,8 @@ begin
   if not found then
     raise exception 'Loja não encontrada';
   end if;
-  v_ate := (greatest(_hoje(), coalesce(v_atual, _hoje()))
-    + case p_periodo when 'mensal' then interval '1 month' when 'semestral' then interval '6 months'
-                     else interval '12 months' end)::date;
+  v_ate := _somar_meses(greatest(_hoje(), coalesce(v_atual, _hoje())),
+    case p_periodo when 'mensal' then 1 when 'semestral' then 6 else 12 end);
   update lojas_clientes set pago_ate = v_ate where id = p_loja_id;
   insert into pagamentos (loja_id, valor_centavos, periodo, pago_em, ate)
   values (p_loja_id, p_valor_centavos, p_periodo, p_pago_em, v_ate);
@@ -323,23 +345,39 @@ end $$;
 -- Funções das Edge Functions (só a service role)
 -- ---------------------------------------------------------------------------------------------------------------
 
--- liga um caixa à loja do código; devolve a loja ou null (código que não existe)
-create or replace function _ativar(p_codigo_hash text, p_aparelho text, p_token_hash text) returns uuid
+-- liga um caixa à loja do código; devolve a loja ou null (código que não existe).
+-- Limite de tentativas: com 10 erros deste IP, ou 300 de todos, na última hora, lança 'limite' (a Edge Function
+-- responde 429). Cada erro vira uma linha em ativacao_falhas; as de mais de 1 dia são apagadas aqui mesmo.
+drop function if exists _ativar(text, text, text); -- a versão sem o IP
+create or replace function _ativar(p_codigo_hash text, p_aparelho text, p_token_hash text, p_ip text) returns uuid
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_loja uuid;
+  v_ip text := coalesce(nullif(left(btrim(p_ip), 64), ''), 'desconhecido');
 begin
-  if p_codigo_hash is null or p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+  delete from ativacao_falhas where em < now() - interval '1 day';
+  if (select count(*) from ativacao_falhas where ip = v_ip and em > now() - interval '1 hour') >= 10
+     or (select count(*) from ativacao_falhas where em > now() - interval '1 hour') >= 300 then
+    raise exception 'limite';
+  end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
     return null;
   end if;
   select id into v_loja from lojas_clientes where codigo_hash = p_codigo_hash;
   if not found then
+    insert into ativacao_falhas (ip) values (v_ip);
     return null;
   end if;
   insert into aparelhos (loja_id, token_hash, nome)
   values (v_loja, p_token_hash, coalesce(nullif(left(btrim(p_aparelho), 80), ''), 'Caixa'));
   return v_loja;
 end $$;
+
+-- desfaz a ativação de um aparelho (a Edge Function chama quando não conseguiu entregar a licença)
+create or replace function _desfazer_aparelho(p_token_hash text) returns void
+language sql volatile security definer set search_path = public, pg_temp as $$
+  delete from aparelhos where token_hash = p_token_hash
+$$;
 
 -- os dados crus da licença do aparelho (a Edge Function decide a situação e assina); null = token desconhecido.
 -- Marca o último contato do aparelho e da loja, e a versão do programa (se veio).
@@ -380,10 +418,11 @@ end $$;
 -- Quem chama o quê (o Supabase dá execute a anon/authenticated por padrão)
 -- ---------------------------------------------------------------------------------------------------------------
 
-revoke all on function _exigir_dono(), _hoje(), _novo_codigo(), _sha256(text),
-  _ativar(text, text, text), _licenca_da_loja(text, text)
+revoke all on function _exigir_dono(), _hoje(), _somar_meses(date, int), _novo_codigo(), _sha256(text),
+  _ativar(text, text, text, text), _desfazer_aparelho(text), _licenca_da_loja(text, text)
   from public, anon, authenticated;
-grant execute on function _ativar(text, text, text), _licenca_da_loja(text, text) to service_role;
+grant execute on function _ativar(text, text, text, text), _desfazer_aparelho(text), _licenca_da_loja(text, text)
+  to service_role;
 
 -- o RLS chama _e_dono() com o papel de quem consulta
 revoke all on function _e_dono() from public, anon;

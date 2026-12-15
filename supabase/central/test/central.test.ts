@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { comoPapel, definirEmail, prepararCentral, SQL_CENTRAL } from './preparar';
+import { comoPapel, definirEmail, definirHoje, prepararCentral, SQL_CENTRAL } from './preparar';
 
 const DONO = 'dono@origem.test';
+// o "hoje" da central nos testes (fixo, para as contas de data não dependerem do dia em que o teste roda)
+const HOJE = '2026-12-15';
+const IP = '1.1.1.1';
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 const RE_CODIGO = /^ORIG-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/;
 
@@ -27,11 +30,6 @@ const umValor = async <T>(sql: string, params: unknown[] = []): Promise<T> =>
 /** Consulta como o superusuário (o "dono do banco", fora da API). */
 const direto = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params)).rows;
 
-const maisDias = async (dias: number, meses = 0) =>
-  (await direto<{ d: string }>(
-    `select to_char(((now() at time zone 'America/Sao_Paulo')::date + $1::int + make_interval(months => $2::int))::date, 'YYYY-MM-DD') as d`,
-    [dias, meses],
-  ))[0]!.d;
 const pagoAte = async (loja: string) =>
   (await direto<{ d: string | null }>(`select to_char(pago_ate, 'YYYY-MM-DD') as d from lojas_clientes where id = $1`, [loja]))[0]!.d;
 
@@ -50,8 +48,9 @@ beforeAll(async () => {
 afterAll(async () => { await db.close(); });
 beforeEach(async () => {
   await definirEmail(db, null);
+  await definirHoje(db, HOJE);
   await db.exec(`
-    truncate donos, planos, lojas_clientes, aparelhos, pagamentos, correcoes cascade;
+    truncate ativacao_falhas, donos, planos, lojas_clientes, aparelhos, pagamentos, correcoes cascade;
     update config set whatsapp_vendas = '', implementacao = null;
     insert into donos (email) values ('${DONO}');
     insert into planos (id, nome, ordem, preco_mensal, preco_semestral, preco_anual, frase, itens, mais_escolhido) values
@@ -75,8 +74,9 @@ describe('central: o que o público (anon) alcança', () => {
     [`bloquear(gen_random_uuid())`],
     [`liberar(gen_random_uuid())`],
     [`vitalicia(gen_random_uuid(), true)`],
-    [`_ativar('x', 'caixa', 'y')`],
+    [`_ativar('x', 'caixa', 'y', 'ip')`],
     [`_licenca_da_loja('y', '1.0')`],
+    [`_desfazer_aparelho('y')`],
   ])('anon não chama %s', async (chamada) => {
     await expect(comoPapel(db, 'anon', () => db.query(`select ${chamada}`))).rejects.toThrow();
   });
@@ -91,8 +91,17 @@ describe('central: o que o público (anon) alcança', () => {
     await expect(comoDono(`select nova_loja('X', 'giro', 7)`, [], null)).rejects.toThrow('Acesso negado');
   });
 
+  it('ninguém da API (nem o dono) lê as falhas de ativação', async () => {
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256('ORIG-AAAA-AAAA'), sha256('t'), IP]);
+    for (const papel of ['anon', 'authenticated'] as const) {
+      await expect(comoPapel(db, papel, () => db.query(`select * from ativacao_falhas`))).rejects.toThrow();
+    }
+    await expect(comoDono(`select * from ativacao_falhas`)).rejects.toThrow();
+  });
+
   it('authenticated (nem o dono) não chama as funções das Edge Functions', async () => {
-    await expect(comoDono(`select _ativar('x', 'caixa', 'y')`)).rejects.toThrow();
+    await expect(comoDono(`select _desfazer_aparelho('y')`)).rejects.toThrow();
+    await expect(comoDono(`select _ativar('x', 'caixa', 'y', 'ip')`)).rejects.toThrow();
     await expect(comoDono(`select _licenca_da_loja('y', '1.0')`)).rejects.toThrow();
   });
 });
@@ -117,7 +126,7 @@ describe('central: o dono', () => {
     expect(codigo).toMatch(RE_CODIGO);
     const [l] = await direto<Record<string, unknown>>(`select *, to_char(teste_ate, 'YYYY-MM-DD') as teste from lojas_clientes where id = $1`, [loja_id]);
     expect(l!.codigo_hash).toBe(sha256(codigo));
-    expect(l!.teste).toBe(await maisDias(7));
+    expect(l!.teste).toBe('2026-12-22');
     expect(l!.pago_ate).toBeNull();
     expect(JSON.stringify(l)).not.toContain(codigo);
     // nenhuma coluna de nenhuma tabela guarda o código
@@ -159,30 +168,30 @@ describe('central: o dono', () => {
 
   it('registrar_pagamento anual com pago_ate futuro soma a partir dele', async () => {
     const { loja_id } = await novaLoja();
-    await direto(`update lojas_clientes set pago_ate = (now() at time zone 'America/Sao_Paulo')::date + 30 where id = $1`, [loja_id]);
+    await direto(`update lojas_clientes set pago_ate = '2026-12-15'::date + 30 where id = $1`, [loja_id]);
     const ate = await umValor<string>(`registrar_pagamento($1, 90000, 'anual', current_date)::text`, [loja_id]);
-    expect(ate).toBe(await maisDias(30, 12));
-    expect(await pagoAte(loja_id)).toBe(await maisDias(30, 12));
+    expect(ate).toBe('2028-01-14');
+    expect(await pagoAte(loja_id)).toBe('2028-01-14');
   });
 
   it('registrar_pagamento com pago_ate passado (ou sem pago_ate) soma a partir de hoje', async () => {
     const { loja_id } = await novaLoja();
-    await direto(`update lojas_clientes set pago_ate = (now() at time zone 'America/Sao_Paulo')::date - 40 where id = $1`, [loja_id]);
+    await direto(`update lojas_clientes set pago_ate = '2026-12-15'::date - 40 where id = $1`, [loja_id]);
     await umValor(`registrar_pagamento($1, 90000, 'anual', current_date)`, [loja_id]);
-    expect(await pagoAte(loja_id)).toBe(await maisDias(0, 12));
+    expect(await pagoAte(loja_id)).toBe('2027-12-15');
 
     const outra = (await novaLoja('Outra')).loja_id;
     await umValor(`registrar_pagamento($1, 9900, 'mensal', current_date)`, [outra]);
-    expect(await pagoAte(outra)).toBe(await maisDias(0, 1));
+    expect(await pagoAte(outra)).toBe('2027-01-15');
     await umValor(`registrar_pagamento($1, 50000, 'semestral', current_date)`, [outra]);
-    expect(await pagoAte(outra)).toBe(await maisDias(0, 7));
+    expect(await pagoAte(outra)).toBe('2027-07-15');
   });
 
   it('registrar_pagamento grava o pagamento e recusa valor negativo e período estranho', async () => {
     const { loja_id } = await novaLoja();
     await umValor(`registrar_pagamento($1, 9900, 'mensal', '2026-12-01')`, [loja_id]);
     const pags = await comoDono<Record<string, unknown>>(`select valor_centavos, periodo, to_char(pago_em, 'YYYY-MM-DD') as pago_em, to_char(ate, 'YYYY-MM-DD') as ate from pagamentos`);
-    expect(pags).toEqual([{ valor_centavos: 9900, periodo: 'mensal', pago_em: '2026-12-01', ate: await maisDias(0, 1) }]);
+    expect(pags).toEqual([{ valor_centavos: 9900, periodo: 'mensal', pago_em: '2026-12-01', ate: '2027-01-15' }]);
     await expect(umValor(`registrar_pagamento($1, -1, 'mensal', current_date)`, [loja_id])).rejects.toThrow();
     await expect(umValor(`registrar_pagamento($1, 100, 'semanal', current_date)`, [loja_id])).rejects.toThrow();
     await expect(umValor(`registrar_pagamento(gen_random_uuid(), 100, 'mensal', current_date)`)).rejects.toThrow();
@@ -218,17 +227,17 @@ describe('central: o dono', () => {
   it('novo_codigo troca o código e apaga os aparelhos da loja (e só dela)', async () => {
     const a = await novaLoja('A');
     const b = await novaLoja('B');
-    await comoServico(`_ativar($1, 'caixa 1', $2)`, [sha256(a.codigo), sha256('tokA1')]);
-    await comoServico(`_ativar($1, 'caixa 2', $2)`, [sha256(a.codigo), sha256('tokA2')]);
-    await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(b.codigo), sha256('tokB')]);
+    await comoServico(`_ativar($1, 'caixa 1', $2, '1.1.1.1')`, [sha256(a.codigo), sha256('tokA1')]);
+    await comoServico(`_ativar($1, 'caixa 2', $2, '1.1.1.1')`, [sha256(a.codigo), sha256('tokA2')]);
+    await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(b.codigo), sha256('tokB')]);
 
     const novo = await umValor<string>(`novo_codigo($1)`, [a.loja_id]);
     expect(novo).toMatch(RE_CODIGO);
     expect(novo).not.toBe(a.codigo);
     expect(await direto(`select loja_id from aparelhos`)).toEqual([{ loja_id: b.loja_id }]);
     // o código velho não ativa mais; o novo ativa
-    expect(await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(a.codigo), sha256('t3')])).toBeNull();
-    expect(await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(novo), sha256('t4')])).toBe(a.loja_id);
+    expect(await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(a.codigo), sha256('t3')])).toBeNull();
+    expect(await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(novo), sha256('t4')])).toBe(a.loja_id);
     expect(await comoServico(`_licenca_da_loja($1, '1.0')`, [sha256('tokA1')])).toBeNull();
   });
 
@@ -252,12 +261,12 @@ describe('central: o dono', () => {
 describe('central: as funções das Edge Functions (service role)', () => {
   it('_ativar com o hash certo grava o aparelho (só o hash do token) e devolve a loja; com o hash errado devolve null', async () => {
     const { loja_id, codigo } = await novaLoja();
-    expect(await comoServico(`_ativar($1, 'caixa', $2)`, [sha256('ORIG-AAAA-AAAA'), sha256('t')])).toBeNull();
-    expect(await comoServico(`_ativar($1, 'caixa', $2)`, [codigo, sha256('t')])).toBeNull(); // o texto puro não vale
+    expect(await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256('ORIG-AAAA-AAAA'), sha256('t')])).toBeNull();
+    expect(await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [codigo, sha256('t')])).toBeNull(); // o texto puro não vale
     expect(await direto(`select count(*)::int as n from aparelhos`)).toEqual([{ n: 0 }]);
 
     const token = 'token-do-caixa';
-    expect(await comoServico(`_ativar($1, $2, $3)`, [sha256(codigo), 'Caixa da frente', sha256(token)])).toBe(loja_id);
+    expect(await comoServico(`_ativar($1, $2, $3, '1.1.1.1')`, [sha256(codigo), 'Caixa da frente', sha256(token)])).toBe(loja_id);
     const aps = await direto<Record<string, unknown>>(`select loja_id, nome, token_hash from aparelhos`);
     expect(aps).toEqual([{ loja_id, nome: 'Caixa da frente', token_hash: sha256(token) }]);
   });
@@ -268,14 +277,14 @@ describe('central: as funções das Edge Functions (service role)', () => {
     const b = await novaLoja('Loja B', 'balcao');
     await umValor(`registrar_pagamento($1, 9900, 'mensal', '2026-12-01')`, [a.loja_id]);
     await umValor(`registrar_pagamento($1, 4900, 'mensal', '2026-12-02')`, [b.loja_id]);
-    await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(a.codigo), sha256('tokA')]);
-    await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(b.codigo), sha256('tokB')]);
+    await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(a.codigo), sha256('tokA')]);
+    await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(b.codigo), sha256('tokB')]);
 
     const versao = '1.2.3-' + 'x'.repeat(60);
     const dados = await comoServico<Record<string, any>>(`_licenca_da_loja($1, $2)`, [sha256('tokA'), versao]);
     expect(dados.loja).toEqual({
       id: a.loja_id, nome: 'Loja A', plano_id: 'giro', situacao_manual: null,
-      teste_ate: await maisDias(7), pago_ate: await maisDias(0, 1),
+      teste_ate: '2026-12-22', pago_ate: '2027-01-15',
     });
     expect(dados.planos.map((p: { id: string }) => p.id)).toEqual(['balcao', 'giro']);
     expect(dados.planos[1]).toEqual({
@@ -298,9 +307,94 @@ describe('central: as funções das Edge Functions (service role)', () => {
   it('_licenca_da_loja de um token desconhecido devolve null; versão null não apaga a anterior', async () => {
     const a = await novaLoja('Loja A');
     expect(await comoServico(`_licenca_da_loja($1, '1.0')`, [sha256('nada')])).toBeNull();
-    await comoServico(`_ativar($1, 'caixa', $2)`, [sha256(a.codigo), sha256('tokA')]);
+    await comoServico(`_ativar($1, 'caixa', $2, '1.1.1.1')`, [sha256(a.codigo), sha256('tokA')]);
     await comoServico(`_licenca_da_loja($1, '1.0')`, [sha256('tokA')]);
     await comoServico(`_licenca_da_loja($1, null)`, [sha256('tokA')]);
     expect(await direto(`select versao_app from lojas_clientes`)).toEqual([{ versao_app: '1.0' }]);
+  });
+});
+
+describe('central: pago até no fim do mês', () => {
+  /** Registra um pagamento com o "hoje" e o pago_ate dados; devolve o novo pago_ate. */
+  async function pagar(pagoAteAtual: string | null, periodo: string, hoje = '2026-01-01'): Promise<string> {
+    await definirHoje(db, hoje);
+    const { loja_id } = await novaLoja();
+    await direto(`update lojas_clientes set pago_ate = $1 where id = $2`, [pagoAteAtual, loja_id]);
+    return umValor<string>(`registrar_pagamento($1, 100, $2, current_date)::text`, [loja_id, periodo]);
+  }
+
+  it.each([
+    ['2027-01-31', 'mensal', '2027-02-28'],
+    ['2027-02-28', 'mensal', '2027-03-31'],
+    ['2028-01-31', 'mensal', '2028-02-29'],
+    ['2028-02-29', 'mensal', '2028-03-31'],
+    ['2027-08-31', 'semestral', '2028-02-29'],
+    ['2026-08-31', 'semestral', '2027-02-28'],
+    ['2027-04-30', 'mensal', '2027-05-31'],
+    ['2027-03-30', 'mensal', '2027-04-30'],
+    ['2027-01-15', 'anual', '2028-01-15'],
+    ['2027-02-28', 'anual', '2028-02-29'],
+  ])('pago até %s + %s = %s', async (atual, periodo, esperado) => {
+    expect(await pagar(atual, periodo)).toBe(esperado);
+  });
+
+  it('31/01 + 1 mês = 28/02, e + 1 mês = 31/03 (seguidos)', async () => {
+    await definirHoje(db, '2027-01-31');
+    const { loja_id } = await novaLoja();
+    expect(await umValor<string>(`registrar_pagamento($1, 100, 'mensal', current_date)::text`, [loja_id])).toBe('2027-02-28');
+    expect(await umValor<string>(`registrar_pagamento($1, 100, 'mensal', current_date)::text`, [loja_id])).toBe('2027-03-31');
+  });
+
+  it('a partir de hoje no último dia do mês também cai no último dia', async () => {
+    expect(await pagar(null, 'semestral', '2026-08-31')).toBe('2027-02-28');
+  });
+});
+
+describe('central: limite de tentativas de ativação', () => {
+  const errado = sha256('ORIG-AAAA-AAAA');
+  const falhas = async () => (await direto<{ n: number }>(`select count(*)::int as n from ativacao_falhas`))[0]!.n;
+
+  it('só o erro conta como falha', async () => {
+    const { codigo } = await novaLoja();
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('t1'), IP]);
+    expect(await falhas()).toBe(0);
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [errado, sha256('t2'), IP]);
+    expect(await direto(`select ip from ativacao_falhas`)).toEqual([{ ip: IP }]);
+  });
+
+  it('10 erros do mesmo IP na última hora bloqueiam esse IP (até o código certo), e só ele', async () => {
+    const { loja_id, codigo } = await novaLoja();
+    for (let i = 0; i < 10; i++) {
+      expect(await comoServico(`_ativar($1, 'caixa', $2, $3)`, [errado, sha256(`t${i}`), IP])).toBeNull();
+    }
+    await expect(comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('ok'), IP])).rejects.toThrow('limite');
+    expect(await falhas()).toBe(10);
+    expect(await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('ok'), '2.2.2.2'])).toBe(loja_id);
+    // passada a hora, libera
+    await direto(`update ativacao_falhas set em = now() - interval '61 minutes'`);
+    expect(await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('ok2'), IP])).toBe(loja_id);
+  });
+
+  it('300 erros de qualquer IP na última hora bloqueiam todos', async () => {
+    const { codigo } = await novaLoja();
+    await direto(`insert into ativacao_falhas (ip) select 'ip-' || g from generate_series(1, 299) g`);
+    expect(await comoServico(`_ativar($1, 'caixa', $2, $3)`, [errado, sha256('t'), '9.9.9.9'])).toBeNull();
+    await expect(comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('ok'), '8.8.8.8'])).rejects.toThrow('limite');
+  });
+
+  it('apaga as falhas com mais de 1 dia', async () => {
+    await direto(`insert into ativacao_falhas (ip, em) values ('velho', now() - interval '25 hours'), ('novo', now() - interval '23 hours')`);
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [errado, sha256('t'), IP]);
+    expect(await direto(`select ip from ativacao_falhas order by em`)).toEqual([{ ip: 'novo' }, { ip: IP }]);
+  });
+});
+
+describe('central: _desfazer_aparelho', () => {
+  it('apaga só o aparelho daquele token', async () => {
+    const { codigo } = await novaLoja();
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('a'), IP]);
+    await comoServico(`_ativar($1, 'caixa', $2, $3)`, [sha256(codigo), sha256('b'), IP]);
+    await comoServico(`_desfazer_aparelho($1)`, [sha256('a')]);
+    expect(await direto(`select token_hash from aparelhos`)).toEqual([{ token_hash: sha256('b') }]);
   });
 });

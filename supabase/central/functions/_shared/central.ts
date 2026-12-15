@@ -16,6 +16,14 @@ export interface Dependencias {
 const MSG_CODIGO = 'Código inválido';
 const MSG_LICENCA = 'Licença não encontrada';
 const MSG_ERRO = 'Erro na central';
+const MSG_LIMITE = 'Muitas tentativas. Tente de novo em uma hora';
+
+/** Erro de uma função SQL; `mensagem` é o texto do `raise` (por exemplo 'limite'). */
+export class ErroDaCentral extends Error {
+  constructor(readonly funcao: string, readonly status: number, readonly mensagem: string | null) {
+    super(`rpc ${funcao}: ${status}`);
+  }
+}
 
 // o caixa chama do main com fetch, mas o Supabase manda estes cabeçalhos em qualquer cliente
 const CORS = {
@@ -25,7 +33,8 @@ const CORS = {
 };
 
 const TAMANHO_MAX_CORPO = 2000;
-const RE_CODIGO = /^ORIG-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/;
+// o código sem espaços e sem traços: ORIG + 8 símbolos sem 0/O/1/I
+const RE_CODIGO_JUNTO = /^ORIG([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4})([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4})$/;
 // 32 bytes em base64url sem "=" dão 43 letras
 const RE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -35,6 +44,9 @@ const json = (status: number, corpo: unknown) =>
 /** O corpo JSON (objeto) da requisição, ou `null` se não for um objeto pequeno. */
 async function lerCorpo(req: Request): Promise<Record<string, unknown> | null> {
   try {
+    // recusa pelo tamanho declarado antes de ler
+    const declarado = Number(req.headers.get('content-length') ?? '0');
+    if (!Number.isFinite(declarado) || declarado > TAMANHO_MAX_CORPO) return null;
     const texto = await req.text();
     if (texto.length > TAMANHO_MAX_CORPO) return null;
     const v: unknown = JSON.parse(texto);
@@ -55,6 +67,19 @@ function novoToken(): string {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** `orig 7k3m-9qxa`, `ORIG7K3M9QXA`... → `ORIG-7K3M-9QXA`; `null` se não for um código. */
+function normalizarCodigo(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > 40) return null;
+  const m = RE_CODIGO_JUNTO.exec(v.replace(/[\s-]/g, '').toUpperCase());
+  return m ? `ORIG-${m[1]}-${m[2]}` : null;
+}
+
+/** O IP de quem chamou: o primeiro do x-forwarded-for (o Supabase põe o do cliente na frente). */
+function ipDe(req: Request): string {
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim().slice(0, 64);
+  return ip || 'desconhecido';
+}
+
 /** O que fazer antes do método: CORS e só POST. `null` = segue. */
 function preliminar(req: Request): Response | null {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -73,27 +98,37 @@ export async function ativar(req: Request, deps: Dependencias): Promise<Response
   const antes = preliminar(req);
   if (antes) return antes;
   const corpo = await lerCorpo(req);
-  const codigo = typeof corpo?.codigo === 'string' && corpo.codigo.length <= 40 ? corpo.codigo.trim().toUpperCase() : null;
+  const codigo = normalizarCodigo(corpo?.codigo);
   const aparelho = corpo?.aparelho === undefined ? '' : corpo.aparelho;
-  if (codigo === null || !RE_CODIGO.test(codigo) || typeof aparelho !== 'string' || aparelho.length > 200) {
+  if (codigo === null || typeof aparelho !== 'string' || aparelho.length > 200) {
     return json(400, { erro: MSG_CODIGO });
   }
+  let chave: CryptoKey;
+  let loja: unknown;
+  const token = novoToken();
+  const tokenHash = await sha256Hex(token);
   try {
     // a chave antes de gravar: sem ela não adianta ligar o aparelho
-    const chave = await importarChavePrivada(deps.chavePrivada);
-    const token = novoToken();
-    const tokenHash = await sha256Hex(token);
-    const loja = await deps.rpc('_ativar', {
+    chave = await importarChavePrivada(deps.chavePrivada);
+    loja = await deps.rpc('_ativar', {
       p_codigo_hash: await sha256Hex(codigo),
       p_aparelho: aparelho.trim().slice(0, 80) || 'Caixa',
       p_token_hash: tokenHash,
+      p_ip: ipDe(req),
     });
-    if (typeof loja !== 'string') return json(401, { erro: MSG_CODIGO });
+  } catch (e) {
+    if (e instanceof ErroDaCentral && e.mensagem === 'limite') return json(429, { erro: MSG_LIMITE });
+    return falha('ativar', e);
+  }
+  if (typeof loja !== 'string') return json(401, { erro: MSG_CODIGO });
+  try {
     const dados = await deps.rpc('_licenca_da_loja', { p_token_hash: tokenHash, p_versao: null });
-    if (dados === null || typeof dados !== 'object') return falha('ativar', new Error('licença ausente logo após ativar'));
+    if (dados === null || typeof dados !== 'object') throw new Error('licença ausente logo após ativar');
     const licencaAssinada = await assinarLicenca(montarLicenca(dados as DadosDaLicenca, (deps.agora ?? (() => new Date()))()), chave);
     return json(200, { token, licencaAssinada });
   } catch (e) {
+    // o caixa não recebeu o token: o aparelho gravado ficaria órfão
+    await deps.rpc('_desfazer_aparelho', { p_token_hash: tokenHash }).catch(() => {});
     return falha('ativar', e);
   }
 }
@@ -126,7 +161,10 @@ export function rpcDaCentral(url: string, chaveServico: string, buscar: typeof f
       headers: { apikey: chaveServico, authorization: `Bearer ${chaveServico}`, 'content-type': 'application/json' },
       body: JSON.stringify(params),
     });
-    if (!r.ok) throw new Error(`rpc ${nome}: ${r.status}`);
+    if (!r.ok) {
+      const corpo = (await r.json().catch(() => null)) as { message?: unknown } | null;
+      throw new ErroDaCentral(nome, r.status, typeof corpo?.message === 'string' ? corpo.message : null);
+    }
     return r.json();
   };
 }

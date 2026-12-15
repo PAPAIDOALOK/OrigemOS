@@ -37,3 +37,8 @@ export async function prepararCentral(): Promise<PGlite> {
 export async function definirEmail(db: PGlite, email: string | null): Promise<void> {
   await db.query(`select set_config('request.jwt.claims', $1, false)`, [email === null ? '' : JSON.stringify({ email })]);
 }
+
+/** Fixa o "hoje" da central (`_hoje()`); `null` = o dia de verdade. */
+export async function definirHoje(db: PGlite, dia: string | null): Promise<void> {
+  await db.query(`select set_config('origem.hoje', $1, false)`, [dia ?? '']);
+}

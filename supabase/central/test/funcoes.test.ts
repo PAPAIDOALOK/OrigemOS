@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify as verificarNode } from 'node:crypt
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assinarLicenca, importarChavePrivada, montarLicenca, type DadosDaLicenca } from '../functions/_shared/assinar.ts';
-import { ativar, conferir, rpcDaCentral, type Rpc } from '../functions/_shared/central.ts';
+import { ativar, conferir, ErroDaCentral, rpcDaCentral, type Rpc } from '../functions/_shared/central.ts';
 import { verificar, type Licenca, type LicencaAssinada } from '../functions/_shared/licenca.ts';
 
 const ler = (caminho: string) => readFileSync(new URL(caminho, import.meta.url));
@@ -112,8 +112,8 @@ function rpcFalso(respostas: Record<string, unknown>): Rpc & { chamadas: Chamada
   rpc.chamadas = chamadas;
   return rpc;
 }
-const post = (corpo: unknown) =>
-  new Request('https://central.test/functions/v1/x', { method: 'POST', body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo) });
+const post = (corpo: unknown, headers: Record<string, string> = {}) =>
+  new Request('https://central.test/functions/v1/x', { method: 'POST', headers, body: typeof corpo === 'string' ? corpo : JSON.stringify(corpo) });
 const corpoDe = async (r: Response) => (await r.json()) as Record<string, unknown>;
 
 describe('ativar', () => {
@@ -122,7 +122,7 @@ describe('ativar', () => {
   it('com o código certo gera o token, grava só o hash e devolve a licença assinada', async () => {
     const logs = [vi.spyOn(console, 'log'), vi.spyOn(console, 'error'), vi.spyOn(console, 'warn'), vi.spyOn(console, 'info')];
     const rpc = rpcFalso({ _ativar: 'loja-1', _licenca_da_loja: dadosBase({ pago_ate: '2027-01-10' }) });
-    const r = await ativar(post({ codigo: ' orig-7k3m-9qxa ', aparelho: 'Caixa da frente' }), { rpc, chavePrivada: JWK_TESTE, agora: () => AGORA });
+    const r = await ativar(post({ codigo: ' orig-7k3m-9qxa ', aparelho: 'Caixa da frente' }, { 'x-forwarded-for': '200.1.2.3, 10.0.0.1' }), { rpc, chavePrivada: JWK_TESTE, agora: () => AGORA });
     expect(r.status).toBe(200);
     expect(r.headers.get('access-control-allow-origin')).toBe('*');
     const { token, licencaAssinada } = await corpoDe(r) as { token: string; licencaAssinada: LicencaAssinada };
@@ -131,11 +131,61 @@ describe('ativar', () => {
     expect(conferirNode(licencaAssinada)).toMatchObject({ lojaId: 'loja-1', situacao: 'ativa', validaAte: '2027-01-10' });
 
     expect(rpc.chamadas).toEqual([
-      { nome: '_ativar', params: { p_codigo_hash: sha256('ORIG-7K3M-9QXA'), p_aparelho: 'Caixa da frente', p_token_hash: sha256(token) } },
+      { nome: '_ativar', params: { p_codigo_hash: sha256('ORIG-7K3M-9QXA'), p_aparelho: 'Caixa da frente', p_token_hash: sha256(token), p_ip: '200.1.2.3' } },
       { nome: '_licenca_da_loja', params: { p_token_hash: sha256(token), p_versao: null } },
     ]);
     // nunca registra o token nem o código
     for (const l of logs) expect(l).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ORIG7K3M9QXA'], ['orig 7k3m 9qxa'], ['ORIG-7K3M9QXA'], [' Orig - 7K3M - 9QXA	'],
+  ])('aceita o código %j com ou sem traços e espaços', async (codigo) => {
+    const rpc = rpcFalso({ _ativar: 'loja-1', _licenca_da_loja: dadosBase() });
+    const r = await ativar(post({ codigo, aparelho: 'x' }), { rpc, chavePrivada: JWK_TESTE });
+    expect(r.status).toBe(200);
+    expect(rpc.chamadas[0]!.params.p_codigo_hash).toBe(sha256('ORIG-7K3M-9QXA'));
+  });
+
+  it('sem x-forwarded-for, o IP vai como "desconhecido"', async () => {
+    const rpc = rpcFalso({ _ativar: null });
+    await ativar(post({ codigo: 'ORIG-7K3M-9QXA' }), { rpc, chavePrivada: JWK_TESTE });
+    expect(rpc.chamadas[0]!.params.p_ip).toBe('desconhecido');
+  });
+
+  it('limite de tentativas da central: 429 "Muitas tentativas. Tente de novo em uma hora"', async () => {
+    const rpc = (async () => { throw new ErroDaCentral('_ativar', 400, 'limite'); }) as Rpc;
+    const r = await ativar(post({ codigo: 'ORIG-7K3M-9QXA' }), { rpc, chavePrivada: JWK_TESTE });
+    expect(r.status).toBe(429);
+    expect(await corpoDe(r)).toEqual({ erro: 'Muitas tentativas. Tente de novo em uma hora' });
+  });
+
+  it.each([
+    ['a licença não vem', async () => null],
+    ['a central falha', async () => { throw new Error('rpc _licenca_da_loja: 503'); }],
+  ])('ativou mas %s: desfaz o aparelho e responde 500', async (_, licenca) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const chamadas: Chamada[] = [];
+    const rpc: Rpc = async (nome, params) => {
+      chamadas.push({ nome, params });
+      if (nome === '_ativar') return 'loja-1';
+      if (nome === '_licenca_da_loja') return licenca();
+      return null;
+    };
+    const r = await ativar(post({ codigo: 'ORIG-7K3M-9QXA' }), { rpc, chavePrivada: JWK_TESTE });
+    expect(r.status).toBe(500);
+    const tokenHash = chamadas[0]!.params.p_token_hash;
+    expect(chamadas.map((c) => c.nome)).toEqual(['_ativar', '_licenca_da_loja', '_desfazer_aparelho']);
+    expect(chamadas[2]!.params).toEqual({ p_token_hash: tokenHash });
+  });
+
+  it('content-length acima do limite: 400 sem ler o corpo', async () => {
+    const rpc = rpcFalso({});
+    const req = post({ codigo: 'ORIG-7K3M-9QXA' }, { 'content-length': '5000' });
+    const r = await ativar(req, { rpc, chavePrivada: JWK_TESTE });
+    expect(r.status).toBe(400);
+    expect(req.bodyUsed).toBe(false);
+    expect(rpc.chamadas).toEqual([]);
   });
 
   it('dois caixas ganham tokens diferentes', async () => {
@@ -262,9 +312,13 @@ describe('rpcDaCentral', () => {
     });
   });
 
-  it('lança quando a resposta não é 2xx', async () => {
-    const buscar = vi.fn(async () => new Response('{"message":"x"}', { status: 401 }));
+  it('lança ErroDaCentral com a mensagem do raise quando a resposta não é 2xx', async () => {
+    const buscar = vi.fn(async () => new Response('{"code":"P0001","message":"limite"}', { status: 400 }));
     const rpc = rpcDaCentral('https://abc.supabase.co', 'k', buscar as unknown as typeof fetch);
-    await expect(rpc('_ativar', {})).rejects.toThrow('rpc _ativar: 401');
+    const e = await rpc('_ativar', {}).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ErroDaCentral);
+    expect(e).toMatchObject({ message: 'rpc _ativar: 400', status: 400, mensagem: 'limite' });
+    const semJson = rpcDaCentral('https://abc.supabase.co', 'k', (async () => new Response('x', { status: 502 })) as unknown as typeof fetch);
+    await expect(semJson('_ativar', {})).rejects.toMatchObject({ mensagem: null, status: 502 });
   });
 });
