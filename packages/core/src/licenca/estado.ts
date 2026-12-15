@@ -47,9 +47,10 @@ export function aposConferencia(e: EstadoLocal, lic: Licenca): EstadoLocal {
  * O que vale agora. Os dias restantes e a tolerância usam o maior entre `agora` e `ultimoVisto`; com o relógio mais de 5
  * minutos antes do `ultimoVisto`, a licença conta como sem conferência (precisa de internet).
  *
- * Defesas: tempo inválido nunca lança (bloqueia); com licença, um `ultimoVisto` além de `conferidaEm` + tolerância é
- * ignorado (o caixa já estaria bloqueado e só uma conferência nova, via `aposConferencia`, o conserta); uma `conferidaEm`
- * no futuro não conta (sem conferência); sem licença, relógio voltado ou `primeiraVez` no futuro bloqueiam.
+ * Defesas: tempo inválido nunca lança (bloqueia); o `ultimoVisto` nunca é ignorado, mesmo que esteja muito à frente da
+ * última conferência (ignorá-lo reabriria a fuga de voltar o relógio estando offline): um `ultimoVisto` adiantado demais
+ * só se conserta com uma conferência boa online, via `aposConferencia`; uma `conferidaEm` no futuro não conta (sem
+ * conferência); sem licença, relógio voltado ou `primeiraVez` no futuro bloqueiam.
  */
 export function estadoEfetivo(e: EstadoLocal, agora: string): EstadoEfetivo {
   const agoraMs = Date.parse(agora);
@@ -62,11 +63,8 @@ export function estadoEfetivo(e: EstadoLocal, agora: string): EstadoEfetivo {
   }
 
   const conferida = e.conferidaEm === null ? NaN : Date.parse(e.conferidaEm);
-  // com licença, um ultimoVisto absurdamente adiante da última conferência é lixo e não vale
-  const vistoValido = !(l && !Number.isNaN(conferida) && visto > conferida + TOLERANCIA_DIAS * DIA_MS);
-  const vistoUsado = vistoValido ? visto : -Infinity;
-  const ms = Math.max(agoraMs, vistoUsado);
-  const relogioVoltado = agoraMs < vistoUsado - FOLGA_RELOGIO_MIN * MIN_MS;
+  const ms = Math.max(agoraMs, visto);
+  const relogioVoltado = agoraMs < visto - FOLGA_RELOGIO_MIN * MIN_MS;
   const hoje = diaDaLoja(new Date(ms).toISOString());
 
   if (!l) {

@@ -70,7 +70,12 @@ describe('estadoEfetivo com licença', () => {
     expect(estadoEfetivo(estado({ ultimoVisto: em(AGORA, 0, 3) }), AGORA).tipo).toBe('liberado');
   });
   it('relógio voltado para esticar a tolerância não funciona', () => {
-    // conferida há 6 dias, ultimoVisto no dia 6 e o relógio voltado para o dia 1
+    // conferida há 10 dias de verdade, relógio voltado para 5 dias depois da conferência
+    const visto = em(AGORA, 10);
+    const e = estadoEfetivo(estado({ ultimoVisto: visto }), em(AGORA, 5));
+    expect(e).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
+  });
+  it('relógio voltado do dia 6 para o dia 1 continua bloqueado', () => {
     const e = estadoEfetivo(estado({ ultimoVisto: em(AGORA, 6) }), em(AGORA, 1));
     expect(e).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
   });
@@ -139,15 +144,12 @@ describe('aposConferencia e ultimoVisto de lixo', () => {
     const novo = aposConferencia(estado({ licenca: null, conferidaEm: null, ultimoVisto: '2030-01-01T00:00:00.000Z', primeiraVez: em(AGORA, -3) }), lic);
     expect(novo).toEqual({ licenca: lic, conferidaEm: AGORA, ultimoVisto: AGORA, primeiraVez: em(AGORA, -3) });
   });
-  it('um ultimoVisto velho de 2030 trava, mas uma conferência com emitidaEm novo recupera', () => {
-    const preso = estado({ licenca: null, conferidaEm: null, ultimoVisto: '2030-01-01T00:00:00.000Z' });
-    expect(estadoEfetivo(preso, AGORA).tipo).toBe('bloqueado');
+  it('um ultimoVisto de 2030 trava mesmo com licença, e só uma conferência com emitidaEm novo recupera', () => {
+    const preso = estado({ licenca: licenca({ validaAte: '2035-01-01' }), ultimoVisto: '2030-01-01T00:00:00.000Z' });
+    expect(estadoEfetivo(preso, AGORA)).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
     const depois = em(AGORA, 1);
-    const novo = aposConferencia(preso, licenca({ emitidaEm: depois }));
+    const novo = aposConferencia(preso, licenca({ emitidaEm: depois, validaAte: '2035-01-01' }));
     expect(estadoEfetivo(novo, depois).tipo).toBe('liberado');
-  });
-  it('com licença, um ultimoVisto além de conferidaEm + tolerância é ignorado', () => {
-    expect(estadoEfetivo(estado({ ultimoVisto: '2030-01-01T00:00:00.000Z' }), AGORA).tipo).toBe('liberado');
   });
   it('conferidaEm no futuro não estica a tolerância', () => {
     const e = estadoEfetivo(estado({ conferidaEm: '2030-01-01T00:00:00.000Z' }), AGORA);
