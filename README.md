@@ -189,6 +189,7 @@ apps/
   painel/      painel do dono (web)
   garcom/      aplicativo do garçom
   cardapio/    cardápio do cliente (QR no Wi-Fi da loja e site da loja online)
+  central/     painel do dono: lojas, planos e licenças (web)
 packages/
   core/        regras de negócio
   db/          camada de dados e banco local
@@ -241,6 +242,7 @@ apenas com a sincronização desligada.** Detalhes em
 | [`docs/DECISOES.md`](docs/DECISOES.md) | Decisões técnicas já tomadas |
 | [`docs/plans/`](docs/plans) | Planos de implementação, mês a mês |
 | [`docs/guia-loja-online.md`](docs/guia-loja-online.md) | Passo a passo para pôr a loja online no ar |
+| [`docs/guia-central.md`](docs/guia-central.md) | Passo a passo do dono: central, licenças e painel |
 | [`CHANGELOG.md`](CHANGELOG.md) | Novidades de cada versão |
 | [`docs/ATRIBUICOES.md`](docs/ATRIBUICOES.md) | Créditos e licenças (Open Food Facts) |
 

@@ -823,3 +823,68 @@ Falta testar de verdade (nenhum roda em teste automático):
 - A mensagem é `Esse código já é de <nome do outro produto>` e nada é gravado. Na importação, cada repetido entra na lista de falhas com esse motivo.
 - A regra de "mesmo código" e de "dono do código" é uma só (`donoDoCodigo.ts`), usada também pelo cadastro pelo catálogo.
 - Fica fora: conferir o dígito verificador no cadastro manual, limpar os repetidos que já existem no banco e índice único no banco (a sincronização travaria com repetido vindo da nuvem). Produto inativo nunca conta como dono.
+
+## Licenças e painel do dono
+- Especificação em `docs/specs/2026-12-15-licencas-design.md`, plano em `docs/plans/2026-12-15-licencas.md` e passo a passo do dono em `docs/guia-central.md`.
+
+Escolhas do dono:
+- **Licenças + painel seu:** cada loja tem licença com teste, plano e validade; o dono tem um painel só dele na internet; o caixa mostra "Meu plano"; vencida, bloqueia vender mas guarda tudo; funciona alguns dias sem internet.
+- **Você marca no painel:** a loja paga por Pix ou transferência e o dono marca o "pago até". Não há gateway nem taxa.
+- **Licenças primeiro:** instalador do Windows e atualização automática ficam para a próxima etapa.
+- **Planos só com preço:** os planos existem com nome e preço e aparecem no "Meu plano"; todas as funções ficam liberadas e só o vencimento bloqueia.
+
+Decisões da especificação:
+- A central é um Supabase só do dono, separado do da loja online. O painel é `apps/central`, um site estático (Cloudflare Pages), com login do Supabase Auth; só entram os e-mails da tabela `donos`.
+- O caixa fala com a central por duas Edge Functions, `ativar` e `conferir`, com a chave anon. A licença é um JSON assinado com Ed25519; sem assinatura válida não vale. A chave privada fica só no segredo `LICENCA_CHAVE_PRIVADA`; a pública vai embutida em `apps/caixa/src/main/central.ts`.
+- Prazos: conferência ao abrir e a cada 6 h; 7 dias sem internet desde a última conferência boa; 7 dias para ativar (contados da primeira vez que esta versão abriu, também em instalação nova ou loja antiga); relógio voltado mais de 5 min conta como sem conferência.
+- Código de ativação `ORIG-XXXX-XXXX` (sem 0, O, 1, I), guardado só como sha256; token do aparelho com 32 bytes aleatórios, também só o sha256 na central e criptografado com `safeStorage` no caixa. Um código vale para quantos caixas a loja tiver; "Gerar novo código" desliga todos.
+- Situações: teste, ativa, vencida, bloqueada (manual, vence as outras) e vitalícia (manual, nunca vence). A loja do dono, "Origem Porções", é vitalícia.
+- Bloqueio (vencida, bloqueada ou sem conferência há mais de 7 dias): proíbe abrir caixa, vender, lançar em comanda e aceitar pedido online; libera ver tudo, receber comanda aberta, fechar caixa, Relatórios, Financeiro, Administração e "Meu plano". Nunca apaga dado. Quem faz valer é o próprio caixa (`api.ts`, `servidor.ts` e a loja online); quem mexer no programa consegue fugir, e isso é aceito.
+- Pagamento: o dono digita o valor; não se edita nem se apaga pagamento; erro se corrige com "Corrigir pago até", com motivo, que fica no histórico.
+- `ORIGEM_SEM_LICENCA=1` pula a licença, só quando o programa não está empacotado. Sem migração do SQLite.
+- Fica fora: instalador e atualização automática, travar módulos por plano, pagamento dentro do programa, nota fiscal, a área de Segurança do 360giro e a figura de pessoa do print.
+
+Rulings das revisões:
+- Ruling: a chave pública inicial no `central.ts` é de teste, gerada pelo roteiro, até o dono gerar a dele; o guia manda trocar — custo: se esquecer de trocar, as licenças da central real não validam (falha visível).
+- Ruling: licença de teste ou ativa com `validaAte` vencida e sem internet conta como vencida, sem ganhar mais 7 dias — custo: loja que esqueceu de pagar e ficou sem internet bloqueia no dia certo.
+- Ruling: só `licenca.ts` (sem imports) é copiado para as Edge Functions — custo: nenhum.
+- Ruling: sem regra que ignora o `ultimoVisto`; só uma conferência online conserta relógio adiantado — custo: um caixa que teve o relógio adiantado fica bloqueado até ter internet.
+- Ruling: limite de 10 falhas por IP por hora e 300 por hora no total na ativação; o código de ativação não expira — custo: durante um ataque, ativações legítimas esperam 1 h.
+- Ruling: o limite global de 300/h também barra códigos certos durante um ataque (deixar o certo passar reabriria a adivinhação com IPs rotativos) — custo: alguém pode travar as ativações por até 1 h mandando códigos errados.
+- Ruling: o sha256 do código sem sal fica (o limite cobre a adivinhação online) — custo: quem roubar o banco da central descobre os códigos.
+- Ruling: ativar a licença não pede PIN de gerente (precisa do código) — custo: qualquer operador pode ativar com o código.
+- Ruling: pedido online já aceito antes do bloqueio e puxado de novo vira "recebido" (idempotência) — custo: nenhum.
+- Ruling: o `conferidaEm` vem do `emitidaEm` assinado; a primeira vez é espelhada num evento do `origem.db` (vale a mais antiga); a chave pública só é trocável em desenvolvimento — custo: nenhum.
+- Ruling: editar o `ultimoVisto` para trás no arquivo continua possível (aceito, não é uso casual) — custo: quem editar o arquivo à mão tira a proteção do relógio.
+- Ruling: o caixa recusa licença com `emitidaEm` mais antiga que a guardada (repetição de resposta velha) e, se `emitidaEm` passar de agora + 5 min, mostra "Acerte o relógio do computador".
+- Ruling: a Task 4 foi feita sem o print `meu-plano.png`; a tela segue o texto do plano e da especificação — custo: pequenas diferenças visuais em relação ao 360giro, ajustáveis depois.
+- Ruling: "Meu plano" fica fora do menu lateral (abre pelo selo e pelas faixas) — custo: o dono pode querer o item no menu depois.
+- Ruling: a faixa de "sem conferência" mostra só "Tentar de novo" — custo: nenhum.
+- Ruling: "Mudar plano" no painel atualiza `lojas_clientes.plano_id` direto, pela regra de acesso do dono (não há função no banco) — custo: a troca de plano não deixa registro em `correcoes`.
+- Ruling: `fabricar-produto.test.tsx` falha só no ambiente Linux de nuvem (`node:sqlite` no jsdom) e não toca em licenças — custo: se for regressão real, a revisão final no Windows mostra.
+
+Aceito como está (anotado nas revisões, não corrigido):
+- Sem teste do desfazer quando a assinatura falha, na ativação.
+- `_somar_meses` está marcada como `immutable` mas usa `timestamptz`.
+- Não existe `drop column observacao` para um banco já criado (a central nunca foi aplicada).
+- O evento `licenca_primeira_vez` vai para a nuvem pelos eventos pendentes, de propósito; conferir na revisão final se a tabela remota aceita esse tipo.
+
+Pendências pequenas (Meu plano e o painel):
+- Sem teste do erro "Sem internet" na ativação.
+- O link `wa.me` sem dígitos abre uma página inútil (quando o WhatsApp de vendas não está preenchido).
+- "Meu plano" no prazo de ativação não tem o botão Ativar.
+- "Plano vencido em" sai sem data quando `validaAte` é nulo.
+- O erro antigo do "Tentar de novo" continua visível.
+- `role=region` redundante e `autoFocus` na tela de ativação.
+- No painel: `eDono` devolve falso em erro de rede e desloga o dono.
+- No painel: um plano com nome que vira um id já existente sobrescreve aquele plano.
+- No painel: "Nova loja" antes de os planos carregarem cria a loja sem plano.
+- No painel: o valor do pagamento só se preenche ao trocar o período.
+- Sem testes dos caminhos de erro e do `config.json` ausente.
+- Um comentário "da maquete 360giro" no `estilo.css` (conferir que é só CSS, sem imagem).
+
+Falta testar de verdade (nenhum roda em teste automático):
+- A central real: criar o projeto, colar o SQL, criar a conta de dono e entrar no painel publicado.
+- As Edge Functions no ar (pelo CLI ou pelo editor de vários arquivos), com a chave de serviço nova (`sb_secret_`) e a chave anon em `Authorization: Bearer`, e o teste do vetor da assinatura no Deno.
+- A ativação de um caixa real, com a chave pública trocada pela do dono.
+- O bloqueio de verdade: vencer ou bloquear uma loja e ver o caixa recusar vender, lançar e aceitar pedido online, ainda deixando receber e fechar o caixa; e o caso de ficar sem internet por mais de 7 dias.
