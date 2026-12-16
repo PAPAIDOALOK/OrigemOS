@@ -6,6 +6,7 @@ import type { PeriodoDePagamento } from '@origem/core';
 export type SupabaseLike = Pick<SupabaseClient, 'auth' | 'from' | 'rpc'>;
 
 export const NAO_E_DONO = 'Esta conta não é de dono';
+export const MSG_PLANO_EXISTE = 'Já existe um plano com esse nome';
 
 export interface Plano {
   id: string; nome: string; ordem: number;
@@ -67,9 +68,11 @@ export class Central {
     return email;
   }
 
+  /** `false` só quando a linha não existe; erro de rede ou do servidor lança (a tela mostra o erro e não desloga). */
   private async eDono(email: string): Promise<boolean> {
     const r = await this.sb.from('donos').select('email').eq('email', email).maybeSingle();
-    return !r.error && r.data !== null;
+    if (r.error) throw new Error(r.error.message);
+    return r.data !== null;
   }
 
   async entrar(email: string, senha: string): Promise<string> {
@@ -150,11 +153,15 @@ export class Central {
 
   // ---------- escrita direta (RLS do dono) ----------
 
-  salvarPlano(p: Plano): Promise<void> {
-    return this.escrever(this.sb.from('planos').upsert({
+  /** Plano novo é inserido (um id que já existe dá `MSG_PLANO_EXISTE`, nunca sobrescreve); o que já existe é atualizado. */
+  async salvarPlano(p: Plano, novo = false): Promise<void> {
+    const linha = {
       id: p.id, nome: p.nome, ordem: p.ordem, preco_mensal: p.precoMensal, preco_semestral: p.precoSemestral,
       preco_anual: p.precoAnual, frase: p.frase, itens: p.itens, mais_escolhido: p.maisEscolhido,
-    }));
+    };
+    if (!novo) return this.escrever(this.sb.from('planos').upsert(linha));
+    const r = await this.sb.from('planos').insert(linha);
+    if (r.error) throw new Error(r.error.code === '23505' ? MSG_PLANO_EXISTE : r.error.message);
   }
 
   salvarWhatsapp(whatsappVendas: string): Promise<void> {

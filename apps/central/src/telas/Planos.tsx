@@ -33,7 +33,7 @@ function PlanoForm({ central, plano, novo, aoSalvar }: { central: Central; plano
       await central.salvarPlano({
         id, nome: nome.trim(), ordem: o, precoMensal: m, precoSemestral: s, precoAnual: a, frase: frase.trim(),
         itens: itens.split('\n').map((i) => i.trim()).filter((i) => i !== ''), maisEscolhido: mais,
-      });
+      }, novo);
       setAviso('Plano salvo');
       aoSalvar();
     } catch (x) {

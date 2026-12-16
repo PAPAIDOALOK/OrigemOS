@@ -15,15 +15,18 @@ export function NovaLoja({ central, aoVoltar }: { central: Central; aoVoltar: ()
 
   const lista: Plano[] = planos.dados ?? [];
   const escolhido = plano ?? lista[0]?.id ?? '';
+  // a loja nasce com plano: só depois de os planos carregarem e com um escolhido
+  const podeCriar = !ocupado && nome.trim() !== '' && planos.dados !== null && escolhido !== '';
 
   async function criar(e: FormEvent) {
     e.preventDefault();
+    if (!podeCriar) return;
     const n = Number(dias);
     if (!Number.isInteger(n) || n < 0 || n > 365) { setErro('Dias de teste: de 0 a 365'); return; }
     setErro(null);
     setOcupado(true);
     try {
-      const r = await central.novaLoja(nome.trim(), escolhido || null, n);
+      const r = await central.novaLoja(nome.trim(), escolhido, n);
       setCriada({ nome: nome.trim(), codigo: r.codigo });
     } catch (x) {
       setErro(msg(x));
@@ -50,16 +53,17 @@ export function NovaLoja({ central, aoVoltar }: { central: Central; aoVoltar: ()
       <div className="controle"><input id="nome" value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} /></div>
       <label htmlFor="plano">Plano</label>
       <div className="controle">
-        <select id="plano" value={escolhido} onChange={(e) => setPlano(e.target.value)}>
-          <option value="">Sem plano</option>
+        <select id="plano" value={escolhido} disabled={planos.dados === null} onChange={(e) => setPlano(e.target.value)}>
           {lista.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
         </select>
       </div>
+      {planos.erro && <p className="erro" role="alert">{planos.erro}</p>}
+      {planos.dados !== null && lista.length === 0 && <p className="apagado">Cadastre um plano antes de criar a loja</p>}
       <label htmlFor="dias">Dias de teste</label>
       <div className="controle"><input id="dias" type="number" min={0} max={365} value={dias} onChange={(e) => setDias(e.target.value)} /></div>
       {erro && <p className="erro" role="alert">{erro}</p>}
       <div className="acoes">
-        <button type="submit" className="botao primario" disabled={ocupado || nome.trim() === ''}>Criar loja</button>
+        <button type="submit" className="botao primario" disabled={!podeCriar}>Criar loja</button>
         <button type="button" className="botao" onClick={aoVoltar}>Cancelar</button>
       </div>
     </form>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Logo } from '@origem/ui';
-import type { Central } from './central';
+import { NAO_E_DONO, type Central } from './central';
 import { msg } from './formato';
 import { useTema } from './tema';
 import { Configuracao } from './telas/Configuracao';
@@ -11,19 +11,28 @@ import { NovaLoja } from './telas/NovaLoja';
 import { Planos } from './telas/Planos';
 
 type Tela = { t: 'lojas' } | { t: 'nova' } | { t: 'loja'; id: string } | { t: 'planos' } | { t: 'config' };
-type Sessao = { estado: 'carregando' } | { estado: 'fora'; aviso: string | null } | { estado: 'dentro'; email: string };
+type Sessao = { estado: 'carregando' } | { estado: 'fora'; aviso: string | null } | { estado: 'dentro'; email: string }
+  /** a central não respondeu ao conferir o dono: mostra o erro sem deslogar */
+  | { estado: 'erro'; mensagem: string };
 
 export function App({ central }: { central: Central }) {
   const [sessao, setSessao] = useState<Sessao>({ estado: 'carregando' });
   const [tela, setTela] = useState<Tela>({ t: 'lojas' });
   const { escuro, trocar } = useTema();
 
+  const [tentativa, setTentativa] = useState(0);
+
   useEffect(() => {
     central.sessao().then(
       (email) => setSessao(email ? { estado: 'dentro', email } : { estado: 'fora', aviso: null }),
-      async (e: unknown) => { await central.sair(); setSessao({ estado: 'fora', aviso: msg(e) }); },
+      async (e: unknown) => {
+        // só a conta que não é de dono sai; erro de rede ou do servidor não desloga o dono
+        if (msg(e) !== NAO_E_DONO) { setSessao({ estado: 'erro', mensagem: msg(e) }); return; }
+        await central.sair();
+        setSessao({ estado: 'fora', aviso: msg(e) });
+      },
     );
-  }, [central]);
+  }, [central, tentativa]);
 
   const botaoTema = (
     <button type="button" className="botao-tema tema-fixo" aria-label={escuro ? 'Usar tema claro' : 'Usar tema escuro'} onClick={trocar}>
@@ -34,6 +43,15 @@ export function App({ central }: { central: Central }) {
   );
 
   if (sessao.estado === 'carregando') return <div className="carregando"><p className="vazio">Carregando…</p>{botaoTema}</div>;
+  if (sessao.estado === 'erro') {
+    return (
+      <div className="carregando">
+        <p className="erro" role="alert">{sessao.mensagem}</p>
+        <button type="button" className="botao" onClick={() => { setSessao({ estado: 'carregando' }); setTentativa((n) => n + 1); }}>Tentar de novo</button>
+        {botaoTema}
+      </div>
+    );
+  }
   if (sessao.estado === 'fora') {
     return <>{botaoTema}<Entrar central={central} aviso={sessao.aviso} aoEntrar={(email) => { setTela({ t: 'lojas' }); setSessao({ estado: 'dentro', email }); }} /></>;
   }

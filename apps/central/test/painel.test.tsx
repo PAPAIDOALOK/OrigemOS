@@ -22,11 +22,12 @@ const lojas: Linha[] = [
   loja('l4', 'Loja Bloqueada', { situacao_manual: 'bloqueada', pago_ate: '2099-01-01' }),
 ];
 
-function montar(extra: Record<string, Linha[]> = {}, sessao: { email: string } | null = { email: 'dono@x.com' }): Falso {
+function montar(extra: Record<string, Linha[]> = {}, sessao: { email: string } | null = { email: 'dono@x.com' }, antes?: (f: Falso) => void): Falso {
   const f = criarFalso({
     donos: [{ email: 'dono@x.com' }], planos, lojas_clientes: lojas, aparelhos: [], pagamentos: [], correcoes: [],
     config: [{ id: true, whatsapp_vendas: '5511999999999', contato: '', implementacao: null }], ...extra,
   }, sessao);
+  antes?.(f);
   render(<App central={criarCentral(f.cliente)} />);
   return f;
 }
@@ -52,6 +53,28 @@ describe('entrada', () => {
     await userEvent.type(screen.getByLabelText('Senha'), 'segredo');
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     expect(await screen.findByText('Porções do Zé')).toBeTruthy();
+    expect(f.sessao?.email).toBe('dono@x.com');
+  });
+});
+
+describe('dono com a central fora do ar', () => {
+  it('sessão aberta e erro ao ler donos: mostra o erro, não "não é de dono", e não desloga', async () => {
+    const f = montar({}, { email: 'dono@x.com' }, (x) => { x.falhas['donos'] = 'Failed to fetch'; });
+    expect(await screen.findByText('Failed to fetch')).toBeTruthy();
+    expect(screen.queryByText('Esta conta não é de dono')).toBeNull();
+    expect(f.sessao?.email).toBe('dono@x.com');
+    delete f.falhas['donos'];
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Porções do Zé')).toBeTruthy();
+  });
+
+  it('entrar com erro ao ler donos: mostra o erro e não desloga', async () => {
+    const f = montar({}, null, (x) => { x.falhas['donos'] = 'Failed to fetch'; });
+    await userEvent.type(await screen.findByLabelText('E-mail'), 'dono@x.com');
+    await userEvent.type(screen.getByLabelText('Senha'), 'segredo');
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText('Failed to fetch')).toBeTruthy();
+    expect(screen.queryByText('Esta conta não é de dono')).toBeNull();
     expect(f.sessao?.email).toBe('dono@x.com');
   });
 });
@@ -100,6 +123,33 @@ describe('Nova loja', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Nova loja' }));
     expect(screen.queryByText('ORIG-ABCD-2345')).toBeNull();
+  });
+});
+
+describe('Nova loja sem planos carregados', () => {
+  it('Criar loja fica desligado enquanto os planos carregam', async () => {
+    montar({}, { email: 'dono@x.com' }, (x) => x.travadas.add('planos'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova loja' }));
+    await userEvent.type(screen.getByLabelText('Nome da loja'), 'Pastelaria');
+    expect((screen.getByRole('button', { name: 'Criar loja' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sem plano cadastrado não cria (o plano é obrigatório) e não há a opção "Sem plano"', async () => {
+    const f = montar({ planos: [] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova loja' }));
+    await userEvent.type(screen.getByLabelText('Nome da loja'), 'Pastelaria');
+    expect(await screen.findByText('Cadastre um plano antes de criar a loja')).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Sem plano' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Criar loja' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(f.chamadas.some((c) => c.nome === 'nova_loja')).toBe(false);
+  });
+
+  it('erro ao carregar os planos aparece e Criar loja fica desligado', async () => {
+    montar({}, { email: 'dono@x.com' }, (x) => { x.falhas['planos'] = 'Failed to fetch'; });
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova loja' }));
+    await userEvent.type(screen.getByLabelText('Nome da loja'), 'Pastelaria');
+    expect(await screen.findByText('Failed to fetch')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Criar loja' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -196,6 +246,29 @@ describe('Planos', () => {
       id: 'basico', nome: 'Básico', ordem: 1, preco_mensal: 9990, preco_semestral: 49900, preco_anual: 89900,
       itens: ['PDV', 'Comandas', 'Relatórios'], mais_escolhido: true,
     });
+  });
+
+  it('novo plano com o nome de um que já existe não sobrescreve: avisa', async () => {
+    const f = montar();
+    await userEvent.click(await screen.findByRole('button', { name: 'Planos' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo plano' }));
+    const cartao = within(screen.getByRole('region', { name: 'Novo plano' }));
+    await userEvent.type(cartao.getByLabelText('Nome'), 'PRO');
+    await userEvent.click(cartao.getByRole('button', { name: 'Salvar plano' }));
+    expect(await cartao.findByText('Já existe um plano com esse nome')).toBeTruthy();
+    expect(f.chamadas.some((c) => c.tipo === 'upsert')).toBe(false);
+    expect(f.tabelas['planos']!.find((p) => p['id'] === 'pro')).toMatchObject({ nome: 'Pro', preco_mensal: 14990 });
+  });
+
+  it('novo plano com nome novo é inserido', async () => {
+    const f = montar();
+    await userEvent.click(await screen.findByRole('button', { name: 'Planos' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Novo plano' }));
+    const cartao = within(screen.getByRole('region', { name: 'Novo plano' }));
+    await userEvent.type(cartao.getByLabelText('Nome'), 'Premium Plus');
+    await userEvent.click(cartao.getByRole('button', { name: 'Salvar plano' }));
+    await waitFor(() => expect(f.chamadas.some((c) => c.tipo === 'insert' && c.tabela === 'planos')).toBe(true));
+    expect((f.chamadas.find((c) => c.tipo === 'insert')!.args as { dados: Linha }).dados).toMatchObject({ id: 'premium-plus', nome: 'Premium Plus' });
   });
 
   it('salva o cartão de implementação', async () => {
