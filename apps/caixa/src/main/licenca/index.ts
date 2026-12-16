@@ -207,8 +207,8 @@ export function iniciarLicenca(o: OpcoesLicenca): ControleLicenca {
         // a central assinou "no futuro" para este relógio: ele está atrasado
         relogioAtrasado: licenca !== null && Date.parse(licenca.emitidaEm) > agoraMs + FOLGA_RELOGIO_MIN * MIN_MS,
         semLicenca: o.semLicenca === true,
-        // o safeStorage deste usuário do Windows não abre o token: é preciso ativar de novo
-        tokenIlegivel: arq.tokenCifrado !== null && token() === null,
+        // o safeStorage deste usuário do Windows não abre o token, ou há licença sem token: é preciso ativar de novo
+        tokenIlegivel: (arq.tokenCifrado !== null || licenca !== null) && token() === null,
       };
     },
     ativar,

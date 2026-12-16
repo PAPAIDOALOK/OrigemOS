@@ -29,7 +29,7 @@ const bloqueado = (motivo: 'vencida' | 'bloqueada' | 'sem-conferencia' | 'sem-at
 function instalar(estado: EstadoDaLicenca, over: Record<string, unknown> = {}) {
   const api = {
     estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
-    operadorAtual: vi.fn(async () => ana), sessaoAberta: vi.fn(async () => null), listarInsumos: vi.fn(async () => []),
+    operadorAtual: vi.fn(async () => ana), sessaoAberta: vi.fn(async () => null), comandasAbertas: vi.fn(async () => []), listarInsumos: vi.fn(async () => []),
     saldos: vi.fn(async () => []), devedores: vi.fn(async () => []), aPagarPorFornecedor: vi.fn(async () => []), pedidosBalcaoAbertos: vi.fn(async () => 0),
     licencaEstado: vi.fn(async () => estado),
     ativarLicenca: vi.fn(async (_c: string) => estado),
@@ -133,6 +133,101 @@ describe('selo e faixas', () => {
   });
 });
 
+describe('relógio, token ilegível e conferir agora', () => {
+  it('relógio atrasado: pede para acertar o relógio, não internet, e mantém Tentar de novo', async () => {
+    instalar({ ...bloqueado('sem-conferencia', licenca()), relogioAtrasado: true });
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    expect(within(faixa).getByText('Acerte o relógio do computador')).toBeTruthy();
+    expect(within(faixa).queryByText('Conecte à internet para conferir a licença')).toBeNull();
+    expect(within(faixa).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
+  });
+
+  it('token ilegível com o caixa liberado: faixa pede ativar de novo e o botão abre a ativação, com Voltar', async () => {
+    const api = instalar({ ...liberado(), tokenIlegivel: true });
+    const user = userEvent.setup();
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    expect(within(faixa).getByText('Este computador precisa ser ativado de novo.')).toBeTruthy();
+    await user.click(within(faixa).getByRole('button', { name: 'Ativar de novo' }));
+    expect(await screen.findByRole('heading', { name: 'Ativar o Origem' })).toBeTruthy();
+    await user.type(screen.getByLabelText('Código de ativação'), 'ABCD2345');
+    api.ativarLicenca.mockImplementation(async () => { api.licencaEstado.mockImplementation(async () => liberado()); return liberado(); });
+    await user.click(screen.getByRole('button', { name: 'Ativar' }));
+    expect(api.ativarLicenca).toHaveBeenCalledWith('ORIG-ABCD-2345');
+    expect(await screen.findByRole('button', { name: 'Plano trial · 5 dias' })).toBeTruthy();
+    expect(screen.queryByText('Este computador precisa ser ativado de novo.')).toBeNull();
+  });
+
+  it('token ilegível com a licença sem conferência: o pedido de ativar vence o "Tentar de novo"', async () => {
+    const user = userEvent.setup();
+    instalar({ ...bloqueado('sem-conferencia', licenca()), tokenIlegivel: true });
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    expect(within(faixa).getByText('Este computador precisa ser ativado de novo.')).toBeTruthy();
+    expect(within(faixa).queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+    await user.click(within(faixa).getByRole('button', { name: 'Ativar de novo' }));
+    expect(await screen.findByRole('heading', { name: 'Ativar o Origem' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('region', { name: 'Aviso da licença' })).toBeTruthy();
+  });
+
+  it('vencida: Conferir agora confere na central e relê o estado', async () => {
+    const api = instalar(bloqueado('vencida', licenca({ situacao: 'vencida', validaAte: '2026-12-10' })));
+    api.conferirLicencaAgora.mockImplementation(async () => { api.licencaEstado.mockImplementation(async () => liberado()); return liberado(); });
+    const user = userEvent.setup();
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    await user.click(within(faixa).getByRole('button', { name: 'Conferir agora' }));
+    expect(api.conferirLicencaAgora).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Plano trial · 5 dias' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Aviso da licença' })).toBeNull();
+  });
+
+  it('bloqueada: Conferir agora também aparece, ao lado de Meu plano', async () => {
+    const api = instalar(bloqueado('bloqueada', licenca({ situacao: 'bloqueada' })));
+    const user = userEvent.setup();
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    expect(within(faixa).getByRole('button', { name: 'Meu plano' })).toBeTruthy();
+    await user.click(within(faixa).getByRole('button', { name: 'Conferir agora' }));
+    expect(api.conferirLicencaAgora).toHaveBeenCalledTimes(1);
+  });
+
+  it('Conferir agora com erro mostra a mensagem', async () => {
+    instalar(bloqueado('vencida', licenca({ situacao: 'vencida', validaAte: '2026-12-10' })),
+      { conferirLicencaAgora: vi.fn(async () => { throw new Error('Sem internet: confira a conexão'); }) });
+    const user = userEvent.setup();
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    await user.click(within(faixa).getByRole('button', { name: 'Conferir agora' }));
+    expect((await within(faixa).findByRole('alert')).textContent).toBe('Sem internet: confira a conexão');
+  });
+});
+
+describe('sem ativação com o caixa ou comandas abertos', () => {
+  it('caixa aberto: não toma a tela; faixa vermelha com Ativar, que abre a ativação com Voltar', async () => {
+    instalar(bloqueado('sem-ativacao', null), { sessaoAberta: vi.fn(async () => ({ id: 's1', abertaEm: '2026-12-15T12:00:00.000Z' })) });
+    const user = userEvent.setup();
+    render(<App />);
+    const faixa = await screen.findByRole('region', { name: 'Aviso da licença' });
+    expect(within(faixa).getByText('Ative o Origem para voltar a vender.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Ativar o Origem' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pedidos & Delivery' })).toBeTruthy();
+    await user.click(within(faixa).getByRole('button', { name: 'Ativar' }));
+    expect(await screen.findByRole('heading', { name: 'Ativar o Origem' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByRole('region', { name: 'Aviso da licença' })).toBeTruthy();
+  });
+
+  it('comandas abertas com o caixa fechado: também não toma a tela', async () => {
+    instalar(bloqueado('sem-ativacao', null), { comandasAbertas: vi.fn(async () => [{ id: 'c1' }]) });
+    render(<App />);
+    expect(await screen.findByText('Ative o Origem para voltar a vender.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Ativar o Origem' })).toBeNull();
+  });
+});
+
 describe('Meu plano', () => {
   it('mostra a situação, os planos ordenados, o selo Mais escolhido e o "tudo do anterior"', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00.000Z') });
@@ -176,5 +271,38 @@ describe('Meu plano', () => {
     render(<MeuPlano />);
     expect(await screen.findByText('Nenhuma cobrança registrada ainda.')).toBeTruthy();
     expect(screen.queryByText('Implementação feita por nós')).toBeNull();
+  });
+
+  it('Conferir agora relê a situação na tela e no programa', async () => {
+    const api = instalar(bloqueado('vencida', licenca({ situacao: 'vencida', validaAte: '2026-12-10' })));
+    api.conferirLicencaAgora.mockImplementation(async () => {
+      api.licencaEstado.mockImplementation(async () => liberado(licenca({ situacao: 'ativa', validaAte: '2027-01-10' }), 'Plano Giro'));
+      return liberado();
+    });
+    const aoConferir = vi.fn();
+    const user = userEvent.setup();
+    render(<MeuPlano aoConferir={aoConferir} />);
+    expect(await screen.findByText('Plano vencido · Giro')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Conferir agora' }));
+    expect(api.conferirLicencaAgora).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Plano ativo · Giro')).toBeTruthy();
+    expect(aoConferir).toHaveBeenCalled();
+  });
+
+  it('Conferir agora com erro mostra a mensagem', async () => {
+    instalar(liberado(), { conferirLicencaAgora: vi.fn(async () => { throw new Error('Sem internet: confira a conexão'); }) });
+    const user = userEvent.setup();
+    render(<MeuPlano />);
+    await user.click(await screen.findByRole('button', { name: 'Conferir agora' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Sem internet: confira a conexão');
+  });
+
+  it('sem WhatsApp de vendas (sem dígitos) não mostra Assinar e avisa', async () => {
+    const api = instalar(liberado(licenca({ whatsappVendas: ' - ' })));
+    render(<MeuPlano />);
+    expect(await screen.findByText('Escolha o plano da sua loja')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Assinar/ })).toBeNull();
+    expect(screen.getAllByText('WhatsApp de vendas não configurado').length).toBeGreaterThan(0);
+    expect(api.abrirLinkExterno).not.toHaveBeenCalled();
   });
 });

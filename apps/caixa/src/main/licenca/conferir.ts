@@ -5,6 +5,8 @@ import { createPublicKey, verify, type KeyObject } from 'node:crypto';
 export const MSG_CODIGO_INVALIDO = 'Código inválido';
 export const MSG_SEM_INTERNET_LICENCA = 'Sem internet: confira a conexão';
 export const MSG_ERRO_CENTRAL = 'Erro na central';
+/** 400/401/403 sem o corpo da própria função: o Supabase recusou antes dela (em geral, a chave anon no formato errado). */
+export const MSG_ERRO_CHAVE_ANON = 'Erro na central (confira a chave anon)';
 export const MSG_LIMITE_ATIVAR = 'Muitas tentativas. Tente de novo em uma hora';
 /** A central respondeu, mas a licença não tem assinatura válida da chave pública do programa. */
 export const MSG_LICENCA_NAO_CONFERE = 'A licença recebida não confere';
@@ -40,6 +42,10 @@ async function chamar(c: Central, funcao: 'ativar' | 'conferir', corpo: unknown)
   return { tipo: 'recusado', status: r.status, erro: typeof obj?.['erro'] === 'string' ? obj['erro'] : null };
 }
 
+/** A mensagem de uma recusa sem o `{ erro }` das funções da central. */
+const msgSemCorpo = (status: number): string =>
+  status === 400 || status === 401 || status === 403 ? MSG_ERRO_CHAVE_ANON : MSG_ERRO_CENTRAL;
+
 export type ResultadoAtivar =
   | { tipo: 'ok'; token: string; licencaAssinada: unknown }
   | { tipo: 'erro'; mensagem: string };
@@ -49,9 +55,10 @@ export async function chamarAtivar(c: Central, codigo: string, aparelho: string)
   const r = await chamar(c, 'ativar', { codigo, aparelho });
   if (r.tipo === 'rede') return { tipo: 'erro', mensagem: MSG_SEM_INTERNET_LICENCA };
   if (r.tipo === 'recusado') {
-    if (r.status === 400 || r.status === 401) return { tipo: 'erro', mensagem: MSG_CODIGO_INVALIDO };
+    // "Código inválido" só quando é a própria função que diz; o mesmo status sem esse corpo vem do Supabase
+    if ((r.status === 400 || r.status === 401) && r.erro === MSG_CODIGO_INVALIDO) return { tipo: 'erro', mensagem: MSG_CODIGO_INVALIDO };
     if (r.status === 429) return { tipo: 'erro', mensagem: r.erro ?? MSG_LIMITE_ATIVAR };
-    return { tipo: 'erro', mensagem: r.erro ?? MSG_ERRO_CENTRAL };
+    return { tipo: 'erro', mensagem: r.erro ?? msgSemCorpo(r.status) };
   }
   const token = r.corpo['token'];
   if (typeof token !== 'string' || token === '') return { tipo: 'erro', mensagem: MSG_ERRO_CENTRAL };
@@ -71,7 +78,7 @@ export async function chamarConferir(c: Central, token: string, versao: string):
   if (r.tipo === 'rede') return r;
   if (r.tipo === 'recusado') {
     if (r.status === 401 && r.erro === MSG_LICENCA_NAO_ENCONTRADA) return { tipo: 'revogado' };
-    return { tipo: 'erro', mensagem: r.erro ?? MSG_ERRO_CENTRAL };
+    return { tipo: 'erro', mensagem: r.erro ?? msgSemCorpo(r.status) };
   }
   return { tipo: 'ok', licencaAssinada: r.corpo['licencaAssinada'] };
 }

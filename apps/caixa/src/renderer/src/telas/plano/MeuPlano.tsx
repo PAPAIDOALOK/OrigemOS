@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { diaDaLoja, type Licenca, type PeriodoDePagamento, type PlanoPublico } from '@origem/core';
 import { msgErro, reais } from '@origem/ui';
 import type { EstadoDaLicenca } from '../../../../shared/api';
@@ -53,14 +53,34 @@ function CartaoDeSituacao({ estado, licenca }: { estado: EstadoDaLicenca; licenc
 }
 
 /** "Meu plano": a situação da licença, os planos para assinar pelo WhatsApp de vendas, a implementação e o histórico de pagamentos. */
-export function MeuPlano() {
+export function MeuPlano({ aoConferir }: { aoConferir?: () => void } = {}) {
   const [estado, setEstado] = useState<EstadoDaLicenca | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    Promise.resolve().then(() => window.api.licencaEstado()).then((e) => { if (vivo) setEstado(e); }, (e) => { if (vivo) setErro(msgErro(e)); });
-    return () => { vivo = false; };
+  const [conferindo, setConferindo] = useState(false);
+  const vivo = useRef(true);
+  const ler = useCallback(() => {
+    Promise.resolve().then(() => window.api.licencaEstado()).then((e) => { if (vivo.current) setEstado(e); }, (e) => { if (vivo.current) setErro(msgErro(e)); });
   }, []);
+  useEffect(() => {
+    vivo.current = true;
+    ler();
+    return () => { vivo.current = false; };
+  }, [ler]);
+
+  /** quem acabou de pagar confere na hora, sem esperar a próxima conferência (a cada 6 h) */
+  async function conferirAgora() {
+    setConferindo(true);
+    setErro(null);
+    try {
+      await window.api.conferirLicencaAgora();
+    } catch (e) {
+      if (vivo.current) setErro(msgErro(e));
+    } finally {
+      if (vivo.current) setConferindo(false);
+      ler();
+      aoConferir?.();
+    }
+  }
 
   async function assinar(l: Licenca, plano: PlanoPublico, periodo: PeriodoDePagamento) {
     setErro(null);
@@ -74,10 +94,17 @@ export function MeuPlano() {
   if (!estado) return erro ? <p className="erro" role="alert">{erro}</p> : <p>Carregando…</p>;
   const licenca = estado.tipo === 'prazo-ativacao' ? null : estado.licenca;
   const planos = licenca ? [...licenca.planos].sort((a, b) => a.ordem - b.ordem) : [];
+  // sem número do WhatsApp de vendas o link wa.me não leva a ninguém: sem os botões
+  const temWhatsapp = licenca !== null && /\d/.test(licenca.whatsappVendas);
 
   return (
     <div className="tela plano">
       <CartaoDeSituacao estado={estado} licenca={licenca} />
+      {licenca && (
+        <div className="plano-conferir">
+          <button type="button" disabled={conferindo} onClick={() => void conferirAgora()}>Conferir agora</button>
+        </div>
+      )}
       {erro && <p className="erro" role="alert">{erro}</p>}
       {licenca && (
         <>
@@ -99,9 +126,9 @@ export function MeuPlano() {
                     {p.itens.map((item) => <li key={item}>{item}</li>)}
                   </ul>
                   <div className="plano-botoes">
-                    {PERIODOS.map((x) => (
+                    {temWhatsapp ? PERIODOS.map((x) => (
                       <button key={x} type="button" className={p.maisEscolhido ? 'primario' : ''} onClick={() => void assinar(licenca, p, x)}>Assinar {x}</button>
-                    ))}
+                    )) : <p className="plano-sub">WhatsApp de vendas não configurado</p>}
                   </div>
                 </article>
               );

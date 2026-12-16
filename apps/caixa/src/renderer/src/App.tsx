@@ -77,6 +77,28 @@ function useSituacao(chave: unknown): Situacao {
   return s;
 }
 
+/**
+ * Com `ativo` (licença sem ativação), se há caixa aberto ou comanda aberta (relido a cada 15 s): `undefined` enquanto não
+ * sabe. Leitura que falha conta como aberto, para nunca tomar a tela no meio do expediente por engano.
+ */
+function useAlgoAberto(ativo: boolean): boolean | undefined {
+  const [aberto, setAberto] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (!ativo) { setAberto(undefined); return; }
+    let vivo = true;
+    const ler = () => {
+      Promise.resolve()
+        .then(() => Promise.all([window.api.sessaoAberta(), window.api.comandasAbertas()]))
+        .then(([sessao, comandas]) => sessao !== null || comandas.length > 0, () => true)
+        .then((v) => { if (vivo) setAberto(v); });
+    };
+    ler();
+    const t = setInterval(ler, 15_000);
+    return () => { vivo = false; clearInterval(t); };
+  }, [ativo]);
+  return aberto;
+}
+
 const CHAVE_TEMA = 'origem.caixa.tema';
 
 /** A escolha antiga ('light'/'dark') vira escolha local de hoje, sem modo salvo (versaoModo null). */
@@ -177,8 +199,10 @@ function Casca() {
   /** o último fechamento, mostrado uma vez na página Caixa (sai ao trocar de módulo ou abrir o caixa de novo) */
   const [fechamento, setFechamento] = useState<ResultadoFechamento | null>(null);
   const { estado: licenca, atualizar: atualizarLicenca } = useLicenca();
-  /** a ativação aberta de dentro do prazo de ativação ("Ativar agora") */
+  /** a ativação aberta por uma faixa ("Ativar agora", "Ativar", "Ativar de novo") */
   const [ativando, setAtivando] = useState(false);
+  const semAtivacao = licenca?.tipo === 'bloqueado' && licenca.motivo === 'sem-ativacao';
+  const algoAberto = useAlgoAberto(semAtivacao);
 
   // sem operador (saiu ou trocou), o PDV desliga: depois do PIN volta para a página Caixa, não direto para o PDV
   useEffect(() => { if (operador === null) setPdv(null); }, [operador]);
@@ -251,11 +275,13 @@ function Casca() {
     setAberto({ ...anterior, vez: aberto.vez + 1 });
   }
 
-  // sem ativação (prazo vencido, ou aberta pela faixa amarela): só a tela de ativação
-  if (licenca && ((licenca.tipo === 'bloqueado' && licenca.motivo === 'sem-ativacao') || (ativando && licenca.tipo === 'prazo-ativacao'))) {
+  // a ativação toma a tela: sem ativação e nada aberto (com caixa ou comandas abertos fica a casca, com a faixa vermelha, e o
+  // main já barra vender), ou aberta por uma faixa ("Ativar agora", "Ativar", "Ativar de novo"), que pode voltar
+  const tomarTela = semAtivacao && algoAberto === false;
+  if (licenca && (tomarTela || ativando)) {
     return (
       <CascaContexto.Provider value={casca}>
-        <AtivarOrigem aoAtivar={() => { setAtivando(false); atualizarLicenca(); }} aoCancelar={licenca.tipo === 'prazo-ativacao' ? () => setAtivando(false) : undefined} />
+        <AtivarOrigem aoAtivar={() => { setAtivando(false); atualizarLicenca(); }} aoCancelar={tomarTela ? undefined : () => setAtivando(false)} />
       </CascaContexto.Provider>
     );
   }
@@ -315,7 +341,7 @@ function Casca() {
               )
               : tela === 'Relatórios' ? <Relatorios />
               : tela === 'Minha loja' ? <MinhaLoja aoAbrirModulo={(id) => abrir(id)} aoAbrirPedido={(comandaId) => abrir('pedidos', undefined, undefined, undefined, comandaId)} />
-              : tela === 'Meu plano' ? <MeuPlano />
+              : tela === 'Meu plano' ? <MeuPlano aoConferir={atualizarLicenca} />
               : tela === 'Promoções' ? <Promocoes />
               : tela === 'Pedidos & Delivery' ? <Pedidos comandaEmFoco={aberto.comandaId} />
               : <Fornecedores />)}

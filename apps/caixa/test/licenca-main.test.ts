@@ -155,6 +155,17 @@ describe('ativar', () => {
     expect(l.estado().tipo).toBe('prazo-ativacao');
   });
 
+  it('recusa do Supabase antes da função (chave anon errada) não vira "Código inválido"', async () => {
+    const l = iniciar();
+    respostas.ativar = { status: 401, corpo: { code: 401, message: 'Invalid JWT' } };
+    await expect(l.ativar('ORIG-7K3M-9QXA')).rejects.toThrow('Erro na central (confira a chave anon)');
+    respostas.ativar = { status: 400, corpo: { msg: 'bad request' } };
+    await expect(l.ativar('ORIG-7K3M-9QXA')).rejects.toThrow('Erro na central (confira a chave anon)');
+    respostas.ativar = { status: 500, corpo: { message: 'boom' } };
+    await expect(l.ativar('ORIG-7K3M-9QXA')).rejects.toThrow(/^Erro na central$/);
+    expect(arquivo()).toMatchObject({ tokenCifrado: null, licencaAssinada: null });
+  });
+
   it('com a central de fábrica (não configurada) recusa sem chamar a rede', async () => {
     const l = iniciar({ urlCentral: URL_CENTRAL_PADRAO });
     await expect(l.ativar('ORIG-7K3M-9QXA')).rejects.toThrow(MSG_CENTRAL_NAO_CONFIGURADA);
@@ -233,6 +244,15 @@ describe('conferência', () => {
     vi.setSystemTime(new Date(Date.parse(AGORA) + 7 * DIA + 3600_000));
     expect(l.estado()).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-conferencia' });
     expect(l.podeVender()).toBe(false);
+  });
+
+  it('conferir recusado pelo Supabase (chave anon errada) não desativa o caixa e diz para conferir a anon', async () => {
+    await ativado();
+    const l = iniciar();
+    await andar();
+    respostas.conferir = { status: 401, corpo: { code: 401, message: 'Invalid JWT' } };
+    await expect(l.conferir()).rejects.toThrow('Erro na central (confira a chave anon)');
+    expect(arquivo()['tokenCifrado']).not.toBeNull();
   });
 
   it('token apagado na central (novo código): limpa token e licença, guarda a primeiraVez e pede ativação', async () => {
@@ -391,6 +411,14 @@ describe('adulteração do arquivo (rodada 1)', () => {
     const l = iniciar({ cripto: { ...cripto, decifrar: () => { throw new Error('outro usuário'); } } });
     expect(l.resumo().tokenIlegivel).toBe(true);
     expect(iniciar().resumo().tokenIlegivel).toBe(false);
+  });
+
+  it('licença guardada sem token (token sumido do arquivo) também pede ativar de novo (tokenIlegivel)', async () => {
+    await iniciar().ativar('ORIG-7K3M-9QXA');
+    pararCaixa();
+    mexerNoArquivo((a) => { a['tokenCifrado'] = null; });
+    respostas.conferir = 'sem-rede';
+    expect(iniciar().resumo()).toMatchObject({ tipo: 'liberado', tokenIlegivel: true });
   });
 
   it('parar grava o ultimoVisto da memória', () => {
