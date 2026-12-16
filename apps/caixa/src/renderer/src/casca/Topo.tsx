@@ -49,10 +49,12 @@ function useJanelinha() {
 interface PropsTopo {
   titulo: string; podeVoltar: boolean; aoVoltar: () => void; sync: EstadoSync | null; escuro: boolean; aoTrocarTema: () => void;
   operador: Pessoa | null; aoTrocarOperador: () => void;
+  /** o selo do plano ('Plano trial · 5 dias'); `null` sem licença que valha. Clicar abre Meu plano */
+  selo?: string | null; aoAbrirPlano?: () => void;
 }
 
 /** Barra do topo igual ao 360giro: "‹" e título à esquerda; selo, tela cheia, tema, sino e avatar à direita. */
-export function Topo({ titulo, podeVoltar, aoVoltar, sync, escuro, aoTrocarTema, operador, aoTrocarOperador }: PropsTopo) {
+export function Topo({ titulo, podeVoltar, aoVoltar, sync, escuro, aoTrocarTema, operador, aoTrocarOperador, selo = null, aoAbrirPlano }: PropsTopo) {
   const [cheia, trocarTelaCheia] = useTelaCheia();
   const sino = useJanelinha();
   const avatar = useJanelinha();
@@ -66,6 +68,7 @@ export function Topo({ titulo, podeVoltar, aoVoltar, sync, escuro, aoTrocarTema,
         <h1 className="topo-titulo">{titulo}</h1>
       </div>
       <div className="topo-acoes">
+        {selo && <button type="button" className="topo-selo plano" onClick={aoAbrirPlano}>{selo}</button>}
         <span className={`topo-selo${sync?.erro ? ' erro' : ''}`}><Icone nome="ok" />{textoSync(sync)}</span>
         <button type="button" className="topo-icone" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'} onClick={trocarTelaCheia}>
           <Icone nome={cheia ? 'sairTelaCheia' : 'telaCheia'} />
