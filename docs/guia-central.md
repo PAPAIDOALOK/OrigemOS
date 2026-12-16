@@ -40,6 +40,20 @@ A licença de cada loja é assinada com uma chave secreta sua. O caixa confere a
 
 > Se perder ou vazar a chave privada, é preciso gerar outro par e lançar uma versão nova do programa.
 
+### Dizer ao caixa onde fica a central
+Além da chave pública, o caixa precisa saber o **endereço** da sua central e a **chave anon** (as duas estão em **Project Settings › API** no Supabase; a anon é a chave pública). De fábrica o programa traz valores de mentira (`https://central-nao-configurada.supabase.co` e `anon-nao-configurada`), e com eles a ativação recusa com "A central ainda não foi configurada". Há dois jeitos:
+
+- **No programa (o definitivo):** em `apps/caixa/src/main/central.ts`, troque `URL_CENTRAL_PADRAO` pelo seu Project URL e `ANON_CENTRAL_PADRAO` pela sua anon key (junto com a `CHAVE_PUBLICA_PADRAO`). Quem mantém o programa faz isso e gera uma versão nova.
+- **Sem mexer no programa (para a primeira instalação):** crie o arquivo `central.json` na pasta de dados do caixa, que no Windows é `%APPDATA%\caixa` (digite isso na barra de endereço do Explorador de Arquivos). Conteúdo:
+
+  ```json
+  { "url": "https://SEU-PROJETO.supabase.co", "anon": "SUA-CHAVE-ANON" }
+  ```
+
+  Feche e abra o caixa de novo. O endereço precisa começar com `https://` e ser só o endereço (sem caminho depois). Campo vazio ou errado volta ao valor de fábrica.
+
+> **Atenção:** a `chavePublica` dentro do `central.json` **só funciona em desenvolvimento**. No programa instalado ela é ignorada de propósito (senão qualquer um assinaria a própria licença). Por isso a chave pública **precisa estar no `central.ts`** antes de gerar a versão instalada. Nunca ponha a service_role key em lugar nenhum do caixa.
+
 ## 5. Criar as funções `ativar` e `conferir`
 São as duas portas que o caixa usa. Elas ficam em `supabase/central/functions/`.
 
@@ -70,7 +84,7 @@ Depois de criar:
 1. No painel, clique em **Nova loja**. Nome: **Origem Porções**. Escolha o plano e os dias de teste.
 2. O **código de ativação** (parece `ORIG-7K3M-9QXA`) aparece **uma vez só**. Copie agora. Depois só dá para gerar outro.
 3. Abra a loja e clique em **Ligar vitalícia**. A licença da sua loja nunca vence.
-4. No caixa, na tela **Ativar o Origem**, digite o código. O selo do plano aparece no topo.
+4. Confirme que o caixa já sabe o endereço e a anon da central (fim do passo 4). No caixa, na tela **Ativar o Origem**, digite o código. O selo do plano aparece no topo.
 
 Quem já usa o Origem ganha **7 dias** com a faixa "Ative o Origem até DD/MM" para ativar. Durante esse prazo tudo funciona.
 
