@@ -835,13 +835,16 @@ Escolhas do dono:
 
 Decisões da especificação:
 - A central é um Supabase só do dono, separado do da loja online. O painel é `apps/central`, um site estático (Cloudflare Pages), com login do Supabase Auth; só entram os e-mails da tabela `donos`.
-- O caixa fala com a central por duas Edge Functions, `ativar` e `conferir`, com a chave anon. A licença é um JSON assinado com Ed25519; sem assinatura válida não vale. A chave privada fica só no segredo `LICENCA_CHAVE_PRIVADA`; a pública vai embutida em `apps/caixa/src/main/central.ts`.
-- Prazos: conferência ao abrir e a cada 6 h; 7 dias sem internet desde a última conferência boa; 7 dias para ativar (contados da primeira vez que esta versão abriu, também em instalação nova ou loja antiga); relógio voltado mais de 5 min conta como sem conferência.
+- O caixa fala com a central por duas Edge Functions, `ativar` e `conferir`, com a chave anon (a antiga, JWT que começa com `eyJ`; com a chave nova `sb_publishable_…`, as funções vão ao ar com `--no-verify-jwt`, porque conferem sozinhas o que recebem). Recusa do Supabase sem o corpo da própria função aparece como "Erro na central (confira a chave anon)", nunca como "Código inválido". A licença é um JSON assinado com Ed25519; sem assinatura válida não vale. A chave privada fica só no segredo `LICENCA_CHAVE_PRIVADA`; a pública vai embutida em `apps/caixa/src/main/central.ts`.
+- Prazos: conferência ao abrir e a cada 6 h; 7 dias sem internet desde a última conferência boa; 7 dias para ativar (contados da primeira vez que esta versão abriu, também em instalação nova ou loja antiga), valendo até o fim do dia de São Paulo mostrado em "Ative o Origem até DD/MM"; relógio voltado mais de 5 min conta como sem conferência.
 - Código de ativação `ORIG-XXXX-XXXX` (sem 0, O, 1, I), guardado só como sha256; token do aparelho com 32 bytes aleatórios, também só o sha256 na central e criptografado com `safeStorage` no caixa. Um código vale para quantos caixas a loja tiver; "Gerar novo código" desliga todos.
-- Situações: teste, ativa, vencida, bloqueada (manual, vence as outras) e vitalícia (manual, nunca vence). A loja do dono, "Origem Porções", é vitalícia.
+- Situações: teste, ativa, vencida, bloqueada (manual, vence as outras) e vitalícia (manual, nunca vence). A loja do dono, "Origem Porções", é vitalícia. Bloquear uma vitalícia e liberar devolve a vitalícia (coluna `vitalicia_antes` na central).
 - Bloqueio (vencida, bloqueada ou sem conferência há mais de 7 dias): proíbe abrir caixa, vender, lançar em comanda e aceitar pedido online; libera ver tudo, receber comanda aberta, fechar caixa, Relatórios, Financeiro, Administração e "Meu plano". Nunca apaga dado. Quem faz valer é o próprio caixa (`api.ts`, `servidor.ts` e a loja online); quem mexer no programa consegue fugir, e isso é aceito.
 - Pagamento: o dono digita o valor; não se edita nem se apaga pagamento; erro se corrige com "Corrigir pago até", com motivo, que fica no histórico.
 - `ORIGEM_SEM_LICENCA=1` pula a licença, só quando o programa não está empacotado. Sem migração do SQLite.
+- Telas da licença no caixa: relógio atrasado em relação à central mostra "Acerte o relógio do computador" (com "Tentar de novo"); token que este computador não lê, ou licença sem token, mostra "Este computador precisa ser ativado de novo." com "Ativar de novo", que abre "Ativar o Origem" por cima da casca; faixas vencida e bloqueada e o "Meu plano" têm "Conferir agora"; "Meu plano" sem WhatsApp de vendas esconde os botões Assinar.
+- Sem ativação (prazo passado ou novo código gerado) com o caixa aberto ou comandas abertas: a casca fica, com a faixa vermelha "Ative o Origem para voltar a vender." e o botão "Ativar" (o main já barra vender); só com nada aberto a tela "Ativar o Origem" toma tudo.
+- No painel: plano novo com o nome de um que já existe dá "Já existe um plano com esse nome" (nunca sobrescreve); erro de rede ao conferir o dono mostra o erro, com "Tentar de novo", sem deslogar; "Nova loja" exige plano e espera os planos carregarem.
 - Fica fora: instalador e atualização automática, travar módulos por plano, pagamento dentro do programa, nota fiscal, a área de Segurança do 360giro e a figura de pessoa do print.
 
 Rulings das revisões:
@@ -860,6 +863,8 @@ Rulings das revisões:
 - Ruling: a Task 4 foi feita sem o print `meu-plano.png`; a tela segue o texto do plano e da especificação — custo: pequenas diferenças visuais em relação ao 360giro, ajustáveis depois.
 - Ruling: "Meu plano" fica fora do menu lateral (abre pelo selo e pelas faixas) — custo: o dono pode querer o item no menu depois.
 - Ruling: a faixa de "sem conferência" mostra só "Tentar de novo" — custo: nenhum.
+- Ruling: relógio atrasado continua bloqueando (só muda a mensagem para "Acerte o relógio do computador"); corrigir com o horário da central seria mudança de desenho — custo: a loja paga com relógio errado vende só depois de acertar o relógio.
+- Ruling (revisão final): sem ativação, a tela de ativação não toma o caixa no meio do expediente (caixa ou comandas abertos); leitura que falha conta como aberto — custo: com a leitura sempre falhando, a ativação só abre pelo botão da faixa.
 - Ruling: "Mudar plano" no painel atualiza `lojas_clientes.plano_id` direto, pela regra de acesso do dono (não há função no banco) — custo: a troca de plano não deixa registro em `correcoes`.
 - Ruling: `fabricar-produto.test.tsx` falha só no ambiente Linux de nuvem (`node:sqlite` no jsdom) e não toca em licenças — custo: se for regressão real, a revisão final no Windows mostra.
 
@@ -871,14 +876,10 @@ Aceito como está (anotado nas revisões, não corrigido):
 
 Pendências pequenas (Meu plano e o painel):
 - Sem teste do erro "Sem internet" na ativação.
-- O link `wa.me` sem dígitos abre uma página inútil (quando o WhatsApp de vendas não está preenchido).
 - "Meu plano" no prazo de ativação não tem o botão Ativar.
 - "Plano vencido em" sai sem data quando `validaAte` é nulo.
 - O erro antigo do "Tentar de novo" continua visível.
 - `role=region` redundante e `autoFocus` na tela de ativação.
-- No painel: `eDono` devolve falso em erro de rede e desloga o dono.
-- No painel: um plano com nome que vira um id já existente sobrescreve aquele plano.
-- No painel: "Nova loja" antes de os planos carregarem cria a loja sem plano.
 - No painel: o valor do pagamento só se preenche ao trocar o período.
 - Sem testes dos caminhos de erro e do `config.json` ausente.
 - Um comentário "da maquete 360giro" no `estilo.css` (conferir que é só CSS, sem imagem).
