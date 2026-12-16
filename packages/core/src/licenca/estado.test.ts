@@ -35,6 +35,17 @@ describe('estadoEfetivo sem licença (prazo de ativação)', () => {
     const e = estadoEfetivo(estado({ licenca: null, conferidaEm: null, primeiraVez: AGORA, ultimoVisto: agora }), agora);
     expect(e).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
   });
+  it('o prazo vale até o fim do dia mostrado em "ate" (São Paulo), não até a hora exata', () => {
+    // primeiraVez 15/12 12:00 SP; 7×24 h depois é 22/12 12:00 SP: às 23:59 de 22/12 (SP) ainda está no prazo
+    const tarde = '2026-12-23T02:59:00.000Z';
+    const e = estadoEfetivo(estado({ licenca: null, conferidaEm: null, primeiraVez: AGORA, ultimoVisto: tarde }), tarde);
+    expect(e).toEqual({ tipo: 'prazo-ativacao', ate: '2026-12-22' });
+  });
+  it('à 00:00 do dia seguinte ao "ate" (São Paulo) bloqueia', () => {
+    const meiaNoite = '2026-12-23T03:00:00.000Z';
+    const e = estadoEfetivo(estado({ licenca: null, conferidaEm: null, primeiraVez: AGORA, ultimoVisto: meiaNoite }), meiaNoite);
+    expect(e).toEqual({ tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null });
+  });
   it('relógio voltado não estende o prazo de ativação', () => {
     const e = estadoEfetivo(estado({ licenca: null, conferidaEm: null, primeiraVez: AGORA, ultimoVisto: em(AGORA, 9) }), AGORA);
     expect(e).toMatchObject({ tipo: 'bloqueado', motivo: 'sem-ativacao' });

@@ -71,8 +71,9 @@ export function estadoEfetivo(e: EstadoLocal, agora: string): EstadoEfetivo {
     if (relogioVoltado || Number.isNaN(primeira) || primeira > agoraMs + FOLGA_RELOGIO_MIN * MIN_MS) {
       return { tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null };
     }
-    const fim = primeira + PRAZO_ATIVACAO_DIAS * DIA_MS;
-    if (ms < fim) return { tipo: 'prazo-ativacao', ate: diaDaLoja(new Date(fim).toISOString()) };
+    // o prazo vai até o fim do dia da loja mostrado em "Ative o Origem até DD/MM", não até a hora exata de 7 × 24 h
+    const ate = diaDaLoja(new Date(primeira + PRAZO_ATIVACAO_DIAS * DIA_MS).toISOString());
+    if (hoje <= ate) return { tipo: 'prazo-ativacao', ate };
     return { tipo: 'bloqueado', motivo: 'sem-ativacao', licenca: null };
   }
 
