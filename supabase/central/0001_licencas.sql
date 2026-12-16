@@ -50,6 +50,8 @@ create table if not exists lojas_clientes (
   plano_id text references planos (id) on update cascade,
   -- null = segue as datas; 'bloqueada' vence tudo; 'vitalicia' nunca vence
   situacao_manual text check (situacao_manual in ('bloqueada', 'vitalicia')),
+  -- bloqueada que era vitalícia: liberar devolve a vitalícia (só bloquear, liberar e vitalicia mexem nele)
+  vitalicia_antes boolean not null default false,
   teste_ate date,
   pago_ate date,
   codigo_hash text not null unique check (codigo_hash ~ '^[0-9a-f]{64}$'),
@@ -309,13 +311,17 @@ create or replace function bloquear(p_loja_id uuid) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
   perform _exigir_dono();
-  update lojas_clientes set situacao_manual = 'bloqueada' where id = p_loja_id;
+  -- guarda se era vitalícia; bloquear de novo uma bloqueada não perde o que estava guardado
+  update lojas_clientes
+    set vitalicia_antes = case when situacao_manual = 'bloqueada' then vitalicia_antes else situacao_manual is not distinct from 'vitalicia' end,
+        situacao_manual = 'bloqueada'
+    where id = p_loja_id;
   if not found then
     raise exception 'Loja não encontrada';
   end if;
 end $$;
 
--- tira o bloqueio (a vitalícia continua)
+-- tira o bloqueio: volta a seguir as datas, ou volta a ser vitalícia se era antes do bloqueio (a vitalícia continua)
 create or replace function liberar(p_loja_id uuid) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
@@ -323,7 +329,9 @@ begin
   if not exists (select 1 from lojas_clientes where id = p_loja_id) then
     raise exception 'Loja não encontrada';
   end if;
-  update lojas_clientes set situacao_manual = null where id = p_loja_id and situacao_manual = 'bloqueada';
+  update lojas_clientes
+    set situacao_manual = case when vitalicia_antes then 'vitalicia' end, vitalicia_antes = false
+    where id = p_loja_id and situacao_manual = 'bloqueada';
 end $$;
 
 -- liga (vale até sobre o bloqueio) ou desliga a licença sem vencimento
@@ -335,8 +343,10 @@ begin
     raise exception 'Loja não encontrada';
   end if;
   if p_ligar then
-    update lojas_clientes set situacao_manual = 'vitalicia' where id = p_loja_id;
+    update lojas_clientes set situacao_manual = 'vitalicia', vitalicia_antes = false where id = p_loja_id;
   else
+    -- desligada enquanto bloqueada: o bloqueio fica e liberar volta a seguir as datas
+    update lojas_clientes set vitalicia_antes = false where id = p_loja_id;
     update lojas_clientes set situacao_manual = null where id = p_loja_id and situacao_manual = 'vitalicia';
   end if;
 end $$;

@@ -256,6 +256,27 @@ describe('central: o dono', () => {
     expect(await manual()).toBeNull();
     await expect(umValor(`bloquear(gen_random_uuid())`)).rejects.toThrow();
   });
+
+  it('bloquear uma vitalícia e liberar devolve a vitalícia (mesmo bloqueando duas vezes)', async () => {
+    const { loja_id } = await novaLoja();
+    const manual = async () => (await direto<{ s: string | null }>(`select situacao_manual as s from lojas_clientes where id = $1`, [loja_id]))[0]!.s;
+    await umValor(`vitalicia($1, true)`, [loja_id]);
+    await umValor(`bloquear($1)`, [loja_id]);
+    await umValor(`bloquear($1)`, [loja_id]);
+    expect(await manual()).toBe('bloqueada');
+    await umValor(`liberar($1)`, [loja_id]);
+    expect(await manual()).toBe('vitalicia');
+    // desligar a vitalícia enquanto bloqueada: liberar volta a seguir as datas
+    await umValor(`bloquear($1)`, [loja_id]);
+    await umValor(`vitalicia($1, false)`, [loja_id]);
+    expect(await manual()).toBe('bloqueada');
+    await umValor(`liberar($1)`, [loja_id]);
+    expect(await manual()).toBeNull();
+    // uma loja comum bloqueada e liberada não vira vitalícia
+    await umValor(`bloquear($1)`, [loja_id]);
+    await umValor(`liberar($1)`, [loja_id]);
+    expect(await manual()).toBeNull();
+  });
 });
 
 describe('central: as funções das Edge Functions (service role)', () => {
