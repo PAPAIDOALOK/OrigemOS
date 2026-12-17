@@ -57,11 +57,12 @@ As versões ficam na página **Releases** do repositório `PAPAIDOALOK/origem`, 
 2. No **PowerShell**, na pasta do Origem:
 
    ```powershell
-   $env:GH_TOKEN="cole-o-token-aqui"
+   $env:GH_TOKEN = Read-Host "Token do GitHub"
    pnpm caixa:publicar
    ```
 
-   (No Git Bash: `GH_TOKEN=cole-o-token-aqui pnpm caixa:publicar`.)
+   Cole o token quando ele pedir. Assim o token não fica gravado no histórico do PowerShell. Não digite o token
+   direto na linha do comando (por exemplo `$env:GH_TOKEN="..."`), porque o PowerShell guarda essa linha num arquivo.
 3. Ele confere a chave da licença, o token e se a versão é nova, gera o instalador e publica como versão final.
 4. **O que os caixas fazem sozinhos:** procuram versão nova 1 minuto depois de abrir e a cada 4 horas. Acharam,
    baixam em segundo plano e mostram a faixa **"Versão 0.4.1 pronta. Ela entra quando o Origem fechar."**

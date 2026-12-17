@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CHAVE_PUBLICA_DE_TESTE, chaveDoCentral, conferirAntes } from './instalador';
+import { CHAVE_PUBLICA_DE_TESTE, chaveDoCentral, conferirAntes, versaoJaPublicadaNoGithub } from './instalador';
 
 const centralReal = readFileSync(resolve(__dirname, '../../apps/caixa/src/main/central.ts'), 'utf8');
 const centralPropria = centralReal.replace(CHAVE_PUBLICA_DE_TESTE, 'Q2hhdmVQcm9wcmlhRG9Eb25vRG9PcmlnZW0xMjM0NTY=');
@@ -52,5 +52,21 @@ describe('conferirAntes', () => {
     const r = await conferirAntes('instalador', { centralTs: centralPropria, versao: '0.4.0', token: undefined, versaoJaPublicada });
     expect(r).toEqual({ ok: true, avisos: [] });
     expect(versaoJaPublicada).not.toHaveBeenCalled();
+  });
+});
+
+describe('versaoJaPublicadaNoGithub', () => {
+  const resposta = (status: number) => vi.fn(async (_url: string) => new Response(null, { status }));
+  it('200 é publicada e consulta a tag v<versão> do PAPAIDOALOK/origem', async () => {
+    const f = resposta(200);
+    expect(await versaoJaPublicadaNoGithub('0.4.0', f)).toBe(true);
+    expect(f.mock.calls[0]![0]).toBe('https://api.github.com/repos/PAPAIDOALOK/origem/releases/tags/v0.4.0');
+  });
+  it('404 não é publicada', async () => {
+    expect(await versaoJaPublicadaNoGithub('0.4.0', resposta(404))).toBe(false);
+  });
+  it('403 (limite do GitHub) ou erro do servidor não deixa publicar às cegas', async () => {
+    await expect(versaoJaPublicadaNoGithub('0.4.0', resposta(403))).rejects.toThrow('Não deu para conferir no GitHub se a versão 0.4.0 já existe (resposta 403). Tente de novo em alguns minutos.');
+    await expect(versaoJaPublicadaNoGithub('0.4.0', resposta(502))).rejects.toThrow('(resposta 502)');
   });
 });

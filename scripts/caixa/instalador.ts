@@ -33,11 +33,14 @@ export async function conferirAntes(
   return { ok: true, avisos: [] };
 }
 
-async function versaoJaPublicada(versao: string): Promise<boolean> {
-  const r = await fetch(`https://api.github.com/repos/PAPAIDOALOK/origem/releases/tags/v${versao}`, {
+/** Se a tag `v<versão>` já existe nas Releases. Sem resposta clara do GitHub (limite, erro), recusa em vez de publicar às cegas. */
+export async function versaoJaPublicadaNoGithub(versao: string, fetchFn: (url: string, init?: RequestInit) => Promise<Response> = fetch): Promise<boolean> {
+  const r = await fetchFn(`https://api.github.com/repos/PAPAIDOALOK/origem/releases/tags/v${versao}`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'origem-instalador' },
   });
-  return r.status === 200;
+  if (r.status === 404) return false;
+  if (r.ok) return true;
+  throw new Error(`Não deu para conferir no GitHub se a versão ${versao} já existe (resposta ${r.status}). Tente de novo em alguns minutos.`);
 }
 
 async function main(): Promise<void> {
@@ -46,7 +49,7 @@ async function main(): Promise<void> {
   const modo: Modo = process.argv.includes('--publicar') ? 'publicar' : 'instalador';
   const versao = (JSON.parse(readFileSync(resolve(pastaCaixa, 'package.json'), 'utf8')) as { version: string }).version;
   const centralTs = readFileSync(resolve(pastaCaixa, 'src/main/central.ts'), 'utf8');
-  const r = await conferirAntes(modo, { centralTs, versao, token: process.env['GH_TOKEN'], versaoJaPublicada });
+  const r = await conferirAntes(modo, { centralTs, versao, token: process.env['GH_TOKEN'], versaoJaPublicada: (v) => versaoJaPublicadaNoGithub(v) });
   if (!r.ok) {
     console.error(`\n${r.erro}\n`);
     process.exit(1);

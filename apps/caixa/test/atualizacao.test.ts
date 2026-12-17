@@ -9,7 +9,7 @@ class UpdaterFalso extends EventEmitter implements UpdaterLike {
   procuras = 0;
   falharProcura = false;
   instalou: Array<[boolean | undefined, boolean | undefined]> = [];
-  checkForUpdates() {
+  checkForUpdates(): Promise<unknown> {
     this.procuras++;
     return this.falharProcura ? Promise.reject(new Error('sem rede')) : Promise.resolve(null);
   }
@@ -21,14 +21,16 @@ function montar(opcoes: { empacotado?: boolean; aberto?: boolean } = {}) {
   const avisos: EstadoAtualizacao[] = [];
   const logs: string[] = [];
   let aberto = opcoes.aberto ?? false;
+  const saidas: string[] = [];
   const atualizador = criarAtualizador({
     updater,
+    sair: () => { saidas.push('sair'); },
     empacotado: opcoes.empacotado ?? true,
     algoAberto: async () => aberto,
     avisar: (e) => avisos.push(e),
     log: (m) => logs.push(m),
   });
-  return { updater, avisos, logs, atualizador, abrir: (v: boolean) => { aberto = v; } };
+  return { updater, avisos, logs, saidas, atualizador, abrir: (v: boolean) => { aberto = v; } };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -88,11 +90,22 @@ describe('criarAtualizador', () => {
     expect(updater.instalou).toEqual([]);
   });
 
-  it('instalarAgora com a versão pronta e nada aberto fecha e instala', async () => {
-    const { updater, atualizador } = montar();
+  it('instalarAgora só fecha o programa: o instalador começa depois de o banco fechar', async () => {
+    const { updater, atualizador, saidas } = montar();
     updater.emit('update-downloaded', { version: '0.4.1' });
     await atualizador.instalarAgora();
-    expect(updater.instalou).toEqual([[false, true]]);
+    expect(saidas).toEqual(['sair']);
+    expect(updater.instalou).toEqual([]);
+    // o before-quit fecha servidor e banco e só então chama depoisDeFechar
+    expect(atualizador.depoisDeFechar()).toBe(true);
+    expect(updater.instalou).toEqual([[true, true]]);
+  });
+
+  it('depoisDeFechar sem o Instalar agora não instala (a versão pronta entra pelo autoInstallOnAppQuit)', () => {
+    const { updater, atualizador } = montar();
+    updater.emit('update-downloaded', { version: '0.4.1' });
+    expect(atualizador.depoisDeFechar()).toBe(false);
+    expect(updater.instalou).toEqual([]);
   });
 
   it('instalarAgora sem versão pronta recusa', async () => {
@@ -100,6 +113,16 @@ describe('criarAtualizador', () => {
     updater.emit('update-available', { version: '0.4.1' });
     await expect(atualizador.instalarAgora()).rejects.toThrow('Nenhuma versão nova pronta');
     expect(updater.instalou).toEqual([]);
+  });
+
+  it('download cortado depois de achar a versão não deixa promessa rejeitada solta', async () => {
+    const { updater, logs } = montar();
+    // como no electron-updater: a procura resolve e o download, numa promessa à parte, falha depois
+    updater.checkForUpdates = () => { updater.procuras++; return Promise.resolve({ downloadPromise: Promise.reject(new Error('conexão caiu no meio')) }); };
+    await vi.advanceTimersByTimeAsync(60_000);
+    await Promise.resolve();
+    expect(updater.procuras).toBe(1);
+    expect(logs.join('\n')).toContain('conexão caiu no meio');
   });
 
   it('parar() para de procurar', async () => {

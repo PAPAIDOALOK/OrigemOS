@@ -23,12 +23,20 @@ export interface UpdaterLike {
 
 export interface Atualizador {
   estado(): EstadoAtualizacao;
+  /** confere de novo e fecha o programa; a instalação começa em `depoisDeFechar`, com o banco já fechado */
   instalarAgora(): Promise<void>;
+  /**
+   * Chamado pelo before-quit depois de fechar servidor e banco. Se o "Instalar agora" pediu, abre o instalador
+   * (silencioso, e o Origem abre de novo no fim) e devolve true: ele mesmo fecha o programa. Senão devolve false.
+   */
+  depoisDeFechar(): boolean;
   parar(): void;
 }
 
 export function criarAtualizador(deps: {
   updater: UpdaterLike;
+  /** fecha o programa (o `app.quit()`, que passa pelo before-quit) */
+  sair(): void;
   empacotado: boolean;
   algoAberto(): Promise<boolean>;
   avisar(e: EstadoAtualizacao): void;
@@ -41,8 +49,13 @@ export function criarAtualizador(deps: {
     estado = novo;
     deps.avisar(novo);
   };
+  const registrar = (e: unknown) => deps.log(`atualização: ${e instanceof Error ? e.message : String(e)}`);
+  let instalarAoFechar = false;
   const procurar = () => {
-    deps.updater.checkForUpdates().catch((e: unknown) => deps.log(`atualização: ${e instanceof Error ? e.message : String(e)}`));
+    deps.updater.checkForUpdates()
+      // com autoDownload, o download corre numa promessa à parte, que rejeita se a conexão cair no meio
+      .then((r) => (r as { downloadPromise?: Promise<unknown> } | null)?.downloadPromise?.catch(registrar))
+      .catch(registrar);
   };
 
   if (deps.empacotado) {
@@ -62,7 +75,13 @@ export function criarAtualizador(deps: {
     async instalarAgora() {
       if (estado.tipo !== 'pronta') throw new Error(MSG_NADA_PRONTO);
       if (await deps.algoAberto()) throw new Error(MSG_FECHE_PARA_INSTALAR);
-      deps.updater.quitAndInstall(false, true);
+      instalarAoFechar = true;
+      deps.sair();
+    },
+    depoisDeFechar() {
+      if (!instalarAoFechar) return false;
+      deps.updater.quitAndInstall(true, true);
+      return true;
     },
     parar() {
       clearTimeout(timers.primeira);

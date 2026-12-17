@@ -189,6 +189,7 @@ void app.whenReady().then(() => {
   // versão nova pelo GitHub Releases: baixa sozinho e instala ao fechar (só no app instalado)
   const atualizacao = criarAtualizador({
     updater: electronUpdater.autoUpdater,
+    sair: () => app.quit(),
     empacotado: app.isPackaged,
     algoAberto: async () => sessaoAberta(db, LOJA_ID) !== null || comandasAbertas(db, LOJA_ID).length > 0,
     avisar: (e) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_ATUALIZACAO, e); },
@@ -324,7 +325,8 @@ void app.whenReady().then(() => {
       .catch(() => {})
       .finally(() => {
         db.close();
-        app.quit();
+        // "Instalar agora": o instalador só começa aqui, com o banco já fechado (e ele mesmo fecha o programa)
+        if (!atualizacao.depoisDeFechar()) app.quit();
       });
   });
   app.on('activate', () => {
