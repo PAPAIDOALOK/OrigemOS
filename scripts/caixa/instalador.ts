@@ -1,5 +1,5 @@
 // Gera o instalador do Windows do caixa (Origem-Setup-<versão>.exe) e, com --publicar, publica a versão no
-// GitHub Releases de PAPAIDOALOK/origem, de onde os caixas instalados se atualizam.
+// GitHub Releases de PAPAIDOALOK/OrigemOS, de onde os caixas instalados se atualizam.
 // Uso: pnpm caixa:instalador   |   GH_TOKEN=... pnpm caixa:publicar
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ export async function conferirAntes(
 
 /** Se a tag `v<versão>` já existe nas Releases. Sem resposta clara do GitHub (limite, erro), recusa em vez de publicar às cegas. */
 export async function versaoJaPublicadaNoGithub(versao: string, fetchFn: (url: string, init?: RequestInit) => Promise<Response> = fetch): Promise<boolean> {
-  const r = await fetchFn(`https://api.github.com/repos/PAPAIDOALOK/origem/releases/tags/v${versao}`, {
+  const r = await fetchFn(`https://api.github.com/repos/PAPAIDOALOK/OrigemOS/releases/tags/v${versao}`, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'origem-instalador' },
   });
   if (r.status === 404) return false;

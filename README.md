@@ -38,7 +38,7 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ## Baixar e instalar
 
-1. Abra a página de versões: **https://github.com/PAPAIDOALOK/origem/releases** e baixe o `Origem-Setup-<versão>.exe` da versão mais nova.
+1. Abra a página de versões: **https://github.com/PAPAIDOALOK/OrigemOS/releases** e baixe o `Origem-Setup-<versão>.exe` da versão mais nova.
 2. Dê dois cliques. Não pede senha de administrador; cria o atalho **Origem** na área de trabalho e no menu Iniciar.
 3. Na primeira vez o Windows pode mostrar **"O Windows protegeu o computador"** (o instalador ainda não tem certificado): clique em **Mais informações** e depois em **Executar assim mesmo**.
 4. Pronto. O Origem é gratuito: não pede código, plano nem pagamento. Ele se atualiza sozinho quando sai versão nova.

@@ -29,10 +29,10 @@ describe('conferirAntes', () => {
 
 describe('versaoJaPublicadaNoGithub', () => {
   const resposta = (status: number) => vi.fn(async (_url: string) => new Response(null, { status }));
-  it('200 é publicada e consulta a tag v<versão> do PAPAIDOALOK/origem', async () => {
+  it('200 é publicada e consulta a tag v<versão> do PAPAIDOALOK/OrigemOS', async () => {
     const f = resposta(200);
     expect(await versaoJaPublicadaNoGithub('0.4.0', f)).toBe(true);
-    expect(f.mock.calls[0]![0]).toBe('https://api.github.com/repos/PAPAIDOALOK/origem/releases/tags/v0.4.0');
+    expect(f.mock.calls[0]![0]).toBe('https://api.github.com/repos/PAPAIDOALOK/OrigemOS/releases/tags/v0.4.0');
   });
   it('404 não é publicada', async () => {
     expect(await versaoJaPublicadaNoGithub('0.4.0', resposta(404))).toBe(false);

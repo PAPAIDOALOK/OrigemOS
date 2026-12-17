@@ -897,7 +897,8 @@ do computador de quem programa. Design em `docs/specs/2026-12-17-instalador-desi
 [`guia-instalador.md`](guia-instalador.md).
 
 **Escolhas do dono (17/12):**
-- As versões ficam no GitHub Releases do próprio repositório `PAPAIDOALOK/origem`, que é público.
+- As versões ficam no GitHub Releases do próprio repositório, que é público. Ele foi renomeado em 17/12 para
+  `PAPAIDOALOK/OrigemOS`.
 - Fechar o Origem com uma versão nova baixada instala, mesmo com caixa ou comandas abertos (tudo fica no banco).
 - O caixa procura versão nova 1 minuto depois de abrir e a cada 4 horas.
 - Na Origem Porções, primeiro a central de licenças no ar, depois a instalação.

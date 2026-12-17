@@ -30,7 +30,7 @@ Você usa o computador onde está o código do Origem, com Windows e `pnpm insta
 
 ## 3. Publicar uma versão nova (o GitHub monta sozinho)
 
-As versões ficam na página **Releases** do repositório `PAPAIDOALOK/origem`, que precisa ser **público** para os
+As versões ficam na página **Releases** do repositório `PAPAIDOALOK/OrigemOS`, que precisa ser **público** para os
 caixas baixarem sem senha. Quem monta o instalador é o próprio GitHub, num computador Windows dele: você não precisa
 rodar nada no seu.
 
@@ -60,7 +60,7 @@ A cada envio para a `main`, o trabalho **Testes** também roda sozinho, para avi
 ### Publicar pelo seu computador (alternativa)
 
 Se preferir montar no seu Windows: crie um token em **Settings › Developer settings › Personal access tokens ›
-Fine-grained tokens**, só para `PAPAIDOALOK/origem`, com **Contents: Read and write**, e rode no **PowerShell**:
+Fine-grained tokens**, só para `PAPAIDOALOK/OrigemOS`, com **Contents: Read and write**, e rode no **PowerShell**:
 
 ```powershell
 $env:GH_TOKEN = Read-Host "Token do GitHub"
