@@ -1,0 +1,33 @@
+# Instalador do Windows do caixa (docs/specs/2026-12-17-instalador-design.md).
+# Gere com `pnpm caixa:instalador`; publique com `GH_TOKEN=... pnpm caixa:publicar`.
+appId: br.com.origem.caixa
+productName: Origem
+artifactName: Origem-Setup-${version}.${ext}
+directories:
+  output: dist-instalador
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/catalogo
+    to: catalogo
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Origem
+  # desinstalar nunca apaga %APPDATA%\caixa (banco, .env, central.json e licença)
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: PAPAIDOALOK
+  repo: origem
+  releaseType: release

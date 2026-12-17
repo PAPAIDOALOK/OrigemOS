@@ -6,3 +6,4 @@ out/
 *.db
 dist-online/
 scripts/catalogo/off-cache/
+dist-instalador/

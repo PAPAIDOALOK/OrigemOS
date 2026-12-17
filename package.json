@@ -11,7 +11,9 @@
     "catalogo:montar": "tsx scripts/catalogo/montar.ts",
     "central:build": "pnpm --filter central build",
     "central:chaves": "tsx scripts/central/chaves.ts",
-    "central:funcoes": "tsx scripts/central/copiar-funcoes.ts"
+    "central:funcoes": "tsx scripts/central/copiar-funcoes.ts",
+    "caixa:instalador": "tsx scripts/caixa/instalador.ts",
+    "caixa:publicar": "tsx scripts/caixa/instalador.ts --publicar"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

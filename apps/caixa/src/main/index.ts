@@ -12,6 +12,7 @@ import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { pastaDoCatalogo } from './catalogo';
 import { lerConfigCentral } from './central';
 import { lerEnv } from './env';
+import { fixarPastaDeDados } from './pastaDados';
 import { iniciarLicenca, semLicencaPermitido } from './licenca';
 import { primeiraVezNoBanco } from './licenca/banco';
 import { lerCupom } from './marca';
@@ -103,6 +104,9 @@ async function fotografarHtml(html: string): Promise<Buffer> {
     void rm(arquivo, { force: true });
   }
 }
+
+// a pasta de dados é sempre %APPDATA%\caixa, também no app instalado com o nome "Origem" (antes de qualquer getPath)
+fixarPastaDeDados(app);
 
 void app.whenReady().then(() => {
   // sem o menu padrão (e os atalhos dele, como o F11 de tela cheia): o PDV cuida das teclas
