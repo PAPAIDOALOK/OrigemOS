@@ -1,6 +1,7 @@
-// @vitest-environment jsdom
+// @vitest-environment node
+import './dom-no-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Aviso, Insumo, Pessoa, Produto } from '@origem/core';
 import { driverNodeSqlite, migrar } from '@origem/db';
@@ -10,6 +11,9 @@ import { recadoDaProducao } from '../src/renderer/src/telas/estoque/fabricacao/P
 import { diaLocal } from '../src/renderer/src/telas/formato';
 import { MSG_RESTAURANDO } from '../src/shared/api';
 import { comTopo } from './topo-de-teste';
+
+// o `screen` do Testing Library foi montado antes deste jsdom (no tests/tempos.ts): as mesmas buscas, no body daqui
+const screen = within(document.body);
 
 const base = { lojaId: 'origem', estoqueMinimo: 0, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z', tipo: 'simples' as const, volumeMl: null, embalagens: [] };
 const tomate: Insumo = { ...base, id: 'tomate', nome: 'Tomate', unidade: 'g' };

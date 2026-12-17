@@ -950,3 +950,6 @@ código aberto no GitHub, o instalador disponível para qualquer pessoa baixar e
 - O `pnpm caixa:publicar` deixou de conferir a chave da licença; continua recusando a falta do token e versão repetida.
 - O Supabase "OrigemOS" e o projeto do Cloudflare "origemos" criados em 17/12 ficam como estão até o desenho do caixa
   no navegador (as tabelas e funções de licença lá não são mais usadas pelo programa).
+- O teste `apps/caixa/test/fabricar-produto.test.tsx` estava quebrado havia dias, e não só no Linux, como se achava: o
+  Vite atual se recusa a empacotar o `node:sqlite` para o ambiente de navegador do teste (jsdom). Ele passou a rodar no
+  ambiente Node com um jsdom montado em `test/dom-no-node.ts`; os 19 testes voltaram a passar, no Linux e no Windows.
