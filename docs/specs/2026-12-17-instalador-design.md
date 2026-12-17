@@ -78,7 +78,8 @@ se o repositório é privado. Se for público, dá para trocar depois para o pr�
   "Instalar agora".
 - "Instalar agora" só fica liberado quando não há caixa aberto nem comandas abertas (o mesmo teste da tela de
   ativação); senão mostra "Feche o caixa e as comandas para instalar agora".
-- Ao fechar o programa, a versão baixada instala sozinha e o Origem abre de novo na próxima vez já atualizado.
+- Ao fechar o programa, a versão baixada instala sozinha (mesmo com caixa ou comandas abertos, que ficam guardados)
+  e o Origem abre de novo na próxima vez já atualizado.
 - "Meu plano" mostra "Versão <x>" no rodapé.
 
 ### Publicar
@@ -102,6 +103,26 @@ atualização falhar.
   de publicar com a chave de teste e a pasta de dados fixa.
 - O instalador e a atualização de verdade só dá para testar no Windows: fica em "Falta testar de verdade" (instalar,
   publicar 0.4.0 e 0.4.1, ver o caixa atualizar, desinstalar e conferir que o banco ficou).
+
+## Decisões tomadas depois da leitura do construtor
+
+- **Chave da licença na primeira instalação de verdade (decisão do Claude).** A chave pública fica gravada no
+  programa instalado e não muda pelo `central.json`. Então, antes da primeira versão publicada, quem mantém o
+  programa roda `pnpm central:chaves` (não precisa de conta nem de internet), guarda a chave privada e põe a pública
+  no `central.ts`. Isso libera o `caixa:publicar` desde o primeiro dia. O endereço e a anon da central podem vir
+  depois, pelo `central.json` em `%APPDATA%\caixa`. Atenção: a loja tem 7 dias desde a primeira abertura para ser
+  ativada; até lá a central precisa estar no ar (guia-central.md). Um .exe gerado com a chave de teste é só para
+  experimentar e nunca vai para uma loja: o `caixa:instalador` avisa isso em letras grandes no terminal.
+- **Fechar o programa com versão baixada (decisão do Claude).** Instala ao fechar sempre, mesmo com caixa ou
+  comandas abertos: os dados ficam no banco e voltam iguais quando o Origem abre de novo (o programa já é feito para
+  reiniciar sem perder nada). Só o botão "Instalar agora" espera o caixa e as comandas fecharem, porque ele fecha o
+  programa na hora. O `before-quit` atual (fecha o banco e depois sai) precisa continuar fechando o banco antes de a
+  instalação começar.
+- **Pasta de dados (já respondido).** O `apps/caixa/README.md` diz que o banco e o `.env` ficam em
+  `%APPDATA%\caixa`; fixar a pasta é só uma garantia. O `.env` ao lado do código só existe em desenvolvimento: o
+  guia diz para copiar o `.env` da sincronização para `%APPDATA%\caixa` ao instalar numa loja.
+- **Versão publicada como lançamento final (decisão do Claude).** O `caixa:publicar` publica direto como versão
+  final, não como rascunho, para os caixas enxergarem na hora.
 
 ## O que fica para quem constrói
 
