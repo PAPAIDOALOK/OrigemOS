@@ -32,7 +32,6 @@ até a loja.
 - Desinstalar apagar o banco da loja.
 - Atualizar sozinho no meio do expediente, fechando o caixa com comandas abertas.
 - Publicar para as lojas uma versão com a chave pública de teste da licença.
-- Pôr o código do programa num lugar público.
 
 ## Restrições
 
@@ -55,10 +54,8 @@ até a loja.
 3. Atualizador próprio (baixar o .exe da central ou do Cloudflare e rodar) — mais código nosso para manter e testar,
    sem ganho.
 
-Onde ficam as versões: o código está em `PAPAIDOALOK/origem` (pode ser privado). As versões vão num repositório
-**público e separado, `PAPAIDOALOK/origem-versoes`**, só com os instaladores, sem código. Assim o caixa baixa sem
-senha e o código continua fechado, seja o repositório principal privado ou não. (Decisão do Claude; o dono não disse
-se o repositório é privado. Se for público, dá para trocar depois para o próprio repositório.)
+Onde ficam as versões (decisão do dono, 17/12): o repositório do código `PAPAIDOALOK/origem` é **público**, então as
+versões vão no GitHub Releases do próprio repositório. O caixa baixa sem senha.
 
 ## Como funciona
 
@@ -86,7 +83,7 @@ se o repositório é privado. Se for público, dá para trocar depois para o pr�
 
 - `pnpm caixa:instalador`: builda tudo (`pnpm --filter caixa build`) e gera o .exe em `apps/caixa/dist-instalador/`,
   sem publicar. Pode usar a chave de teste (avisa no terminal).
-- `pnpm caixa:publicar`: igual, mais publica no GitHub Releases de `origem-versoes`, usando o `GH_TOKEN` que quem
+- `pnpm caixa:publicar`: igual, mais publica no GitHub Releases de `PAPAIDOALOK/origem`, usando o `GH_TOKEN` que quem
   publica põe no terminal (nunca no código). **Recusa** publicar se a chave pública da licença no `central.ts` ainda
   for a de teste, ou se a versão já existir.
 - Versão nova: muda o número em `apps/caixa/package.json` e roda `pnpm caixa:publicar`.
@@ -94,7 +91,7 @@ se o repositório é privado. Se for público, dá para trocar depois para o pr�
 ### Guia
 
 `docs/guia-instalador.md`, em português simples: gerar o .exe, instalar numa loja (incluindo o aviso do Windows),
-criar o repositório `origem-versoes` e o token, publicar uma versão nova, onde ficam os dados, e o que fazer se a
+criar o token do GitHub, publicar uma versão nova, onde ficam os dados, e o que fazer se a
 atualização falhar.
 
 ## Testes
@@ -106,6 +103,8 @@ atualização falhar.
 
 ## Decisões tomadas depois da leitura do construtor
 
+- **Ordem na Origem Porções (decisão do dono, 17/12):** primeiro a central de licenças no ar (guia-central.md),
+  depois a instalação. Procurar versão nova ao abrir e a cada 4 horas também foi escolha do dono.
 - **Chave da licença na primeira instalação de verdade (decisão do Claude).** A chave pública fica gravada no
   programa instalado e não muda pelo `central.json`. Então, antes da primeira versão publicada, quem mantém o
   programa roda `pnpm central:chaves` (não precisa de conta nem de internet), guarda a chave privada e põe a pública
@@ -113,7 +112,7 @@ atualização falhar.
   depois, pelo `central.json` em `%APPDATA%\caixa`. Atenção: a loja tem 7 dias desde a primeira abertura para ser
   ativada; até lá a central precisa estar no ar (guia-central.md). Um .exe gerado com a chave de teste é só para
   experimentar e nunca vai para uma loja: o `caixa:instalador` avisa isso em letras grandes no terminal.
-- **Fechar o programa com versão baixada (decisão do Claude).** Instala ao fechar sempre, mesmo com caixa ou
+- **Fechar o programa com versão baixada (decisão do dono, 17/12).** Instala ao fechar sempre, mesmo com caixa ou
   comandas abertos: os dados ficam no banco e voltam iguais quando o Origem abre de novo (o programa já é feito para
   reiniciar sem perder nada). Só o botão "Instalar agora" espera o caixa e as comandas fecharem, porque ele fecha o
   programa na hora. O `before-quit` atual (fecha o banco e depois sai) precisa continuar fechando o banco antes de a
