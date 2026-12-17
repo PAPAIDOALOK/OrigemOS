@@ -923,3 +923,29 @@ do computador de quem programa. Design em `docs/specs/2026-12-17-instalador-desi
 - Instalar numa máquina, ver o atalho e o ícone, abrir e conferir que o banco está em `%APPDATA%\caixa`.
 - Publicar a 0.4.0 e depois a 0.4.1, e ver o caixa baixar, mostrar a faixa e instalar ao fechar e pelo botão.
 - Desinstalar e conferir que `%APPDATA%\caixa` ficou.
+
+## Gratuito e de código aberto
+
+Em 17/12/2026 o dono decidiu que o Origem é **público e gratuito**: sem venda de planos nem qualquer cobrança, com o
+código aberto no GitHub, o instalador disponível para qualquer pessoa baixar e todos os módulos liberados.
+
+**Escolhas do dono (17/12):**
+- Tirar tudo da licença: a tela "Ativar o Origem", o código `ORIG-XXXX-XXXX`, o prazo de 7 dias, o bloqueio de vendas,
+  o selo do plano, as faixas e o "Meu plano".
+- Código aberto no GitHub, instalador nas Releases e nenhum módulo travado.
+- Juntar tudo na `main` e publicar.
+- O endereço `origemos.pages.dev` vai ser usado para o **caixa no navegador** (projeto novo, ainda a desenhar).
+
+**O que saiu do código:** `packages/core/src/licenca`, `apps/caixa/src/main/licenca` e `central.ts`, as telas
+`telas/plano` (Ativar o Origem e Meu plano), `FaixaLicenca` e `useLicenca`, o painel `apps/central`, a central em
+`supabase/central` (SQL e Edge Functions), os roteiros `scripts/central` e o `docs/guia-central.md`. As seções
+"Licenças e painel do dono" acima ficam como histórico.
+
+**Escolhas do Claude:**
+- Licença **MIT** (a mais simples e permissiva), no arquivo `LICENSE`, em nome de "Origem".
+- O tipo de evento `licenca_primeira_vez` continua no core e o banco continua ignorando ele (relatórios e "banco em
+  uso"): um banco de desenvolvimento que já tenha o evento abre igual. Ninguém grava mais.
+- A versão do programa, que ficava no rodapé do "Meu plano", passou para o pé do menu.
+- O `pnpm caixa:publicar` deixou de conferir a chave da licença; continua recusando a falta do token e versão repetida.
+- O Supabase "OrigemOS" e o projeto do Cloudflare "origemos" criados em 17/12 ficam como estão até o desenho do caixa
+  no navegador (as tabelas e funções de licença lá não são mais usadas pelo programa).

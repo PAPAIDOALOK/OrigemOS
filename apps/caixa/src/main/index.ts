@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
-import { hostname } from 'node:os';
 import { join } from 'node:path';
 import electronUpdater from 'electron-updater';
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron';
@@ -11,12 +10,9 @@ import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { pastaDoCatalogo } from './catalogo';
-import { lerConfigCentral } from './central';
 import { criarAtualizador } from './atualizacao';
 import { lerEnv } from './env';
 import { fixarPastaDeDados } from './pastaDados';
-import { iniciarLicenca, semLicencaPermitido } from './licenca';
-import { primeiraVezNoBanco } from './licenca/banco';
 import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
@@ -120,17 +116,6 @@ void app.whenReady().then(() => {
   const env = lerEnv([app.getPath('userData'), app.getAppPath()]);
   const sync = iniciarSync(db, lerCredenciais(env));
 
-  // licença: confere na central ao abrir e a cada 6 h; bloqueada, nada novo entra (caixa, garçom, QR e loja online)
-  // a chave pública do central.json só vale no desenvolvimento: no instalado, quem a trocasse assinaria a própria licença
-  const central = lerConfigCentral(app.getPath('userData'), { aceitarChavePublica: !app.isPackaged });
-  const licenca = iniciarLicenca({
-    pasta: app.getPath('userData'), cripto: criptoDoWindows, buscar: globalThis.fetch,
-    chavePublica: central.chavePublica, urlCentral: central.url, anon: central.anon,
-    versao: app.getVersion(), aparelho: hostname().slice(0, 80) || 'Caixa',
-    semLicenca: semLicencaPermitido(process.env, app.isPackaged),
-    banco: primeiraVezNoBanco(db, LOJA_ID, aparelhoId(db)),
-  });
-  const podeVender = (): boolean => licenca.podeVender();
 
   // impressão: a cada 3 s e logo depois de cada lançamento/cancelamento/conferência (a fila não sobrepõe rodadas)
   const transportes = transportesDaLoja(db, LOJA_ID);
@@ -168,7 +153,7 @@ void app.whenReady().then(() => {
   const pastaFotos = join(app.getPath('userData'), 'fotos');
   const conexaoNuvem = criarConexaoNuvem({ pasta: app.getPath('userData'), cripto: criptoDoWindows, criarRemoto: (c) => remotoSupabase(c) });
   const lojaOnline = iniciarLojaOnline({
-    db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca, podeVender,
+    db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca,
     aoMudar: (ids) => {
       servidor?.avisar(ids);
       avisarJanelas(ids);
@@ -223,7 +208,6 @@ void app.whenReady().then(() => {
     },
     aoFecharCaixa: (fechar) => lojaOnline.fecharCaixa(fechar),
     aoMudarSituacaoOnline: () => { void lojaOnline.batimentoJa(); },
-    licenca,
     atualizacao,
     versao: app.getVersion(),
     aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
@@ -275,7 +259,6 @@ void app.whenReady().then(() => {
     aoPedidoQr: (mesa) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_PEDIDO_QR, mesa); },
     aoImprimir: imprimir,
     restaurando: () => sync.estado().restaurando,
-    podeVender,
   }).then((s) => { servidor = s; }, (e: unknown) => {
     // porta ocupada, por exemplo: o caixa segue funcionando, só sem os celulares
     console.error('servidor da loja não subiu:', e instanceof Error ? e.message : e);
@@ -318,7 +301,6 @@ void app.whenReady().then(() => {
     e.preventDefault();
     sync.parar();
     lojaOnline.parar();
-    licenca.parar();
     atualizacao.parar();
     clearInterval(timerImpressao);
     void Promise.all([servidor?.parar(), leitor?.parar()])

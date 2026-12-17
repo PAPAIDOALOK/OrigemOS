@@ -155,22 +155,7 @@ button.faixa-leitor-texto { cursor: pointer; text-decoration: underline; text-un
   box-shadow: var(--sombra); padding: 10px 14px; font-weight: 600;
 }
 
-/* ---------- selo do plano (topo) e faixa da licença ---------- */
-button.topo-selo.plano { cursor: pointer; font: inherit; font-weight: 700; }
-button.topo-selo.plano:hover { background: var(--cor); color: var(--cor-texto); }
-.faixa-licenca {
-  display: flex; align-items: center; gap: 12px; margin: -22px -28px 14px; padding: 6px 16px 6px 28px; font-size: 13px; font-weight: 700;
-}
-.faixa-licenca.aviso { background: var(--aviso); color: var(--cor-texto); }
-.faixa-licenca.perigo { background: var(--perigo-forte); color: var(--perigo-texto); }
-.faixa-licenca-texto { flex: 1; }
-.faixa-licenca-erro { font-weight: 600; }
-.faixa-licenca button {
-  min-height: 28px; padding: 0 12px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer;
-}
-.faixa-licenca button:disabled { opacity: 0.6; cursor: default; }
-
-/* versão nova pronta: aviso calmo, abaixo das faixas da licença */
+/* versão nova pronta: aviso calmo, no alto do conteúdo */
 .faixa-atualizacao {
   display: flex; align-items: center; gap: 12px; margin: -8px 0 14px; padding: 6px 12px; font-size: 13px; font-weight: 600;
   background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px;
@@ -182,3 +167,7 @@ button.topo-selo.plano:hover { background: var(--cor); color: var(--cor-texto); 
   min-height: 28px; padding: 0 12px; border: 1px solid var(--borda-forte); border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer;
 }
 .faixa-atualizacao button:disabled { opacity: 0.6; cursor: default; }
+
+/* a versão do programa, no pé do menu */
+.menu-versao { display: block; padding: 6px 12px 2px; font-size: 11px; color: var(--apagado); }
+.menu.recolhido .menu-versao { display: none; }

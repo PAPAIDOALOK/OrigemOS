@@ -8,7 +8,7 @@ import {
   cardapioPublico, comandoJaExecutado, listarMesas, mesaDoToken, minhaLojaDaLoja, MSG_BALCAO_FECHADO, MSG_CAIXA_FECHADO, receberPedidoCliente,
   sessaoAberta, statusPedidoCliente, type AlvoPedidoCliente, type ItemPedidoCliente, type PedidoCliente, type SqlDriver,
 } from '@origem/db';
-import { MSG_BLOQUEADO, MSG_RESTAURANDO } from '../shared/api';
+import { MSG_RESTAURANDO } from '../shared/api';
 import { ErroAcesso } from './acesso';
 
 export const LIMITE_CORPO_CLIENTE = 32 * 1024;
@@ -41,8 +41,6 @@ export interface OpcoesCliente {
   agora: () => number;
   /** reinstalação puxando dados da nuvem: nenhuma rota do cliente responde (503), nada é gravado */
   restaurando?: () => boolean;
-  /** a licença deixa vender? Bloqueada, o pedido do QR é recusado (422); padrão: sempre */
-  podeVender?: () => boolean;
   lerCorpo: (req: IncomingMessage, limite: number) => Promise<unknown>;
   /** pedido gravado: o caixa avisa os celulares, a janela e a impressão da cozinha */
   aoPedido: (comandaId: string, mesa: number | null) => void;
@@ -143,10 +141,6 @@ export function criarRotasCliente(o: OpcoesCliente): (req: IncomingMessage, meto
       const cfg = minhaLojaDaLoja(db, lojaId);
       if (!(alvo.tipo === 'balcao' ? cfg.balcao.aceitarPedidos : cfg.mesas.aceitarPedidos)) throw new ErroAcesso(403, MSG_QR_DESLIGADO);
       const pedido = pedidoDoCorpo(await o.lerCorpo(req, LIMITE_CORPO_CLIENTE));
-      // licença bloqueada: recusa, a não ser a repetição de um pedido que já entrou antes do bloqueio
-      if (o.podeVender && !o.podeVender() && !comandoJaExecutado(db, lojaId, `cliente:${pedido.pedidoId}`)) {
-        throw new ErroAcesso(422, MSG_BLOQUEADO);
-      }
       // recusa do core (ErroComando) vira 422 com o texto, no tratador do servidor
       const r = receberPedidoCliente(db, alvo, pedido, `cardapio:${ip}`, ctxDe(`cardapio:${ip}`));
       if (!r.jaExecutado) o.aoPedido(r.comandaId, numero);

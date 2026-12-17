@@ -39,8 +39,8 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 ## Novidades da versão 0.4 (dezembro de 2026)
 
 - **Instalador do Windows**: `pnpm caixa:instalador` gera o `Origem-Setup-0.4.0.exe`, que instala com dois cliques e cria o atalho Origem.
-- **Atualização automática**: o caixa baixa as versões novas sozinho e instala quando fecha; a versão aparece em Meu plano. Guia em [`docs/guia-instalador.md`](docs/guia-instalador.md).
-- **Licenças e painel do dono**: ativação do caixa, selo do plano, Meu plano e a central do dono (`apps/central`). Guia em [`docs/guia-central.md`](docs/guia-central.md).
+- **Gratuito e de código aberto**: o Origem não tem planos, ativação nem cobrança. O código é livre (licença MIT, em [`LICENSE`](LICENSE)) e o instalador fica nas Releases do GitHub.
+- **Atualização automática**: o caixa baixa as versões novas sozinho e instala quando fecha; a versão aparece no pé do menu. Guia em [`docs/guia-instalador.md`](docs/guia-instalador.md).
 
 Detalhes em [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -197,7 +197,6 @@ apps/
   painel/      painel do dono (web)
   garcom/      aplicativo do garçom
   cardapio/    cardápio do cliente (QR no Wi-Fi da loja e site da loja online)
-  central/     painel do dono: lojas, planos e licenças (web)
 packages/
   core/        regras de negócio
   db/          camada de dados e banco local
@@ -251,7 +250,6 @@ apenas com a sincronização desligada.** Detalhes em
 | [`docs/DECISOES.md`](docs/DECISOES.md) | Decisões técnicas já tomadas |
 | [`docs/plans/`](docs/plans) | Planos de implementação, mês a mês |
 | [`docs/guia-loja-online.md`](docs/guia-loja-online.md) | Passo a passo para pôr a loja online no ar |
-| [`docs/guia-central.md`](docs/guia-central.md) | Passo a passo do dono: central, licenças e painel |
 | [`docs/guia-instalador.md`](docs/guia-instalador.md) | Gerar o instalador, instalar numa loja e publicar versões novas |
 | [`CHANGELOG.md`](CHANGELOG.md) | Novidades de cada versão |
 | [`docs/ATRIBUICOES.md`](docs/ATRIBUICOES.md) | Créditos e licenças (Open Food Facts) |
@@ -261,3 +259,9 @@ apenas com a sincronização desligada.** Detalhes em
 <p align="center">
   <sub>Origem — sistema próprio, feito para o balcão funcionar.</sub>
 </p>
+
+---
+
+## Licença
+
+O Origem é gratuito e de código aberto, sob a licença MIT: use, copie, modifique e distribua à vontade. Veja [`LICENSE`](LICENSE).

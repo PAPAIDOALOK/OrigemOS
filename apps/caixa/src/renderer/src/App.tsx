@@ -27,11 +27,6 @@ import { Topo } from './casca/Topo';
 import { FaixaLeitor } from './casca/FaixaLeitor';
 import { AvisoPedidoQr } from './casca/AvisoPedidoQr';
 import { FaixaAtualizacao } from './casca/FaixaAtualizacao';
-import { FaixaLicenca } from './casca/FaixaLicenca';
-import { useAlgoAberto } from './casca/useAlgoAberto';
-import { textoDoSelo, useLicenca } from './casca/useLicenca';
-import { AtivarOrigem } from './telas/plano/AtivarOrigem';
-import { MeuPlano } from './telas/plano/MeuPlano';
 
 export { TELAS } from './casca/modulos';
 /** telas que precisam do operador (quem lança e recebe; nos Pedidos, quem muda o status); o Estoque segue livre, menos as compras (ele pede com `exigirOperador`) */
@@ -183,11 +178,6 @@ function Casca() {
   const [pdv, setPdv] = useState<{ caixaFechado: boolean; vista?: 'mesas' | 'pedidos' } | null>(null);
   /** o último fechamento, mostrado uma vez na página Caixa (sai ao trocar de módulo ou abrir o caixa de novo) */
   const [fechamento, setFechamento] = useState<ResultadoFechamento | null>(null);
-  const { estado: licenca, atualizar: atualizarLicenca } = useLicenca();
-  /** a ativação aberta por uma faixa ("Ativar agora", "Ativar", "Ativar de novo") */
-  const [ativando, setAtivando] = useState(false);
-  const semAtivacao = licenca?.tipo === 'bloqueado' && licenca.motivo === 'sem-ativacao';
-  const algoAberto = useAlgoAberto(semAtivacao);
 
   // sem operador (saiu ou trocou), o PDV desliga: depois do PIN volta para a página Caixa, não direto para o PDV
   useEffect(() => { if (operador === null) setPdv(null); }, [operador]);
@@ -260,17 +250,6 @@ function Casca() {
     setAberto({ ...anterior, vez: aberto.vez + 1 });
   }
 
-  // a ativação toma a tela: sem ativação e nada aberto (com caixa ou comandas abertos fica a casca, com a faixa vermelha, e o
-  // main já barra vender), ou aberta por uma faixa ("Ativar agora", "Ativar", "Ativar de novo"), que pode voltar
-  const tomarTela = semAtivacao && algoAberto === false;
-  if (licenca && (tomarTela || ativando)) {
-    return (
-      <CascaContexto.Provider value={casca}>
-        <AtivarOrigem aoAtivar={() => { setAtivando(false); atualizarLicenca(); }} aoCancelar={tomarTela ? undefined : () => setAtivando(false)} />
-      </CascaContexto.Provider>
-    );
-  }
-
   // o PDV só abre com operador (a página Caixa já pediu o PIN); se ele sair (Trocar operador), volta para a página
   if (pdv && operador) {
     return (
@@ -291,14 +270,12 @@ function Casca() {
         titulo={pagina.titulo ?? modulo.nome} podeVoltar={pagina.voltar !== null || historico.length > 0} aoVoltar={voltar}
         sync={sync} escuro={escuro} aoTrocarTema={trocarTema}
         operador={operador ?? null} aoTrocarOperador={() => { abrir('caixa'); setTrocando(true); }}
-        selo={textoDoSelo(licenca)} aoAbrirPlano={() => abrir('plano')}
       />
 
       <main className="conteudo">
         {/* fora do PDV, o aviso leva à página Caixa (com o caixa fechado, ao PDV só de mesas e pedidos, na faixa Pedidos); dentro dele, abre a faixa Pedidos */}
         {/* o leitor Kanban, ativo neste computador, escuta em qualquer tela da casca (no PDV não: lá o leitor é o dos produtos) */}
         <FaixaLeitor />
-        <FaixaLicenca estado={licenca} aoAbrirPlano={() => abrir('plano')} aoAtivar={() => setAtivando(true)} aoConferir={atualizarLicenca} />
         <FaixaAtualizacao />
         <AvisoImpressao aoAbrir={abrirPedidosDoAviso} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
@@ -313,7 +290,7 @@ function Casca() {
             {/* com abas, o nome da tela já está na aba ativa: o título fica só para leitores de tela */}
             {/* Estoque, Clientes, Fornecedores e Promoções: o topo já diz o nome e as telas internas têm o próprio título (como no 360giro) */}
             {/* Caixa: a página de boas-vindas não tem título (como no 360giro) */}
-            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja', 'Meu plano', 'Administração'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
+            <h2 className={modulo.telas.length > 1 || ['Caixa', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja', 'Administração'].includes(tela) ? 'so-leitor' : 'tela-titulo'}>{tela}</h2>
             {(COM_OPERADOR.includes(tela) && pedirOperador())
               || (tela === 'Caixa' ? <PaginaCaixa aoAcessar={() => { setFechamento(null); setPdv({ caixaFechado: false }); }}
                 aoVerMesas={() => setPdv({ caixaFechado: true, vista: 'mesas' })} fechamento={fechamento} />
@@ -327,7 +304,6 @@ function Casca() {
               )
               : tela === 'Relatórios' ? <Relatorios />
               : tela === 'Minha loja' ? <MinhaLoja aoAbrirModulo={(id) => abrir(id)} aoAbrirPedido={(comandaId) => abrir('pedidos', undefined, undefined, undefined, comandaId)} />
-              : tela === 'Meu plano' ? <MeuPlano aoConferir={atualizarLicenca} />
               : tela === 'Promoções' ? <Promocoes />
               : tela === 'Pedidos & Delivery' ? <Pedidos comandaEmFoco={aberto.comandaId} />
               : <Fornecedores />)}

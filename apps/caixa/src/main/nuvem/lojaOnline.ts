@@ -27,7 +27,6 @@ const DIAS_STATUS = 3;
 /** fechar o caixa não espera a nuvem mais que isto */
 const ESPERA_FECHAR_MS = 15_000;
 /** O pedido puxado com a licença bloqueada é recusado com isto. */
-export const MSG_LOJA_NAO_ACEITA = 'A loja não pode aceitar pedidos agora';
 
 /** Os métodos da ponte que mudam o que o cardápio online mostra: depois deles, publica (com a espera de 5 s). */
 export const METODOS_QUE_MUDAM_O_CARDAPIO: ReadonlySet<(typeof NOMES_API)[number]> = new Set<(typeof NOMES_API)[number]>([
@@ -72,8 +71,6 @@ export interface OpcoesLojaOnline {
   imprimirVia(comandaId: string): void;
   /** comanda aberta por um pedido online (o main avisa as telas e roda a fila de impressão da cozinha) */
   aoMudar?(comandaIds: string[]): void;
-  /** a licença deixa vender? Bloqueada, o batimento manda null e o pedido puxado é recusado; padrão: sempre */
-  podeVender?: () => boolean;
 }
 
 /**
@@ -146,8 +143,7 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
 
   const batimento = serial(comRemoto(async (r) => {
     const config = configDaMinhaLoja(db, lojaId);
-    const bloqueada = o.podeVender ? !o.podeVender() : false;
-    const ate = fechando || bloqueada ? null : aceitaAte({
+    const ate = fechando ? null : aceitaAte({
       ligada: config.lojaOnlineLigada, caixaAberto: sessaoAberta(db, lojaId) !== null, horario: config.balcao.horario,
       agora: agora(), fuso: FUSO_DA_LOJA,
     });
@@ -163,12 +159,6 @@ export function iniciarLojaOnline(o: OpcoesLojaOnline): LojaOnline {
       p = validarPedidoOnline(pedidoDaLinha(linha));
     } catch {
       await r.marcar(id, 'recusado', MSG_PEDIDO_ONLINE_INVALIDO);
-      return;
-    }
-    // licença bloqueada: recusa, a não ser que o pedido já tenha virado comanda antes (puxado de novo depois de a rede cair)
-    if (o.podeVender && !o.podeVender()
-      && !comandoJaExecutado(db, lojaId, `online:${p.id}`)) {
-      await r.marcar(id, 'recusado', MSG_LOJA_NAO_ACEITA);
       return;
     }
     const em = agora();

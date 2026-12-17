@@ -153,8 +153,8 @@ export type Evento = {
    */
   | { tipo: 'minha_loja_configurada'; configId: string; gerenteId: string | null; parcial: ParcialMinhaLoja }
   /**
-   * A primeira vez que o caixa com licença abriu (evento da loja, só acrescentado): começa o prazo de ativação. Fica no
-   * banco além do `licenca.json`, e vale a mais antiga das duas: apagar ou mexer no arquivo não dá prazo novo.
+   * Da versão de desenvolvimento com licença (dezembro de 2026), que saiu: o Origem é gratuito. Ninguém grava mais; o
+   * tipo fica só para ler bancos que já têm o evento (não conta como banco em uso nem nos relatórios).
    */
   | { tipo: 'licenca_primeira_vez'; em: string }
   /** O tema da loja (evento da loja; vale o último, campo a campo): a paleta, o modo, os logos e a tela de entrada. `gerenteId`: quem liberou o Salvar. */

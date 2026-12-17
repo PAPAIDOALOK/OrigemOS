@@ -15,7 +15,7 @@ import {
   sessaoAberta, temaDaLojaNoBanco, type SqlDriver,
 } from '@origem/db';
 import type { Conferencia } from '@origem/impressao';
-import { MSG_BLOQUEADO, MSG_RESTAURANDO } from '../shared/api';
+import { MSG_RESTAURANDO } from '../shared/api';
 import {
   chaveEntrar, chaveGerente, criarLimitador, criarSessoes, entrarComPin, ErroAcesso, MSG_AGUARDANDO, MSG_DESCONHECIDO,
   MSG_ENTRE, MSG_GERENTE, pedirAcesso, pinDeGerente, situacaoAparelho,
@@ -279,16 +279,6 @@ function arquivoDaPasta(pasta: string, caminho: string): string | null {
   }
 }
 
-/**
- * Para o bloqueio da licença: o comando não traz nada novo (não é abrir nem lançar) ou já foi executado antes (a chave
- * de repetição `abrir:<comanda>` ou `lancar:<lote>` existe).
- */
-export function jaEntrou(db: SqlDriver, lojaId: string, cmd: Comando): boolean {
-  if (cmd.tipo === 'abrir') return comandoJaExecutado(db, lojaId, `abrir:${cmd.comandaId}`);
-  if (cmd.tipo === 'lancar') return comandoJaExecutado(db, lojaId, `lancar:${cmd.loteId}`);
-  return true;
-}
-
 // ---------- servidor ----------
 
 export interface OpcoesServidor {
@@ -316,8 +306,6 @@ export interface OpcoesServidor {
   agora?: () => number;
   /** reinstalação puxando dados da nuvem: comandos ficam recusados (503), como os registros de estoque */
   restaurando?: () => boolean;
-  /** a licença deixa vender? Bloqueada, o garçom e o QR não abrem comanda nem lançam (422); padrão: sempre */
-  podeVender?: () => boolean;
 }
 
 export interface ServidorLoja {
@@ -421,7 +409,6 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
   // ---- rotas do cliente (separadas da API da equipe: nunca usam sessão nem aparelho) ----
   const rotasCliente = criarRotasCliente({
     db, lojaId, agora, lerCorpo, ...(o.restaurando ? { restaurando: o.restaurando } : {}),
-    ...(o.podeVender ? { podeVender: o.podeVender } : {}),
     aoPedido: (comandaId, mesa) => {
       avisar([comandaId]);
       if (mesa !== null) { avisar({ tipo: 'pedido_qr', mesa }); o.aoPedidoQr?.(mesa); }
@@ -505,9 +492,6 @@ export function iniciarServidor(o: OpcoesServidor): Promise<ServidorLoja> {
     if (!ehObjeto(corpo) || !comandoValido(corpo['comando'])) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
     const comandoId = corpo['comandoId'];
     if (comandoId !== undefined && !ehTexto(comandoId)) throw new ErroAcesso(400, MSG_COMANDO_INVALIDO);
-    // licença bloqueada: nada novo entra em comanda nenhuma (receber, fechar e o resto seguem); a repetição de um comando
-    // que já entrou antes do bloqueio passa (devolve o que já foi feito)
-    if (o.podeVender && !o.podeVender() && !jaEntrou(db, lojaId, corpo['comando'])) throw new ErroAcesso(422, MSG_BLOQUEADO);
     const gerente = corpo['gerentePin'] === undefined || corpo['gerentePin'] === null ? null
       : pinDeGerente(db, lojaId, limitador, chaveGerente(g.aparelhoId), corpo['gerentePin']);
     const autor: Autor = { pessoa: g.pessoa, gerente, origem: 'celular', aparelho: g.aparelhoId };

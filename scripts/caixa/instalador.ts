@@ -5,32 +5,20 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/** A chave pública de teste que vem no código (`CHAVE_PUBLICA_PADRAO`); nunca pode ir para uma loja. */
-export const CHAVE_PUBLICA_DE_TESTE = 'sUWTDqRUDGtaRzAOn5rYoReihu4WsdEiAeGV0zHrJNo=';
-
-const MSG_TESTE_PUBLICAR = 'A chave pública da licença ainda é a de teste. Rode pnpm central:chaves e troque no central.ts antes de publicar.';
-const MSG_TESTE_INSTALADOR = 'ATENÇÃO: este instalador usa a chave de TESTE da licença. Só para experimentar, nunca para uma loja.';
 const MSG_TOKEN = 'Falta o GH_TOKEN: crie um token do GitHub e rode com GH_TOKEN=... pnpm caixa:publicar';
 
 export type Modo = 'instalador' | 'publicar';
 
-/** O valor de `CHAVE_PUBLICA_PADRAO` no texto do `central.ts` ('' se não achar). */
-export function chaveDoCentral(conteudoCentralTs: string): string {
-  return /CHAVE_PUBLICA_PADRAO\s*=\s*['"]([^'"]*)['"]/.exec(conteudoCentralTs)?.[1] ?? '';
-}
-
 export async function conferirAntes(
   modo: Modo,
-  deps: { centralTs: string; versao: string; token: string | undefined; versaoJaPublicada(v: string): Promise<boolean> },
-): Promise<{ ok: true; avisos: string[] } | { ok: false; erro: string }> {
-  const deTeste = chaveDoCentral(deps.centralTs) === CHAVE_PUBLICA_DE_TESTE;
-  if (modo === 'instalador') return { ok: true, avisos: deTeste ? [MSG_TESTE_INSTALADOR] : [] };
-  if (deTeste) return { ok: false, erro: MSG_TESTE_PUBLICAR };
+  deps: { versao: string; token: string | undefined; versaoJaPublicada(v: string): Promise<boolean> },
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  if (modo === 'instalador') return { ok: true };
   if (!deps.token) return { ok: false, erro: MSG_TOKEN };
   if (await deps.versaoJaPublicada(deps.versao)) {
     return { ok: false, erro: `A versão ${deps.versao} já foi publicada. Aumente a versão em apps/caixa/package.json.` };
   }
-  return { ok: true, avisos: [] };
+  return { ok: true };
 }
 
 /** Se a tag `v<versão>` já existe nas Releases. Sem resposta clara do GitHub (limite, erro), recusa em vez de publicar às cegas. */
@@ -48,13 +36,11 @@ async function main(): Promise<void> {
   const pastaCaixa = resolve(raiz, 'apps/caixa');
   const modo: Modo = process.argv.includes('--publicar') ? 'publicar' : 'instalador';
   const versao = (JSON.parse(readFileSync(resolve(pastaCaixa, 'package.json'), 'utf8')) as { version: string }).version;
-  const centralTs = readFileSync(resolve(pastaCaixa, 'src/main/central.ts'), 'utf8');
-  const r = await conferirAntes(modo, { centralTs, versao, token: process.env['GH_TOKEN'], versaoJaPublicada: (v) => versaoJaPublicadaNoGithub(v) });
+  const r = await conferirAntes(modo, { versao, token: process.env['GH_TOKEN'], versaoJaPublicada: (v) => versaoJaPublicadaNoGithub(v) });
   if (!r.ok) {
     console.error(`\n${r.erro}\n`);
     process.exit(1);
   }
-  for (const aviso of r.avisos) console.warn(`\n${'='.repeat(aviso.length)}\n${aviso}\n${'='.repeat(aviso.length)}\n`);
   const shell = process.platform === 'win32';
   execFileSync('pnpm', ['--filter', 'caixa', 'build'], { cwd: raiz, stdio: 'inherit', shell });
   execFileSync('pnpm', ['exec', 'electron-builder', '--win', '--x64', '--publish', modo === 'publicar' ? 'always' : 'never'], {

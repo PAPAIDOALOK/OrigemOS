@@ -1,6 +1,6 @@
 /** Dados do menu lateral (igual ao 360giro): a ordem, os ícones e quais telas cada módulo abre. */
 
-export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja', 'Meu plano'] as const;
+export const TELAS = ['Caixa', 'Equipe', 'Administração', 'Estoque', 'Clientes', 'Fornecedores', 'Promoções', 'Pedidos & Delivery', 'Financeiro', 'Relatórios', 'Minha loja'] as const;
 export type Tela = (typeof TELAS)[number];
 
 export const ICONES = {
@@ -58,7 +58,7 @@ export const ICONES = {
 export type NomeIcone = keyof typeof ICONES;
 
 export type IdModulo = 'dashboard' | 'caixa' | 'chat' | 'pedidos' | 'loja' | 'estoque' | 'promocoes' | 'clientes' | 'fornecedores'
-  | 'equipe' | 'financeiro' | 'nota-fiscal' | 'relatorios' | 'administracao' | 'plano' | 'ajuda' | 'suporte';
+  | 'equipe' | 'financeiro' | 'nota-fiscal' | 'relatorios' | 'administracao' | 'ajuda' | 'suporte';
 
 /** `telas: []` abre a página Em construção; `fixo` vai para o grupo de baixo; `subtitulo` não muda (os outros vêm da situação de hoje). */
 export interface ItemMenu { id: IdModulo; nome: string; icone: NomeIcone; telas: readonly Tela[]; fixo?: boolean; subtitulo?: string }
@@ -82,10 +82,7 @@ export const MENU: readonly ItemMenu[] = [
   { id: 'suporte', nome: 'Suporte ao vivo', icone: 'suporte', telas: [], fixo: true, subtitulo: 'fale com a equipe' },
 ];
 
-/** Módulos que abrem pelo selo e pelas faixas, sem item no menu (que segue igual ao 360giro). */
-const FORA_DO_MENU: readonly ItemMenu[] = [{ id: 'plano', nome: 'Meu plano', icone: 'escudo', telas: ['Meu plano'] }];
-
-export const itemDo = (id: IdModulo): ItemMenu => [...MENU, ...FORA_DO_MENU].find((m) => m.id === id)!;
+export const itemDo = (id: IdModulo): ItemMenu => MENU.find((m) => m.id === id)!;
 
 /** Situação de hoje de cada módulo (subtítulo do item), por id. */
 export type Situacao = Partial<Record<IdModulo, { texto: string; alerta?: boolean }>>;

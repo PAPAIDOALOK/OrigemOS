@@ -30,6 +30,17 @@ export function Logo({ escala, imagem: forcada }: { escala?: number; imagem?: st
 const CHAVE_RECOLHIDO = 'origem.caixa.menu';
 
 /** Menu recolhido (só ícones): a escolha fica guardada. */
+/** A versão do programa no rodapé (só a leitura; sem a API, como nos testes antigos, não aparece). */
+function useVersao(): string | null {
+  const [versao, setVersao] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(() => window.api.versaoDoPrograma()).then((v) => { if (vivo) setVersao(v); }, () => {});
+    return () => { vivo = false; };
+  }, []);
+  return versao;
+}
+
 function useRecolhido(): [boolean, () => void] {
   const [recolhido, setRecolhido] = useState(() => {
     try { return localStorage.getItem(CHAVE_RECOLHIDO) === '1'; } catch { return false; }
@@ -44,6 +55,7 @@ interface PropsMenu { ativo: IdModulo; situacao: Situacao; aoAbrir: (id: IdModul
 
 export function Menu({ ativo, situacao, aoAbrir }: PropsMenu) {
   const [recolhido, trocar] = useRecolhido();
+  const versao = useVersao();
   const { tema, escuro } = useCasca();
 
   function item(m: ItemMenu) {
@@ -74,6 +86,7 @@ export function Menu({ ativo, situacao, aoAbrir }: PropsMenu) {
         <button type="button" className="menu-recolher" aria-label={recolhido ? 'Abrir menu' : 'Recolher menu'} onClick={trocar}>
           <Icone nome={recolhido ? 'avancar' : 'voltar'} />
         </button>
+        {versao && <span className="menu-versao">Versão {versao}</span>}
       </div>
     </nav>
   );

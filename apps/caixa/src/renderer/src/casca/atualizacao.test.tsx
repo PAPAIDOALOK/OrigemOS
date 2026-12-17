@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { act, cleanup, render, screen } from '@testing-library/react';
-import type { EstadoAtualizacao, EstadoDaLicenca } from '../../../shared/api';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import type { EstadoAtualizacao } from '../../../shared/api';
 import { App } from '../App';
-import { MeuPlano } from '../telas/plano/MeuPlano';
 
 afterEach(() => { cleanup(); });
 
 const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
-const semLicenca: EstadoDaLicenca = { tipo: 'liberado', selo: '', aviso: null, licenca: null, conferidaEm: null, relogioAtrasado: false, semLicenca: true, tokenIlegivel: false } as unknown as EstadoDaLicenca;
 const PRONTA = 'Versão 0.4.1 pronta. Ela entra quando o Origem fechar.';
 
 function instalar(atualizacao: EstadoAtualizacao, over: Record<string, unknown> = {}) {
@@ -18,7 +16,6 @@ function instalar(atualizacao: EstadoAtualizacao, over: Record<string, unknown> 
     estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
     operadorAtual: vi.fn(async () => ana), sessaoAberta: vi.fn(async () => null), comandasAbertas: vi.fn(async () => []), listarInsumos: vi.fn(async () => []),
     saldos: vi.fn(async () => []), devedores: vi.fn(async () => []), aPagarPorFornecedor: vi.fn(async () => []), pedidosBalcaoAbertos: vi.fn(async () => 0),
-    licencaEstado: vi.fn(async () => semLicenca),
     atualizacaoEstado: vi.fn(async () => atualizacao),
     instalarAtualizacaoAgora: vi.fn(async () => {}),
     versaoDoPrograma: vi.fn(async () => '0.4.0'),
@@ -87,10 +84,20 @@ describe('faixa da atualização', () => {
   });
 });
 
-describe('Meu plano', () => {
-  it('mostra a versão do programa', async () => {
+describe('versão do programa', () => {
+  it('aparece no rodapé do menu', async () => {
     instalar({ tipo: 'nada' });
-    render(<MeuPlano />);
-    expect(await screen.findByText('Versão 0.4.0')).toBeTruthy();
+    render(<App />);
+    const menu = await screen.findByRole('navigation', { name: 'Módulos' });
+    expect(await within(menu).findByText('Versão 0.4.0')).toBeTruthy();
+  });
+
+  it('o programa não tem mais ativação, selo de plano nem Meu plano', async () => {
+    instalar({ tipo: 'nada' });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Pedidos & Delivery' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Ativar o Origem' })).toBeNull();
+    expect(screen.queryByText(/^Plano /)).toBeNull();
+    expect(screen.queryByText('Meu plano')).toBeNull();
   });
 });

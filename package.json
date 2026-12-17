@@ -1,6 +1,7 @@
 {
   "name": "origem",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -9,9 +10,6 @@
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
     "catalogo:montar": "tsx scripts/catalogo/montar.ts",
-    "central:build": "pnpm --filter central build",
-    "central:chaves": "tsx scripts/central/chaves.ts",
-    "central:funcoes": "tsx scripts/central/copiar-funcoes.ts",
     "caixa:instalador": "tsx scripts/caixa/instalador.ts",
     "caixa:publicar": "tsx scripts/caixa/instalador.ts --publicar"
   },

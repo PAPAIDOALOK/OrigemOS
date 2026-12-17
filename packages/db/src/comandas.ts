@@ -26,14 +26,6 @@ export function gravarEventos(db: SqlDriver, eventos: Evento[]): void {
   for (const e of eventos) inserirEvento(db, e);
 }
 
-/**
- * Grava a `primeiraVez` da licença sem marcar o banco como em uso: ela é gravada ao abrir o caixa, antes da restauração
- * da nuvem, e não pode fazer uma reinstalação pular a restauração (`repo.bancoVazio` também a ignora).
- */
-export function gravarPrimeiraVezDaLicenca(db: SqlDriver, e: Extract<Evento, { tipo: 'licenca_primeira_vez' }>): void {
-  inserirEvento(db, e);
-}
-
 function inserirEvento(db: SqlDriver, e: Evento): void {
   const { id, lojaId, comandaId, sessaoId, pessoaId, aparelho, criadoEm, tipo, ...dados } = e;
   db.run(
