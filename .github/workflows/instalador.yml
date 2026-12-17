@@ -29,10 +29,16 @@ jobs:
         run: |
           versao=$(node -p "require('./apps/caixa/package.json').version")
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
-          if gh release view "v$versao" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # publicada de verdade = a Release tem o latest.yml, que é o que os caixas leem para achar a versão nova
+          arquivos=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$versao" --jq '[.assets[].name] | join(" ")' 2>/dev/null || echo "SEM_RELEASE")
+          if [ "$arquivos" = "SEM_RELEASE" ]; then
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+          elif [[ " $arquivos " == *" latest.yml "* ]]; then
             echo "A versão $versao já está nas Releases: nada a publicar."
             echo "publicar=nao" >> "$GITHUB_OUTPUT"
           else
+            echo "A Release v$versao está incompleta (sem latest.yml): ela será refeita."
+            gh release delete "v$versao" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
             echo "publicar=sim" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.versao.outputs.publicar == 'sim'
@@ -52,9 +58,19 @@ jobs:
         run: pnpm test
       - if: steps.versao.outputs.publicar == 'sim'
         run: pnpm --filter caixa build
-      - name: Gera e publica o instalador
+      - name: Gera o instalador
         if: steps.versao.outputs.publicar == 'sim'
         working-directory: apps/caixa
-        run: pnpm exec electron-builder --win --x64 --publish always
+        run: pnpm exec electron-builder --win --x64 --publish never
+      - name: Publica nas Releases
+        if: steps.versao.outputs.publicar == 'sim'
+        shell: bash
+        working-directory: apps/caixa/dist-instalador
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          # os três juntos: o instalador, o blockmap (atualização em pedaços) e o latest.yml (o que os caixas leem)
+          gh release create "v$VERSAO" "Origem-Setup-$VERSAO.exe" "Origem-Setup-$VERSAO.exe.blockmap" latest.yml \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Origem $VERSAO" \
+            --notes "Baixe o Origem-Setup-$VERSAO.exe e dê dois cliques. O Origem é gratuito e se atualiza sozinho. Novidades em CHANGELOG.md."
