@@ -15,11 +15,14 @@ export interface ConfigCentral {
 }
 
 export const ARQUIVO_CENTRAL = 'central.json';
-/** Endereço de fábrica enquanto a central não existe: ativar recusa com `MSG_CENTRAL_NAO_CONFIGURADA`. */
-export const URL_CENTRAL_PADRAO = 'https://central-nao-configurada.supabase.co';
-export const ANON_CENTRAL_PADRAO = 'anon-nao-configurada';
-/** Chave pública de teste, gerada com `pnpm central:chaves` (troque pela da central de verdade). */
-export const CHAVE_PUBLICA_PADRAO = 'sUWTDqRUDGtaRzAOn5rYoReihu4WsdEiAeGV0zHrJNo=';
+/** Um endereço que marca a central como não configurada: ativar recusa com `MSG_CENTRAL_NAO_CONFIGURADA`. */
+export const URL_CENTRAL_NAO_CONFIGURADA = 'https://central-nao-configurada.supabase.co';
+/** A central da Origem (Supabase "OrigemOS", São Paulo), criada em 17/12/2026. */
+export const URL_CENTRAL_PADRAO = 'https://enoseesotkflpctjyyop.supabase.co';
+/** A chave anon (legacy, JWT) da central: é pública por natureza; quem protege os dados são as regras (RLS) e as funções. */
+export const ANON_CENTRAL_PADRAO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVub3NlZXNvdGtmbHBjdGp5eW9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODcxNjIsImV4cCI6MjExMzA2MzE2Mn0.kbErEOfSngWtBjipWIWUjmZhhHhWL5eXKCBWhGDvDUE';
+/** A chave pública da central da Origem (`pnpm central:chaves`, 17/12/2026); a privada fica só no segredo da central. */
+export const CHAVE_PUBLICA_PADRAO = 'j75w0Wtw/K1PdsWoTVurDuF96z+Z3mF61XJsd2pISOE=';
 export const MSG_CENTRAL_NAO_CONFIGURADA = 'A central ainda não foi configurada';
 
 export const CENTRAL_PADRAO: ConfigCentral = { url: URL_CENTRAL_PADRAO, anon: ANON_CENTRAL_PADRAO, chavePublica: CHAVE_PUBLICA_PADRAO };
@@ -52,5 +55,5 @@ export function lerConfigCentral(
 
 /** A central tem endereço de verdade (não o de fábrica). */
 export function centralConfigurada(c: Pick<ConfigCentral, 'url'>): boolean {
-  return c.url !== URL_CENTRAL_PADRAO && /^https:\/\//i.test(c.url);
+  return c.url !== URL_CENTRAL_NAO_CONFIGURADA && /^https:\/\//i.test(c.url);
 }

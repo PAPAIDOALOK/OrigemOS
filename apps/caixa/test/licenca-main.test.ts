@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assinar, type Licenca, type LicencaAssinada } from '@origem/core';
 import {
-  CENTRAL_PADRAO, centralConfigurada, CHAVE_PUBLICA_PADRAO, lerConfigCentral, MSG_CENTRAL_NAO_CONFIGURADA, URL_CENTRAL_PADRAO,
+  CENTRAL_PADRAO, centralConfigurada, CHAVE_PUBLICA_PADRAO, lerConfigCentral, MSG_CENTRAL_NAO_CONFIGURADA, URL_CENTRAL_NAO_CONFIGURADA,
 } from '../src/main/central';
 import { ARQUIVO_LICENCA } from '../src/main/licenca/arquivo';
 import { verificadorEd25519 } from '../src/main/licenca/conferir';
@@ -167,7 +167,7 @@ describe('ativar', () => {
   });
 
   it('com a central de fábrica (não configurada) recusa sem chamar a rede', async () => {
-    const l = iniciar({ urlCentral: URL_CENTRAL_PADRAO });
+    const l = iniciar({ urlCentral: URL_CENTRAL_NAO_CONFIGURADA });
     await expect(l.ativar('ORIG-7K3M-9QXA')).rejects.toThrow(MSG_CENTRAL_NAO_CONFIGURADA);
     expect(buscar).not.toHaveBeenCalled();
   });
@@ -470,10 +470,20 @@ describe('ORIGEM_SEM_LICENCA', () => {
 });
 
 describe('central.ts', () => {
-  it('sem central.json usa os valores de fábrica (não configurada, chave de teste)', () => {
+  it('sem central.json usa a central da Origem, já configurada, com a chave pública dela', () => {
     expect(lerConfigCentral(pasta, { aceitarChavePublica: true })).toEqual(CENTRAL_PADRAO);
-    expect(centralConfigurada(CENTRAL_PADRAO)).toBe(false);
+    expect(CENTRAL_PADRAO).toEqual({
+      url: 'https://enoseesotkflpctjyyop.supabase.co',
+      anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVub3NlZXNvdGtmbHBjdGp5eW9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0ODcxNjIsImV4cCI6MjExMzA2MzE2Mn0.kbErEOfSngWtBjipWIWUjmZhhHhWL5eXKCBWhGDvDUE',
+      chavePublica: 'j75w0Wtw/K1PdsWoTVurDuF96z+Z3mF61XJsd2pISOE=',
+    });
+    expect(centralConfigurada(CENTRAL_PADRAO)).toBe(true);
     expect(Buffer.from(CHAVE_PUBLICA_PADRAO, 'base64')).toHaveLength(32);
+  });
+
+  it('o endereço de "não configurada" continua recusado', () => {
+    expect(centralConfigurada({ url: URL_CENTRAL_NAO_CONFIGURADA })).toBe(false);
+    expect(centralConfigurada({ url: 'http://abc.supabase.co' })).toBe(false);
   });
 
   it('o central.json troca url, anon e chave pública; campo torto fica com o de fábrica', () => {

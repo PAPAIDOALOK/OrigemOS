@@ -3,17 +3,22 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CHAVE_PUBLICA_DE_TESTE, chaveDoCentral, conferirAntes, versaoJaPublicadaNoGithub } from './instalador';
 
-const centralReal = readFileSync(resolve(__dirname, '../../apps/caixa/src/main/central.ts'), 'utf8');
-const centralPropria = centralReal.replace(CHAVE_PUBLICA_DE_TESTE, 'Q2hhdmVQcm9wcmlhRG9Eb25vRG9PcmlnZW0xMjM0NTY=');
+const centralDeVerdade = readFileSync(resolve(__dirname, '../../apps/caixa/src/main/central.ts'), 'utf8');
+const centralReal = `export const CHAVE_PUBLICA_PADRAO = '${CHAVE_PUBLICA_DE_TESTE}';\n`;
+const centralPropria = "export const CHAVE_PUBLICA_PADRAO = 'Q2hhdmVQcm9wcmlhRG9Eb25vRG9PcmlnZW0xMjM0NTY=';\n";
 
 const MSG_TESTE_PUBLICAR = 'A chave pública da licença ainda é a de teste. Rode pnpm central:chaves e troque no central.ts antes de publicar.';
 const MSG_TESTE_INSTALADOR = 'ATENÇÃO: este instalador usa a chave de TESTE da licença. Só para experimentar, nunca para uma loja.';
 const MSG_TOKEN = 'Falta o GH_TOKEN: crie um token do GitHub e rode com GH_TOKEN=... pnpm caixa:publicar';
 
 describe('chaveDoCentral', () => {
-  it('lê a chave pública de teste do central.ts real', () => {
+  it('lê a chave pública do central.ts', () => {
     expect(CHAVE_PUBLICA_DE_TESTE).toBe('sUWTDqRUDGtaRzAOn5rYoReihu4WsdEiAeGV0zHrJNo=');
     expect(chaveDoCentral(centralReal)).toBe(CHAVE_PUBLICA_DE_TESTE);
+  });
+
+  it('o central.ts de verdade já usa a chave da central da Origem, não a de teste', () => {
+    expect(chaveDoCentral(centralDeVerdade)).toBe('j75w0Wtw/K1PdsWoTVurDuF96z+Z3mF61XJsd2pISOE=');
   });
 });
 
