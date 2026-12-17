@@ -26,7 +26,9 @@ import { CascaContexto, useCasca, type DadosCasca } from './casca/contexto';
 import { Topo } from './casca/Topo';
 import { FaixaLeitor } from './casca/FaixaLeitor';
 import { AvisoPedidoQr } from './casca/AvisoPedidoQr';
+import { FaixaAtualizacao } from './casca/FaixaAtualizacao';
 import { FaixaLicenca } from './casca/FaixaLicenca';
+import { useAlgoAberto } from './casca/useAlgoAberto';
 import { textoDoSelo, useLicenca } from './casca/useLicenca';
 import { AtivarOrigem } from './telas/plano/AtivarOrigem';
 import { MeuPlano } from './telas/plano/MeuPlano';
@@ -81,23 +83,6 @@ function useSituacao(chave: unknown): Situacao {
  * Com `ativo` (licença sem ativação), se há caixa aberto ou comanda aberta (relido a cada 15 s): `undefined` enquanto não
  * sabe. Leitura que falha conta como aberto, para nunca tomar a tela no meio do expediente por engano.
  */
-function useAlgoAberto(ativo: boolean): boolean | undefined {
-  const [aberto, setAberto] = useState<boolean | undefined>(undefined);
-  useEffect(() => {
-    if (!ativo) { setAberto(undefined); return; }
-    let vivo = true;
-    const ler = () => {
-      Promise.resolve()
-        .then(() => Promise.all([window.api.sessaoAberta(), window.api.comandasAbertas()]))
-        .then(([sessao, comandas]) => sessao !== null || comandas.length > 0, () => true)
-        .then((v) => { if (vivo) setAberto(v); });
-    };
-    ler();
-    const t = setInterval(ler, 15_000);
-    return () => { vivo = false; clearInterval(t); };
-  }, [ativo]);
-  return aberto;
-}
 
 const CHAVE_TEMA = 'origem.caixa.tema';
 
@@ -314,6 +299,7 @@ function Casca() {
         {/* o leitor Kanban, ativo neste computador, escuta em qualquer tela da casca (no PDV não: lá o leitor é o dos produtos) */}
         <FaixaLeitor />
         <FaixaLicenca estado={licenca} aoAbrirPlano={() => abrir('plano')} aoAtivar={() => setAtivando(true)} aoConferir={atualizarLicenca} />
+        <FaixaAtualizacao />
         <AvisoImpressao aoAbrir={abrirPedidosDoAviso} />
         {modulo.telas.length === 0 ? <EmConstrucao nome={modulo.nome} icone={modulo.icone} /> : (
           <Fragment key={aberto.vez}>

@@ -169,3 +169,16 @@ button.topo-selo.plano:hover { background: var(--cor); color: var(--cor-texto); 
   min-height: 28px; padding: 0 12px; border: 1px solid currentColor; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer;
 }
 .faixa-licenca button:disabled { opacity: 0.6; cursor: default; }
+
+/* versão nova pronta: aviso calmo, abaixo das faixas da licença */
+.faixa-atualizacao {
+  display: flex; align-items: center; gap: 12px; margin: -8px 0 14px; padding: 6px 12px; font-size: 13px; font-weight: 600;
+  background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px;
+}
+.faixa-atualizacao-texto { flex: 1; }
+.faixa-atualizacao-dica { color: var(--apagado); font-weight: 500; }
+.faixa-atualizacao-erro { color: var(--perigo); }
+.faixa-atualizacao button {
+  min-height: 28px; padding: 0 12px; border: 1px solid var(--borda-forte); border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.faixa-atualizacao button:disabled { opacity: 0.6; cursor: default; }

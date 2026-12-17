@@ -66,6 +66,12 @@ export function MeuPlano({ aoConferir }: { aoConferir?: () => void } = {}) {
     ler();
     return () => { vivo.current = false; };
   }, [ler]);
+  const [versao, setVersao] = useState<string | null>(null);
+  useEffect(() => {
+    let vivoVersao = true;
+    Promise.resolve().then(() => window.api.versaoDoPrograma()).then((v) => { if (vivoVersao) setVersao(v); }, () => {});
+    return () => { vivoVersao = false; };
+  }, []);
 
   /** quem acabou de pagar confere na hora, sem esperar a próxima conferência (a cada 6 h) */
   async function conferirAgora() {
@@ -91,6 +97,7 @@ export function MeuPlano({ aoConferir }: { aoConferir?: () => void } = {}) {
     }
   }
 
+  const rodape = versao && <p className="plano-versao">Versão {versao}</p>;
   if (!estado) return erro ? <p className="erro" role="alert">{erro}</p> : <p>Carregando…</p>;
   const licenca = estado.tipo === 'prazo-ativacao' ? null : estado.licenca;
   const planos = licenca ? [...licenca.planos].sort((a, b) => a.ordem - b.ordem) : [];
@@ -159,6 +166,7 @@ export function MeuPlano({ aoConferir }: { aoConferir?: () => void } = {}) {
           </section>
         </>
       )}
+      {rodape}
     </div>
   );
 }

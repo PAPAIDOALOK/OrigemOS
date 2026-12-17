@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import type { EstadoAtualizacao, EstadoDaLicenca } from '../../../shared/api';
+import { App } from '../App';
+import { MeuPlano } from '../telas/plano/MeuPlano';
+
+afterEach(() => { cleanup(); });
+
+const ana = { id: 'g1', lojaId: 'origem', nome: 'Ana', gerente: false, ativo: true, atualizadoEm: '2026-01-01T00:00:00Z' };
+const semLicenca: EstadoDaLicenca = { tipo: 'liberado', selo: '', aviso: null, licenca: null, conferidaEm: null, relogioAtrasado: false, semLicenca: true, tokenIlegivel: false } as unknown as EstadoDaLicenca;
+const PRONTA = 'Versão 0.4.1 pronta. Ela entra quando o Origem fechar.';
+
+function instalar(atualizacao: EstadoAtualizacao, over: Record<string, unknown> = {}) {
+  let ouvinte: ((e: EstadoAtualizacao) => void) | null = null;
+  const api = {
+    estadoSync: vi.fn(async () => ({ ativo: false, ultimo: null, erro: null, restaurando: false })),
+    operadorAtual: vi.fn(async () => ana), sessaoAberta: vi.fn(async () => null), comandasAbertas: vi.fn(async () => []), listarInsumos: vi.fn(async () => []),
+    saldos: vi.fn(async () => []), devedores: vi.fn(async () => []), aPagarPorFornecedor: vi.fn(async () => []), pedidosBalcaoAbertos: vi.fn(async () => 0),
+    licencaEstado: vi.fn(async () => semLicenca),
+    atualizacaoEstado: vi.fn(async () => atualizacao),
+    instalarAtualizacaoAgora: vi.fn(async () => {}),
+    versaoDoPrograma: vi.fn(async () => '0.4.0'),
+    ...over,
+  };
+  (window as unknown as { api: unknown }).api = api;
+  (window as unknown as { eventos: unknown }).eventos = {
+    aoMudarComandas: () => () => {},
+    aoMudarAtualizacao: (f: (e: EstadoAtualizacao) => void) => { ouvinte = f; return () => { ouvinte = null; }; },
+  };
+  return { api, emitir: (e: EstadoAtualizacao) => act(() => { ouvinte?.(e); }) };
+}
+
+describe('faixa da atualização', () => {
+  it('nada ou baixando: nenhuma faixa', async () => {
+    instalar({ tipo: 'baixando', versao: '0.4.1' });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Pedidos & Delivery' })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText(/pronta\. Ela entra/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Instalar agora' })).toBeNull();
+  });
+
+  it('pronta: texto exato e Instalar agora chama a API uma vez', async () => {
+    const { api } = instalar({ tipo: 'pronta', versao: '0.4.1' });
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText(PRONTA)).toBeTruthy();
+    const botao = await screen.findByRole('button', { name: 'Instalar agora' }) as HTMLButtonElement;
+    await vi.waitFor(() => expect(botao.disabled).toBe(false));
+    await user.click(botao);
+    expect(api.instalarAtualizacaoAgora).toHaveBeenCalledTimes(1);
+  });
+
+  it('com o caixa aberto o botão fica desabilitado e pede para fechar', async () => {
+    instalar({ tipo: 'pronta', versao: '0.4.1' }, { sessaoAberta: vi.fn(async () => ({ id: 's1' })) });
+    render(<App />);
+    expect(await screen.findByText('Feche o caixa e as comandas para instalar agora')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Instalar agora' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('com uma comanda aberta também', async () => {
+    instalar({ tipo: 'pronta', versao: '0.4.1' }, { comandasAbertas: vi.fn(async () => [{ id: 'c1' }]) });
+    render(<App />);
+    expect(await screen.findByText('Feche o caixa e as comandas para instalar agora')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Instalar agora' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('o erro do Instalar agora aparece', async () => {
+    instalar({ tipo: 'pronta', versao: '0.4.1' }, { instalarAtualizacaoAgora: vi.fn(async () => { throw new Error('Feche o caixa e as comandas para instalar agora'); }) });
+    const user = userEvent.setup();
+    render(<App />);
+    const botao = await screen.findByRole('button', { name: 'Instalar agora' }) as HTMLButtonElement;
+    await vi.waitFor(() => expect(botao.disabled).toBe(false));
+    await user.click(botao);
+    expect((await screen.findByRole('alert')).textContent).toContain('Feche o caixa e as comandas para instalar agora');
+  });
+
+  it('o aviso do main faz a faixa aparecer sem recarregar', async () => {
+    const { emitir } = instalar({ tipo: 'nada' });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Pedidos & Delivery' })).toBeTruthy();
+    expect(screen.queryByText(PRONTA)).toBeNull();
+    await emitir({ tipo: 'pronta', versao: '0.4.1' });
+    expect(await screen.findByText(PRONTA)).toBeTruthy();
+  });
+});
+
+describe('Meu plano', () => {
+  it('mostra a versão do programa', async () => {
+    instalar({ tipo: 'nada' });
+    render(<MeuPlano />);
+    expect(await screen.findByText('Versão 0.4.0')).toBeTruthy();
+  });
+});
