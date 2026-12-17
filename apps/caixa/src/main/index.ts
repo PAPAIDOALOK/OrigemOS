@@ -2,15 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
+import electronUpdater from 'electron-updater';
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from 'electron';
 import type { Produto } from '@origem/core';
-import { driverNodeSqlite, migrar, temaDaLojaNoBanco } from '@origem/db';
+import { comandasAbertas, driverNodeSqlite, migrar, sessaoAberta, temaDaLojaNoBanco } from '@origem/db';
 import { processarFila, type Imagem1Bit } from '@origem/impressao';
 import cardapio from '../../../../dados/cardapio-origem.json';
 import { criarApi, semearCardapio, transportesDaLoja } from './api';
 import { INTERVALO_IMPRESSAO_MS, LOJA_ID } from './config';
 import { pastaDoCatalogo } from './catalogo';
 import { lerConfigCentral } from './central';
+import { criarAtualizador } from './atualizacao';
 import { lerEnv } from './env';
 import { fixarPastaDeDados } from './pastaDados';
 import { iniciarLicenca, semLicencaPermitido } from './licenca';
@@ -19,7 +21,7 @@ import { lerCupom } from './marca';
 import { identificarPedidosDosMapas } from './mapas';
 import { prepararJanela, protegerNavegacao } from './janela';
 import { salvarRelatorioPdf, type JanelaPdf } from './relatorioPdf';
-import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
+import { EVENTO_ATUALIZACAO, EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API } from '../shared/api';
 import {
   certificadoCobre, certificadoLeitor, criarChaveLeitor, ehLoopback, iniciarServidorLeitor, msgLeitorFora, portaDoLeitor,
   type ServidorLeitor,
@@ -184,6 +186,14 @@ void app.whenReady().then(() => {
     },
   });
 
+  // versão nova pelo GitHub Releases: baixa sozinho e instala ao fechar (só no app instalado)
+  const atualizacao = criarAtualizador({
+    updater: electronUpdater.autoUpdater,
+    empacotado: app.isPackaged,
+    algoAberto: async () => sessaoAberta(db, LOJA_ID) !== null || comandasAbertas(db, LOJA_ID).length > 0,
+    avisar: (e) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_ATUALIZACAO, e); },
+    log: (m) => console.warn(m),
+  });
   const api = criarApi(db, { lojaId: LOJA_ID, aparelho: aparelhoId(db) }, sync.estado, {
     aoMudar: (ids) => {
       servidor?.avisar(ids);
@@ -213,6 +223,8 @@ void app.whenReady().then(() => {
     aoFecharCaixa: (fechar) => lojaOnline.fecharCaixa(fechar),
     aoMudarSituacaoOnline: () => { void lojaOnline.batimentoJa(); },
     licenca,
+    atualizacao,
+    versao: app.getVersion(),
     aoTemaMudou: () => servidor?.avisar({ tipo: 'tema' }),
     aoRevogar: (id) => servidor?.desconectar(id),
     transportes,
@@ -306,6 +318,7 @@ void app.whenReady().then(() => {
     sync.parar();
     lojaOnline.parar();
     licenca.parar();
+    atualizacao.parar();
     clearInterval(timerImpressao);
     void Promise.all([servidor?.parar(), leitor?.parar()])
       .catch(() => {})

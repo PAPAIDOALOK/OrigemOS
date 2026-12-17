@@ -187,6 +187,9 @@ export type EstadoDaLojaOnline = EstadoNuvem & { site: string | null; siteDesatu
 export interface VisitasOnline { total: number; porOrigem: { de: string; visitas: number }[] }
 /** pedido online aceito: main → janela, para o aviso "Pedido online N · Entrega · <bairro>" */
 export const EVENTO_PEDIDO_ONLINE = 'pedido-online:novo';
+/** o main avisa a janela quando a atualização começa a baixar ou fica pronta */
+export const EVENTO_ATUALIZACAO = 'atualizacao:mudou';
+export type EstadoAtualizacao = { tipo: 'nada' } | { tipo: 'baixando'; versao: string } | { tipo: 'pronta'; versao: string };
 export interface AvisoPedidoOnline { numero: number; tipo: TipoOnline; bairro: string | null }
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
@@ -517,6 +520,12 @@ export interface ApiCaixa {
   ativarLicenca(codigo: string): Promise<EstadoEfetivo>;
   /** confere a licença na central agora */
   conferirLicencaAgora(): Promise<EstadoEfetivo>;
+  /** a atualização automática: nada, baixando ou pronta para instalar */
+  atualizacaoEstado(): Promise<EstadoAtualizacao>;
+  /** fecha o programa e instala a versão pronta (recusa com caixa ou comandas abertos) */
+  instalarAtualizacaoAgora(): Promise<void>;
+  /** a versão do programa (`app.getVersion()`) */
+  versaoDoPrograma(): Promise<string>;
 }
 
 /** Nomes expostos pelo preload e registrados no main como `api:<nome>`. */
@@ -545,7 +554,7 @@ export const NOMES_API = [
   'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
   'nuvemEstado', 'conectarNuvem', 'conferirNuvem', 'sqlDaLojaOnline', 'prepararSite', 'definirEnderecoSite', 'visitasOnline',
   'desempenhoOnline', 'pedidosOnline', 'qrDoLink', 'abrirLinkExterno',
-  'licencaEstado', 'ativarLicenca', 'conferirLicencaAgora',
+  'licencaEstado', 'ativarLicenca', 'conferirLicencaAgora', 'atualizacaoEstado', 'instalarAtualizacaoAgora', 'versaoDoPrograma',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

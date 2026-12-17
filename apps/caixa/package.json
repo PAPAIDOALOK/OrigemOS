@@ -20,6 +20,7 @@
     "@origem/sync": "workspace:*",
     "@origem/ui": "workspace:*",
     "@supabase/supabase-js": "^2.58.0",
+    "electron-updater": "^6.8.11",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

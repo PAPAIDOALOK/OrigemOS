@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API, type AvisoPedidoOnline } from '../shared/api';
+import { EVENTO_ATUALIZACAO, EVENTO_COMANDAS_MUDOU, EVENTO_PEDIDO_ONLINE, EVENTO_PEDIDO_QR, NOMES_API, type AvisoPedidoOnline, type EstadoAtualizacao } from '../shared/api';
 
 type Resposta = { ok: true; valor: unknown } | { ok: false; erro: string };
 
@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld('eventos', {
     const ouvinte = (_e: unknown, p: AvisoPedidoOnline) => f(p);
     ipcRenderer.on(EVENTO_PEDIDO_ONLINE, ouvinte);
     return () => ipcRenderer.off(EVENTO_PEDIDO_ONLINE, ouvinte);
+  },
+  /** chama `f` quando a versão nova começa a baixar ou fica pronta para instalar */
+  aoMudarAtualizacao(f: (e: EstadoAtualizacao) => void): () => void {
+    const ouvinte = (_e: unknown, e: EstadoAtualizacao) => f(e);
+    ipcRenderer.on(EVENTO_ATUALIZACAO, ouvinte);
+    return () => ipcRenderer.off(EVENTO_ATUALIZACAO, ouvinte);
   },
 });
 window.addEventListener('online', () => ipcRenderer.send('rede:online'));

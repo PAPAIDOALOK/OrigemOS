@@ -32,6 +32,7 @@ import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
   MSG_GERENTE, pinDeGerente, rejeitarAparelho, revogarAparelho,
 } from './acesso';
+import type { Atualizador } from './atualizacao';
 import { buscarCep, localizarEndereco } from './cep';
 import { htmlCartaz, htmlQrsMesas, nomeDoPdfCartaz, nomeDoPdfQrsMesas, nomeDoPngCartaz, textoWifi } from './cartaz';
 import {
@@ -139,6 +140,10 @@ export interface OpcoesApi {
    * antigos), vender fica liberado e a tela de licença diz que ela não está disponível.
    */
   licenca?: Pick<ControleLicenca, 'resumo' | 'ativar' | 'conferir' | 'podeVender'>;
+  /** a atualização automática (só existe no main de verdade; sem ela, o estado é sempre "nada") */
+  atualizacao?: Pick<Atualizador, 'estado' | 'instalarAgora'>;
+  /** a versão do programa (`app.getVersion()`) */
+  versao?: string;
 }
 
 /** Nome da pasta que "Preparar o site" cria dentro da pasta escolhida. */
@@ -1060,6 +1065,13 @@ export function criarApi(
     async licencaEstado() { return licenca().resumo(); },
     async ativarLicenca(codigo) { return licenca().ativar(codigo); },
     async conferirLicencaAgora() { return licenca().conferir(); },
+
+    async atualizacaoEstado() { return opcoes.atualizacao?.estado() ?? { tipo: 'nada' }; },
+    async instalarAtualizacaoAgora() {
+      if (!opcoes.atualizacao) throw new Error('Nenhuma versão nova pronta');
+      await opcoes.atualizacao.instalarAgora();
+    },
+    async versaoDoPrograma() { return opcoes.versao ?? '0.0.0'; },
   };
 }
 
