@@ -1,5 +1,22 @@
 # Novidades
 
+## 0.4 — dezembro de 2026
+
+3011 testes em 198 arquivos (antes: 2738).
+
+### Instalador e atualização automática
+- `pnpm caixa:instalador` gera o `Origem-Setup-<versão>.exe`: instala com dois cliques, sem pedir administrador, com o atalho **Origem** na área de trabalho e no menu Iniciar.
+- `pnpm caixa:publicar` publica a versão no GitHub Releases; recusa a chave de teste da licença, a falta do token e versão repetida.
+- O caixa procura versão nova ao abrir e a cada 4 horas, baixa sozinho e instala quando fecha. A faixa "Versão x pronta" tem o botão **Instalar agora** (só sem caixa nem comandas abertos).
+- A pasta de dados continua `%APPDATA%\caixa`, e desinstalar não apaga ela.
+- A versão aparece no rodapé de **Meu plano**.
+
+### Licenças e painel do dono
+- Tela **Ativar o Origem**, selo do plano no topo, faixas de prazo, vencimento, bloqueio, relógio e "Conferir agora".
+- **Meu plano** com os planos, "Assinar" pelo WhatsApp de vendas, implementação e histórico de pagamentos.
+- **Central do dono** (`apps/central`): lojas, nova loja com o código de ativação, pagamentos, bloquear, vitalícia, planos e configuração.
+- O bloqueio nunca apaga dados e nunca impede receber nem fechar o caixa.
+
 ## 0.3 — dezembro de 2026
 
 2738 testes em 184 arquivos (antes: 2609).

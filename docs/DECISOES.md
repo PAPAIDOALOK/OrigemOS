@@ -889,3 +889,37 @@ Falta testar de verdade (nenhum roda em teste automático):
 - As Edge Functions no ar (pelo CLI ou pelo editor de vários arquivos), com a chave de serviço nova (`sb_secret_`) e a chave anon em `Authorization: Bearer`, e o teste do vetor da assinatura no Deno.
 - A ativação de um caixa real, com a chave pública trocada pela do dono.
 - O bloqueio de verdade: vencer ou bloquear uma loja e ver o caixa recusar vender, lançar e aceitar pedido online, ainda deixando receber e fechar o caixa; e o caso de ficar sem internet por mais de 7 dias.
+
+## Instalador e atualização automática
+
+O dono pediu o instalador do Windows com atualização automática (17/12/2026), o passo que faltava para o Origem sair
+do computador de quem programa. Design em `docs/specs/2026-12-17-instalador-design.md`; guia em
+[`guia-instalador.md`](guia-instalador.md).
+
+**Escolhas do dono (17/12):**
+- As versões ficam no GitHub Releases do próprio repositório `PAPAIDOALOK/origem`, que é público.
+- Fechar o Origem com uma versão nova baixada instala, mesmo com caixa ou comandas abertos (tudo fica no banco).
+- O caixa procura versão nova 1 minuto depois de abrir e a cada 4 horas.
+- Na Origem Porções, primeiro a central de licenças no ar, depois a instalação.
+
+**Escolhas do Claude:**
+- electron-builder com instalador NSIS de um clique, por usuário (sem pedir administrador), e electron-updater.
+  Ficaram de fora o electron-forge/Squirrel (atalho e desinstalação piores, não combina com o electron-vite) e um
+  atualizador próprio (mais código para manter, sem ganho).
+- A pasta de dados fica fixa em `%APPDATA%\caixa`, onde ela sempre esteve: o instalador chama o programa de "Origem",
+  e sem isso a loja poderia abrir vazia. Desinstalar não apaga essa pasta.
+- Versão `0.4.0`. O `pnpm caixa:publicar` publica como versão final (não rascunho) e recusa a chave de teste da
+  licença, a falta do `GH_TOKEN` e uma versão já publicada. O `pnpm caixa:instalador` deixa gerar com a chave de
+  teste, com um aviso grande, só para experimentar.
+- "Instalar agora" só fica liberado sem caixa nem comandas abertos, porque fecha o programa na hora; o main confere
+  de novo antes de instalar.
+- Sem certificado de assinatura por enquanto (é pago): na primeira instalação o Windows mostra "O Windows protegeu o
+  computador"; o guia explica. Vale comprar quando for vender para outras lojas.
+- Ícone: a marca do logo Origem (círculo amarelo com o anel escuro).
+- O `electron-winstaller` (dependência do electron-builder, só para Squirrel) não roda script de instalação.
+
+**Falta testar de verdade:**
+- Gerar o `.exe` no Windows (aqui só deu para conferir o pacote montado, no Linux, sem o NSIS).
+- Instalar numa máquina, ver o atalho e o ícone, abrir e conferir que o banco está em `%APPDATA%\caixa`.
+- Publicar a 0.4.0 e depois a 0.4.1, e ver o caixa baixar, mostrar a faixa e instalar ao fechar e pelo botão.
+- Desinstalar e conferir que `%APPDATA%\caixa` ficou.

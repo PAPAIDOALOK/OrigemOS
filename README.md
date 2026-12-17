@@ -36,6 +36,14 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ---
 
+## Novidades da versão 0.4 (dezembro de 2026)
+
+- **Instalador do Windows**: `pnpm caixa:instalador` gera o `Origem-Setup-0.4.0.exe`, que instala com dois cliques e cria o atalho Origem.
+- **Atualização automática**: o caixa baixa as versões novas sozinho e instala quando fecha; a versão aparece em Meu plano. Guia em [`docs/guia-instalador.md`](docs/guia-instalador.md).
+- **Licenças e painel do dono**: ativação do caixa, selo do plano, Meu plano e a central do dono (`apps/central`). Guia em [`docs/guia-central.md`](docs/guia-central.md).
+
+Detalhes em [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Novidades da versão 0.3 (dezembro de 2026)
 
 - **Do catálogo Origem**:
@@ -212,6 +220,7 @@ pnpm install          # instala tudo (workspace)
 pnpm test             # roda a suíte de testes
 pnpm -r typecheck     # checagem de tipos em todos os pacotes
 pnpm --filter caixa dev   # abre o PDV
+pnpm caixa:instalador     # gera o instalador do Windows (Origem-Setup-<versão>.exe)
 ```
 
 Após clonar, se o binário do Electron não existir:
@@ -229,7 +238,7 @@ apenas com a sincronização desligada.** Detalhes em
 ### Testes
 
 ```
-2738 testes em 184 arquivos  ·  vitest
+3011 testes em 198 arquivos  ·  vitest
 ```
 
 ---
@@ -243,6 +252,7 @@ apenas com a sincronização desligada.** Detalhes em
 | [`docs/plans/`](docs/plans) | Planos de implementação, mês a mês |
 | [`docs/guia-loja-online.md`](docs/guia-loja-online.md) | Passo a passo para pôr a loja online no ar |
 | [`docs/guia-central.md`](docs/guia-central.md) | Passo a passo do dono: central, licenças e painel |
+| [`docs/guia-instalador.md`](docs/guia-instalador.md) | Gerar o instalador, instalar numa loja e publicar versões novas |
 | [`CHANGELOG.md`](CHANGELOG.md) | Novidades de cada versão |
 | [`docs/ATRIBUICOES.md`](docs/ATRIBUICOES.md) | Créditos e licenças (Open Food Facts) |
 
