@@ -34,19 +34,13 @@ As versões ficam na página **Releases** do repositório `PAPAIDOALOK/OrigemOS`
 caixas baixarem sem senha. Quem monta o instalador é o próprio GitHub, num computador Windows dele: você não precisa
 rodar nada no seu.
 
-1. Aumente a versão em `apps/caixa/package.json` (por exemplo, de `0.4.0` para `0.4.1`) e envie para a `main`.
-   Cada versão só pode ser publicada uma vez.
-2. Crie a tag da versão e envie:
-
-   ```bash
-   git tag v0.4.1
-   git push origin v0.4.1
-   ```
-
-   (Ou peça ao Claude: "publica a versão 0.4.1".)
-3. Na aba **Actions** do GitHub aparece o trabalho **Instalador**. Ele confere que a tag bate com a versão, roda os
-   testes, monta o `Origem-Setup-0.4.1.exe` e publica nas **Releases**. Leva uns 10 a 15 minutos. Se algum passo
-   falhar, nada é publicado.
+1. Aumente a versão em `apps/caixa/package.json` (por exemplo, de `0.4.0` para `0.4.1`).
+2. Envie para a `main` (commit e push; ou peça ao Claude: "publica a versão 0.4.1"). Não precisa criar tag: o GitHub
+   cria a tag `v0.4.1` junto com a Release.
+3. Na aba **Actions** do GitHub aparece o trabalho **Instalador**. Se a versão ainda não está nas Releases, ele roda
+   os testes, monta o `Origem-Setup-0.4.1.exe` e publica nas **Releases**. Leva uns 10 a 15 minutos. Se algum passo
+   falhar, nada é publicado. Para tentar de novo sem mudar nada, abra o trabalho na aba **Actions** e use
+   **Run workflow**.
 4. **O que os caixas fazem sozinhos:** procuram versão nova 1 minuto depois de abrir e a cada 4 horas. Acharam,
    baixam em segundo plano e mostram a faixa **"Versão 0.4.1 pronta. Ela entra quando o Origem fechar."**
    - Ao fechar o Origem, a versão nova instala, mesmo com caixa ou comandas abertos: tudo fica guardado no banco e

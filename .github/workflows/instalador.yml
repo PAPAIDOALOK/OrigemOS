@@ -1,39 +1,59 @@
-# Gera o instalador do Windows (Origem-Setup-<versão>.exe) e publica nas Releases a cada tag de versão (v0.4.0, v0.4.1…).
+# Gera o instalador do Windows (Origem-Setup-<versão>.exe) e publica nas Releases quando a versão do caixa é nova.
+# É só aumentar "version" em apps/caixa/package.json e enviar para a main: se a versão ainda não foi publicada, este
+# trabalho roda os testes, monta o instalador e cria a Release v<versão> (com a tag). Versão já publicada: não faz nada.
 # Os caixas instalados procuram as versões novas aqui e se atualizam sozinhos (docs/guia-instalador.md).
 name: Instalador
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: instalador
+  cancel-in-progress: false
 
 jobs:
   instalador:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - name: Versão do caixa e se já foi publicada
+        id: versao
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          versao=$(node -p "require('./apps/caixa/package.json').version")
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          if gh release view "v$versao" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A versão $versao já está nas Releases: nada a publicar."
+            echo "publicar=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.versao.outputs.publicar == 'sim'
+        uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
-      - uses: actions/setup-node@v4
+      - if: steps.versao.outputs.publicar == 'sim'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: A tag bate com a versão do caixa
-        shell: bash
-        run: |
-          versao=$(node -p "require('./apps/caixa/package.json').version")
-          if [ "v$versao" != "$GITHUB_REF_NAME" ]; then
-            echo "A tag $GITHUB_REF_NAME não bate com a versão $versao de apps/caixa/package.json."
-            exit 1
-          fi
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm --filter caixa build
+      - if: steps.versao.outputs.publicar == 'sim'
+        run: pnpm install --frozen-lockfile
+      - if: steps.versao.outputs.publicar == 'sim'
+        run: pnpm typecheck
+      - if: steps.versao.outputs.publicar == 'sim'
+        run: pnpm test
+      - if: steps.versao.outputs.publicar == 'sim'
+        run: pnpm --filter caixa build
       - name: Gera e publica o instalador
+        if: steps.versao.outputs.publicar == 'sim'
         working-directory: apps/caixa
         run: pnpm exec electron-builder --win --x64 --publish always
         env:

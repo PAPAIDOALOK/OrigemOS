@@ -12,7 +12,7 @@
 - A versão aparece no pé do menu.
 
 ### Publicação automática
-- O GitHub monta o instalador sozinho: a cada tag de versão (`v0.4.1`), o trabalho **Instalador** roda os testes no Windows, gera o `Origem-Setup-<versão>.exe` e publica nas Releases.
+- O GitHub monta o instalador sozinho: quando a versão em `apps/caixa/package.json` muda na `main`, o trabalho **Instalador** roda os testes no Windows, gera o `Origem-Setup-<versão>.exe` e publica nas Releases (com a tag `v<versão>`).
 - A cada envio para a `main`, o trabalho **Testes** roda o typecheck e os testes.
 
 ### Gratuito e de código aberto
