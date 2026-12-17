@@ -1,0 +1,40 @@
+# Gera o instalador do Windows (Origem-Setup-<versão>.exe) e publica nas Releases a cada tag de versão (v0.4.0, v0.4.1…).
+# Os caixas instalados procuram as versões novas aqui e se atualizam sozinhos (docs/guia-instalador.md).
+name: Instalador
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: A tag bate com a versão do caixa
+        shell: bash
+        run: |
+          versao=$(node -p "require('./apps/caixa/package.json').version")
+          if [ "v$versao" != "$GITHUB_REF_NAME" ]; then
+            echo "A tag $GITHUB_REF_NAME não bate com a versão $versao de apps/caixa/package.json."
+            exit 1
+          fi
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter caixa build
+      - name: Gera e publica o instalador
+        working-directory: apps/caixa
+        run: pnpm exec electron-builder --win --x64 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

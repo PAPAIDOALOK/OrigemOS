@@ -36,6 +36,28 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ---
 
+## Baixar e instalar
+
+1. Abra a página de versões: **https://github.com/PAPAIDOALOK/origem/releases** e baixe o `Origem-Setup-<versão>.exe` da versão mais nova.
+2. Dê dois cliques. Não pede senha de administrador; cria o atalho **Origem** na área de trabalho e no menu Iniciar.
+3. Na primeira vez o Windows pode mostrar **"O Windows protegeu o computador"** (o instalador ainda não tem certificado): clique em **Mais informações** e depois em **Executar assim mesmo**.
+4. Pronto. O Origem é gratuito: não pede código, plano nem pagamento. Ele se atualiza sozinho quando sai versão nova.
+
+Os dados da loja ficam em `%APPDATA%\caixa` e nunca são apagados ao atualizar ou desinstalar.
+
+## Publicar uma versão nova
+
+O GitHub monta o instalador sozinho (aba **Actions**, trabalho **Instalador**):
+
+```bash
+# 1. aumente a versão em apps/caixa/package.json (ex.: 0.4.1) e envie para a main
+# 2. crie e envie a tag da versão
+git tag v0.4.1
+git push origin v0.4.1
+```
+
+Em uns 10 a 15 minutos o `Origem-Setup-0.4.1.exe` aparece nas Releases e os caixas instalados se atualizam sozinhos. Passo a passo completo em [`docs/guia-instalador.md`](docs/guia-instalador.md). A cada envio para a `main`, o trabalho **Testes** roda o typecheck e os testes no Windows.
+
 ## Novidades da versão 0.4 (dezembro de 2026)
 
 - **Instalador do Windows**: `pnpm caixa:instalador` gera o `Origem-Setup-0.4.0.exe`, que instala com dois cliques e cria o atalho Origem.
@@ -237,7 +259,7 @@ apenas com a sincronização desligada.** Detalhes em
 ### Testes
 
 ```
-3011 testes em 198 arquivos  ·  vitest
+2758 testes em 189 arquivos  ·  vitest
 ```
 
 ---

@@ -2,7 +2,7 @@
 
 ## 0.4 — dezembro de 2026
 
-3011 testes em 198 arquivos (antes: 2738).
+2758 testes em 189 arquivos.
 
 ### Instalador e atualização automática
 - `pnpm caixa:instalador` gera o `Origem-Setup-<versão>.exe`: instala com dois cliques, sem pedir administrador, com o atalho **Origem** na área de trabalho e no menu Iniciar.
@@ -10,6 +10,10 @@
 - O caixa procura versão nova ao abrir e a cada 4 horas, baixa sozinho e instala quando fecha. A faixa "Versão x pronta" tem o botão **Instalar agora** (só sem caixa nem comandas abertos).
 - A pasta de dados continua `%APPDATA%\caixa`, e desinstalar não apaga ela.
 - A versão aparece no pé do menu.
+
+### Publicação automática
+- O GitHub monta o instalador sozinho: a cada tag de versão (`v0.4.1`), o trabalho **Instalador** roda os testes no Windows, gera o `Origem-Setup-<versão>.exe` e publica nas Releases.
+- A cada envio para a `main`, o trabalho **Testes** roda o typecheck e os testes.
 
 ### Gratuito e de código aberto
 - O Origem não tem planos, ativação, bloqueio nem cobrança: abre e vende sem nenhum código.

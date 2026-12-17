@@ -1,8 +1,8 @@
 # Guia do instalador e das atualizações
 
 Com este guia você gera o **instalador do Origem** (`Origem-Setup-<versão>.exe`), instala numa loja e publica versões
-novas que chegam sozinhas aos caixas. O Origem é gratuito: não há ativação, plano nem cobrança. Os passos 1 a 3 são
-feitos uma vez; o passo 4 se repete a cada versão.
+novas que chegam sozinhas aos caixas. O Origem é gratuito: não há ativação, plano nem cobrança. O jeito mais simples
+de publicar é o passo 3: o próprio GitHub monta o instalador a cada versão.
 
 Você usa o computador onde está o código do Origem, com Windows e `pnpm install` já feito.
 
@@ -28,28 +28,25 @@ Você usa o computador onde está o código do Origem, com Windows e `pnpm insta
 4. Se a loja usa a sincronização com a nuvem, copie o `.env` da sincronização (veja `apps/caixa/README.md`) para a
    pasta `%APPDATA%\caixa` (cole esse endereço na barra do Explorador de Arquivos) e abra o Origem de novo.
 
-## 3. Preparar a publicação no GitHub
+## 3. Publicar uma versão nova (o GitHub monta sozinho)
 
-As versões ficam na página **Releases** do repositório `PAPAIDOALOK/origem`, que é público. Os caixas baixam de lá.
+As versões ficam na página **Releases** do repositório `PAPAIDOALOK/origem`, que precisa ser **público** para os
+caixas baixarem sem senha. Quem monta o instalador é o próprio GitHub, num computador Windows dele: você não precisa
+rodar nada no seu.
 
-1. No GitHub, abra **Settings › Developer settings › Personal access tokens › Fine-grained tokens** e crie um token
-   só para o repositório `PAPAIDOALOK/origem`, com a permissão **Contents: Read and write** (é a que cria as versões).
-2. Guarde o token num gerenciador de senhas. Ele **nunca** vai para o código nem para um arquivo do projeto.
+1. Aumente a versão em `apps/caixa/package.json` (por exemplo, de `0.4.0` para `0.4.1`) e envie para a `main`.
+   Cada versão só pode ser publicada uma vez.
+2. Crie a tag da versão e envie:
 
-## 4. Publicar uma versão nova
-
-1. Aumente a versão em `apps/caixa/package.json` (por exemplo, de `0.4.0` para `0.4.1`). Cada versão só pode ser
-   publicada uma vez.
-2. No **PowerShell**, na pasta do Origem:
-
-   ```powershell
-   $env:GH_TOKEN = Read-Host "Token do GitHub"
-   pnpm caixa:publicar
+   ```bash
+   git tag v0.4.1
+   git push origin v0.4.1
    ```
 
-   Cole o token quando ele pedir. Assim o token não fica gravado no histórico do PowerShell. Não digite o token
-   direto na linha do comando (por exemplo `$env:GH_TOKEN="..."`), porque o PowerShell guarda essa linha num arquivo.
-3. Ele confere o token e se a versão é nova, gera o instalador e publica como versão final.
+   (Ou peça ao Claude: "publica a versão 0.4.1".)
+3. Na aba **Actions** do GitHub aparece o trabalho **Instalador**. Ele confere que a tag bate com a versão, roda os
+   testes, monta o `Origem-Setup-0.4.1.exe` e publica nas **Releases**. Leva uns 10 a 15 minutos. Se algum passo
+   falhar, nada é publicado.
 4. **O que os caixas fazem sozinhos:** procuram versão nova 1 minuto depois de abrir e a cada 4 horas. Acharam,
    baixam em segundo plano e mostram a faixa **"Versão 0.4.1 pronta. Ela entra quando o Origem fechar."**
    - Ao fechar o Origem, a versão nova instala, mesmo com caixa ou comandas abertos: tudo fica guardado no banco e
@@ -58,15 +55,30 @@ As versões ficam na página **Releases** do repositório `PAPAIDOALOK/origem`, 
    - Sem internet, nada aparece: ele tenta de novo mais tarde.
 5. A versão instalada aparece no pé do menu, embaixo do botão de recolher.
 
-## 5. Onde ficam os dados
+A cada envio para a `main`, o trabalho **Testes** também roda sozinho, para avisar cedo se algo quebrou.
+
+### Publicar pelo seu computador (alternativa)
+
+Se preferir montar no seu Windows: crie um token em **Settings › Developer settings › Personal access tokens ›
+Fine-grained tokens**, só para `PAPAIDOALOK/origem`, com **Contents: Read and write**, e rode no **PowerShell**:
+
+```powershell
+$env:GH_TOKEN = Read-Host "Token do GitHub"
+pnpm caixa:publicar
+```
+
+Cole o token quando ele pedir (assim ele não fica no histórico do PowerShell).
+
+## 4. Onde ficam os dados
 
 Tudo da loja fica em `%APPDATA%\caixa`: o banco (`origem.db`) e o `.env`.
 Atualizar não mexe nessa pasta, e **desinstalar o Origem também não apaga ela**. Para levar a loja para outro
 computador, copie essa pasta inteira com o Origem fechado.
 
-## 6. Se a atualização não chegar
+## 5. Se a atualização não chegar
 
-- Confira se o caixa tem internet e se a versão aparece em **Releases** no GitHub como versão final (não rascunho).
+- Confira se o caixa tem internet, se o repositório está público e se a versão aparece em **Releases** no GitHub
+  como versão final (não rascunho). Veja também, na aba **Actions**, se o trabalho **Instalador** terminou sem erro.
 - Confira se a versão publicada é maior que a instalada (veja o pé do menu).
 - Feche e abra o Origem: ele procura 1 minuto depois de abrir.
 - Em último caso, baixe o `Origem-Setup-<versão>.exe` da página de Releases e instale por cima: os dados ficam.
