@@ -1,5 +1,6 @@
-// Gera o instalador do Windows do caixa (Origem-Setup-<versão>.exe) e, com --publicar, publica a versão no
-// GitHub Releases de PAPAIDOALOK/OrigemOS, de onde os caixas instalados se atualizam.
+// Gera o instalador do caixa para o sistema em que roda: Windows (Origem-Setup-<versão>.exe), Mac (.dmg) ou Linux
+// (.AppImage e .deb). Com --publicar, publica no GitHub Releases de PAPAIDOALOK/OrigemOS só o deste sistema; os três
+// juntos quem publica é o GitHub Actions (.github/workflows/instalador.yml), a cada versão nova na main.
 // Uso: pnpm caixa:instalador   |   GH_TOKEN=... pnpm caixa:publicar
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -8,6 +9,14 @@ import { resolve } from 'node:path';
 const MSG_TOKEN = 'Falta o GH_TOKEN: crie um token do GitHub e rode com GH_TOKEN=... pnpm caixa:publicar';
 
 export type Modo = 'instalador' | 'publicar';
+
+/** Os argumentos do electron-builder para montar o instalador do sistema em que o script roda. */
+export function alvoDoSistema(plataforma: NodeJS.Platform): { args: string[]; arquivos: string } {
+  if (plataforma === 'win32') return { args: ['--win', '--x64'], arquivos: 'Origem-Setup-<versão>.exe' };
+  if (plataforma === 'darwin') return { args: ['--mac', '--x64', '--arm64'], arquivos: 'Origem-<versão>-mac-x64.dmg e -arm64.dmg' };
+  if (plataforma === 'linux') return { args: ['--linux', '--x64'], arquivos: 'Origem-<versão>-linux-x86_64.AppImage e -amd64.deb' };
+  throw new Error(`O instalador do Origem é montado no Windows, no Mac ou no Linux (este sistema: ${plataforma}).`);
+}
 
 export async function conferirAntes(
   modo: Modo,
@@ -41,12 +50,14 @@ async function main(): Promise<void> {
     console.error(`\n${r.erro}\n`);
     process.exit(1);
   }
+  const alvo = alvoDoSistema(process.platform);
   const shell = process.platform === 'win32';
   execFileSync('pnpm', ['--filter', 'caixa', 'build'], { cwd: raiz, stdio: 'inherit', shell });
-  execFileSync('pnpm', ['exec', 'electron-builder', '--win', '--x64', '--publish', modo === 'publicar' ? 'always' : 'never'], {
+  execFileSync('pnpm', ['exec', 'electron-builder', ...alvo.args, '--publish', modo === 'publicar' ? 'always' : 'never'], {
     cwd: pastaCaixa, stdio: 'inherit', shell,
   });
-  console.log(`\nPronto: apps/caixa/dist-instalador/Origem-Setup-${versao}.exe${modo === 'publicar' ? ' (publicado)' : ''}\n`);
+  const arquivos = alvo.arquivos.replaceAll('<versão>', versao);
+  console.log(`\nPronto: apps/caixa/dist-instalador/${arquivos}${modo === 'publicar' ? ' (publicado)' : ''}\n`);
 }
 
 // só roda quando chamado direto (e não quando importado por um teste)

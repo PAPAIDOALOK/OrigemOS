@@ -147,7 +147,7 @@ export function ConectarNuvem({ estado, aoMudar, aoFechar, abrirEm }: {
 
       {passo === 2 && (
         <div className="mloja-nuvem-passo">
-          <p>Colar no caixa a &quot;Project URL&quot;, a &quot;anon key&quot; e a &quot;service_role key&quot;. Elas ficam guardadas só neste computador, criptografadas pelo Windows (safeStorage).</p>
+          <p>Colar no caixa a &quot;Project URL&quot;, a &quot;anon key&quot; e a &quot;service_role key&quot;. Elas ficam guardadas só neste computador, criptografadas pelo próprio sistema (Windows, Mac ou Linux).</p>
           <div className="mloja-nuvem-links">{link('Onde achar as chaves (Project Settings › API)', LINKS_NUVEM.supabaseChaves)}</div>
           <label className="cli-campo">
             <span className="cli-rotulo">Project URL</span>

@@ -1,7 +1,8 @@
-# Gera o instalador do Windows (Origem-Setup-<versão>.exe) e publica nas Releases quando a versão do caixa é nova.
-# É só aumentar "version" em apps/caixa/package.json e enviar para a main: se a versão ainda não foi publicada, este
-# trabalho roda os testes, monta o instalador e cria a Release v<versão> (com a tag). Versão já publicada: não faz nada.
-# Os caixas instalados procuram as versões novas aqui e se atualizam sozinhos (docs/guia-instalador.md).
+# Gera os instaladores do caixa para Windows, Mac e Linux e publica tudo numa só Release quando a versão é nova.
+# É só aumentar "version" em apps/caixa/package.json e enviar para a main: se a versão ainda não foi publicada, cada
+# sistema roda os testes e monta o seu instalador, e no fim a Release v<versão> (com a tag) recebe os três.
+# Versão já publicada: não faz nada. Os caixas instalados procuram as versões novas aqui (docs/guia-instalador.md):
+# Windows e Linux (AppImage) se atualizam sozinhos; o Mac, sem a assinatura da Apple, avisa e o dono baixa o .dmg.
 name: Instalador
 
 on:
@@ -17,60 +18,108 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  instalador:
-    runs-on: windows-latest
+  versao:
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+      publicar: ${{ steps.versao.outputs.publicar }}
     steps:
       - uses: actions/checkout@v4
       - name: Versão do caixa e se já foi publicada
         id: versao
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           versao=$(node -p "require('./apps/caixa/package.json').version")
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
-          # publicada de verdade = a Release tem o latest.yml, que é o que os caixas leem para achar a versão nova
+          # publicada de verdade = a Release tem os três latest*.yml, que é o que os caixas leem para achar a versão nova
           arquivos=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$versao" --jq '[.assets[].name] | join(" ")' 2>/dev/null || echo "SEM_RELEASE")
           if [ "$arquivos" = "SEM_RELEASE" ]; then
             echo "publicar=sim" >> "$GITHUB_OUTPUT"
-          elif [[ " $arquivos " == *" latest.yml "* ]]; then
+          elif [[ " $arquivos " == *" latest.yml "* && " $arquivos " == *" latest-mac.yml "* && " $arquivos " == *" latest-linux.yml "* ]]; then
             echo "A versão $versao já está nas Releases: nada a publicar."
             echo "publicar=nao" >> "$GITHUB_OUTPUT"
           else
-            echo "A Release v$versao está incompleta (sem latest.yml): ela será refeita."
+            echo "A Release v$versao está incompleta (falta algum latest*.yml): ela será refeita."
             gh release delete "v$versao" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
             echo "publicar=sim" >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.versao.outputs.publicar == 'sim'
-        uses: pnpm/action-setup@v4
+
+  montar:
+    needs: versao
+    if: needs.versao.outputs.publicar == 'sim'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            alvo: --win --x64
+            nome: windows
+          - os: macos-latest
+            alvo: --mac --x64 --arm64
+            nome: mac
+          - os: ubuntu-latest
+            alvo: --linux --x64
+            nome: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
-      - if: steps.versao.outputs.publicar == 'sim'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - if: steps.versao.outputs.publicar == 'sim'
-        run: pnpm install --frozen-lockfile
-      - if: steps.versao.outputs.publicar == 'sim'
-        run: pnpm typecheck
-      - if: steps.versao.outputs.publicar == 'sim'
-        run: pnpm test
-      - if: steps.versao.outputs.publicar == 'sim'
-        run: pnpm --filter caixa build
-      - name: Gera o instalador
-        if: steps.versao.outputs.publicar == 'sim'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter caixa build
+      - name: Gera o instalador (${{ matrix.nome }})
         working-directory: apps/caixa
-        run: pnpm exec electron-builder --win --x64 --publish never
-      - name: Publica nas Releases
-        if: steps.versao.outputs.publicar == 'sim'
         shell: bash
-        working-directory: apps/caixa/dist-instalador
+        env:
+          # Mac sem certificado da Apple: assina só "ad-hoc" (electron-builder.yml), sem procurar certificado
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder ${{ matrix.alvo }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-${{ matrix.nome }}
+          if-no-files-found: error
+          path: |
+            apps/caixa/dist-instalador/*.exe
+            apps/caixa/dist-instalador/*.dmg
+            apps/caixa/dist-instalador/*.zip
+            apps/caixa/dist-instalador/*.AppImage
+            apps/caixa/dist-instalador/*.deb
+            apps/caixa/dist-instalador/*.blockmap
+            apps/caixa/dist-instalador/latest*.yml
+
+  publicar:
+    needs: [versao, montar]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: instalador-*
+          path: instaladores
+          merge-multiple: true
+      - name: Publica nas Releases
+        working-directory: instaladores
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSAO: ${{ steps.versao.outputs.versao }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
         run: |
-          # os três juntos: o instalador, o blockmap (atualização em pedaços) e o latest.yml (o que os caixas leem)
-          gh release create "v$VERSAO" "Origem-Setup-$VERSAO.exe" "Origem-Setup-$VERSAO.exe.blockmap" latest.yml \
+          ls -la
+          # tudo junto: instaladores, blockmaps (atualização em pedaços) e os latest*.yml (o que os caixas leem)
+          gh release create "v$VERSAO" ./* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Origem $VERSAO" \
-            --notes "Baixe o Origem-Setup-$VERSAO.exe e dê dois cliques. O Origem é gratuito e se atualiza sozinho. Novidades em CHANGELOG.md."
+            --notes "Escolha o do seu computador e instale. O Origem é gratuito.
+
+          - **Windows:** Origem-Setup-$VERSAO.exe (dois cliques). Atualiza sozinho.
+          - **Mac (Apple Silicon M1/M2/M3/M4):** Origem-$VERSAO-mac-arm64.dmg
+          - **Mac (Intel):** Origem-$VERSAO-mac-x64.dmg
+            Na primeira vez, clique com o botão direito no Origem › Abrir. Quando sair versão nova, o caixa avisa.
+          - **Linux:** Origem-$VERSAO-linux-x86_64.AppImage (qualquer distribuição; atualiza sozinho) ou Origem-$VERSAO-linux-amd64.deb (Ubuntu, Debian, Mint).
+
+          Novidades em CHANGELOG.md."

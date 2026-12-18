@@ -176,7 +176,11 @@ export interface VisitasOnline { total: number; porOrigem: { de: string; visitas
 export const EVENTO_PEDIDO_ONLINE = 'pedido-online:novo';
 /** o main avisa a janela quando a atualização começa a baixar ou fica pronta */
 export const EVENTO_ATUALIZACAO = 'atualizacao:mudou';
-export type EstadoAtualizacao = { tipo: 'nada' } | { tipo: 'baixando'; versao: string } | { tipo: 'pronta'; versao: string };
+/** `disponivel`: há versão nova, mas este computador não instala sozinho (Mac sem assinatura da Apple): o dono baixa. */
+export type EstadoAtualizacao = { tipo: 'nada' } | { tipo: 'baixando'; versao: string } | { tipo: 'pronta'; versao: string }
+  | { tipo: 'disponivel'; versao: string };
+/** Onde ficam os instaladores de todas as versões (Windows, Mac e Linux). */
+export const PAGINA_DOWNLOADS = 'https://github.com/PAPAIDOALOK/OrigemOS/releases/latest';
 export interface AvisoPedidoOnline { numero: number; tipo: TipoOnline; bairro: string | null }
 
 export const EVENTO_COMANDAS_MUDOU = 'comandas:mudou';
@@ -505,6 +509,8 @@ export interface ApiCaixa {
   atualizacaoEstado(): Promise<EstadoAtualizacao>;
   /** fecha o programa e instala a versão pronta (recusa com caixa ou comandas abertos) */
   instalarAtualizacaoAgora(): Promise<void>;
+  /** abre no navegador a página de downloads do Origem (a versão nova do Mac é baixada e instalada à mão) */
+  baixarAtualizacao(): Promise<void>;
   /** a versão do programa (`app.getVersion()`) */
   versaoDoPrograma(): Promise<string>;
 }
@@ -535,7 +541,7 @@ export const NOMES_API = [
   'tema', 'salvarTema', 'enviarLogo', 'enviarLogoCupom', 'variaveisDaPrevia',
   'nuvemEstado', 'conectarNuvem', 'conferirNuvem', 'sqlDaLojaOnline', 'prepararSite', 'definirEnderecoSite', 'visitasOnline',
   'desempenhoOnline', 'pedidosOnline', 'qrDoLink', 'abrirLinkExterno',
-  'atualizacaoEstado', 'instalarAtualizacaoAgora', 'versaoDoPrograma',
+  'atualizacaoEstado', 'instalarAtualizacaoAgora', 'baixarAtualizacao', 'versaoDoPrograma',
 ] as const satisfies readonly (keyof ApiCaixa)[];
 
 // falha na compilação se algum método da ApiCaixa ficar fora da lista

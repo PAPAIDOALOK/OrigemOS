@@ -6,7 +6,7 @@ App Electron do caixa (`pnpm --filter caixa dev`).
   (ou `node node_modules/electron/install.js` dentro de `apps/caixa`).
 - Sincronização: copie `.env.example` para `.env` e preencha `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
   `SUPABASE_EMAIL` e `SUPABASE_SENHA`. Sem todos os quatro, o app funciona offline (sincronização desligada).
-  O app procura o `.env` primeiro na pasta de dados do usuário (`<userData>`, no Windows `%APPDATA%\caixa`) —
+  O app procura o `.env` primeiro na pasta de dados do usuário (`<userData>`: `%APPDATA%\caixa` no Windows, `~/Library/Application Support/caixa` no Mac, `~/.config/caixa` no Linux) —
   é onde ele fica no app instalado — e, se não achar, na pasta do app (`apps/caixa/.env`, em desenvolvimento).
   Vale o primeiro que existir.
 - Reinstalação: com a sincronização configurada e o banco local vazio (sem movimentos, sem comandas/caixa e nunca
@@ -14,7 +14,7 @@ App Electron do caixa (`pnpm --filter caixa dev`).
   os botões de registrar mostram "Restaurando dados da nuvem…" e ficam desabilitados (sem rede, ele tenta de novo a
   cada 30 s). Um banco que já tem qualquer registro local nunca é restaurado por cima, então reiniciar sem internet
   não trava o caixa.
-- O banco fica em `<userData>/origem.db` (no Windows: `%APPDATA%\caixa`). No app instalado (`Origem-Setup-<versão>.exe`) a pasta
+- O banco fica em `<userData>/origem.db`. No app instalado (Windows, Mac ou Linux) a pasta
   continua a mesma, mesmo com o programa chamado "Origem"; copie para lá o `.env` da sincronização. Veja `docs/guia-instalador.md`.
 - App do garçom: `pnpm --filter caixa build` builda `apps/garcom` antes e copia `apps/garcom/dist` para
   `out/garcom`, que o servidor da loja serve no Wi-Fi (porta 5000). Em `pnpm --filter caixa dev`, rode antes
@@ -50,9 +50,16 @@ Na primeira vez que o caixa sobe, o Windows pergunta se deixa o app receber cone
 e permita. Se o aviso foi fechado ou negado, o celular não conecta: libere a porta do servidor em
 *Segurança do Windows > Firewall > Permitir um aplicativo* (ou crie uma regra de entrada TCP para a porta abaixo).
 
+### Mac e Linux
+
+- **Mac:** na primeira vez, o macOS pergunta se o Origem pode aceitar conexões de rede: clique em **Permitir**. Se negou,
+  libere em *Ajustes do Sistema > Rede > Firewall > Opções*.
+- **Linux:** a maioria das distribuições vem sem firewall ligado. Com o `ufw` ligado, libere as portas:
+  `sudo ufw allow 5000:5001/tcp`.
+
 ### Porta
 
-A porta padrão é **5000**. Para mudar, defina `PORTA_LOJA` no `.env` (veja `.env.example`). Se a porta estiver ocupada,
+A porta padrão é **5000** (no Mac, **5050**, porque a 5000 é do Receptor AirPlay). Para mudar, defina `PORTA_LOJA` no `.env` (veja `.env.example`). Se a porta estiver ocupada,
 o caixa continua funcionando, só sem os celulares (o motivo aparece no log do app).
 
 ## Impressoras
@@ -61,7 +68,10 @@ Cadastre em **Cadastros > Impressoras**; cada uma tem um papel (**cozinha** ou *
 
 - **Rede (recomendado):** informe o IP da impressora, e a porta se não for a padrão (`192.168.0.50` ou
   `192.168.0.50:9100`). A maioria das térmicas ESC/POS de rede usa a porta **9100**.
-- **Windows (USB):** informe o nome exatamente como aparece em *Impressoras e scanners* do Windows.
+- **Instalada neste computador (USB ou compartilhada):** informe o nome exatamente como o sistema mostra.
+  - Windows: como aparece em *Impressoras e scanners*. Vai pelo spooler (PowerShell, RAW).
+  - Mac e Linux: o nome da fila do CUPS (`lpstat -p`). Vai por `lp -d <nome> -o raw`; instale a impressora como
+    **Raw**/genérica para o CUPS não converter os comandos ESC/POS. No Linux, falta o `lp`? `sudo apt install cups-client`.
   Ainda não foi testado em impressora real.
 
 Use o botão de página de teste depois de cadastrar. A loja funciona sem impressora: os pedidos ficam na fila da tela

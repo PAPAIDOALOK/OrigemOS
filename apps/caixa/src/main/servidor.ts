@@ -26,6 +26,13 @@ import { arquivoDoLogo, tipoDoLogo } from './marca';
 import { nomeComanda, resumoPainel } from './painel';
 
 export const PORTA_PADRAO = 5000;
+/** No Mac a 5000 (e a 7000) é do Receptor AirPlay, ligado de fábrica: lá o servidor da loja usa a 5050. */
+export const PORTA_PADRAO_MAC = 5050;
+
+/** A porta do servidor da loja quando o `.env` não define `PORTA_LOJA`. */
+export function portaPadrao(plataforma: NodeJS.Platform = process.platform): number {
+  return plataforma === 'darwin' ? PORTA_PADRAO_MAC : PORTA_PADRAO;
+}
 export const LIMITE_CORPO = 256 * 1024;
 const MSG_GRANDE = 'Pedido grande demais';
 const MSG_COMANDO_INVALIDO = 'Comando inválido';

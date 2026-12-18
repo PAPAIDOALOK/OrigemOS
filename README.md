@@ -38,12 +38,23 @@ montar sistemas de outros negócios e outras marcas sem reescrever nada.
 
 ## Baixar e instalar
 
-1. Abra a página de versões: **https://github.com/PAPAIDOALOK/OrigemOS/releases** e baixe o `Origem-Setup-<versão>.exe` da versão mais nova.
-2. Dê dois cliques. Não pede senha de administrador; cria o atalho **Origem** na área de trabalho e no menu Iniciar.
-3. Na primeira vez o Windows pode mostrar **"O Windows protegeu o computador"** (o instalador ainda não tem certificado): clique em **Mais informações** e depois em **Executar assim mesmo**.
-4. Pronto. O Origem é gratuito: não pede código, plano nem pagamento. Ele se atualiza sozinho quando sai versão nova.
+O caixa roda no **Windows**, no **Mac** e no **Linux**. Abra a página de versões, **https://github.com/PAPAIDOALOK/OrigemOS/releases**, e baixe o arquivo do seu computador na versão mais nova:
 
-Os dados da loja ficam em `%APPDATA%\caixa` e nunca são apagados ao atualizar ou desinstalar.
+| Computador | Arquivo |
+|---|---|
+| Windows 10 e 11 | `Origem-Setup-<versão>.exe` |
+| Mac com Apple Silicon (M1 a M4) | `Origem-<versão>-mac-arm64.dmg` |
+| Mac com Intel | `Origem-<versão>-mac-x64.dmg` |
+| Linux (qualquer distribuição) | `Origem-<versão>-linux-x86_64.AppImage` |
+| Ubuntu, Debian, Mint | `Origem-<versão>-linux-amd64.deb` |
+
+- **Windows:** dois cliques. Na primeira vez pode aparecer **"O Windows protegeu o computador"** (o instalador ainda não tem certificado): clique em **Mais informações › Executar assim mesmo**.
+- **Mac:** abra o `.dmg` e arraste o Origem para **Aplicativos**. Na primeira vez, botão direito no Origem › **Abrir** (no macOS 15 ou mais novo: **Ajustes do Sistema › Privacidade e Segurança › Abrir Mesmo Assim**).
+- **Linux:** marque o `.AppImage` como executável e dê dois cliques, ou instale o `.deb`.
+
+O Origem é gratuito: não pede código, plano nem pagamento. No Windows e no Linux ele se atualiza sozinho; no Mac, avisa quando sai versão nova e o botão **Baixar** abre esta página.
+
+Os dados da loja ficam na pasta de dados (`%APPDATA%\caixa` no Windows, `~/Library/Application Support/caixa` no Mac, `~/.config/caixa` no Linux) e nunca são apagados ao atualizar ou desinstalar. Passo a passo, impressoras e problemas comuns em [`docs/guia-instalador.md`](docs/guia-instalador.md).
 
 ## Publicar uma versão nova
 
@@ -52,7 +63,11 @@ Os dados da loja ficam em `%APPDATA%\caixa` e nunca são apagados ao atualizar o
 1. Em `apps/caixa/package.json`, aumente `"version"` (ex.: de `0.4.0` para `0.4.1`).
 2. Envie para a `main` (commit e push, ou peça ao Claude).
 
-O GitHub percebe a versão nova (aba **Actions**, trabalho **Instalador**), roda os testes no Windows, monta o `Origem-Setup-<versão>.exe` e publica nas Releases com a tag `v<versão>`. Em uns 10 a 15 minutos os caixas instalados começam a se atualizar sozinhos. Versão que já está nas Releases não é publicada de novo. Passo a passo completo em [`docs/guia-instalador.md`](docs/guia-instalador.md). A cada envio para a `main`, o trabalho **Testes** também roda o typecheck e os testes no Windows.
+O GitHub percebe a versão nova (aba **Actions**, trabalho **Instalador**), roda os testes no Windows, no Mac e no Linux, monta os instaladores dos três e publica tudo numa só Release com a tag `v<versão>`. Em uns 15 a 25 minutos os caixas instalados começam a achar a versão nova. Versão que já está nas Releases não é publicada de novo. Passo a passo completo em [`docs/guia-instalador.md`](docs/guia-instalador.md). A cada envio para a `main` e a cada pull request, o trabalho **Testes** também roda o typecheck e os testes nos três sistemas.
+
+## Novidades da próxima versão
+
+- **Windows, Mac e Linux**: o caixa ganhou instaladores para Mac (Apple Silicon e Intel) e Linux (AppImage e .deb), montados e publicados pelo GitHub junto com o do Windows. A impressora instalada no computador imprime pelo CUPS no Mac e no Linux.
 
 ## Novidades da versão 0.4 (dezembro de 2026)
 
@@ -237,7 +252,7 @@ pnpm install          # instala tudo (workspace)
 pnpm test             # roda a suíte de testes
 pnpm -r typecheck     # checagem de tipos em todos os pacotes
 pnpm --filter caixa dev   # abre o PDV
-pnpm caixa:instalador     # gera o instalador do Windows (Origem-Setup-<versão>.exe)
+pnpm caixa:instalador     # gera o instalador do sistema em que roda (.exe, .dmg ou .AppImage/.deb)
 ```
 
 Após clonar, se o binário do Electron não existir:

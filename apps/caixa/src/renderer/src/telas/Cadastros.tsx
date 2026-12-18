@@ -227,7 +227,7 @@ function Impressoras({ impressoras, executar }: { impressoras: Impressora[]; exe
       <ul>
         {impressoras.map((i) => (
           <li key={i.id}>
-            {`${i.nome} · ${i.papel === 'cozinha' ? 'cozinha' : 'caixa'} · ${i.tipo === 'rede' ? 'rede' : 'Windows'} ${i.endereco} · ${i.largura} mm `}
+            {`${i.nome} · ${i.papel === 'cozinha' ? 'cozinha' : 'caixa'} · ${i.tipo === 'rede' ? 'rede' : 'neste computador'} ${i.endereco} · ${i.largura} mm `}
             <button type="button" aria-label={`Editar impressora ${i.nome}`} onClick={() => editar(i)}>Editar</button>
             <button type="button" aria-label={`Imprimir teste ${i.nome}`} onClick={() => void executar(() => window.api.imprimirTeste(i.id), 'Teste enviado para a fila')}>Imprimir teste</button>
             <button type="button" aria-label={`Remover impressora ${i.nome}`} onClick={() => setRemovendo(i)}>Remover</button>
@@ -249,11 +249,11 @@ function Impressoras({ impressoras, executar }: { impressoras: Impressora[]; exe
         <label>Tipo
           <select value={tipo} onChange={(e) => setTipo(e.target.value as Impressora['tipo'])}>
             <option value="rede">Rede (IP)</option>
-            <option value="windows">Windows (nome da impressora)</option>
+            <option value="windows">Instalada neste computador (nome da impressora)</option>
           </select>
         </label>
         <label>Endereço (IP ou nome)
-          <input placeholder={tipo === 'rede' ? '192.168.0.50 ou 192.168.0.50:9100' : 'Nome no Windows'} value={endereco} onChange={(e) => setEndereco(e.target.value)} />
+          <input placeholder={tipo === 'rede' ? '192.168.0.50 ou 192.168.0.50:9100' : 'Nome da impressora no sistema'} value={endereco} onChange={(e) => setEndereco(e.target.value)} />
         </label>
         <label>Largura do papel
           <select value={largura} onChange={(e) => setLargura(Number(e.target.value) === 58 ? 58 : 80)}>

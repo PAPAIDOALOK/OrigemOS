@@ -38,6 +38,11 @@ export function criarAtualizador(deps: {
   /** fecha o programa (o `app.quit()`, que passa pelo before-quit) */
   sair(): void;
   empacotado: boolean;
+  /**
+   * false = só avisa que há versão nova (`disponivel`), sem baixar nem instalar: o Mac sem a assinatura da Apple
+   * não aceita a atualização automática, então o dono baixa o .dmg novo. Padrão: true (Windows e Linux).
+   */
+  baixaSozinho?: boolean;
   algoAberto(): Promise<boolean>;
   avisar(e: EstadoAtualizacao): void;
   log(msg: string): void;
@@ -58,10 +63,11 @@ export function criarAtualizador(deps: {
       .catch(registrar);
   };
 
+  const baixaSozinho = deps.baixaSozinho ?? true;
   if (deps.empacotado) {
-    deps.updater.autoDownload = true;
-    deps.updater.autoInstallOnAppQuit = true;
-    deps.updater.on('update-available', (info) => mudar({ tipo: 'baixando', versao: info.version }));
+    deps.updater.autoDownload = baixaSozinho;
+    deps.updater.autoInstallOnAppQuit = baixaSozinho;
+    deps.updater.on('update-available', (info) => mudar({ tipo: baixaSozinho ? 'baixando' : 'disponivel', versao: info.version }));
     deps.updater.on('update-downloaded', (info) => mudar({ tipo: 'pronta', versao: info.version }));
     deps.updater.on('error', (e) => deps.log(`atualização: ${e.message}`));
     timers.primeira = setTimeout(() => {
