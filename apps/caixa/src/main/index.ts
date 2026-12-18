@@ -25,12 +25,12 @@ import {
 import { criarConexaoNuvem, type Cripto } from './nuvem/credenciais';
 import { iniciarLojaOnline, METODOS_QUE_MUDAM_O_CARDAPIO } from './nuvem/lojaOnline';
 import { remotoSupabase } from './nuvem/remoto';
-import { iniciarServidor, ipLocal, PORTA_PADRAO, type ServidorLoja } from './servidor';
+import { iniciarServidor, ipLocal, portaPadrao, type ServidorLoja } from './servidor';
 import { iniciarSync, lerCredenciais } from './sync';
 import { enfileirarViaEntrega } from './viaEntrega';
 
-/** As chaves da nuvem cifradas pelo Windows (DPAPI, pelo `safeStorage`): só este usuário deste computador decifra. */
-const criptoDoWindows: Cripto = {
+/** As chaves da nuvem cifradas pelo sistema (`safeStorage`: DPAPI no Windows, Chaves no Mac, chaveiro do Linux): só este usuário deste computador decifra. */
+const criptoDoSistema: Cripto = {
   cifrar(s) {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('Não foi possível guardar as chaves com segurança neste computador');
     return safeStorage.encryptString(s);
@@ -103,7 +103,7 @@ async function fotografarHtml(html: string): Promise<Buffer> {
   }
 }
 
-// a pasta de dados é sempre %APPDATA%\caixa, também no app instalado com o nome "Origem" (antes de qualquer getPath)
+// a pasta de dados é sempre <appData>/caixa (%APPDATA%\caixa, ~/Library/Application Support/caixa ou ~/.config/caixa), também no app instalado com o nome "Origem" (antes de qualquer getPath)
 fixarPastaDeDados(app);
 
 void app.whenReady().then(() => {
@@ -151,7 +151,7 @@ void app.whenReady().then(() => {
 
   // loja online: a ligação com a nuvem (chaves cifradas no userData) e os laços de publicar, batimento, puxar e limpar
   const pastaFotos = join(app.getPath('userData'), 'fotos');
-  const conexaoNuvem = criarConexaoNuvem({ pasta: app.getPath('userData'), cripto: criptoDoWindows, criarRemoto: (c) => remotoSupabase(c) });
+  const conexaoNuvem = criarConexaoNuvem({ pasta: app.getPath('userData'), cripto: criptoDoSistema, criarRemoto: (c) => remotoSupabase(c) });
   const lojaOnline = iniciarLojaOnline({
     db, lojaId: LOJA_ID, remoto: () => conexaoNuvem.remoto(), pastaFotos, pastaMarca,
     aoMudar: (ids) => {
@@ -176,6 +176,8 @@ void app.whenReady().then(() => {
     updater: electronUpdater.autoUpdater,
     sair: () => app.quit(),
     empacotado: app.isPackaged,
+    // o Mac sem assinatura da Apple não instala atualização sozinho: só avisa e o dono baixa o .dmg novo
+    baixaSozinho: process.platform !== 'darwin',
     algoAberto: async () => sessaoAberta(db, LOJA_ID) !== null || comandasAbertas(db, LOJA_ID).length > 0,
     avisar: (e) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(EVENTO_ATUALIZACAO, e); },
     log: (m) => console.warn(m),
@@ -241,8 +243,8 @@ void app.whenReady().then(() => {
     },
   });
 
-  const portaEnv = Number(env['PORTA_LOJA'] ?? PORTA_PADRAO);
-  const porta = Number.isInteger(portaEnv) && portaEnv > 0 && portaEnv < 65535 ? portaEnv : PORTA_PADRAO;
+  const portaEnv = Number(env['PORTA_LOJA'] ?? portaPadrao());
+  const porta = Number.isInteger(portaEnv) && portaEnv > 0 && portaEnv < 65535 ? portaEnv : portaPadrao();
   iniciarServidor({
     db, lojaId: LOJA_ID, porta,
     pastaGarcom: join(import.meta.dirname, '../garcom'),

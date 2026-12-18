@@ -18,6 +18,7 @@ function instalar(atualizacao: EstadoAtualizacao, over: Record<string, unknown> 
     saldos: vi.fn(async () => []), devedores: vi.fn(async () => []), aPagarPorFornecedor: vi.fn(async () => []), pedidosBalcaoAbertos: vi.fn(async () => 0),
     atualizacaoEstado: vi.fn(async () => atualizacao),
     instalarAtualizacaoAgora: vi.fn(async () => {}),
+    baixarAtualizacao: vi.fn(async () => {}),
     versaoDoPrograma: vi.fn(async () => '0.4.0'),
     ...over,
   };
@@ -81,6 +82,18 @@ describe('faixa da atualização', () => {
     expect(screen.queryByText(PRONTA)).toBeNull();
     await emitir({ tipo: 'pronta', versao: '0.4.1' });
     expect(await screen.findByText(PRONTA)).toBeTruthy();
+  });
+});
+
+describe('versão nova no Mac (sem atualização automática)', () => {
+  it('disponível: mostra a versão e Baixar abre a página de downloads', async () => {
+    const { api } = instalar({ tipo: 'disponivel', versao: '0.5.0' });
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByText('Versão 0.5.0 disponível. Baixe e instale por cima desta; os dados da loja ficam.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Instalar agora' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Baixar' }));
+    expect(api.baixarAtualizacao).toHaveBeenCalledTimes(1);
   });
 });
 

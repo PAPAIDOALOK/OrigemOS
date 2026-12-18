@@ -1,6 +1,9 @@
 import { createServer, type Server } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { scriptWindows, transporteRede, transporteWindows } from '../src';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MSG_SEM_CUPS, scriptWindows, transporteCups, transporteDoComputador, transporteRede, transporteWindows } from '../src';
 
 let server: Server | undefined;
 afterEach(() => new Promise<void>((r) => (server ? server.close(() => r()) : r())));
@@ -108,5 +111,56 @@ describe('transporteWindows', () => {
   it('código de saída diferente de zero rejeita com o stderr', async () => {
     const { spawn } = falsoSpawn(1, 'Impressora nao encontrada');
     await expect(transporteWindows('X', spawn).enviar(new Uint8Array([1]))).rejects.toThrow('Impressora nao encontrada');
+  });
+});
+
+describe('transporteCups (Mac e Linux)', () => {
+  it('chama lp -d <nome> -o raw e manda os bytes crus pelo stdin', async () => {
+    const { spawn, chamadas } = falsoSpawn(0);
+    await transporteCups('Cozinha_80mm', spawn).enviar(new Uint8Array([0x1b, 0x40, 0x41]));
+    expect(chamadas[0]!.cmd).toBe('lp');
+    expect(chamadas[0]!.args).toEqual(['-d', 'Cozinha_80mm', '-o', 'raw', '-t', 'Origem']);
+    expect(Array.from(chamadas[0]!.stdin as unknown as Buffer)).toEqual([0x1b, 0x40, 0x41]);
+  });
+
+  it('código de saída diferente de zero rejeita com o stderr do lp', async () => {
+    const { spawn } = falsoSpawn(1, 'lp: The printer or class does not exist.');
+    await expect(transporteCups('X', spawn).enviar(new Uint8Array([1]))).rejects.toThrow('does not exist');
+  });
+
+  it('sem o comando lp (CUPS não instalado) explica o que falta', async () => {
+    const spawn = (() => {
+      const h: Record<string, (x?: unknown) => void> = {};
+      setTimeout(() => h['error']?.(Object.assign(new Error('spawn lp ENOENT'), { code: 'ENOENT' })), 0);
+      return { stdin: { on: () => {}, end: () => {} }, stderr: { on: () => {} }, on: (ev: string, fn: (x?: unknown) => void) => { h[ev] = fn; } };
+    }) as never;
+    await expect(transporteCups('X', spawn).enviar(new Uint8Array([1]))).rejects.toThrow(MSG_SEM_CUPS);
+  });
+
+  it.skipIf(process.platform === 'win32')('com um lp de verdade no PATH, os bytes chegam intactos', async () => {
+    const pasta = mkdtempSync(join(tmpdir(), 'origem-lp-'));
+    const lp = join(pasta, 'lp');
+    writeFileSync(lp, `#!/bin/sh\nprintf '%s\\n' "$@" > "${pasta}/args"\ncat > "${pasta}/dados"\n`);
+    chmodSync(lp, 0o755);
+    const path = process.env['PATH'];
+    process.env['PATH'] = `${pasta}:${path ?? ''}`;
+    try {
+      const bytes = Uint8Array.from([0x1b, 0x40, 0x00, 0xff, 0x0a, 0x1d, 0x56, 0x00]);
+      await transporteCups('Caixa').enviar(bytes);
+      expect(Array.from(readFileSync(join(pasta, 'dados')))).toEqual(Array.from(bytes));
+      expect(readFileSync(join(pasta, 'args'), 'utf8').trim().split('\n')).toEqual(['-d', 'Caixa', '-o', 'raw', '-t', 'Origem']);
+    } finally {
+      process.env['PATH'] = path;
+    }
+  });
+});
+
+describe('transporteDoComputador', () => {
+  it('no Windows usa o PowerShell; no Mac e no Linux, o lp do CUPS', async () => {
+    for (const [plataforma, cmd] of [['win32', 'powershell'], ['darwin', 'lp'], ['linux', 'lp']] as const) {
+      const { spawn, chamadas } = falsoSpawn(0);
+      await transporteDoComputador('Caixa', plataforma, spawn).enviar(new Uint8Array([1]));
+      expect(chamadas[0]!.cmd).toBe(cmd);
+    }
   });
 });

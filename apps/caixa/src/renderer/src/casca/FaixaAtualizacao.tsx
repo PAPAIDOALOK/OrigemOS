@@ -13,6 +13,7 @@ export function FaixaAtualizacao() {
   const aberto = useAlgoAberto(pronta);
   const [instalando, setInstalando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  if (estado.tipo === 'disponivel') return <FaixaBaixar versao={estado.versao} />;
   if (!pronta) return null;
 
   async function instalarAgora() {
@@ -32,6 +33,26 @@ export function FaixaAtualizacao() {
       {aberto && <span className="faixa-atualizacao-dica">Feche o caixa e as comandas para instalar agora</span>}
       {erro && <span className="faixa-atualizacao-erro" role="alert">{erro}</span>}
       <button type="button" disabled={aberto !== false || instalando} onClick={() => void instalarAgora()}>Instalar agora</button>
+    </section>
+  );
+}
+
+/** No Mac (sem a assinatura da Apple) a versão nova não entra sozinha: o botão abre a página de downloads. */
+function FaixaBaixar({ versao }: { versao: string }) {
+  const [erro, setErro] = useState<string | null>(null);
+  async function baixar() {
+    setErro(null);
+    try {
+      await window.api.baixarAtualizacao();
+    } catch (e) {
+      setErro(msgErro(e));
+    }
+  }
+  return (
+    <section className="faixa-atualizacao" role="region" aria-label="Versão nova do Origem">
+      <span className="faixa-atualizacao-texto">Versão {versao} disponível. Baixe e instale por cima desta; os dados da loja ficam.</span>
+      {erro && <span className="faixa-atualizacao-erro" role="alert">{erro}</span>}
+      <button type="button" onClick={() => void baixar()}>Baixar</button>
     </section>
   );
 }

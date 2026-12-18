@@ -114,3 +114,40 @@ export function transporteWindows(nomeImpressora: string, spawn: Spawn = spawnRe
     }),
   };
 }
+
+export const MSG_SEM_CUPS = 'O sistema de impressão (CUPS) não foi encontrado: instale o CUPS e a impressora neste computador';
+
+/**
+ * Impressora instalada no Mac ou no Linux (USB ou compartilhada), pelo CUPS: `lp -d <nome> -o raw` recebe os bytes
+ * ESC/POS crus pelo stdin, sem o CUPS converter nada. O nome é o da fila do CUPS (o que aparece em `lpstat -p`).
+ */
+export function transporteCups(nomeImpressora: string, spawn: Spawn = spawnReal): Transporte {
+  return {
+    enviar: (bytes) => new Promise<void>((resolve, reject) => {
+      const filho = spawn('lp', ['-d', nomeImpressora, '-o', 'raw', '-t', 'Origem']);
+      let erro = '';
+      let fim = false;
+      const falhar = (e: Error) => { if (!fim) { fim = true; reject(e); } };
+      filho.stderr?.on('data', (d: Buffer) => { erro += d.toString(); });
+      filho.on('error', (e: NodeJS.ErrnoException) => falhar(e.code === 'ENOENT' ? new Error(MSG_SEM_CUPS) : e));
+      filho.on('close', (codigo: number | null) => {
+        if (fim) return;
+        fim = true;
+        if (codigo === 0) resolve();
+        else reject(new Error(erro.trim() || `lp terminou com código ${codigo}`));
+      });
+      filho.stdin?.on('error', (e: Error) => falhar(e));
+      filho.stdin?.end(Buffer.from(bytes));
+    }),
+  };
+}
+
+/**
+ * Impressora instalada neste computador, pelo nome: no Windows vai pelo spooler (PowerShell); no Mac e no Linux,
+ * pelo CUPS. No banco o tipo continua `'windows'` (o nome antigo), para as impressoras já cadastradas seguirem iguais.
+ */
+export function transporteDoComputador(
+  nomeImpressora: string, plataforma: NodeJS.Platform = process.platform, spawn: Spawn = spawnReal,
+): Transporte {
+  return plataforma === 'win32' ? transporteWindows(nomeImpressora, spawn) : transporteCups(nomeImpressora, spawn);
+}

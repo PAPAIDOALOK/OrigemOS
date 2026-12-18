@@ -23,10 +23,10 @@ import {
   configurarTema, temaDaLojaNoBanco,
   produtosDoCadastro, desempenhoOnline as desempenhoOnlineNoBanco, pedidosOnlineDaLoja,
 } from '@origem/db';
-import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteRede, transporteWindows, type Transporte } from '@origem/impressao';
+import { ABRIR_GAVETA, marcarVisto, reimprimir, transporteDoComputador, transporteRede, type Transporte } from '@origem/impressao';
 import {
   ESTADO_SYNC_DESLIGADO, MSG_CAIXA_SO_HOJE, MSG_DATA_NO_FUTURO, MSG_PAGO_NO_FUTURO, MSG_RESTAURANDO, type ApiCaixa, type ConteudoFila, type EstadoLeitorCelular, type EstadoSync, type ItemFila,
-  type EstadoNuvem, type ResultadoConferir,
+  type EstadoNuvem, type ResultadoConferir, PAGINA_DOWNLOADS,
 } from '../shared/api';
 import {
   aparelhosAprovados, aparelhosPendentes, aprovarAparelho, chaveEntrar, chaveGerente, criarLimitador, entrarComPin, MSG_ENTRE,
@@ -1050,6 +1050,10 @@ export function criarApi(
       if (!opcoes.atualizacao) throw new Error('Nenhuma versão nova pronta');
       await opcoes.atualizacao.instalarAgora();
     },
+    async baixarAtualizacao() {
+      if (!opcoes.abrirExterno) throw new Error('Não foi possível abrir a página de downloads');
+      await opcoes.abrirExterno(PAGINA_DOWNLOADS);
+    },
     async versaoDoPrograma() { return opcoes.versao ?? '0.0.0'; },
   };
 }
@@ -1073,12 +1077,12 @@ export function linkExternoPermitido(url: unknown): boolean {
   return h === 'wa.me' || h === 'supabase.com' || h.endsWith('.supabase.com') || h === 'cloudflare.com' || h.endsWith('.cloudflare.com');
 }
 
-/** Transporte de cada impressora cadastrada: rede → `host[:porta]` (padrão 9100); windows → nome da impressora. */
+/** Transporte de cada impressora cadastrada: rede → `host[:porta]` (padrão 9100); windows (instalada neste computador) → nome da impressora no Windows, no Mac ou no Linux. */
 export function transportesDaLoja(db: SqlDriver, lojaId: string): (impressoraId: string) => Transporte | null {
   return (id) => {
     const i = listarImpressoras(db, lojaId).find((x) => x.id === id);
     if (!i) return null;
-    if (i.tipo === 'windows') return transporteWindows(i.endereco);
+    if (i.tipo === 'windows') return transporteDoComputador(i.endereco);
     const m = /^(.+):(\d+)$/.exec(i.endereco.trim());
     return m ? transporteRede(m[1]!, Number(m[2])) : transporteRede(i.endereco.trim());
   };

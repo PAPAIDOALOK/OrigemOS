@@ -1,5 +1,18 @@
 # Novidades
 
+## Próxima versão
+
+2788 testes em 189 arquivos.
+
+### Windows, Mac e Linux
+- O caixa roda no **Mac** (Apple Silicon e Intel: `Origem-<versão>-mac-arm64.dmg` e `-mac-x64.dmg`) e no **Linux** (`Origem-<versão>-linux-x86_64.AppImage` e `-amd64.deb`), além do Windows.
+- O trabalho **Instalador** do GitHub monta os instaladores dos três sistemas e publica tudo na mesma Release; o trabalho **Testes** roda nos três.
+- `pnpm caixa:instalador` monta o instalador do sistema em que roda.
+- Impressora "instalada neste computador" (antes "Windows"): no Mac e no Linux o Origem imprime pelo CUPS (`lp -o raw`); sem o CUPS, a mensagem diz o que instalar. As impressoras já cadastradas continuam iguais.
+- Atualização: Windows e Linux (AppImage e .deb) continuam se atualizando sozinhos. No Mac, sem o certificado da Apple, a faixa mostra "Versão x disponível" e o botão **Baixar** abre a página de downloads.
+- Pasta de dados: `%APPDATA%\caixa` (Windows), `~/Library/Application Support/caixa` (Mac), `~/.config/caixa` (Linux).
+- No Mac, o servidor da loja (garçom, painel, cardápio no Wi-Fi) usa a porta **5050**, porque a 5000 é do Receptor AirPlay. Windows e Linux seguem na 5000.
+
 ## 0.4 — dezembro de 2026
 
 2758 testes em 189 arquivos.

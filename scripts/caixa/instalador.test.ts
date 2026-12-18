@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { conferirAntes, versaoJaPublicadaNoGithub } from './instalador';
+import { alvoDoSistema, conferirAntes, versaoJaPublicadaNoGithub } from './instalador';
 
 const MSG_TOKEN = 'Falta o GH_TOKEN: crie um token do GitHub e rode com GH_TOKEN=... pnpm caixa:publicar';
 
@@ -40,5 +40,16 @@ describe('versaoJaPublicadaNoGithub', () => {
   it('403 (limite do GitHub) ou erro do servidor não deixa publicar às cegas', async () => {
     await expect(versaoJaPublicadaNoGithub('0.4.0', resposta(403))).rejects.toThrow('Não deu para conferir no GitHub se a versão 0.4.0 já existe (resposta 403). Tente de novo em alguns minutos.');
     await expect(versaoJaPublicadaNoGithub('0.4.0', resposta(502))).rejects.toThrow('(resposta 502)');
+  });
+});
+
+describe('alvoDoSistema', () => {
+  it('Windows monta o .exe; Mac, os .dmg de Intel e Apple Silicon; Linux, o AppImage e o .deb', () => {
+    expect(alvoDoSistema('win32').args).toEqual(['--win', '--x64']);
+    expect(alvoDoSistema('darwin').args).toEqual(['--mac', '--x64', '--arm64']);
+    expect(alvoDoSistema('linux').args).toEqual(['--linux', '--x64']);
+  });
+  it('outro sistema recusa com uma explicação', () => {
+    expect(() => alvoDoSistema('freebsd')).toThrow('O instalador do Origem é montado no Windows, no Mac ou no Linux (este sistema: freebsd).');
   });
 });

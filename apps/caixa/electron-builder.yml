@@ -1,5 +1,6 @@
-# Instalador do Windows do caixa (docs/specs/2026-12-17-instalador-design.md).
-# Gere com `pnpm caixa:instalador`; publique com `GH_TOKEN=... pnpm caixa:publicar`.
+# Instaladores do caixa para Windows, Mac e Linux (docs/specs/2026-12-17-instalador-design.md, docs/guia-instalador.md).
+# Gere com `pnpm caixa:instalador` (monta o do sistema em que roda); quem publica é o GitHub Actions (instalador.yml),
+# que monta os três e põe tudo na mesma Release.
 appId: br.com.origem.caixa
 productName: Origem
 artifactName: Origem-Setup-${version}.${ext}
@@ -26,6 +27,39 @@ nsis:
   shortcutName: Origem
   # desinstalar nunca apaga %APPDATA%\caixa (banco, .env, central.json e licença)
   deleteAppDataOnUninstall: false
+# Mac: .dmg para instalar (Intel e Apple Silicon) e .zip, que é o que o electron-updater lê. Sem o certificado da
+# Apple, o app é assinado "ad-hoc" (identity "-"): sem isso o Mac com Apple Silicon diz que o app está danificado.
+# Ad-hoc pede hardenedRuntime: false (senão o Electron, assinado pela equipe dele, não carrega). O Mac pede
+# "botão direito › Abrir" na primeira vez e não se atualiza sozinho: o caixa avisa da versão nova e o dono baixa o
+# .dmg (apps/caixa/src/main/atualizacao.ts, baixaSozinho).
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  artifactName: Origem-${version}-mac-${arch}.${ext}
+  category: public.app-category.business
+  identity: '-'
+  hardenedRuntime: false
+# Linux: AppImage (roda em qualquer distribuição e se atualiza sozinho) e .deb (Ubuntu, Debian, Mint).
+# A pasta de dados é ~/.config/caixa; no Mac, ~/Library/Application Support/caixa.
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  artifactName: Origem-${version}-linux-${arch}.${ext}
+  category: Office
+  executableName: origem
+  syncDesktopName: true
+  synopsis: Caixa, comandas, pedidos e gestão da loja
+  maintainer: Origem <origem@users.noreply.github.com>
+deb:
+  packageName: origem
+  # impressora USB instalada no computador: o Origem imprime pelo CUPS (comando lp)
+  recommends: [cups-client]
 publish:
   provider: github
   owner: PAPAIDOALOK

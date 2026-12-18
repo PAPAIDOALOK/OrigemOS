@@ -11,7 +11,7 @@ import { aprovarAparelho, pedirAcesso, revogarAparelho } from '../src/main/acess
 import { MSG_RESTAURANDO } from '../src/shared/api';
 import { criarApi } from '../src/main/api';
 import { pessoa, semearPessoas } from './fixtures/pessoas';
-import { iniciarServidor } from '../src/main/servidor';
+import { iniciarServidor, portaPadrao } from '../src/main/servidor';
 import { arquivoDoLogo, salvarLogo } from '../src/main/marca';
 
 const produto = (): Produto => ({
@@ -706,5 +706,13 @@ describe('tema da loja (público)', () => {
     expect(msgsAnonimo).toEqual([]);
     ws.close();
     anonimo.close();
+  });
+});
+
+describe('portaPadrao', () => {
+  it('5000 no Windows e no Linux; 5050 no Mac, onde a 5000 é do AirPlay', () => {
+    expect(portaPadrao('win32')).toBe(5000);
+    expect(portaPadrao('linux')).toBe(5000);
+    expect(portaPadrao('darwin')).toBe(5050);
   });
 });

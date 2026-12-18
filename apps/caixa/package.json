@@ -3,6 +3,8 @@
   "version": "0.4.0",
   "description": "Origem: caixa, comandas, pedidos e gestão da loja",
   "author": "Origem",
+  "homepage": "https://github.com/PAPAIDOALOK/OrigemOS",
+  "desktopName": "origem.desktop",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",

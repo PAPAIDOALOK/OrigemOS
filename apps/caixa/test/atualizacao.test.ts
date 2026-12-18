@@ -16,7 +16,7 @@ class UpdaterFalso extends EventEmitter implements UpdaterLike {
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean) { this.instalou.push([isSilent, isForceRunAfter]); }
 }
 
-function montar(opcoes: { empacotado?: boolean; aberto?: boolean } = {}) {
+function montar(opcoes: { empacotado?: boolean; aberto?: boolean; baixaSozinho?: boolean } = {}) {
   const updater = new UpdaterFalso();
   const avisos: EstadoAtualizacao[] = [];
   const logs: string[] = [];
@@ -26,6 +26,7 @@ function montar(opcoes: { empacotado?: boolean; aberto?: boolean } = {}) {
     updater,
     sair: () => { saidas.push('sair'); },
     empacotado: opcoes.empacotado ?? true,
+    ...(opcoes.baixaSozinho === undefined ? {} : { baixaSozinho: opcoes.baixaSozinho }),
     algoAberto: async () => aberto,
     avisar: (e) => avisos.push(e),
     log: (m) => logs.push(m),
@@ -37,6 +38,18 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('criarAtualizador', () => {
+  it('no Mac (baixaSozinho false) só avisa que há versão nova: não baixa nem instala ao fechar', async () => {
+    const { updater, avisos, atualizador } = montar({ baixaSozinho: false });
+    expect(updater.autoDownload).toBe(false);
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(updater.procuras).toBe(1);
+    updater.emit('update-available', { version: '0.5.0' });
+    expect(avisos).toEqual([{ tipo: 'disponivel', versao: '0.5.0' }]);
+    expect(atualizador.estado()).toEqual({ tipo: 'disponivel', versao: '0.5.0' });
+    await expect(atualizador.instalarAgora()).rejects.toThrow('Nenhuma versão nova pronta');
+  });
+
   it('não empacotado não procura', async () => {
     const { updater, atualizador } = montar({ empacotado: false });
     await vi.advanceTimersByTimeAsync(5 * 3600_000);

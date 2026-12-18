@@ -315,4 +315,9 @@ describe('a ponte da nuvem', () => {
     expect(linkExternoPermitido('https://notcloudflare.com/')).toBe(false);
     expect(linkExternoPermitido(42)).toBe(false);
   });
+
+  it('baixarAtualizacao abre só a página de downloads do Origem', async () => {
+    await api.baixarAtualizacao();
+    expect(abrirExterno).toHaveBeenLastCalledWith('https://github.com/PAPAIDOALOK/OrigemOS/releases/latest');
+  });
 });

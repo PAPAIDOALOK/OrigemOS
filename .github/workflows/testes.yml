@@ -1,5 +1,5 @@
-# Roda o typecheck e os testes a cada envio para a main e a cada pull request.
-# No Windows, como as lojas: o banco (node:sqlite) e a impressão se comportam como no caixa de verdade.
+# Roda o typecheck e os testes a cada envio para a main e a cada pull request, no Windows, no Mac e no Linux:
+# os três sistemas em que o caixa roda (o banco node:sqlite e a impressão se comportam como no caixa de verdade).
 name: Testes
 
 on:
@@ -12,7 +12,11 @@ permissions:
 
 jobs:
   testes:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
